@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { kickJob } from "@/lib/jobs/auth";
 import { GENERIC_PACK, isLabelKey } from "@/lib/labels/generic-pack";
-import { messageFor } from "@/lib/server/errors";
+import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
 import type { ActionState } from "./admin";
 
@@ -13,7 +13,7 @@ import type { ActionState } from "./admin";
 
 const str = (f: FormData, k: string) => (typeof f.get(k) === "string" ? String(f.get(k)).trim() : "");
 const cidOf = (f: FormData) => (z.uuid().safeParse(f.get("cid")).success ? String(f.get("cid")) : randomUUID());
-const failed = (code: string): ActionState => ({ ok: false, error: messageFor(code), at: Date.now() });
+const failed = (code: string) => failWith(code);
 
 export interface OnboardState extends ActionState { orgNumber?: string; adminUsername?: string }
 

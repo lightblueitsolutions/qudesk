@@ -1,0 +1,53 @@
+import type { ReactNode } from "react";
+
+/** Server-rendered form pieces for setup sheets. */
+
+export function CheckList({ name, options, checked, empty }: { name: string; options: { id: string; label: string }[]; checked: string[]; empty?: ReactNode }) {
+  return (
+    <div className="flex max-h-60 flex-col gap-1.5 overflow-y-auto">
+      <input type="hidden" name={`${name}__present`} value="1" />
+      {options.length === 0 ? <span className="text-table text-ink-3">{empty}</span> : null}
+      {options.map((o) => (
+        <label key={o.id} className="flex items-center gap-2 text-table">
+          <input type="checkbox" name={name} value={o.id} defaultChecked={checked.includes(o.id)} className="qd-check" />
+          {o.label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+export function Select({ name, options, value, blank }: { name: string; options: { id: string; label: string }[]; value?: string | null; blank?: string }) {
+  return (
+    <select name={name} defaultValue={value ?? ""} className="qd-select">
+      {blank !== undefined ? <option value="">{blank}</option> : null}
+      {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+    </select>
+  );
+}
+
+export function Toggle({ name, checked, label }: { name: string; checked: boolean; label: string }) {
+  return (
+    <label className="flex items-center gap-2 text-table">
+      <input type="hidden" name={name} value="false" />
+      <input type="checkbox" name={name} value="true" defaultChecked={checked} className="qd-check" />
+      {label}
+    </label>
+  );
+}
+
+/** Hard or soft for a cap, beside its number. */
+export function CapField({ prefix, cap, block, label }: { prefix: string; cap: number | string | null | undefined; block: string | undefined; label: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="qd-label">{label}</span>
+      <div className="flex gap-2">
+        <input name={`${prefix}_cap`} defaultValue={cap ?? ""} inputMode="numeric" pattern="[0-9]{0,3}" placeholder="No limit" className="qd-input figures w-28" aria-label={label} />
+        <select name={`${prefix}_block`} defaultValue={block ?? "soft"} className="qd-select w-28" aria-label={`${label}: block`}>
+          <option value="soft">Soft</option>
+          <option value="hard">Hard</option>
+        </select>
+      </div>
+    </div>
+  );
+}

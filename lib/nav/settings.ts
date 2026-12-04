@@ -15,9 +15,17 @@ export interface SettingsSection {
 export function settingsSections(t: T): SettingsSection[] {
   return [
     { id: "location", label: t("{Location}"), organisationLevel: false, permission: ["settings.view", "settings.manage", "locations.manage", "settings.location_regional.manage"] },
+    { id: "halls", label: t("{Hall_plural}"), organisationLevel: false, permission: ["halls.manage"] },
+    { id: "counters", label: t("{Counter_plural}"), organisationLevel: false, permission: ["counters.manage"] },
+    { id: "pipelines", label: t("{Counter_type.pipeline_plural}"), organisationLevel: false, permission: ["pipelines.manage"] },
     { id: "staff", label: "Staff", organisationLevel: false, permission: ["users.view"] },
     { id: "roles", label: "Roles", organisationLevel: true, permission: ["roles.view", "roles.manage"] },
+    { id: "providers", label: t("{Provider_plural}"), organisationLevel: false, permission: ["providers.manage"] },
+    { id: "shifts", label: t("{Shift_plural}"), organisationLevel: false, permission: ["shifts.view", "shifts.manage"] },
+    { id: "displays", label: t("{Counter_type.display_plural}"), organisationLevel: false, permission: ["displays.manage"] },
     { id: "words", label: "Words", organisationLevel: true, permission: ["labels.manage"] },
+    { id: "booking-links", label: t("{Booking} links"), organisationLevel: true, permission: ["booking_links.manage"] },
+    { id: "tags", label: t("{Tag_plural}"), organisationLevel: true, permission: ["tags.manage"] },
     { id: "audit", label: "Audit log", organisationLevel: true, permission: ["audit.view"] },
   ];
 }
