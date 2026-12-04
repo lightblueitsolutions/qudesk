@@ -1,0 +1,32 @@
+/** Cookie names and lifetimes used by sign-in (07 §3.2). */
+export const IDLE_COOKIE = "qd_seen";
+export const PENDING_COOKIE = "qd_pending";
+export const DEVICE_COOKIE = "qd_device";
+
+/** Signed out after 8 hours without a request. */
+export const IDLE_LIMIT_SECONDS = 8 * 60 * 60;
+/** The idle cookie is re-signed at most once a minute. */
+export const IDLE_REFRESH_SECONDS = 60;
+/** A pending one-time-code step lasts as long as the code (10 minutes). */
+export const PENDING_TTL_SECONDS = 10 * 60;
+
+export const secureCookie = (maxAge: number) => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge,
+});
+
+/** Paths reachable without a session. */
+export function isPublicPath(pathname: string): boolean {
+  return (
+    pathname === "/sign-in" ||
+    pathname.startsWith("/sign-in/") ||
+    pathname.startsWith("/api/version") ||
+    pathname.startsWith("/api/jobs/") ||
+    pathname.startsWith("/tv") ||
+    pathname.startsWith("/b/") ||
+    pathname === "/suspended"
+  );
+}

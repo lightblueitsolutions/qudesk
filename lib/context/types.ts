@@ -37,4 +37,5 @@ export interface ShellContext {
   permissions: ReadonlySet<string>;
   /** Primary colour override (tenant theme colour), already contrast-checked. */
   brandColour: string | null;
+  unreadNotifications: number;
 }

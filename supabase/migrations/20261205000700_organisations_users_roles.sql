@@ -210,9 +210,9 @@ begin
     perform private.fail('username_taken');
   end if;
   if exists (select 1 from public.users where lower(email) = lower(btrim(v_admin ->> 'email'))) then perform private.fail('email_taken'); end if;
-  insert into public.users (id, entity_id, username, full_name, email, phone, employee_id, role_id, status, last_location_id)
+  insert into public.users (id, entity_id, username, full_name, email, phone, employee_id, role_id, status, last_location_id, force_password_reset)
   values (v_user, v_entity, lower(btrim(v_admin ->> 'username')), btrim(v_admin ->> 'full_name'), lower(btrim(v_admin ->> 'email')),
-    private.clean_phone(v_admin ->> 'phone'), nullif(btrim(v_admin ->> 'employee_id'), ''), v_role, 'invited', v_location);
+    private.clean_phone(v_admin ->> 'phone'), nullif(btrim(v_admin ->> 'employee_id'), ''), v_role, 'invited', v_location, true);
   insert into private.auth_provisioning (user_id, email) values (v_user, lower(btrim(v_admin ->> 'email')));
 
   for v_label in select * from jsonb_to_recordset(coalesce(p -> 'labels', '[]'::jsonb)) as x(key text, singular text, plural text) loop
@@ -587,9 +587,9 @@ begin
   if v_landing is not null and not private.has_permission('users.landing_page') then perform private.fail('forbidden', 'users.landing_page'); end if;
   if char_length(btrim(coalesce(p ->> 'full_name', ''))) not between 1 and 120 then perform private.fail('invalid_name'); end if;
 
-  insert into public.users (id, entity_id, username, full_name, email, phone, employee_id, role_id, status, landing_page, last_location_id)
+  insert into public.users (id, entity_id, username, full_name, email, phone, employee_id, role_id, status, landing_page, last_location_id, force_password_reset)
   values (v_id, v_entity, v_username, btrim(p ->> 'full_name'), v_email, private.clean_phone(p ->> 'phone'),
-    nullif(btrim(p ->> 'employee_id'), ''), v_role, 'invited', v_landing, v_locations[1]);
+    nullif(btrim(p ->> 'employee_id'), ''), v_role, 'invited', v_landing, v_locations[1], true);
   insert into public.user_locations (entity_id, user_id, location_id) select v_entity, v_id, l from unnest(v_locations) l;
   insert into private.auth_provisioning (user_id, email) values (v_id, v_email);
   perform private.audit(v_entity, 'users.created', 'user', v_id::text,
@@ -778,7 +778,8 @@ begin
     'kind', 'tenant',
     'user', jsonb_build_object('id', u.id, 'full_name', u.full_name, 'username', u.username, 'employee_id', u.employee_id,
       'avatar_path', u.avatar_path, 'theme', u.theme, 'landing_page', u.landing_page, 'status', u.status,
-      'force_password_reset', u.force_password_reset),
+      'force_password_reset', u.force_password_reset,
+      'role_name', (select r.name from public.roles r where r.id = u.role_id)),
     'entity', jsonb_build_object('id', e.id, 'org_number', e.org_number, 'slug', e.slug, 'name', e.name,
       'location_word', e.location_word, 'location_word_plural', e.location_word_plural, 'theme_colour', e.theme_colour,
       'logo_path', e.logo_path, 'default_country', e.default_country, 'default_country_code', e.default_country_code),
@@ -791,6 +792,10 @@ begin
       order by l.location_code) from public.locations l where l.id = any (v_locs)), '[]'),
     'location_id', v_loc,
     'labels', coalesce(v_labels, '{}'),
+    'clock', jsonb_build_object(
+      'show', private.setting_value(v_entity, 'clock.show', v_loc),
+      'seconds', private.setting_value(v_entity, 'clock.seconds', v_loc),
+      'date', private.setting_value(v_entity, 'clock.date', v_loc)),
     'unread_notifications', (select count(*) from public.notifications n where n.user_id = v_uid and n.read_at is null and n.expires_at > now()));
 end;
 $$;
