@@ -35,6 +35,25 @@ begin
 end;
 $$;
 
+-- The next dates with an open shift, for the date chips in Book token (ux-spec 10.2).
+create or replace function public.shift_dates(p_location_id uuid, p_from date, p_count int default 6)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare v_entity uuid := private.require_entity();
+begin
+  perform private.require_location(p_location_id);
+  if not (private.has_permission('bookings.create') or private.has_permission('bookings.view')) then perform private.fail('forbidden', 'bookings.create'); end if;
+  return coalesce((select jsonb_agg(d order by d) from (
+    select distinct s.business_date d from public.shifts s
+    where s.entity_id = v_entity and s.location_id = p_location_id and s.status = 'active' and s.business_date > p_from
+    order by 1 limit least(greatest(p_count, 1), 31)) x), '[]'::jsonb);
+end;
+$$;
+
 -- The register is shared by every branch of the organisation (ux-spec 10.13).
 create or replace function public.register_search(p_q text)
 returns jsonb
@@ -146,6 +165,6 @@ end;
 $$;
 
 grant execute on function
-  public.bookings_for_day(uuid, date), public.register_search(text), public.register_contact(uuid),
+  public.bookings_for_day(uuid, date), public.shift_dates(uuid, date, int), public.register_search(text), public.register_contact(uuid),
   public.rename_person(uuid, uuid, text), public.merge_persons(uuid, uuid, uuid)
 to authenticated;

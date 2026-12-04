@@ -230,3 +230,8 @@ export async function mergePersonsAction(keepId: string, dropId: string): Promis
   if (r.ok) revalidatePath("/register");
   return r;
 }
+
+export async function shiftDatesAction(locationId: string, from: string): Promise<Result<string[]>> {
+  if (!uuid.safeParse(locationId).success || !date.safeParse(from).success) return fail("invalid_date");
+  return call("shift_dates", { p_location_id: locationId, p_from: from, p_count: 6 });
+}
