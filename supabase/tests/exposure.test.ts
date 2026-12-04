@@ -12,6 +12,7 @@ afterAll(closeDb);
 const ANON_ALLOWED = [
   "auth_device_trusted", "auth_login_lookup", "auth_login_result", "auth_otp_can_try", "auth_otp_request",
   "auth_otp_result", "auth_trust_device", "auth_username_available",
+  "display_feed", "display_heartbeat", "display_pair_start",
 ];
 
 describe("function exposure", () => {
