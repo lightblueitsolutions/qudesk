@@ -6,7 +6,7 @@ name: Migrate database
 on:
   push:
     branches: [main]
-    paths: ["supabase/migrations/**", "supabase/seed/**", "supabase/config.toml"]
+    paths: ["supabase/migrations/**", "supabase/seed/**", "supabase/config.toml", ".github/workflows/migrate.yml"]
   workflow_dispatch:
 
 concurrency:
