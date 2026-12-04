@@ -1,8 +1,8 @@
-import { MapPin } from "lucide-react";
 import type { ShellContext } from "@/lib/context/types";
 import { readClock } from "@/lib/time/clock";
 import { Clock } from "./clock";
 import { LiveStatus } from "./live-status";
+import { LocationPicker } from "./location-picker";
 import { NotificationBell } from "./notification-bell";
 import { RefreshButton } from "./refresh-button";
 import { ThemeToggle } from "./theme-toggle";
@@ -26,17 +26,11 @@ export function TopBar({ ctx, crumb, title, actions }: TopBarProps) {
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {actions}
-        {loc ? (
-          <span className="hidden h-8 items-center gap-1.5 rounded-control border border-line px-2.5 text-small text-ink-2 tablet:inline-flex" data-testid="location-chip">
-            <MapPin size={16} strokeWidth={1.75} aria-hidden />
-            <span className="hidden max-w-48 truncate desktop:inline">{loc.name}</span>
-            <span className="figures text-ink-3">{loc.code}</span>
-          </span>
-        ) : null}
+        {loc ? <LocationPicker current={loc} locations={ctx.locations} label={ctx.labels.location.singular} /> : null}
         <span className="hidden tablet:inline-flex"><LiveStatus /></span>
         <span className="hidden tablet:inline-flex"><RefreshButton /></span>
         <ThemeToggle initial={ctx.theme} />
-        <NotificationBell unread={0} />
+        <NotificationBell unread={ctx.unreadNotifications} />
         <Clock settings={ctx.clock} initial={initial} locationName={loc?.name ?? ctx.organisation.name} />
       </div>
     </header>

@@ -1,0 +1,52 @@
+import type { ReactNode } from "react";
+
+/** Design-system panel: 52 px header with title, optional meta and actions, then the body. */
+export function Panel({ title, meta, actions, children, className = "", bodyClassName = "p-4" }: {
+  title?: ReactNode; meta?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string;
+}) {
+  return (
+    <section className={`flex min-w-0 flex-col rounded-panel border border-line bg-surface ${className}`}>
+      {title ? (
+        <div className="flex min-h-13 items-center gap-3 border-b border-line px-4 py-2">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <h2 className="truncate text-h3 font-semibold text-ink">{title}</h2>
+            {meta ? <p className="truncate text-caption text-ink-3">{meta}</p> : null}
+          </div>
+          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+        </div>
+      ) : null}
+      <div className={bodyClassName}>{children}</div>
+    </section>
+  );
+}
+
+export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "ok" | "warn" | "bad" | "info"; children: ReactNode }) {
+  const tones = {
+    neutral: "bg-sunken text-ink-2",
+    ok: "bg-ok-bg text-ok",
+    warn: "bg-warn-bg text-warn",
+    bad: "bg-bad-bg text-bad",
+    info: "bg-info-bg text-info",
+  } as const;
+  return <span className={`inline-flex h-5.5 items-center rounded-full px-2 text-caption font-semibold ${tones[tone]}`}>{children}</span>;
+}
+
+export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-table">
+        <thead>
+          <tr className="border-b border-line text-left text-caption text-ink-3">
+            {head.map((h, i) => <th key={i} className="h-9 px-3 font-semibold">{h}</th>)}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+      {empty ? <div className="p-6 text-center text-table text-ink-3">{empty}</div> : null}
+    </div>
+  );
+}
+
+export function Td({ children, mono = false, className = "" }: { children?: ReactNode; mono?: boolean; className?: string }) {
+  return <td className={`h-11 border-b border-line px-3 ${mono ? "figures text-ink-2" : ""} ${className}`}>{children}</td>;
+}

@@ -1,0 +1,225 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { kickJob } from "@/lib/jobs/auth";
+import { messageFor } from "@/lib/server/errors";
+import { rpc } from "@/lib/server/rpc";
+
+/**
+ * Server actions for the phase 1 admin screens. Each validates with Zod, then calls one
+ * database function, which checks the permission again, writes, and audits (06 §2).
+ * `cid` is the screen's client_event_id, so a double press is recorded once.
+ */
+
+export interface ActionState { ok?: boolean; error?: string; field?: string; at?: number }
+
+const done = (path?: string): ActionState => {
+  if (path) revalidatePath(path);
+  return { ok: true, at: Date.now() };
+};
+const failed = (code: string, field?: string): ActionState => ({ ok: false, error: messageFor(code), field, at: Date.now() });
+
+const uuid = z.uuid();
+const cidOf = (f: FormData) => {
+  const v = uuid.safeParse(f.get("cid"));
+  return v.success ? v.data : randomUUID();
+};
+const str = (f: FormData, k: string) => {
+  const v = f.get(k);
+  return typeof v === "string" ? v.trim() : "";
+};
+const phoneOf = (f: FormData) => {
+  const cc = str(f, "phone_cc").replace(/[^+0-9]/g, "");
+  const num = str(f, "phone").replace(/[^0-9]/g, "");
+  if (!num) return "";
+  return `${cc.startsWith("+") ? cc : `+${cc}`}${num.replace(/^0+/, "")}`;
+};
+
+// ---------------------------------------------------------------- staff
+
+const UserForm = z.object({
+  username: z.string().regex(/^[a-z0-9_-]{3,30}$/),
+  full_name: z.string().min(1).max(120),
+  email: z.email().max(254),
+  employee_id: z.string().max(30),
+  role_id: uuid,
+  location_ids: z.array(uuid).max(500),
+  landing_page: z.string().regex(/^(\/[a-z0-9/_-]*)?$/),
+});
+
+export async function saveUserAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const id = str(f, "id");
+  const parsed = UserForm.safeParse({
+    username: str(f, "username").toLowerCase(),
+    full_name: str(f, "full_name"),
+    email: str(f, "email").toLowerCase(),
+    employee_id: str(f, "employee_id"),
+    role_id: str(f, "role_id"),
+    location_ids: f.getAll("location_ids").map(String),
+    landing_page: str(f, "landing_page"),
+  });
+  if (!parsed.success) {
+    const field = String(parsed.error.issues[0]?.path[0] ?? "");
+    const code = { username: "invalid_username", email: "invalid_email", full_name: "invalid_name", role_id: "invalid_role" }[field] ?? "invalid_setting";
+    return failed(code, field);
+  }
+  const p = { ...parsed.data, phone: phoneOf(f) || null, landing_page: parsed.data.landing_page || null };
+  if (id) {
+    const { username: _u, ...rest } = p;
+    void _u;
+    const r = await rpc("update_user", { p_client_event_id: cidOf(f), p_user_id: id, p: rest });
+    return r.ok ? done("/settings/staff") : failed(r.code);
+  }
+  const r = await rpc<{ id: string }>("create_user", { p_client_event_id: cidOf(f), p });
+  if (!r.ok) return failed(r.code);
+  kickJob("/api/jobs/provision");
+  return done("/settings/staff");
+}
+
+export async function setUserStatusAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const status = z.enum(["active", "suspended", "deactivated"]).safeParse(str(f, "status"));
+  if (!status.success) return failed("invalid_status");
+  const r = await rpc("set_user_status", { p_client_event_id: cidOf(f), p_user_id: str(f, "id"), p_status: status.data });
+  return r.ok ? done("/settings/staff") : failed(r.code);
+}
+
+export async function forceResetAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const r = await rpc("force_password_reset", { p_client_event_id: cidOf(f), p_user_id: str(f, "id") });
+  return r.ok ? done("/settings/staff") : failed(r.code);
+}
+
+// ---------------------------------------------------------------- roles
+
+export async function saveRoleAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const keepRaw = (field: string) => (str(f, field) === str(f, `shown_${field}`) && f.has(`raw_${field}`) ? str(f, `raw_${field}`) : str(f, field));
+  const name = z.string().min(2).max(60).safeParse(keepRaw("name"));
+  if (!name.success) return failed("invalid_name", "name");
+  const perms = f.getAll("permissions").map(String).filter((k) => /^[a-z_]+(\.[a-z_]+)+$/.test(k));
+  const r = await rpc("save_role", {
+    p_client_event_id: cidOf(f),
+    p_role_id: str(f, "id") || null,
+    p_name: name.data,
+    p_description: keepRaw("description").slice(0, 300),
+    p_permissions: perms,
+    p_template_key: null,
+  });
+  return r.ok ? done("/settings/roles") : failed(r.code);
+}
+
+export async function deleteRoleAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const r = await rpc("delete_role", { p_client_event_id: cidOf(f), p_role_id: str(f, "id") });
+  return r.ok ? done("/settings/roles") : failed(r.code);
+}
+
+// ---------------------------------------------------------------- words
+
+export async function saveLabelAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const singular = str(f, "singular");
+  const plural = str(f, "plural");
+  if (!singular || !plural || singular.length > 40 || plural.length > 40) return failed("invalid_label");
+  const r = await rpc("set_label", {
+    p_client_event_id: cidOf(f),
+    p_location_id: str(f, "location_id") || null,
+    p_key: str(f, "key"),
+    p_singular: singular,
+    p_plural: plural,
+  });
+  return r.ok ? done("/settings/words") : failed(r.code);
+}
+
+export async function resetLabelAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const r = await rpc("reset_label", { p_client_event_id: cidOf(f), p_location_id: str(f, "location_id") || null, p_key: str(f, "key") });
+  return r.ok ? done("/settings/words") : failed(r.code);
+}
+
+// ---------------------------------------------------------------- settings registry
+
+export async function saveSettingAction(_: ActionState, f: FormData): Promise<ActionState> {
+  let value: unknown;
+  try {
+    value = JSON.parse(str(f, "value"));
+  } catch {
+    return failed("invalid_setting");
+  }
+  const level = str(f, "level");
+  const r = await rpc("set_setting", {
+    p_client_event_id: cidOf(f),
+    p_level: level,
+    p_scope_id: level === "organisation" ? null : str(f, "scope_id"),
+    p_key: str(f, "key"),
+    p_value: value,
+  });
+  return r.ok ? done("/settings/location") : failed(r.code);
+}
+
+export async function resetSettingAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const level = str(f, "level");
+  const r = await rpc("reset_setting", {
+    p_client_event_id: cidOf(f),
+    p_level: level,
+    p_scope_id: level === "organisation" ? null : str(f, "scope_id"),
+    p_key: str(f, "key"),
+  });
+  return r.ok ? done("/settings/location") : failed(r.code);
+}
+
+// ---------------------------------------------------------------- organisation and locations
+
+const pick = (f: FormData, keys: string[]) => {
+  const out: Record<string, string> = {};
+  for (const k of keys) if (f.has(k)) out[k] = str(f, k);
+  return out;
+};
+
+export async function saveOrganisationAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const p = pick(f, ["name", "location_word", "location_word_plural", "location_id_format", "location_id_width",
+    "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour"]);
+  if (p.theme_colour && !/^#[0-9a-fA-F]{6}$/.test(p.theme_colour)) return failed("invalid_setting", "theme_colour");
+  const r = await rpc("update_organisation", { p_client_event_id: cidOf(f), p });
+  return r.ok ? done("/settings/location") : failed(r.code);
+}
+
+const LOCATION_KEYS = ["name", "location_code", "day_start_hour", "token_start", "address_line1", "address_line2", "city", "region",
+  "postal_code", "address_country", "country", "country_code", "time_zone", "time_format", "date_format"];
+
+export async function saveLocationAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const id = str(f, "id");
+  const p: Record<string, unknown> = pick(f, LOCATION_KEYS);
+  for (const k of ["day_start_hour", "token_start"]) if (typeof p[k] === "string") p[k] = p[k] === "" ? undefined : Number(p[k]);
+  if (id) {
+    delete p.location_code;
+    const r = await rpc("update_location", { p_client_event_id: cidOf(f), p_location_id: id, p });
+    return r.ok ? done("/settings/location") : failed(r.code);
+  }
+  const r = await rpc("create_location", { p_client_event_id: cidOf(f), p });
+  return r.ok ? done("/settings/location") : failed(r.code);
+}
+
+// ---------------------------------------------------------------- me
+
+export async function saveProfileAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const name = z.string().min(1).max(120).safeParse(str(f, "full_name"));
+  if (!name.success) return failed("invalid_name", "full_name");
+  const r = await rpc("update_my_profile", { p: { full_name: name.data, employee_id: str(f, "employee_id").slice(0, 30), phone: phoneOf(f) || null } });
+  if (!r.ok) return failed(r.code);
+  revalidatePath("/", "layout");
+  return { ok: true, at: Date.now() };
+}
+
+export async function chooseLocationAction(f: FormData): Promise<void> {
+  const id = uuid.safeParse(f.get("location_id"));
+  if (!id.success) return;
+  const r = await rpc("set_my_preferences", { p: { last_location_id: id.data } });
+  if (!r.ok) return;
+  (await cookies()).set("qd_location", id.data, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
+  revalidatePath("/", "layout");
+}
+
+export async function markNotificationsReadAction(f: FormData): Promise<void> {
+  const ids = f.getAll("id").map(String).filter((v) => uuid.safeParse(v).success);
+  await rpc("mark_notifications_read", { p_ids: ids.length ? ids : null });
+  revalidatePath("/", "layout");
+}
