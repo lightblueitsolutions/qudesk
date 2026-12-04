@@ -1,0 +1,13 @@
+import "server-only";
+
+import type { ActionState } from "@/app/actions/admin";
+import { loadShell } from "@/lib/context/shell";
+import { formatText, GENERIC_LABELS } from "@/lib/labels/format";
+import { messageFor } from "./errors";
+
+/** A failed action result, with the message in the tenant's own words. */
+export async function failWith(code: string, field?: string): Promise<ActionState> {
+  const shell = await loadShell();
+  const labels = shell.kind === "tenant" ? shell.ctx.labels : GENERIC_LABELS;
+  return { ok: false, error: formatText(messageFor(code), labels), field, at: Date.now() };
+}

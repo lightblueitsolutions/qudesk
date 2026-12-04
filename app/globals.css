@@ -61,6 +61,15 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-grid: var(--chart-grid);
+  /* Tag colours (ux-spec §6.6): tenant data, the same in light and dark. */
+  --color-tag-red: #c8372d;
+  --color-tag-amber: #d18f0f;
+  --color-tag-blue: #2f6fb5;
+  --color-tag-green: #2e8b57;
+  --color-tag-violet: #6b4fa0;
+  --color-tag-teal: #0f7b83;
+  --color-tag-brown: #8a5a44;
+  --color-tag-grey: #5e6b7a;
 
   --spacing: 4px;
   --spacing-sb: var(--sb-width);

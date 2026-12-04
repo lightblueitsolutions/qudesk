@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { kickJob } from "@/lib/jobs/auth";
-import { messageFor } from "@/lib/server/errors";
+import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
 
 /**
@@ -20,7 +20,7 @@ const done = (path?: string): ActionState => {
   if (path) revalidatePath(path);
   return { ok: true, at: Date.now() };
 };
-const failed = (code: string, field?: string): ActionState => ({ ok: false, error: messageFor(code), field, at: Date.now() });
+const failed = (code: string, field?: string) => failWith(code, field);
 
 const uuid = z.uuid();
 const cidOf = (f: FormData) => {

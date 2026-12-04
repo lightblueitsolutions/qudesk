@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { AuditSection } from "@/components/settings/audit-section";
 import { LocationSection } from "@/components/settings/location-section";
 import { RolesSection } from "@/components/settings/roles-section";
+import { BookingLinksSection, CountersSection, DisplaysSection, HallsSection, PipelinesSection, ProvidersSection, TagsSection } from "@/components/settings/setup-sections";
+import { ShiftsSection } from "@/components/settings/shifts-section";
 import { StaffSection } from "@/components/settings/staff-section";
 import { SettingsSubNav } from "@/components/settings/sub-nav";
 import { WordsSection } from "@/components/settings/words-section";
@@ -37,6 +39,14 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   else if (section === "location") body = <LocationSection ctx={ctx} />;
   else if (section === "staff") body = <StaffSection ctx={ctx} page={page} q={one(sp.q).slice(0, 60)} />;
   else if (section === "roles") body = <RolesSection ctx={ctx} />;
+  else if (section === "halls") body = <HallsSection ctx={ctx} />;
+  else if (section === "counters") body = <CountersSection ctx={ctx} />;
+  else if (section === "pipelines") body = <PipelinesSection ctx={ctx} />;
+  else if (section === "providers") body = <ProvidersSection ctx={ctx} />;
+  else if (section === "shifts") body = <ShiftsSection ctx={ctx} week={one(sp.week) || null} />;
+  else if (section === "displays") body = <DisplaysSection ctx={ctx} checkedAt={new Date().getTime()} />;
+  else if (section === "booking-links") body = <BookingLinksSection ctx={ctx} />;
+  else if (section === "tags") body = <TagsSection ctx={ctx} />;
   else if (section === "words") body = <WordsSection ctx={ctx} scope={one(sp.scope) === "location" ? "location" : "organisation"} q={one(sp.q).slice(0, 40)} />;
   else if (section === "audit") {
     const day = (v: string, end = false) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T${end ? "23:59:59" : "00:00:00"}Z` : undefined);
