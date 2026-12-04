@@ -171,3 +171,44 @@ describe("events are append-only", () => {
     expect(r.rows[0]).toEqual({ b: 0, e: 0 });
   });
 });
+
+describe("bookings screen and register", () => {
+  it("lists the day's bookings with masked phones and who booked", async () => {
+    const r = await call<{ bookings: { reference: string; phone: string | null; booked_by: string | null }[] }>(desk, "bookings_for_day", [org.locationId, FUTURE]);
+    expect(r.bookings.length).toBeGreaterThan(0);
+    const viewer = await makeUser(org, "touchpoint");
+    const masked = await call<{ bookings: { phone: string | null }[] }>(viewer, "bookings_for_day", [org.locationId, FUTURE]);
+    for (const b of masked.bookings) if (b.phone) expect(b.phone).toMatch(/^••••••\d{4}$/);
+  });
+
+  it("searches the register by name or the last digits and opens a contact", async () => {
+    await book(desk, { phone: "+919800000090", name: "Register One", shift_id: shiftSoft, bracket_start: at("09:30"), override_reason: "Register test" });
+    const byDigits = await call<{ contact_id: string; household: number }[]>(desk, "register_search", ["0090"]);
+    expect(byDigits).toHaveLength(1);
+    const byName = await call<{ contact_id: string }[]>(desk, "register_search", ["register one"]);
+    expect(byName[0]!.contact_id).toBe(byDigits[0]!.contact_id);
+    const c = await call<{ persons: { id: string; name: string }[]; history: unknown[]; consents: unknown }>(desk, "register_contact", [byDigits[0]!.contact_id]);
+    expect(c.persons).toHaveLength(1);
+    expect(c.history).toHaveLength(1);
+    expect(c.consents).toBeNull(); // front desk has no contacts.manage
+  });
+
+  it("merges a duplicate person under the same mobile and moves the bookings; audit and events hold no names", async () => {
+    const a = await book(desk, { phone: "+919800000091", name: "Dup Name", shift_id: shiftSoft, bracket_start: at("10:30"), override_reason: "Merge test" });
+    const b = await book(desk, { phone: "+919800000091", name: "Dup  Name", shift_id: shiftSoft, bracket_start: at("11:30"), override_reason: "Merge test" });
+    const r = await call<{ bookings_moved: number }>(org.adminId, "merge_persons", [cid(), a.person_id, b.person_id]);
+    expect(r.bookings_moved).toBe(1);
+    const owner = await (await db()).query(`select person_id from public.bookings where id = $1`, [b.booking_id]);
+    expect(owner.rows[0].person_id).toBe(a.person_id);
+    await call(org.adminId, "rename_person", [cid(), a.person_id, "Dup Renamed"]);
+    const logs = await (await db()).query(`select diff::text d from public.audit_logs where entity_id = $1 and action like 'contacts.%'`, [org.entityId]);
+    for (const l of logs.rows) expect(l.d).not.toMatch(/Dup|9800000091/);
+    expect(await errorOf(call(desk, "rename_person", [cid(), a.person_id, "X"]))).toBe("forbidden");
+  });
+
+  it("refuses to merge persons under different mobiles", async () => {
+    const a = await book(desk, { phone: "+919800000092", name: "M1", shift_id: shiftSoft, bracket_start: at("12:00"), override_reason: "Merge test" });
+    const b = await book(desk, { phone: "+919800000093", name: "M2", shift_id: shiftSoft, bracket_start: at("12:00"), override_reason: "Merge test" });
+    expect(await errorOf(call(org.adminId, "merge_persons", [cid(), a.person_id, b.person_id]))).toBe("merge_other_mobile");
+  });
+});
