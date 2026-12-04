@@ -30,10 +30,23 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
-      # The CLI reads SUPABASE_DB_PASSWORD from the environment for every linked command.
-      - name: Link project
-        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+      # GitHub runners have no IPv6, so connect through the Supavisor session pooler
+      # (IPv4, port 5432) in Mumbai. The host prefix differs by project, so try each.
+      - name: Find the pooler
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null
+          pw=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""))')
+          for host in aws-0-ap-south-1 aws-1-ap-south-1; do
+            url="postgresql://postgres.${SUPABASE_PROJECT_REF}:${pw}@${host}.pooler.supabase.com:5432/postgres"
+            if psql "$url" -Atc "select 1" >/dev/null 2>&1; then
+              echo "::add-mask::$url"
+              echo "DB_URL=$url" >> "$GITHUB_ENV"
+              echo "Connected via $host"
+              exit 0
+            fi
+          done
+          echo "Could not reach the session pooler"; exit 1
       - name: Show pending migrations
-        run: supabase migration list --linked
+        run: supabase migration list --db-url "$DB_URL"
       - name: Push migrations and seed
-        run: supabase db push --linked --include-all --include-seed
+        run: supabase db push --db-url "$DB_URL" --include-all --include-seed
