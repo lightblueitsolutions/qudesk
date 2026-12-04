@@ -6,7 +6,7 @@ name: Migrate database
 on:
   push:
     branches: [main]
-    paths: ["supabase/migrations/**", "supabase/seed/**", "supabase/config.toml"]
+    paths: ["supabase/migrations/**", "supabase/seed/**", "supabase/config.toml", ".github/workflows/migrate.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -30,9 +30,10 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+      # The CLI reads SUPABASE_DB_PASSWORD from the environment for every linked command.
       - name: Link project
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
       - name: Show pending migrations
-        run: supabase migration list --password "$SUPABASE_DB_PASSWORD"
+        run: supabase migration list --linked
       - name: Push migrations and seed
-        run: supabase db push --include-all --include-seed --password "$SUPABASE_DB_PASSWORD"
+        run: supabase db push --linked --include-all --include-seed
