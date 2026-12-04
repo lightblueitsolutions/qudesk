@@ -1,0 +1,204 @@
+# QuDesk: data model, server actions, live updates, jobs, offline, messaging, printing, TV
+
+One shared Postgres database (Supabase). Every tenant table carries `entity_id`, has row-level security on, at least one policy, and an `(entity_id, …)` index, all in the migration that creates it. Branch-scoped tables also carry `location_id`. Table and column names below are the starting point; keep every key neutral (no industry nouns anywhere in the schema). Every table also has `created_at` and `updated_at` (trigger-set); soft-deletable tables have `deleted_at` with partial indexes that exclude deleted rows.
+
+## 1. Tables
+
+### 1.1 Platform and organisation
+
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `entities` | id, org_number (10-digit text, unique), slug (unique), name, country, default_time_zone, word_pack (always `generic` now), location_word, location_id_format, status (active/suspended), suspended_at | The organisation |
+| `plans` | id, name, price_per_location_month, currency, included_users, included_counters, included_displays | Platform data; amounts are data, none hard-coded |
+| `subscriptions` | entity_id, plan_id, status, started_at, ends_at |  |
+| `locations` | entity_id, location_code, name, time_zone, day_start_hour, token_start, address fields, country | Branch |
+| `users` | id (= auth user id), entity_id, username (unique, lower), full_name, email, phone, employee_id, role_id, status, force_password_reset, avatar_url, deactivated_at | One role per organisation |
+| `user_locations` | entity_id, user_id, location_id | Branch scope |
+| `user_counters` | entity_id, user_id, counter_id | Counter assignment |
+| `user_halls` | entity_id, user_id, hall_id | Queue operator scope |
+| `roles` | entity_id, name, tier, template_key |  |
+| `role_permissions` | entity_id, role_id, permission_key | Keys from the static catalogue |
+| `labels` | entity_id (null = platform), location_id (null = organisation), pack, key, language, singular, plural | Resolution order: platform → pack → organisation → location |
+| `settings` | entity_id, level, scope_id, key, value (jsonb), updated_by | Registry in `05-settings-registry.md` |
+| `audit_logs` | id, entity_id, actor_user_id, actor_display_name, action, resource_type, resource_id, diff (jsonb), ip_address, user_agent, prev_hash, hash, created_at | Append-only, enforced by trigger and revoked privileges |
+| `notifications` | entity_id, user_id, kind, body, read_at, expires_at | Staff notification centre |
+| `login_attempts`, `otp_codes`, `rate_limits` | – | Security support tables (server-only, no client access) |
+
+### 1.2 Branch structure
+
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `halls` | entity_id, location_id, name, seats, is_default |  |
+| `counters` | entity_id, location_id, name, number, type (front_desk/service/touchpoint/pipeline), default_hall_id, call_by (provider/operator/both), options (jsonb per registry), deleted_at | Type fixed after create; `number` is used by the voice fallback |
+| `queues` | entity_id, location_id, name | Own record |
+| `queue_counters` | entity_id, queue_id, counter_id | Exactly one service counter per queue in this build |
+| `providers` | entity_id, name, user_id (nullable), target_minutes, display_prefix | Organisation-wide |
+| `provider_locations` | entity_id, provider_id, location_id |  |
+| `shift_patterns` | entity_id, location_id, provider_id, counter_id, weekday, start_time, end_time, caps, overrun_minutes, valid_from, valid_to |  |
+| `shifts` | entity_id, location_id, provider_id, counter_id, queue_id, hall_id, business_date, starts_at, ends_at, prebook_cap, prebook_block, walkin_cap, walkin_block, online_cap, online_block, overrun_minutes, status (active/cancelled), cancel_reason | No overlap per counter or per provider (exclusion constraint) |
+| `closed_dates` | entity_id, location_id, date, reason |  |
+| `pipelines` | entity_id, location_id, name, capacity, on_done_queue_id (always null in this build), current_version |  |
+| `pipeline_versions` | entity_id, pipeline_id, version, created_at |  |
+| `pipeline_stages` | entity_id, pipeline_version_id, position (1 to 5), name, counter_id, is_done |  |
+| `pipeline_entry_counters` | entity_id, pipeline_id, counter_id |  |
+| `displays` | entity_id, location_id, name, layout, privacy, voice_languages, voice_repeat, hide_first_stage, secret_hash, paired_at, last_heartbeat_at | Device, not a user |
+| `display_counters` | entity_id, display_id, counter_id |  |
+| `display_pairings` | entity_id (null until confirmed), code_hash, expires_at, confirmed_display_id | Short-lived pairing codes |
+| `booking_links` | entity_id, location_id, provider_id (nullable), label, code (unique), active |  |
+| `short_links` | entity_id, location_id, code, destination_url, scans | QR on prints |
+| `tags` | entity_id, name, colour, deleted_at |  |
+| `messaging_connections` | entity_id, channel (sms/whatsapp), provider, encrypted_keys, sender_id, status, verified_at | Keys encrypted; never readable by the browser |
+| `message_templates` | entity_id, location_id (nullable), kind, language, body, provider_template_id |  |
+| `voice_clips` | entity_id (null = platform), language, clip_key, storage_path | Platform clips plus tenant uploads |
+
+### 1.3 People and the day
+
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `contacts` | entity_id, phone_e164 (unique per entity, nullable for anonymous), identity_removed_at | Shared across branches |
+| `persons` | entity_id, contact_id, name, is_anonymous, identity_removed_at | Many per contact. Name only. |
+| `consents` | entity_id, contact_id, given (bool), channel, source, recorded_by, created_at | Append-only history |
+| `bookings` | entity_id, location_id, person_id, shift_id, bracket_start, reference, source_kind (counter/link), source_counter_id, source_user_id, booking_link_id, no_mobile, status, outcome, moved_to_booking_id |  |
+| `visits` | entity_id, location_id, business_date, person_id (nullable), booking_id, token_series (main/D/P), token_number, headcount, outcome, checked_in_at, checked_out_at, checkout_kind, last_activity_at | Unique (location_id, business_date, token_series, token_number) |
+| `visit_tags` | entity_id, visit_id, tag_id |  |
+| `queue_entries` | entity_id, location_id, queue_id, visit_id, shift_id, sort_key, state, recall_count, moveback_cycles, label (returning/transferred/direct/null), entered_at, origin_checkin_at, last_called_at | State cached; rebuildable from events |
+| `pipeline_orders` | entity_id, location_id, pipeline_id, pipeline_version_id, visit_id, stage_position, opened_at, ready_at, collected_at | Cached; rebuildable |
+| `token_counters` | entity_id, location_id, business_date, series, last_number | Row-locked when issuing numbers |
+| `token_reservations` | entity_id, location_id, business_date, device_id, token_number, used_at | Offline numbers |
+| `outbox` | entity_id, location_id, kind, contact_id, visit_id, booking_id, channel, payload, status, attempts, send_after, sent_at, error | Automatic messages |
+| `daily_aggregates_*` | entity_id, location_id, business_date, dimension ids, counts and percentiles | Identity-free nightly totals |
+
+### 1.4 The event log
+
+`events` columns:
+
+- id
+- entity_id, location_id
+- occurred_at (server time)
+- client_occurred_at (device time, used for offline replays)
+- client_event_id (unique per entity, for idempotency)
+- kind
+- actor_user_id, device_id, counter_id
+- visit_id, booking_id, queue_entry_id, pipeline_order_id
+- reverses_event_id
+- reason
+- data (jsonb)
+
+Event kinds:
+
+- Booking: `booking.created`, `booking.cancelled`, `booking.moved`
+- Visit: `visit.checked_in`, `visit.walk_in`, `visit.direct`, `visit.otc`, `visit.headcount_set`, `visit.checked_out`
+- Queue: `queue.called`, `queue.recalled`, `queue.moved_back`, `queue.missed`, `queue.served`, `queue.transferred_out`, `queue.transferred_in`, `queue.returning`
+- Touchpoints and pipelines: `touch.tapped`, `order.created`, `order.stage_advanced`, `order.ready`, `order.collected`
+- Desk prompts: `prompt.shown`, `prompt.answered` (wait-gap, overrun, quieter bracket, last-visit guard)
+- Overrides: `cap.override`, `guard.override`, `call.out_of_order`, `no_mobile.used`
+- Corrections: `event.undone`, `event.corrected`
+- Other: `tag.set`, `tag.removed`, `message.sent`, `display.offline`, `display.online`
+
+Rules:
+
+- No UPDATE or DELETE on `events` for anyone, including the table owner. Enforced by a trigger and by revoked privileges.
+- Undo writes `event.undone` pointing at the original. Projections and reports ignore reversed events.
+- Indexes: (entity_id, location_id, occurred_at); (visit_id, occurred_at); (queue_entry_id); (counter_id, occurred_at); unique (entity_id, client_event_id).
+- Partition by month once the table passes about 20 million rows; design the indexes so partitioning needs no code change.
+- A projection rebuild function exists per projection (`queue_entries`, `pipeline_orders`, `visits` state) and a test proves rebuilding from events gives the cached values.
+
+### 1.5 Policies
+
+- **Read policies** compare `entity_id` with the token claim, wrapped as `(select ...)` so it is evaluated once per query. Location policies use `location_id = any (coalesce((select private.my_location_ids()), '{}'))`. Never call a function per row.
+- **No insert, update or delete policies** for signed-in users on business tables. Every write goes through a `security definer` function that, in one transaction:
+  1. pins `search_path`;
+  2. re-reads the caller's entity from the token;
+  3. checks the permission;
+  4. validates;
+  5. writes the event and the projections;
+  6. writes the outbox rows (if any);
+  7. audits;
+  8. broadcasts the realtime message.
+- **Display devices** read their feed only through a function that needs the device secret. The anon role can run only that function, the booking-link functions and sign-in helpers.
+- **Service role** is used only by scheduled jobs and the message sender, and those still filter by `entity_id`.
+- Location access is checked against the user's current branch assignments in the database (not stored in the token), so removing someone from a branch takes effect immediately.
+
+## 2. Server actions
+
+Screens never write tables. Each staff action is one database function call that checks, writes the event and projections, audits and returns the new state in one transaction. Every action takes a `client_event_id` (a UUID made by the screen), so a retried press is recorded once. Every input is validated with a Zod schema in the web layer and again in the database function.
+
+| Area | Actions |
+| --- | --- |
+| Booking | `book`, `cancel_booking`, `move_booking`, `bracket_fill` (read), `explain_bracket` (read) |
+| Arrival | `check_in`, `walk_in`, `overrun_check` (read, before the token), `set_headcount`, `checkout`, `reprint` |
+| Calling | `call_next`, `call_again`, `move_back_and_call_next`, `call_token` (manual), `direct_token` |
+| Moves | `mark_returning`, `transfer`, `last_visit_guard` (read), `answer_prompt` |
+| Touchpoint and pipeline | `tap`, `create_order`, `advance_order`, `collect_order`, `issue_otc_token` |
+| Corrections | `undo_event` (own event, 60 s), `correct_event` (manager, reason) |
+| Tags | `set_tag`, `remove_tag` |
+| Display (device) | `display_pair_start`, `display_pair_confirm` (admin), `display_feed`, `display_heartbeat` |
+| Booking link (public) | `link_meta`, `link_availability`, `link_request_code`, `link_verify_code`, `link_confirm` |
+| Setup | CRUD per setup record, `upload_shifts` (validate all rows, then save all or nothing), `copy_last_week`, `generate_shifts` |
+
+**Concurrency.** `call_next` locks the queue row (`select ... for update`) so two presses never call two people, and one person is never called by two counters. Token numbers come from the per-branch, per-day, per-series `token_counters` row updated in the same transaction.
+
+**Read functions per screen.** Prefer one database function that returns everything a screen needs over several separate table reads.
+
+## 3. Live updates
+
+- After each write, the database function broadcasts a small message on narrow Supabase Realtime channels: `queue:<queue_id>`, `hall:<hall_id>`, `counter:<counter_id>`, `display:<display_id>`, `location:<location_id>:frontdesk`. A message holds only the kind and ids, never names or phones.
+- Screens re-read their data from the server when a message arrives.
+- Every screen also re-reads every 15 seconds while visible, as a safety net. Displays re-read every 5 seconds.
+- Targets:
+  - an action reaches every affected screen in under 2 seconds;
+  - search-as-you-type answers in under 300 ms;
+  - check-in to printed token takes under 3 seconds;
+  - a TV recovers within 30 seconds of the network returning.
+
+## 4. Scheduled jobs (pg_cron; each safe to re-run)
+
+| Job | When | What |
+| --- | --- | --- |
+| Display health | Every minute | Marks displays offline after 5 minutes without a heartbeat; writes `display.offline`; notifies the branch manager |
+| Idle checkout | Every 5 minutes | Closes visits per the checkout rules with the last activity time |
+| Day-end sweep | Every minute, acting on each branch when its local time passes 23:59 | Closes open visits, marks no-shows, closes Missed, re-spaces queue keys |
+| Outbox sender | Every minute (host cron calling a protected route with a secret) | Sends due messages |
+| Shift generation | Nightly | Keeps shifts generated from patterns 12 weeks ahead |
+| Token reservations | At each branch's day start | Clears yesterday's reservations |
+| Retention | Nightly | Removes identity per the privacy rules |
+| Audit chain check | Nightly | Verifies the hash chain and alerts the platform on a break |
+| Daily aggregates | Nightly | Identity-free daily totals per provider, counter, bracket and hour |
+| Notification expiry | Nightly | Deletes notifications older than 90 days; outbox rows older than 90 days |
+
+## 5. Offline check-in at the front desk
+
+The front desk keeps working through a short internet outage; every other screen needs the connection.
+
+- The front desk screen is an installable web app with a service worker that caches its shell.
+- Each front desk device holds 5 reserved token numbers for today, topped up whenever it is online.
+- **While offline**, a simple form takes name, mobile, provider and headcount, issues a reserved number and prints the token from a local template. The check-ins are kept in the device's IndexedDB.
+- **When back online**, they are sent one at a time with their `client_event_id` and the real arrival time (`client_occurred_at`), so waits are measured correctly and nothing is recorded twice.
+- These replays are checked in anyway but listed for a manager to review, labelled "Checked in offline":
+  - a replay that may duplicate a check-in made meanwhile (same mobile at the branch within 2 hours);
+  - a replay that passed a hard cap.
+- Replays from an earlier business day are refused and shown on the desk, so staff can check the person in again.
+
+## 6. Messaging adapter
+
+- One interface: `send({channel, to, templateKind, language, variables}) -> {ok, providerMessageId | error}`. Two implementations: one DLT-compliant Indian SMS provider (builder picks one and logs it) and the Meta WhatsApp Cloud API. No connection means "not sent: no connection", and the flow carries on.
+- Automatic messages are written to `outbox` in the same transaction as the event that causes them.
+- The sender takes due rows with `for update skip locked`. Before sending it checks the connection, the consent, quiet hours (9 PM to 8 AM; one-time codes ignore quiet hours) and the once-per-kind rule (a unique index on kind and visit, or kind and booking). It retries up to 3 times with backoff, and drops a message not sent within 24 hours.
+- Provider keys are encrypted with a key held only in the host's environment. Only the sender and the connection test decrypt them.
+- **wa.me links** are built in the browser as `https://wa.me/<digits>?text=<url-encoded template>` and need no connection.
+- **Booking-link codes**: 6 digits from a cryptographic source, hashed, 10 minutes, 3 tries, at most 3 sends per mobile per 15 minutes.
+- **Staff notifications** go through a separate dispatcher (in-app always; email, push, SMS, WhatsApp when configured) using `Promise.allSettled`, so a failed send never breaks the action that triggered it.
+
+## 7. Printing
+
+- `/print/token/<visit>` and `/print/slip/<order>` render a self-contained 80 mm HTML page, with the QR drawn server-side as SVG. The page calls `window.print()` on load and closes.
+- Counter PCs run Chrome with `--kiosk-printing` and the thermal printer set as default, so printing has no dialog. `docs/runbook.md` gives the exact shortcut setup for a counter PC.
+- Any 80 mm USB or network ESC/POS thermal printer with an operating system driver works.
+- The offline print template is a local copy of the token template held by the service worker.
+
+## 8. The TV app and voice
+
+- **The display is a web page** (`/tv`) that works in any modern browser on a TV, a mini PC or a stick.
+- **Android TV wrapper.** A one-activity Kotlin WebView app that opens `/tv` full screen, keeps the screen on, starts on boot, reloads when the network returns, and allows audio without a tap. It is distributed as a signed APK for sideloading and has no logic of its own. It lives in `apps/tv-android/` in the same repository.
+- **Voice clips** are static audio files per language: numbers 1 to 999, "Token number", "please go to", "Recall", the D and P letters, and "counter" for the numbered fallback. They are generated once with a neural text-to-speech service and checked by a native speaker of each language; a sample of 20 clips is enough to approve a voice. Clips are served from storage, and the display preloads them. An organisation can upload its own recording for any clip, including one clip per counter name.
+- **Playback** joins clips in order: "Token number" + "23" + "please go to" + "Desk 2". It plays once per enabled language, and calls are queued so they never overlap.

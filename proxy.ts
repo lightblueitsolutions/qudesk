@@ -1,0 +1,61 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+/**
+ * Runs before every page request: sets the security headers (07 §3.11).
+ * Phase 1 adds the session check here (checked once per request, not again in pages).
+ *
+ * CSP: scripts need this request's nonce; inline style attributes are allowed through
+ * style-src-attr only (React style props), never inline <style> without the nonce.
+ * frame-ancestors 'none' everywhere except /tv, which runs inside the QuDesk TV app.
+ */
+export function proxy(request: NextRequest) {
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const isDev = process.env.NODE_ENV === "development";
+  const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const supabaseWs = supabase.replace(/^https:/, "wss:");
+  const isTv = request.nextUrl.pathname.startsWith("/tv");
+  // Only upgrade when served over HTTPS (always on Vercel); a local http server would break.
+  const isHttps = (request.headers.get("x-forwarded-proto") ?? request.nextUrl.protocol.replace(":", "")) === "https";
+
+  const csp = [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
+    `style-src 'self' 'nonce-${nonce}'${isDev ? " 'unsafe-inline'" : ""}`,
+    "style-src-attr 'unsafe-inline'",
+    `img-src 'self' blob: data: ${supabase}`.trim(),
+    `media-src 'self' blob: ${supabase}`.trim(),
+    "font-src 'self'",
+    `connect-src 'self' ${supabase} ${supabaseWs}`.trim(),
+    "frame-src https://challenges.cloudflare.com",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    isTv ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
+    isHttps ? "upgrade-insecure-requests" : "",
+  ].filter(Boolean).join("; ");
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", csp);
+
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set("Content-Security-Policy", csp);
+  response.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+  if (!isTv) response.headers.set("X-Frame-Options", "DENY");
+  return response;
+}
+
+export const config = {
+  matcher: [
+    {
+      source: "/((?!_next/static|_next/image|brand/|favicon.ico).*)",
+      missing: [
+        { type: "header", key: "next-router-prefetch" },
+        { type: "header", key: "purpose", value: "prefetch" },
+      ],
+    },
+  ],
+};

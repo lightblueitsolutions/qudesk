@@ -1,0 +1,70 @@
+QUDESK: PROJECT GOAL
+
+Build QuDesk, a multi-tenant SaaS that any walk-in business rents by the month to run the flow of visitors through its branches, and ship it complete, secure and ready for its first paying tenant in one build.
+
+
+1. WHAT QUDESK IS
+
+QuDesk runs a visitor's whole day at a branch: booking (at the desk or through public booking links), check-in and walk-ins, token numbers, calling visitors to a counter with a TV and spoken announcements, extra stops after the main service, multi-stage jobs the visitor waits on until they are ready for pickup, and checkout. It measures how long every step takes and where every visitor goes next, and turns that into reports an owner can read remotely.
+
+It is horizontal. It serves any business that moves people, or the jobs they bring, through sequential stages at a physical site: bank branches, government offices, telecom and utility service centres, car service centres, salons, passport and visa centres, retail service and returns desks, and similar walk-in operations. No industry is built into the product. Every organisation names things in its own words.
+
+
+2. THE PROBLEM
+
+- Owners of multi-branch businesses manage remotely and cannot see who waited too long, which staff member cut corners, or where visitors went after the main service.
+- Rushes are invisible until they happen; the desk books people into half-hours that are already going to be packed.
+- Providers overrun and queues drift apart, and nobody moves anyone until people complain.
+- Onward visits to a second counter, an add-on service or a collection point decide whether a branch is profitable, and almost nobody measures them.
+- Generic token apps print a number and show a TV. They give no journey data and no staff accountability.
+
+
+3. WHAT THE BUYER PAYS FOR
+
+1. Journey data: for each provider, what share of their visitors went on to each other counter and pipeline at the branch (the onward-visits report).
+2. Staff discipline seen remotely: who books without a mobile number, overrides limits, undoes actions, calls out of order or ignores warnings.
+3. A calmer day: a forecast of how full each half hour will be, prompts before a provider overruns or queues drift apart, and a waiting-area TV that shows who is next.
+
+The TV and calling are expected by every buyer and must be excellent, but they are not the selling point.
+
+
+4. HOW IT WORKS IN ONE PARAGRAPH
+
+Every branch is built from five counter types that the tenant creates and names: front desk (books, checks in, checks out), service counter (one provider serving one queue, driven by a single Call Next button), touchpoint (a counter that logs a visit with one tap), pipeline (a job moving through 2 to 5 named stages until Ready), and display (a paired TV that shows and speaks calls). Every action is written once to an append-only event log, and every queue position, timing and report is derived from it. Words like "provider", "visitor" and "token" are labels each tenant can rename, so the same engine serves a bank, an office or a salon with no code change.
+
+
+5. WHAT "DONE" MEANS
+
+The build is done when all of the following are true:
+
+- Everything in the project's context files is built and every acceptance check in the build phases passes in CI and on production.
+- A new organisation in any industry can be onboarded, rename every visible word, set up a branch and run a full day with no code change.
+- Organisation A can never read or write a row of organisation B, proven by generated tests over every table and every role.
+- Every figure in every report can be recomputed by hand from the event log of the demo worked day.
+- An action at one counter reaches every affected screen and the TV in under 2 seconds; check-in to printed token takes under 3 seconds; screens stay under 500 ms at the 95th percentile with a realistic load.
+- The front desk keeps issuing tokens through a short internet outage and replays them correctly.
+- An owner can read the day on a phone, remotely, without asking anyone.
+- Backups, point-in-time recovery and a recorded restore drill are in place, and the demo worked day has been run on production with a synthetic demo organisation.
+
+
+6. HARD CONSTRAINTS
+
+- One build. Everything in scope ships together before the first paying tenant. The phases are build order only, never releases.
+- Industry-neutral. Only the generic word pack ships. No industry-specific word packs, seed data, examples or demo tenants. The demo tenant is a generic customer service centre with synthetic data.
+- Security first. Tenant isolation is enforced in the database. If something cannot be built securely, it is not built.
+- A visitor record is a name and a mobile number, nothing more.
+- wa.me links and printing work for every tenant for free. SMS and WhatsApp API are optional connections each tenant sets up and pays for. No email to visitors.
+- Forecasts and prompts advise; only the hard caps a tenant sets refuse an action.
+- The tenant customisation list is final. Anything not on it is fixed behaviour.
+- Stack: Next.js and TypeScript on Vercel (Mumbai region), Supabase (Postgres, Auth, Realtime, Storage, pg_cron) in Mumbai. Privacy follows India's DPDP Act 2023.
+- QuDesk never takes payments, never bills visitors and never records what happened inside a service. It records only where and when.
+
+
+7. OUT OF SCOPE FOR THIS BUILD (KEPT CHEAP TO ADD LATER)
+
+Pooled service (one queue served by several counters), a pipeline handing jobs into a queue, a self-service kiosk, fixed appointment time slots, multi-day jobs, per-visit feedback QR codes, visitor self-cancel through a link, and email to visitors.
+
+
+8. HOW THE BUILD RUNS
+
+The product owner has approved the specification and will not be available during the build. The builder decides wherever the files are silent, using the principles in the context files, records every decision in the repository's decision log, and keeps going. Only items that need the owner's accounts, money, legal sign-off or production approval wait for the owner, and those are listed at the start so they can be prepared early.

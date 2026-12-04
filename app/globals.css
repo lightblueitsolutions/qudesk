@@ -1,0 +1,169 @@
+@import "tailwindcss";
+@import "./styles/ds/tokens.css";
+@import "./styles/ds/bundle.css";
+@import "./styles/qudesk.css";
+
+/* Dark theme is chosen by data-theme on <html>, rendered by the server (no flash). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * Tailwind is limited to the design tokens: the defaults are removed so off-system
+ * colours, sizes and radii cannot be used (ux-spec §14.2).
+ */
+@theme inline {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-page: var(--surface-page);
+  --color-surface: var(--surface);
+  --color-raised: var(--surface-raised);
+  --color-sunken: var(--surface-sunken);
+  --color-hover: var(--surface-hover);
+  --color-selected: var(--surface-selected);
+  --color-inverse: var(--surface-inverse);
+  --color-tv: var(--surface-tv);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-line-control: var(--border-control);
+  --color-focus: var(--focus-ring);
+  --color-ink: var(--text);
+  --color-ink-2: var(--text-secondary);
+  --color-ink-3: var(--text-muted);
+  --color-ink-4: var(--text-disabled);
+  --color-ink-inverse: var(--text-inverse);
+  --color-on-brand: var(--text-on-brand);
+  --color-tv-ink: var(--text-tv);
+  --color-tv-muted: var(--text-tv-muted);
+  --color-brand: var(--tenant-brand);
+  --color-brand-hover: var(--tenant-brand-hover);
+  --color-brand-subtle: var(--tenant-brand-subtle);
+  --color-brand-text: var(--tenant-brand-text);
+  --color-qd: var(--qd-brand);
+  --color-ok: var(--success);
+  --color-ok-bg: var(--success-subtle);
+  --color-warn: var(--warning);
+  --color-warn-bg: var(--warning-subtle);
+  --color-bad: var(--danger);
+  --color-bad-bg: var(--danger-subtle);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-subtle);
+  --color-link-ok: var(--link-ok);
+  --color-link-warn: var(--link-warn);
+  --color-link-down: var(--link-down);
+  --color-fill-green: var(--fill-green);
+  --color-fill-blue: var(--fill-blue);
+  --color-fill-amber: var(--fill-amber);
+  --color-fill-red: var(--fill-red);
+  --color-fill-black: var(--fill-black);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-grid: var(--chart-grid);
+
+  --spacing: 4px;
+  --spacing-sb: var(--sb-width);
+  --spacing-rail: var(--sb-rail);
+  --spacing-top: var(--topbar);
+  --spacing-side: var(--side-col);
+  --spacing-subnav: var(--subnav);
+
+  --font-*: initial;
+  --font-sans: var(--font-public-sans), "Public Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-display: var(--font-manrope), "Manrope", var(--font-public-sans), system-ui, sans-serif;
+  --font-ml: "Noto Sans Malayalam", var(--font-public-sans), system-ui, sans-serif;
+
+  /* Type scale (ux-spec §2.7). The only sizes allowed. */
+  --text-*: initial;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-small: 13px;
+  --text-small--line-height: 18px;
+  --text-table: 14px;
+  --text-table--line-height: 20px;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-counter: 16px;
+  --text-counter--line-height: 24px;
+  --text-h3: 15px;
+  --text-h3--line-height: 22px;
+  --text-h2: 17px;
+  --text-h2--line-height: 24px;
+  --text-h1: 18px;
+  --text-h1--line-height: 24px;
+  --text-fig-s: 18px;
+  --text-fig-s--line-height: 24px;
+  --text-fig-m: 26px;
+  --text-fig-m--line-height: 32px;
+  --text-fig-l: 32px;
+  --text-fig-l--line-height: 38px;
+  --text-ref: 40px;
+  --text-ref--line-height: 46px;
+  --text-token: clamp(64px, 9vw, 112px);
+  --text-token--line-height: 1;
+  --text-token-xl: 120px;
+  --text-token-xl--line-height: 1;
+
+  --radius-*: initial;
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --radius-dialog: 12px;
+  --radius-full: 9999px;
+
+  --shadow-*: initial;
+  --shadow-menu: var(--shadow-2);
+  --shadow-dialog: var(--shadow-3);
+  --shadow-toast: var(--shadow-2);
+
+  --breakpoint-*: initial;
+  --breakpoint-phone-lg: 420px;
+  --breakpoint-tablet: 768px;
+  --breakpoint-narrow: 1024px;
+  --breakpoint-mid: 1100px;
+  --breakpoint-desktop: 1280px;
+
+  --animate-spin-once: spin-once 600ms linear;
+  @keyframes spin-once {
+    to { transform: rotate(360deg); }
+  }
+  --animate-flash: flash var(--m-flash) ease-out;
+  @keyframes flash {
+    from { background-color: var(--tenant-brand-subtle); }
+    to { background-color: transparent; }
+  }
+}
+
+@utility figures {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--surface-page);
+    color: var(--text);
+    font-family: var(--font-public-sans), "Public Sans", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 22px;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}

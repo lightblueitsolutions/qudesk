@@ -1,0 +1,142 @@
+# QuDesk: roles, permissions, screens and reports
+
+Each user holds one role; the role says **what** they may do, and their counter and hall assignments say **where**. Because the platform standards allow one role per user, "front desk with queue control" is its own role rather than an add-on. In a small branch the front desk person is also the queue operator, so that combined role will be the common one.
+
+## 1. Template roles
+
+Organisations copy a template and rename or adjust its permissions. Tier 1 cannot be copied or changed. Role names shown to the tenant use the tenant's location word ("Branch manager", "Store manager").
+
+| Role (template key) | Tier | What it can do | Usual counter |
+| --- | --- | --- | --- |
+| Org super-admin (`org_admin`) | 1 | Everything in the organisation, all branches, audit log | None |
+| Branch manager (`branch_manager`) | 2 | Settings, shifts, caps, users, displays, words and reports for assigned branches; corrections after the undo window | None |
+| Front desk (`front_desk`) | 2 | Book, check in, walk-in, checkout, reprint, tags | Front desk |
+| Front desk with queue control (`front_desk_queue`) | 2 | Front desk, plus call, recall, move back, missed list, transfer, returning label, prompts, for their halls | Front desk or hall desk |
+| Provider (`provider`) | 2 | Own counter only: Call Next, Call Again, move back, direct token, tags, message operators, own stats | Their service counter |
+| Touchpoint staff (`touchpoint`) | 2 | Tap a token, reprint (if the counter allows), book a future token (if the counter allows) | Touchpoint counters |
+| Pipeline entry (`pipeline_entry`) | 2 | Find a token, create an order, issue a P-series token | Pipeline entry counter |
+| Pipeline stage (`pipeline_stage`) | 2 | Advance stages (Start, Ready), Collected, reprint the pickup slip | Pipeline stage counter |
+| Viewer (`viewer`) | 2 | Reports and live view, read-only, no names or phones | None |
+| Platform super-admin | 0 | Onboarding, suspension, plans, support access (audited) | Platform console |
+
+## 2. Permission catalogue (static in code)
+
+```
+bookings.view  bookings.create  bookings.edit  bookings.cancel  bookings.no_mobile
+visits.view  visits.create (check-in)  visits.walk_in  visits.checkout  visits.reprint
+calls.create (Call Next on own counter)
+calls.manage (call any token in own halls, recall, move back, missed)
+calls.out_of_order
+transfers.create  returning.create  direct_tokens.create
+touches.create
+orders.create  orders.advance  orders.otc_token
+tags.assign  tags.manage
+caps.override (soft-block reasons)
+events.correct (after the undo window)
+contacts.view (names)  contacts.phone_full (full mobile; without it the last 4 digits)
+contacts.manage (merge, edit, data requests)
+shifts.manage  counters.manage  halls.manage  pipelines.manage  displays.manage
+users.manage  roles.manage  settings.manage  labels.manage
+booking_links.manage  messaging.manage
+live.view  reports.view  reports.export  audit.view  audit.export  privacy.manage
+```
+
+- The org super-admin holds every permission by definition; its permissions are not stored as rows and are bypassed at the check layer.
+- Each server action names the permission it needs, and the database function checks it again.
+- Standard verbs: `.view .create .edit .delete .approve .export .manage`.
+
+## 3. Access matrix
+
+✓ = yes, own = own counter only, halls = halls they operate, – = no.
+
+| Capability | Front desk | Front desk + queue | Provider | Touchpoint | Pipeline entry | Pipeline stage | Branch manager | Viewer |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Book a token | ✓ | ✓ | – | counter option | – | – | ✓ | – |
+| Check in, walk-in | ✓ | ✓ | – | – | – | – | ✓ | – |
+| Call Next, Call Again | – | halls | own | – | – | – | ✓ | – |
+| Call out of order | – | halls | per user (#58) | – | – | – | ✓ | – |
+| Transfer, returning | – | halls | – | – | – | – | ✓ | – |
+| Direct token | – | – | own | – | – | – | – | – |
+| Tap a token | – | – | – | own | – | – | – | – |
+| Create or advance a pipeline order | – | – | – | – | own | own | ✓ | – |
+| Issue P-series token | – | – | – | – | own | – | ✓ | – |
+| See names | ✓ | ✓ | own queue | ✓ | ✓ | ✓ | ✓ | – |
+| See the full mobile | ✓ | ✓ | – | last 4 | last 4 | last 4 | ✓ | – |
+| Checkout, reprint | ✓ | ✓ | – | reprint if allowed | – | slip | ✓ | – |
+| Hall occupancy | ✓ | ✓ | if on (#16) | – | – | – | ✓ | ✓ |
+| Reports | – | – | own stats | – | – | – | ✓ | ✓ (no names) |
+| Settings | – | – | – | – | – | – | branch | – |
+
+CI tests prove each template role can call exactly the actions in its row (`07-platform-standards.md`).
+
+## 4. Screens
+
+| Screen | Who | What it shows | The one big action |
+| --- | --- | --- | --- |
+| Front desk | Front desk (+ queue) | Tabs, search, Book Token, walk-in, token screen, live strip, provider messages | Check in |
+| Hall desk | Front desk + queue | Each provider's queue in its halls as columns, the wait-gap and overrun prompts, missed list, occupancy seat map | Call for a provider, or Move |
+| Provider | Provider | Current token, the state-driven big button, side panel, stats strip, overrun banner, pressure alert, message operators | Call Next / Call Again / Move back and call next |
+| Touchpoint | Touchpoint staff | An always-focused search box over today's checked-in tokens; today's taps at this counter | Tap (Enter) |
+| Pipeline entry | Pipeline entry | Search, the visit trail and last visits (if allowed), today's orders | Send to {pipeline} |
+| Pipeline stage | Pipeline stage | Orders first in, first out, stopwatch, Ready list with Collected | Start / Move to {next stage} / Ready |
+| Display (TV) | Device | Layout, voice | None |
+| Live view | Manager, owner, viewer | Every hall's occupancy, each provider's queue length, median, projected finish, prompts raised today | None (read-only) |
+| Reports | Manager, owner, viewer | Section 5 | Export |
+| Settings | Manager, owner | Location, halls, counters, pipelines, users, roles, providers, shifts, displays, words, booking links, messaging, prints, tags, privacy, audit | Save |
+| Booking link (public) | Visitor | Booking flow | Confirm |
+| Platform console | Tier 0 | Organisations, onboarding, suspension, plans, usage | None |
+
+**Every screen:**
+
+- refreshes live (realtime plus a 15-second safety re-read);
+- shows the branch clock;
+- has the Refresh button;
+- works on a 1366 x 768 counter PC and on a 10-inch tablet.
+
+The provider screen and the touchpoint screen must also work on a phone held in one hand.
+
+**Counter UX rules**
+
+- One big centred action per screen. Secondary actions are smaller and placed to the side.
+- The dangerous click (skip, move back, missed) is never the big button by default.
+- Every state change shows a 60-second Undo to the person who made it.
+- Keyboard-first where staff type: search fields auto-focus; Enter performs the big action.
+- No modal asks "Are you sure?" for normal actions; Undo replaces confirmation. Only irreversible admin actions (data removal, unpairing, role changes) confirm.
+- Every screen must be explainable on a one-page SOP for a front-desk employee.
+
+## 5. Reports
+
+Every report is a query over the event log, filterable by branch, provider, counter, user, date range, weekday and hour. The first two carry most of the business value.
+
+| # | Report | Question it answers | Main figures |
+| --- | --- | --- | --- |
+| 1 | Onward visits (capture) | Of each provider's visitors, what share reach each touchpoint and pipeline, or any combination? | Per provider: visits served, % reaching each touchpoint and pipeline, % reaching any, trend vs previous period |
+| 2 | Data discipline (the remote-owner report) | Who cuts corners? | Per user: no-mobile bookings, soft-block overrides, undos, out-of-order calls, guard overrides, corrections, same-day bookings refused by the buffer |
+| 3 | Booking mix | How do people arrive? | Pre-book vs walk-in vs direct vs booking link vs P-series, count and %, per provider and day |
+| 4 | Booking lead time | How far ahead do people book? | Distribution in days and hours |
+| 5 | Arrival vs chosen bracket | Do booked visitors come when they said? | % inside their bracket, median drift in minutes (early or late) |
+| 6 | Service time | How long does each provider take? | Median and mean per provider, per day, per weekday; today vs 30 days; vs target |
+| 7 | Wait time | How long do people wait? | Check-in to first call, per provider and hour; median and 90th percentile |
+| 8 | Turnaround | How long is the whole visit? | Check-in to checkout per visit |
+| 9 | Pipeline stages | How fast is each pipeline? | Order to start, start to ready, total; fastest, slowest, busiest hour; ready to collected where tapped |
+| 10 | Lost visits | Who did we lose? | No-shows, declined another provider, missed, walked out, per provider and day |
+| 11 | Bookings by source | Which channel brings people? | Bookings and show-ups per counter, user and booking-link label |
+| 12 | Peak heat map | When is it busy? | Check-ins by weekday x hour |
+| 13 | Transfers | Are transfers working, and is the guard ignored? | Transfers per provider (from and to), prompt offers and acceptances, guard warnings overridden, by user |
+| 14 | Display uptime | Are the TVs alive? | Offline minutes per TV per day |
+| 15 | Bracket forecast vs actual | How far can the rush forecast be trusted? | Predicted fill vs actual load per bracket; mean absolute error per provider over time |
+| 16 | Walked out | Who left without being served? | Count, wait before leaving, provider, hour |
+
+### 5.1 Metric rules
+
+- **Service time** = from the last call of a token to the next Call Next on that counter. If there is no next call within 60 minutes, the service runs to the provider's end of shift and is excluded as open-ended. Low-confidence and undone services are excluded.
+- **Medians lead, means follow.** One forgotten click at lunch turns a 12-minute mean into 25 minutes; the median barely moves. Every time figure shows the median first.
+- **Exclusions from averages:** services under 30 seconds, services over 4 times the provider's 30-day median, low-confidence services, incomplete visits and Missed tokens.
+- **Wait** runs from check-in, return or transfer-in to the first call at that counter.
+- **Onward-visit credit.** A touchpoint tap or pipeline order counts toward the last provider who served that visit before it, once per counter per visit. Taps before any service are counted as "before service", not credited.
+- "Faster on a particular day" is the weekday split of report 6, not a separate report.
+- **Periods:** today, 7 days, 4 weeks, 3 months, or a custom range up to 370 days. Weeks start on Monday.
+- **Exports:** CSV of any report table. Exports never include mobile numbers. Each export is audited.
+- **Owner summary.** A one-page Today view under Reports shows visits, median wait, median service per provider, hall peak occupancy, walked out, and the top 3 discipline flags. It is built for a phone screen, because the owner reads it remotely.
+- **Speed.** Report figures are computed from events. If a long-range report is slow, add nightly identity-free daily aggregate tables, which also keep history after a person's identity is removed.
+- **Branch comparison.** Every report can be grouped by branch, because keys are neutral and identical across branches. The owner compares branch against branch on the same metric definitions.

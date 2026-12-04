@@ -1,0 +1,336 @@
+/* QuDesk — generated from tokens.json */
+/* Vendored from the QuDesk design system. Only change: @font-face rules removed, because the
+   same font files are self-hosted through next/font in app/fonts.ts. */
+:root, [data-theme="light"] {
+  --qd-indigo-50: #eef2ff; /* QuDesk indigo scale. Lightest tint: selected-row wash and heat-map floor in light theme. */
+  --qd-indigo-100: #e0e7ff; /* Tint for brand-subtle fills in light theme; heat-map step 2. */
+  --qd-indigo-200: #c7d2fe; /* Heat-map step 3; borders of brand-subtle chips in light theme. */
+  --qd-indigo-300: #a5b4fc; /* The 'Qu' of the reversed wordmark on dark grounds; focus ring in dark theme. */
+  --qd-indigo-400: #818cf8; /* Indigo step 400: chart series in dark theme; illustrations on dark grounds. */
+  --qd-indigo-500: #6366f1; /* Heat-map step 5; hover of brand fill in dark theme. */
+  --qd-indigo-600: #4f46e5; /* QuDesk Indigo — THE brand colour. Logo tile, wordmark 'Qu', Powered-by mark, default primary action. */
+  --qd-indigo-700: #4338ca; /* Hover/pressed of brand fill in light theme; brand-coloured text on white. */
+  --qd-indigo-800: #3730a3; /* Pressed brand fill; heat-map step 7. */
+  --qd-indigo-900: #312e81; /* Heat-map ceiling; deep brand panels in marketing-free admin headers. */
+  --qd-indigo-950: #1e1b4b; /* Brand-subtle fill in dark theme. */
+  --neutral-0: #ffffff; /* Pure white. Text on brand and on dark status fills; logo knockouts. */
+  --neutral-50: #f8fafc; /* Neutral scale (cool slate). Hover wash on white surfaces. */
+  --neutral-100: #f1f5f9; /* Neutral scale step. */
+  --neutral-200: #e2e8f0; /* Neutral scale step: hairlines in light theme. */
+  --neutral-300: #cbd5e1; /* Neutral scale step: strong dividers in light theme. */
+  --neutral-400: #94a3b8; /* Neutral scale step: disabled text in light theme. */
+  --neutral-500: #64748b; /* Neutral scale step. */
+  --neutral-600: #475569; /* Neutral scale step: secondary text in light theme. */
+  --neutral-700: #334155; /* Neutral scale step. */
+  --neutral-800: #1e293b; /* Neutral scale step. */
+  --neutral-900: #0f172a; /* QuDesk Ink — the wordmark 'Desk', primary text in light theme. */
+  --neutral-950: #020617; /* Deepest neutral. */
+  --surface-page: #f3f5f9; /* App background behind panels and the side navigation's content area. */
+  --surface: #ffffff; /* Panels, cards, tables, the top bar and side navigation. */
+  --surface-raised: #ffffff; /* Menus, popovers, dialogs; always paired with shadow-2 or shadow-3. */
+  --surface-sunken: #eef1f6; /* Table headers, read-only fields, the waiting-room preview well. */
+  --surface-hover: #f5f7fb; /* Row and nav-item hover. */
+  --surface-selected: #eef2ff; /* Selected row / active nav item background (with tenant-brand-text). */
+  --surface-inverse: #0f172a; /* Tooltips and the press-feedback toast. */
+  --surface-tv: #0b1220; /* Waiting-room screens and ready boards — always dark, both themes, for reading across a room. */
+  --border: #e2e8f0; /* Hairline dividers between rows, around cards and panels. Decorative only. */
+  --border-strong: #cbd5e1; /* Section dividers, table outer frame, kanban column edges. */
+  --border-control: #7d889c; /* Borders of inputs, selects, checkboxes, secondary buttons (≥3:1 on surface). */
+  --focus-ring: #4f46e5; /* The 3px keyboard focus ring on every control; ≥3:1 on surface and surface-page. */
+  --text: #0f172a; /* Primary text on surface, surface-page, surface-sunken, surface-raised. */
+  --text-secondary: #475569; /* Secondary text, table cells of lower importance, field help on surface. */
+  --text-muted: #5f6b80; /* Captions, timestamps, placeholder text on surface and surface-page. */
+  --text-disabled: #94a3b8; /* Disabled control labels (exempt from contrast minimums). */
+  --text-inverse: #f8fafc; /* Text on surface-inverse. */
+  --text-on-brand: #ffffff; /* Text and icons on tenant-brand and tenant-brand-hover fills. */
+  --text-on-qd-brand: #ffffff; /* Text and the logo mark on qd-brand fills (both themes). */
+  --text-tv: #f8fafc; /* Ticket numbers and text on surface-tv. */
+  --text-tv-muted: #94a3b8; /* Labels and secondary lines on surface-tv (counter names, 'Now serving'). */
+  --qd-brand: var(--qd-indigo-600); /* QuDesk's own colour: logo, Powered-by mark, sign-in page. Never replaced by a tenant colour. */
+  --tenant-brand: #4f46e5; /* Primary actions and active navigation. DEFAULTS to QuDesk indigo; replaced at runtime by the tenant's brand colour. */
+  --tenant-brand-hover: #4338ca; /* Hover/pressed of tenant-brand fills. */
+  --tenant-brand-subtle: #eef2ff; /* Tinted fills: selected rows, active nav item, brand chips. */
+  --tenant-brand-text: #4338ca; /* Brand-coloured text and links on surface and tenant-brand-subtle. */
+  --band-1: #15803d; /* Wait band 1 (default under 10 min). Pill fill; text on it is on-band-1. */
+  --on-band-1: #ffffff; /* Text on band-1. */
+  --band-2: #f59e0b; /* Wait band 2 (default 10–30 min). Pill fill; text on it is on-band-2 (dark). */
+  --on-band-2: #1c1406; /* Text on band-2. */
+  --band-3: #991b1b; /* Wait band 3 (default 30–60 min), dark red. Pill fill; text on it is on-band-3. */
+  --on-band-3: #ffffff; /* Text on band-3. */
+  --band-4: #09090b; /* Wait band 4 (default over 60 min), black. Pill fill; text on it is on-band-4. */
+  --on-band-4: #ffffff; /* Text on band-4. */
+  --band-4-edge: #09090b; /* Outline of band-4 pills so black stays visible on dark surfaces. */
+  --success: #15803d; /* Success text and icons on surface (e.g. 'Recorded'). */
+  --success-subtle: #ecfdf3; /* Success message background (with success text). */
+  --warning: #b45309; /* Warning text and icons on surface. */
+  --warning-subtle: #fff7e6; /* Warning message background (with warning text). */
+  --danger: #b91c1c; /* Error text, destructive actions, invalid field borders on surface. */
+  --danger-subtle: #fef2f2; /* Error message background (with danger text). */
+  --info: #1d4ed8; /* Informational text and icons on surface. */
+  --info-subtle: #eff6ff; /* Information message background (with info text). */
+  --link-ok: #16a34a; /* Screen link dot: online. Always paired with the word 'Online'. */
+  --link-warn: #b45309; /* Screen link dot: unstable / reconnecting (amber). */
+  --link-down: #dc2626; /* Screen link dot: offline (red). */
+  --alert-red: #dc2626; /* Default colour of the 'Taking too long' alert button (white text). */
+  --alert-blue: #2563eb; /* Default colour of the 'Help needed' alert button (white text). */
+  --chart-1: #4f46e5; /* Chart series 1 (this location / primary series). */
+  --chart-2: #0891b2; /* Chart series 2 (comparison location). */
+  --chart-3: #c026d3; /* Chart series 3. */
+  --chart-4: #64748b; /* Chart series 4 / 'all locations' baseline. */
+  --chart-grid: #e2e8f0; /* Chart gridlines and axes. */
+  --shadow-1: 0 1px 2px rgba(15,23,42,0.06), 0 1px 1px rgba(15,23,42,0.04); /* Cards and kanban cards resting on surface-page. */
+  --shadow-2: 0 4px 12px rgba(15,23,42,0.08), 0 1px 3px rgba(15,23,42,0.06); /* Menus, popovers, the press-feedback toast. */
+  --shadow-3: 0 16px 40px rgba(15,23,42,0.16), 0 4px 12px rgba(15,23,42,0.08); /* Dialogs and confirmation sheets. */
+}
+[data-theme="dark"] {
+  --surface-page: #0a101c;
+  --surface: #111a2b;
+  --surface-raised: #182336;
+  --surface-sunken: #0c1322;
+  --surface-hover: #1a2538;
+  --surface-selected: #1e1b4b;
+  --surface-inverse: #f1f5f9;
+  --surface-tv: #0b1220;
+  --border: #243049;
+  --border-strong: #33415c;
+  --border-control: #66748e;
+  --focus-ring: #a5b4fc;
+  --text: #f1f5f9;
+  --text-secondary: #aab5c8;
+  --text-muted: #8b97ad;
+  --text-disabled: #5b6780;
+  --text-inverse: #0f172a;
+  --text-on-brand: #ffffff;
+  --text-on-qd-brand: #ffffff;
+  --text-tv: #f8fafc;
+  --text-tv-muted: #94a3b8;
+  --qd-brand: var(--qd-indigo-600);
+  --tenant-brand: #5f5bf0;
+  --tenant-brand-hover: #4f46e5;
+  --tenant-brand-subtle: #1e1b4b;
+  --tenant-brand-text: #a5b4fc;
+  --band-1: #16a34a;
+  --on-band-1: #04210f;
+  --band-2: #fbbf24;
+  --on-band-2: #1c1406;
+  --band-3: #dc2626;
+  --on-band-3: #ffffff;
+  --band-4: #000000;
+  --on-band-4: #ffffff;
+  --band-4-edge: #7c879b;
+  --success: #4ade80;
+  --success-subtle: #0b2618;
+  --warning: #fbbf24;
+  --warning-subtle: #2a1e06;
+  --danger: #f87171;
+  --danger-subtle: #2c0e0e;
+  --info: #93c5fd;
+  --info-subtle: #0e1a33;
+  --link-ok: #22c55e;
+  --link-warn: #f59e0b;
+  --link-down: #f87171;
+  --alert-red: #dc2626;
+  --alert-blue: #2563eb;
+  --chart-1: #818cf8;
+  --chart-2: #22d3ee;
+  --chart-3: #e879f9;
+  --chart-4: #94a3b8;
+  --chart-grid: #243049;
+  --shadow-1: 0 1px 2px rgba(0,0,0,0.5);
+  --shadow-2: 0 6px 16px rgba(0,0,0,0.55);
+  --shadow-3: 0 20px 48px rgba(0,0,0,0.65);
+}
+:root {
+  --space-0: 0px; /* No gap. */
+  --space-half: 2px; /* Icon-to-text nudge, tag inner gap. */
+  --space-1: 4px; /* Tight gaps inside chips and pills. */
+  --space-2: 8px; /* Gap between related controls; compact cell padding. */
+  --space-3: 12px; /* Default cell padding (dense tables); button horizontal padding (sm). */
+  --space-4: 16px; /* Card padding; gap between form fields; button horizontal padding (md). */
+  --space-5: 20px; /* Panel padding on counter screens. */
+  --space-6: 24px; /* Page gutters; gap between cards. */
+  --space-8: 32px; /* Section spacing inside a page. */
+  --space-10: 40px; /* Large section breaks. */
+  --space-12: 48px; /* Waiting-room screen padding. */
+  --space-16: 64px; /* TV layouts outer margin. */
+  --radius-xs: 4px; /* Tags, checkboxes, wait-band chips in tables. */
+  --radius-sm: 6px; /* Buttons, inputs, selects. */
+  --radius-md: 8px; /* Cards, panels, table frames, kanban cards. */
+  --radius-lg: 12px; /* Dialogs, large action buttons, ticket cards on TV. */
+  --radius-xl: 16px; /* Printed-ticket preview, phone position card. */
+  --radius-pill: 999px; /* Wait-band pills, status dots, avatars. */
+  --control-sm: 32px; /* Height of compact buttons and inputs (toolbars, tables). */
+  --control-md: 40px; /* Default height of buttons, inputs, selects. */
+  --control-lg: 48px; /* Desk search box; Ready / Back buttons. */
+  --control-xl: 72px; /* Call next and Enter — the big primary actions on counter screens. */
+  --topbar-height: 56px; /* Top bar (location name left, location clock right). */
+  --sidenav-width: 248px; /* Left navigation, expanded. */
+  --sidenav-collapsed: 64px; /* Left navigation, collapsed to icons. */
+  --content-max: 1440px; /* Max width of report and settings content. */
+  --border-hairline: 1px; /* Every divider and card outline. */
+  --border-thick: 2px; /* Selected kanban card, active tab underline. */
+  --focus-ring-width: 3px; /* Keyboard focus ring thickness (offset 2px). */
+  --font-display: "Manrope", "Public Sans", system-ui, sans-serif;
+  --font-sans: "Public Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-tv-ticket: 800 160px/1 var(--font-display); /* Now-serving ticket on waiting-room screens and ready boards. Tabular figures. */
+  --text-tv-list: 800 72px/1 var(--font-display); /* Ticket rows on waiting-room list and card layouts. */
+  --text-tv-clock: 700 56px/1 var(--font-display); /* Location time on waiting-room screens (hh:mm:ss). */
+  --text-ticket-xl: 800 48px/1 var(--font-display); /* Current ticket on a service-point screen and the printed ticket number. */
+  --text-ticket: 800 20px/1.2 var(--font-display); /* Ticket numbers in lists, kanban cards and tables. */
+  --text-display: 800 40px/48px var(--font-display); /* KPI figures on reports and the owner digest. */
+  --text-h1: 700 28px/36px var(--font-display); /* Page title (one per screen). */
+  --text-h2: 700 22px/30px var(--font-display); /* Section title inside a page. */
+  --text-h3: 700 18px/26px var(--font-display); /* Card and panel titles. */
+  --text-h4: 700 15px/22px var(--font-display); /* Sub-section and dialog titles; kanban column titles. */
+  --text-body-lg: 400 16px/24px var(--font-sans); /* Visitor-facing pages (booking, position, rating) and empty states. */
+  --text-body: 400 14px/20px var(--font-sans); /* Default for every staff and admin screen. */
+  --text-body-strong: 600 14px/20px var(--font-sans); /* Emphasis inside body text; visitor names in rows. */
+  --text-body-sm: 400 13px/18px var(--font-sans); /* Dense tables, secondary lines, help text under fields. */
+  --text-label: 600 13px/16px var(--font-sans); /* Form labels, button text (sm/md), tab labels. */
+  --text-button-lg: 600 16px/20px var(--font-sans); /* Text of Call next, Enter, Ready and Back. */
+  --text-caption: 500 12px/16px var(--font-sans); /* Timestamps, chart axes, footnotes. */
+  --text-overline: 700 11px/16px var(--font-sans); /* Uppercase group labels in navigation and table headers. */
+  --text-clock: 600 15px/20px var(--font-sans); /* Location clock in the top bar (tabular figures). */
+  --text-code: 500 13px/20px var(--font-mono); /* Pairing codes, audit IDs, IDs in exports. */
+}
+.tv-ticket {
+  font-family: var(--font-display);
+  font-size: 160px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.tv-list {
+  font-family: var(--font-display);
+  font-size: 72px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.tv-clock {
+  font-family: var(--font-display);
+  font-size: 56px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.ticket-xl {
+  font-family: var(--font-display);
+  font-size: 48px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.ticket {
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.display {
+  font-family: var(--font-display);
+  font-size: 40px;
+  line-height: 48px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.h1 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.h2 {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.h3 {
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.h4 {
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.body-lg {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body-strong {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body-sm {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+.button-lg {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+.caption {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.overline {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.clock {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0;
+}

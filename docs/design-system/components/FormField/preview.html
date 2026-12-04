@@ -1,0 +1,21 @@
+<!-- @dsCard group="Inputs" height=300 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>FormField — preview</title>
+<style>html,body{margin:0}body{padding:24px;background:var(--surface-page);color:var(--text)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.col{display:flex;flex-direction:column;gap:16px}
+.cap{font:500 12px/16px var(--font-sans);color:var(--text-muted)}
+</style></head>
+<body>
+<div class="qd">
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px;max-width:880px">
+<label class="qd-field"><span class="qd-label">Counter name</span><input class="qd-input" value="Desk A"><span class="qd-help">Shown on screens and tickets.</span></label>
+<label class="qd-field"><span class="qd-label">Waiting area</span><select class="qd-select"><option>Waiting area 1</option></select><span class="qd-help">Where visitors sit for this counter.</span></label>
+<label class="qd-field qd-field--error"><span class="qd-label">Quiet period (minutes)</span><input class="qd-input" value="0"><span class="qd-help">Enter a value between 5 and 240.</span></label>
+<label class="qd-field"><span class="qd-label">Party size</span><input class="qd-input" type="number" value="2"></label>
+<div class="qd-field"><span class="qd-label">Options</span><label class="qd-check"><input type="checkbox" checked>Forward to a specific next counter</label><label class="qd-check"><input type="checkbox">Show visitor names on screens</label></div>
+<div class="qd-field"><span class="qd-label">24-hour clock</span><div class="row"><span class="qd-switch is-on" role="switch" aria-checked="true"></span><span class="qd-help">On</span><span class="qd-switch" role="switch" aria-checked="false"></span><span class="qd-help">Off</span></div></div>
+</div>
+</div>
+</body>
+</html>

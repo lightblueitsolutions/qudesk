@@ -1,0 +1,465 @@
+{
+  "manifestVersion": 3,
+  "name": "QuDesk",
+  "namespace": "QuDesk",
+  "files": [
+    "assets/Endorsement/README.md",
+    "assets/Icons/README.md",
+    "assets/Lockups/README.md",
+    "assets/Wordmarks/README.md",
+    "components/ActionButton/README.md",
+    "components/AlertButton/README.md",
+    "components/AppShell/README.md",
+    "components/Button/README.md",
+    "components/Clock/README.md",
+    "components/DataTable/README.md",
+    "components/Dialog/README.md",
+    "components/FormField/README.md",
+    "components/Journey/README.md",
+    "components/KanbanBoard/README.md",
+    "components/Logo/README.md",
+    "components/Message/README.md",
+    "components/PositionPage/README.md",
+    "components/PressFeedback/README.md",
+    "components/PrintedTicket/README.md",
+    "components/QueueRow/README.md",
+    "components/ScreenStatus/README.md",
+    "components/SeatMeter/README.md",
+    "components/SegmentedControl/README.md",
+    "components/StatCard/README.md",
+    "components/Tag/README.md",
+    "components/TicketNumber/README.md",
+    "components/TicketSearch/README.md",
+    "components/WaitBand/README.md",
+    "components/WaitingRoomScreen/README.md",
+    "components/bundle.css",
+    "fonts/Manrope-500.woff2",
+    "fonts/Manrope-600.woff2",
+    "fonts/Manrope-700.woff2",
+    "fonts/Manrope-800.woff2",
+    "fonts/PublicSans-400-italic.woff2",
+    "fonts/PublicSans-400.woff2",
+    "fonts/PublicSans-500.woff2",
+    "fonts/PublicSans-600.woff2",
+    "fonts/PublicSans-700.woff2",
+    "tokens.css"
+  ],
+  "libraries": [],
+  "components": [
+    {
+      "name": "ActionButton",
+      "group": "Actions",
+      "summary": "The big counter actions — Call next, Record (Enter), Ready, Back — sized to be impossible to miss and quick to hit."
+    },
+    {
+      "name": "AlertButton",
+      "group": "Actions",
+      "summary": "Coloured buttons that raise an alert between counters (\"Taking too long\", \"Help needed\"), plus the short text reply."
+    },
+    {
+      "name": "AppShell",
+      "group": "Layout",
+      "summary": "The frame of every staff and admin screen: left navigation, top bar with location, location clock, profile and one-click Sign out."
+    },
+    {
+      "name": "Button",
+      "group": "Actions",
+      "summary": "Standard buttons for forms, toolbars and dialogs: primary, secondary, ghost and danger at three heights."
+    },
+    {
+      "name": "Clock",
+      "group": "Display",
+      "summary": "The location's current time with seconds — in the top bar of every staff screen and large on waiting-room screens."
+    },
+    {
+      "name": "DataTable",
+      "group": "Data",
+      "summary": "The dense report table: counters across locations with visits, waits, service times, bands and bypass rates."
+    },
+    {
+      "name": "Dialog",
+      "group": "Layout",
+      "summary": "Confirmation for risky changes (removing a counter, closing the day early)."
+    },
+    {
+      "name": "FormField",
+      "group": "Inputs",
+      "summary": "Labelled text inputs, selects, checkboxes and switches for setup and admin screens."
+    },
+    {
+      "name": "Journey",
+      "group": "Queue",
+      "summary": "A visitor's route through the location today, stop by stop with times, current stop highlighted."
+    },
+    {
+      "name": "KanbanBoard",
+      "group": "Queue",
+      "summary": "The queue manager's board: one column per \"Last seen at {counter}\", one card per visit."
+    },
+    {
+      "name": "Logo",
+      "group": "Brand",
+      "summary": "The QuDesk logo suite — lockups, wordmark, app icon, bare mark and Powered-by mark — shown on the grounds each variant is made for."
+    },
+    {
+      "name": "Message",
+      "group": "Feedback",
+      "summary": "Inline info, success, warning and error messages inside pages and forms."
+    },
+    {
+      "name": "PositionPage",
+      "group": "Visitor",
+      "summary": "The phone page opened from the ticket's QR code: \"You are N ahead\", with the ticket, the service point and the estimate."
+    },
+    {
+      "name": "PressFeedback",
+      "group": "Feedback",
+      "summary": "The toast shown after every counter press, confirming the record or saying why it was blocked."
+    },
+    {
+      "name": "PrintedTicket",
+      "group": "Visitor",
+      "summary": "The 80mm thermal ticket: business name, ticket number, counter and waiting area, estimated wait, barcode, QR to the live position page, footer."
+    },
+    {
+      "name": "QueueRow",
+      "group": "Queue",
+      "summary": "One visitor in a service point's own waiting list: ticket, name (if enabled), tags, journey, wait band and Call."
+    },
+    {
+      "name": "ScreenStatus",
+      "group": "Status",
+      "summary": "Link health of a waiting-room screen: Online, Reconnecting (amber), Offline (red), visible to staff."
+    },
+    {
+      "name": "SeatMeter",
+      "group": "Data",
+      "summary": "Seat use per waiting area: seats taken of total, percentage and a meter bar."
+    },
+    {
+      "name": "SegmentedControl",
+      "group": "Inputs",
+      "summary": "Period and view switcher: Today, 7 days, 4 weeks, 3 months, Custom on reports; Board / List on the queue manager."
+    },
+    {
+      "name": "StatCard",
+      "group": "Data",
+      "summary": "A KPI tile for reports, the queue manager and the owner digest: label, big figure with unit, and a comparison line."
+    },
+    {
+      "name": "Tag",
+      "group": "Status",
+      "summary": "Small labels on a visit: \"Returning from Desk A\", party size, booked, and tenant-defined tags with their own colours."
+    },
+    {
+      "name": "TicketNumber",
+      "group": "Display",
+      "summary": "How a ticket number is set: ticket-xl on counter screens and print, ticket in lists and cards, and the bordered chip in rows."
+    },
+    {
+      "name": "TicketSearch",
+      "group": "Inputs",
+      "summary": "The desk's single always-focused search box: type or scan a ticket, or search by last 4 phone digits or name, then Enter."
+    },
+    {
+      "name": "WaitBand",
+      "group": "Status",
+      "summary": "The wait-time pill: green, amber, dark red, black by default, with the minutes always written inside."
+    },
+    {
+      "name": "WaitingRoomScreen",
+      "group": "Visitor",
+      "summary": "The TV screen in a waiting area: now serving, the next tickets with their counters, the location time and the optional Powered-by mark."
+    }
+  ],
+  "assetGroups": [
+    {
+      "name": "Lockups",
+      "tile": "l",
+      "order": [
+        "qudesk-lockup-horizontal.svg",
+        "qudesk-lockup-horizontal-reversed.svg",
+        "qudesk-lockup-horizontal-mono-dark.svg",
+        "qudesk-lockup-horizontal-mono-white.svg",
+        "qudesk-lockup-stacked.svg",
+        "qudesk-lockup-stacked-reversed.svg",
+        "qudesk-lockup-stacked-mono-dark.svg",
+        "qudesk-lockup-stacked-mono-white.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/Lockups/qudesk-lockup-horizontal.svg",
+          "id": "3108fa56d0bd795c4abca3888f0df046"
+        },
+        {
+          "path": "assets/Lockups/qudesk-lockup-horizontal-reversed.svg",
+          "id": "f0f58a3b853808d511b98f07d0becb88"
+        },
+        {
+          "path": "assets/Lockups/qudesk-lockup-horizontal-mono-dark.svg",
+          "id": "5728ccd792913b462e856ffd00e65249"
+        },
+        {
+          "path": "assets/Lockups/qudesk-lockup-horizontal-mono-white.svg",
+          "id": "4c3a5f72e164cdd9613bde1b01f2fc91"
+        },
+        {
+          "path": "assets/Lockups/qudesk-lockup-stacked.svg",
+          "id": "1b515526ea395f953dea6a2d81c8c4de"
+        },
+        {
+          "path": "assets/Lockups/qudesk-lockup-stacked-reversed.svg",
+          "id": "841ff90cba7f0c02569d48d54fd60ebb"
+        },
+        {
+          "path": "assets/Lockups/qudesk-lockup-stacked-mono-dark.svg",
+          "id": "c94780fc5d7e75d357f6c3a213c46ad9"
+        },
+        {
+          "path": "assets/Lockups/qudesk-lockup-stacked-mono-white.svg",
+          "id": "b506b1aa2484d8d44d5ddd204ead6f44"
+        }
+      ]
+    },
+    {
+      "name": "Wordmarks",
+      "order": [
+        "qudesk-wordmark.svg",
+        "qudesk-wordmark-reversed.svg",
+        "qudesk-wordmark-mono-dark.svg",
+        "qudesk-wordmark-mono-white.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/Wordmarks/qudesk-wordmark.svg",
+          "id": "be855aa44a8ba720576beb3620201cc8"
+        },
+        {
+          "path": "assets/Wordmarks/qudesk-wordmark-reversed.svg",
+          "id": "25c371eccb177d87ab0c3ab69d98da1d"
+        },
+        {
+          "path": "assets/Wordmarks/qudesk-wordmark-mono-dark.svg",
+          "id": "c58d5c301ebcdba3e4d50e7e89ef7302"
+        },
+        {
+          "path": "assets/Wordmarks/qudesk-wordmark-mono-white.svg",
+          "id": "bdbcf1e0635e99c1155cf83f1f515c1a"
+        }
+      ]
+    },
+    {
+      "name": "Icons",
+      "tile": "s",
+      "order": [
+        "qudesk-icon.svg",
+        "qudesk-icon-reversed.svg",
+        "qudesk-icon-mono-dark.svg",
+        "qudesk-icon-mono-white.svg",
+        "qudesk-mark.svg",
+        "qudesk-mark-reversed.svg",
+        "qudesk-mark-mono-dark.svg",
+        "qudesk-mark-mono-white.svg",
+        "qudesk-favicon.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/Icons/qudesk-icon.svg",
+          "id": "718649cb31fda87dd97c97e4c9b99f92"
+        },
+        {
+          "path": "assets/Icons/qudesk-icon-reversed.svg",
+          "id": "95131e141106927f2519c0e6c085aa87"
+        },
+        {
+          "path": "assets/Icons/qudesk-icon-mono-dark.svg",
+          "id": "f7fefe5bdf7d947fcc9948f0d0e996ec"
+        },
+        {
+          "path": "assets/Icons/qudesk-icon-mono-white.svg",
+          "id": "a2345ac169ed61ad84e4bd50797a2d0f"
+        },
+        {
+          "path": "assets/Icons/qudesk-mark.svg",
+          "id": "15b69cdc76a501812d314eea53e225c1"
+        },
+        {
+          "path": "assets/Icons/qudesk-mark-reversed.svg",
+          "id": "e1da4f03f22d98fab9f435585c56606f"
+        },
+        {
+          "path": "assets/Icons/qudesk-mark-mono-dark.svg",
+          "id": "d68e73904652bbeb1837fffc7909b054"
+        },
+        {
+          "path": "assets/Icons/qudesk-mark-mono-white.svg",
+          "id": "afbd648adbfc8ac8e4bcfd01ca0a3799"
+        },
+        {
+          "path": "assets/Icons/qudesk-favicon.svg",
+          "id": "82339e5cfd4d0ec3ad82d4467b473eda"
+        }
+      ]
+    },
+    {
+      "name": "Endorsement",
+      "order": [
+        "powered-by-qudesk.svg",
+        "powered-by-qudesk-reversed.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/Endorsement/powered-by-qudesk.svg",
+          "id": "40377e96e68eadcfc094d7d65ee29fb1"
+        },
+        {
+          "path": "assets/Endorsement/powered-by-qudesk-reversed.svg",
+          "id": "921f22923333d4ab1af091f8c3f89104"
+        }
+      ]
+    }
+  ],
+  "storage": {
+    "files": {
+      "assets/Endorsement/powered-by-qudesk-reversed.svg": {
+        "store": "blob",
+        "id": "921f22923333d4ab1af091f8c3f89104",
+        "bytes": 20936,
+        "type": "image/svg+xml"
+      },
+      "assets/Endorsement/powered-by-qudesk.svg": {
+        "store": "blob",
+        "id": "40377e96e68eadcfc094d7d65ee29fb1",
+        "bytes": 20936,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/qudesk-favicon.svg": {
+        "store": "blob",
+        "id": "82339e5cfd4d0ec3ad82d4467b473eda",
+        "bytes": 562,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/qudesk-icon-mono-dark.svg": {
+        "store": "blob",
+        "id": "f7fefe5bdf7d947fcc9948f0d0e996ec",
+        "bytes": 673,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/qudesk-icon-mono-white.svg": {
+        "store": "blob",
+        "id": "a2345ac169ed61ad84e4bd50797a2d0f",
+        "bytes": 675,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/qudesk-icon-reversed.svg": {
+        "store": "blob",
+        "id": "95131e141106927f2519c0e6c085aa87",
+        "bytes": 562,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/qudesk-icon.svg": {
+        "store": "blob",
+        "id": "718649cb31fda87dd97c97e4c9b99f92",
+        "bytes": 562,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/qudesk-mark-mono-dark.svg": {
+        "store": "blob",
+        "id": "d68e73904652bbeb1837fffc7909b054",
+        "bytes": 450,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/qudesk-mark-mono-white.svg": {
+        "store": "blob",
+        "id": "afbd648adbfc8ac8e4bcfd01ca0a3799",
+        "bytes": 450,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/qudesk-mark-reversed.svg": {
+        "store": "blob",
+        "id": "e1da4f03f22d98fab9f435585c56606f",
+        "bytes": 450,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/qudesk-mark.svg": {
+        "store": "blob",
+        "id": "15b69cdc76a501812d314eea53e225c1",
+        "bytes": 450,
+        "type": "image/svg+xml"
+      },
+      "assets/Lockups/qudesk-lockup-horizontal-mono-dark.svg": {
+        "store": "blob",
+        "id": "5728ccd792913b462e856ffd00e65249",
+        "bytes": 9580,
+        "type": "image/svg+xml"
+      },
+      "assets/Lockups/qudesk-lockup-horizontal-mono-white.svg": {
+        "store": "blob",
+        "id": "4c3a5f72e164cdd9613bde1b01f2fc91",
+        "bytes": 9582,
+        "type": "image/svg+xml"
+      },
+      "assets/Lockups/qudesk-lockup-horizontal-reversed.svg": {
+        "store": "blob",
+        "id": "f0f58a3b853808d511b98f07d0becb88",
+        "bytes": 9467,
+        "type": "image/svg+xml"
+      },
+      "assets/Lockups/qudesk-lockup-horizontal.svg": {
+        "store": "blob",
+        "id": "3108fa56d0bd795c4abca3888f0df046",
+        "bytes": 9467,
+        "type": "image/svg+xml"
+      },
+      "assets/Lockups/qudesk-lockup-stacked-mono-dark.svg": {
+        "store": "blob",
+        "id": "c94780fc5d7e75d357f6c3a213c46ad9",
+        "bytes": 9750,
+        "type": "image/svg+xml"
+      },
+      "assets/Lockups/qudesk-lockup-stacked-mono-white.svg": {
+        "store": "blob",
+        "id": "b506b1aa2484d8d44d5ddd204ead6f44",
+        "bytes": 9752,
+        "type": "image/svg+xml"
+      },
+      "assets/Lockups/qudesk-lockup-stacked-reversed.svg": {
+        "store": "blob",
+        "id": "841ff90cba7f0c02569d48d54fd60ebb",
+        "bytes": 9637,
+        "type": "image/svg+xml"
+      },
+      "assets/Lockups/qudesk-lockup-stacked.svg": {
+        "store": "blob",
+        "id": "1b515526ea395f953dea6a2d81c8c4de",
+        "bytes": 9637,
+        "type": "image/svg+xml"
+      },
+      "assets/Wordmarks/qudesk-wordmark-mono-dark.svg": {
+        "store": "blob",
+        "id": "c58d5c301ebcdba3e4d50e7e89ef7302",
+        "bytes": 9118,
+        "type": "image/svg+xml"
+      },
+      "assets/Wordmarks/qudesk-wordmark-mono-white.svg": {
+        "store": "blob",
+        "id": "bdbcf1e0635e99c1155cf83f1f515c1a",
+        "bytes": 9118,
+        "type": "image/svg+xml"
+      },
+      "assets/Wordmarks/qudesk-wordmark-reversed.svg": {
+        "store": "blob",
+        "id": "25c371eccb177d87ab0c3ab69d98da1d",
+        "bytes": 9118,
+        "type": "image/svg+xml"
+      },
+      "assets/Wordmarks/qudesk-wordmark.svg": {
+        "store": "blob",
+        "id": "be855aa44a8ba720576beb3620201cc8",
+        "bytes": 9118,
+        "type": "image/svg+xml"
+      }
+    },
+    "blobBytesUsed": 160050
+  }
+}

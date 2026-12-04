@@ -1,0 +1,38 @@
+import { Sidebar } from "@/components/shell/sidebar";
+import { getShellContext } from "@/lib/context/shell";
+import { createT } from "@/lib/labels/format";
+import { buildTenantMenu, canOpenSettings } from "@/lib/nav/menu";
+
+/** Signed-in shell (ux-spec §3.1): sidebar plus the page column, as a full-height grid. */
+export default async function AppLayout({ children }: LayoutProps<"/">) {
+  const ctx = await getShellContext();
+  const t = createT(ctx.labels);
+  const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
+  const entries = buildTenantMenu({ t, can, locationCount: ctx.locations.length, isSuperAdmin: ctx.user.isSuperAdmin });
+  const settingsOpen = canOpenSettings(ctx.permissions, ctx.user.isSuperAdmin);
+  const initials = ctx.user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+
+  return (
+    <div className="grid h-dvh grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-page">
+      <Sidebar
+        entries={entries}
+        homeHref="/today"
+        subtitle={`${ctx.organisation.name}${ctx.currentLocation ? ` · ${ctx.currentLocation.name}` : ""}`}
+        settings={
+          settingsOpen
+            ? { href: "/settings", label: "Settings", icon: "settings", segment: "settings" }
+            : { href: "/profile", label: "My profile", icon: "user", segment: "profile" }
+        }
+        profile={{
+          firstName: ctx.user.firstName,
+          secondLine: ctx.user.employeeId ?? ctx.user.roleName,
+          secondLineIsId: !!ctx.user.employeeId,
+          avatarUrl: ctx.user.avatarUrl,
+          initials,
+        }}
+        initialCollapsed={ctx.navCollapsed}
+      />
+      {children}
+    </div>
+  );
+}

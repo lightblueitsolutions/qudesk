@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, types, unit tests, guards, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Route types
+        run: npx next typegen
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Words check
+        run: npm run check:words
+      - name: Style check
+        run: npm run check:style
+      - name: Migration guard
+        run: npm run check:migrations
+      - name: Build
+        run: npm run build
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.28.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz -C /usr/local/bin gitleaks
+          gitleaks version
+      - name: Scanner self-test (a planted key must be caught)
+        run: |
+          dir=$(mktemp -d)
+          # Assembled at run time so no key-shaped string is ever stored in the repository.
+          printf 'token = "ghp_%s"\n' "$(head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 36)" > "$dir/planted.txt"
+          if gitleaks dir "$dir" --no-banner --redact --exit-code 1 >/dev/null; then
+            echo "gitleaks did not catch the planted key"; exit 1
+          fi
+          echo "Self-test passed: planted key detected."
+      - name: Scan full history
+        run: gitleaks git . --no-banner --redact --exit-code 1 --log-opts="--all"
+      - name: Scan working tree
+        run: gitleaks dir . --no-banner --redact --exit-code 1
