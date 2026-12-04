@@ -1,0 +1,57 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QuDesk</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--surface); color: var(--text); font-family: var(--font-sans); overflow: hidden; }
+  .cover { position: relative; width: 960px; height: 288px; overflow: hidden; }
+  .art { position: absolute; top: 0; left: 480px; width: 480px; height: 288px; }
+  .art svg { display: block; }
+  .brand { fill: var(--qd-brand); }
+  .deep { fill: var(--surface-inverse); }
+  .tint { fill: var(--qd-indigo-200); }
+  .lane { fill: var(--qd-indigo-400); }
+  .lane.on-brand { fill: var(--text-on-qd-brand); }
+  .served { fill: var(--band-1); }
+  .blk { rx: var(--radius-lg); }
+  .pill { rx: 8px; }
+  .words { position: absolute; left: var(--space-10); bottom: var(--space-8); max-width: 440px; }
+  .name { margin: 0; font-family: var(--font-display); font-size: 120px; line-height: .92; font-weight: 800; letter-spacing: -.025em; color: var(--text); }
+  .name span { color: var(--qd-brand); }
+  [data-theme="dark"] .name span { color: var(--qd-indigo-300); }
+  .tag { margin: var(--space-3) 0 0 6px; font-size: 14px; line-height: 20px; color: var(--text-muted); }
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 480 288" width="480" height="288">
+<!--
+  blocks      qd-brand 176×272 slab bled off the top (the identity, largest) · surface-inverse 224×240 bleeding off right and bottom (QuDesk Ink) · qd-indigo-200 176×48 tint under the slab · band-1 one 16px point (it only ever means a state) — about 40% of 960×288
+  arrangement one tall indigo slab with an ink satellite stepped down a space-12, gutters space-4, bottoms bleeding
+  pattern     the literal motif, "the queue line": the logo's four lanes rebuilt as 16px pills (rx half the height) at a space-8 pitch, alternating ends like a queue maze, ending in one served point; three lanes cut into the slab in white
+  scales      sides in space-4 multiples; gutters space-4; pitch space-8; corners radius-lg; pills rx 8 (half of space-4)
+-->
+<rect class="brand blk" x="32" y="-16" width="176" height="232" rx="12"/>
+<rect class="tint blk" x="32" y="232" width="176" height="72" rx="12"/>
+<rect class="deep blk" x="224" y="48" width="272" height="256" rx="12"/>
+<rect class="lane on-brand pill" x="64" y="56" width="112" height="16" rx="8"/>
+<rect class="lane on-brand pill" x="64" y="88" width="88" height="16" rx="8"/>
+<rect class="lane on-brand pill" x="64" y="120" width="112" height="16" rx="8"/>
+<rect class="lane pill" x="256" y="96" width="176" height="16" rx="8"/>
+<rect class="lane pill" x="288" y="128" width="144" height="16" rx="8"/>
+<rect class="lane pill" x="256" y="160" width="176" height="16" rx="8"/>
+<rect class="lane pill" x="288" y="192" width="144" height="16" rx="8"/>
+<circle class="served" cx="264" cy="200" r="8"/>
+</svg>
+</div>
+<div class="words">
+<h1 class="name"><span>Qu</span>Desk</h1>
+<p class="tag">Product screens, waiting-room displays and print</p>
+</div>
+</div>
+</body>
+</html>

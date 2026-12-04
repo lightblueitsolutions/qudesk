@@ -1,0 +1,56 @@
+/*
+ * QuDesk product tokens that sit on top of the owner's design system (app/styles/ds/).
+ *
+ * - Colours, fonts and component looks come from the design system (tokens.css, bundle.css).
+ * - Shell geometry, the type scale and density come from docs/spec/ux-spec.md (§2.7, §2.8, §2.13, §3).
+ * - Fill bands are the five fixed colours decided in spec 05 #18/#19 and ux-spec §2.4.
+ *   They are never themeable and never replaced by the design system's wait bands.
+ * See decision-log D-0002 and D-0003.
+ */
+:root,
+[data-theme="light"] {
+  /* Fill bands: fixed (green <10%, blue 10–40%, amber 40–70%, red 70–99%, black >=100%). */
+  --fill-green: #2e8b57;
+  --fill-blue: #2f6fb5;
+  --fill-amber: #d18f0f;
+  --fill-red: #c8372d;
+  --fill-black: #101418;
+
+  /* Shell geometry (ux-spec §3.1). */
+  --sb-width: 256px;
+  --sb-rail: 64px;
+  --topbar: 60px;
+  --side-col: 360px;
+  --subnav: 240px;
+
+  /* Motion (ux-spec §2.11). */
+  --m-fast: 120ms;
+  --m-base: 180ms;
+  --m-drawer: 200ms;
+  --m-flash: 1200ms;
+
+  /* Shadows: resting surfaces have none (ux-spec §2.9). */
+  --shadow-menu: var(--shadow-2);
+  --shadow-dialog: var(--shadow-3);
+  --shadow-toast: var(--shadow-2);
+
+  /* Layers. */
+  --z-sticky: 1;
+  --z-top: 20;
+  --z-side: 30;
+  --z-toast: 40;
+  --z-dialog: 50;
+  --z-drawer-scrim: 55;
+  --z-drawer: 60;
+  --z-tooltip: 70;
+}
+
+[data-theme="dark"] {
+  --band-4-edge: #7c879b;
+}
+
+/* Point the design system's font stacks at the self-hosted files loaded by next/font (app/fonts). */
+:root {
+  --font-sans: var(--font-public-sans), "Public Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-display: var(--font-manrope), "Manrope", var(--font-public-sans), system-ui, sans-serif;
+}

@@ -1,0 +1,11 @@
+title = "QuDesk gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public, non-secret values"
+paths = [
+  '''package-lock\.json''',
+  '''docs/design-system/.*\.json''',
+]

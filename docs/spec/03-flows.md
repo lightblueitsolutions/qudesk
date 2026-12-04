@@ -1,0 +1,428 @@
+# QuDesk: how it works, flow by flow
+
+Each flow below is required behaviour. `08-build-phases.md` turns each into acceptance checks. Words in this file are the generic labels; a tenant sees its own words.
+
+Examples use the demo tenant (`09-demo-tenant-and-worked-day.md`): two providers, **Leena** (median service 13 min) and **Arjun** (median 10 min), sharing one waiting area ("Lounge", 40 seats). The demo tenant calls providers "Advisors" and visitors "Customers"; this file keeps the generic words.
+
+Rule strength: **Decided** unless marked **Default** or **Builder's call**. Numbers in brackets like (#34) point to the settings list in `05-settings-registry.md`.
+
+---
+
+## 1. Setup (once per branch)
+
+A tenant sets up in this order. Everything the front desk touches daily hangs off the shift.
+
+1. **Location**: name, Location ID, time zone (default from the organisation), day-start hour, address with Country, token starting number.
+2. **Halls**: name and seat count. A default hall exists already; a one-hall branch only edits its seat count.
+3. **Counters**: name, type, default hall (service counters), who may work here (empty = everyone at the branch), and per-counter options.
+4. **Pipelines**: name ("Kit issue"), 2 to 5 stage names in order, which counters may send a visit in (the pipeline's entry counters), optional capacity.
+5. **Users**: one role each, assigned branches, and counter assignments. A user assigned to several counters picks today's counter after sign-in.
+6. **Providers**: name, target service minutes, branches. Link a user account if they will use the provider screen.
+7. **Shifts**: provider x date x start to end x service counter, with pre-book cap, walk-in cap and online cap (each hard or soft) and an overrun limit (Default 15 min). Shifts are created three ways:
+   - by hand;
+   - by "Copy last week";
+   - by uploading a weekly sheet (.xlsx or .csv).
+
+   The upload checks the whole file first. If any row is wrong, nothing is saved and each bad row is listed with its reason. Columns: `date, start, end, counter, provider, prebook_cap, prebook_block (hard/soft), walkin_cap, walkin_block, online_cap, overrun_minutes, hall (optional)`.
+8. **Shift patterns**: a weekly template per provider (for example Saturday 40 pre-book and 20 walk-in; Monday 15 and 10), which generates shifts up to 12 weeks ahead. Any single date can still be edited. Closed dates per branch are skipped.
+9. **Displays**: pair a TV (section 12) and bind it to counters.
+10. **Messaging** (optional): connect SMS or WhatsApp API in Settings, Messaging (section 14).
+
+**Blocks.** A **hard** block disables the issue button once the cap is reached. A **soft** block shows a warning that asks for a reason, and the override is logged against the user. Who may press Call Next is set per service counter: provider only, queue operator only, or either (#26).
+
+**Queue operators.** A queue operator is a front-desk user with call permission, scoped to one or more halls. One operator can run many halls, and a hall can have many operators.
+
+---
+
+## 2. Booking at the desk
+
+A booking reserves a place on a provider's shift and returns a reference. It never enters a queue and never gets a token until check-in.
+
+1. **Book Token** sits in the top bar for every user with booking permission (front desk by default; touchpoint staff when that counter allows it).
+2. **Mobile first**, with the country code pre-filled from the organisation's country (+91 for India). The screen lists every person under that number with their last visit date and provider. Pick one, or add a person (name only).
+3. **Date, then provider.** Only providers with a shift that date appear, each showing shift times and pre-book places left ("Leena 9:00 AM to 1:00 PM · 12 of 40 left").
+4. **Arrival time (bracket)**: 30-minute brackets inside the shift, each coloured by bracket fill (section 3). A bracket is a preference, not a slot: the visitor still joins the queue by check-in time.
+5. **Read-back pop-up**, centred and medium-sized: mobile, name, date, provider, shift time, bracket. The staff member reads it aloud and taps Confirm. The consent line is shown here (see `07-platform-standards.md`, privacy).
+6. **Reference shown large**. The primary button is **Send on WhatsApp** (a wa.me link to the visitor's number with the organisation's template filled in). "Send to another number" is secondary. "Don't send" is a small text link. If a messaging provider is connected and the booking confirmation is switched on, the confirmation is also sent automatically.
+
+**Rules**
+
+- **No mobile number.** A side link "Book without mobile number" starts a fixed 10-second countdown before the form unlocks (#6). The booking attaches to an anonymous person and is flagged. The data discipline report counts these per user.
+- **Source.** Every booking records its source counter and user (or booking link), so a booking made at a touchpoint counts as that touchpoint's lead.
+- **Same-day buffer.** A same-day booking must start its bracket at least B minutes after the booking time (Default 30, #34). Otherwise the screen says to issue a walk-in instead. This stops walk-ins being disguised as pre-bookings.
+- **Caps.** The shift's pre-book cap decides whether a booking is allowed at all (hard or soft). Bracket fill never blocks.
+- **Cancel or move.** Front desk can cancel a booking (reason required) or move its date or provider. Both are logged. A cancelled shift cancels its bookings and opens a call list of the affected people (name, masked mobile, a wa.me button, a "reached" tick).
+
+---
+
+## 3. Bracket fill: the expected rush per half hour
+
+The priority is **accuracy** of the expected rush. Like seats at a cinema, each 30-minute bracket shows how full it is expected to be: to the front desk, to anyone who books, and (as colours only) to visitors on a booking link.
+
+### 3.1 Formula, per bracket
+
+- **Capacity** = bracket minutes ÷ the provider's median service time. The median comes from the last 30 days; use the provider's target time until 30 days of data exist. The first bracket of a shift loses the provider's usual late start: if a 9:00 shift's first Call Next usually happens at 9:15, then 9:00 to 9:30 holds 15 ÷ 13 = 1 (round down), not 2. Usual late start = the median, over the last 8 same-weekday shifts, of first call minus shift start (0 until 4 such shifts exist).
+- **Booked arrivals** = bookings in the shift × the provider's show-up rate for that weekday (last 8 weeks; 100% until there is history), spread across brackets by how booked visitors actually arrive relative to their chosen bracket (the arrival drift measured by the Arrival vs bracket report).
+- **Walk-ins** = the average walk-ins in that bracket on the same weekday over the last 4 weeks. Until 4 weeks of history exist, the shift's walk-in cap is spread evenly across its brackets (0 if no cap is set).
+- **Carry-over** = visitors expected to be still waiting from the previous bracket (expected load minus capacity, never below 0).
+- **Fill** = (booked arrivals + walk-ins + carry-over) ÷ capacity, shown in the fixed colours: **green** under 10%, **blue** 10 to 40%, **amber** 40 to 70%, **red** 70 to 99%, **black** at 100% and above. If capacity is 0, the bracket is black.
+
+### 3.2 Today, live numbers replace estimates
+
+The real waiting queue is the carry-over, brackets already past drop out, and capacity uses today's median once the provider has served 5 visitors today.
+
+### 3.3 Explain, suggest, never block
+
+- **Tap a bracket to see why**: "2 booked, about 2 walk-ins usual, 1 still waiting, provider usually starts 9:15."
+- **Quieter suggestion.** When the chosen bracket is red or black, the form suggests the nearest bracket in the same shift that is amber or lower: "9:00 to 9:30 is full. 10:00 to 10:30 is quiet. Offer it?" The offer and whether the visitor took it are logged as prompt events.
+- **It never blocks.** Only the shift caps decide whether a booking is allowed. There are no tenant-set per-bracket numbers.
+- **Forecast vs actual.** A report compares each bracket's predicted fill with what actually happened, so the owner can see remotely how far to trust it.
+
+### 3.4 Worked example
+
+| Bracket (Leena, Monday, capacity 2) | Booked | Usual walk-ins | Still waiting from before | Fill |
+| --- | --- | --- | --- | --- |
+| 9:00 to 9:30 | 2 | 2 | 0 | 200%, black |
+| 9:30 to 10:00 | 0 | 0 | 2 | 100%, black |
+| 10:00 to 10:30 | 0 | 0 | 0 | 0%, green |
+
+Without the carry-over, 9:30 to 10:00 would look empty and the desk would send people into the tail of the 9:00 rush. (This example assumes no late start; with a 9:15 usual start, the 9:00 bracket's capacity is 1.)
+
+---
+
+## 4. Booking links (visitors book themselves)
+
+A booking link creates exactly the same booking as the desk does, so check-in does not change.
+
+- The organisation creates any number of links in Settings, Booking links. Each has:
+  - a label ("Instagram bio", "Google profile", "Website", "WhatsApp status");
+  - a scope: the whole branch, or one provider;
+  - an on/off switch (Default off, #64).
+
+  URLs use the organisation's slug and a short random link code, never internal IDs. Example: `/b/demo/k7Q2`.
+- **Visitor flow**:
+  1. Mobile number.
+  2. One-time code, only if switched on.
+  3. Name.
+  4. Date.
+  5. Provider, showing online places left.
+  6. Arrival bracket, shown as colours only with no counts, plus the quieter suggestion.
+  7. A consent line, then Confirm.
+
+  The success page shows the reference large with a "Send to my WhatsApp" button (a wa.me link to the visitor's own number).
+- **One-time code** can be switched on only when the organisation has connected SMS or WhatsApp API, and it picks the channel (#65). Trying to switch it on without a connection shows: "This needs an SMS or WhatsApp connection. Set it up in Settings, Messaging, then turn this on." The switch stays off, and the server refuses the change too.
+- **Spam guards, always on** (they stay on even when the one-time code is on):
+  1. A separate online cap per shift, so link bookings can never use up the desk's quota.
+  2. At most 2 link bookings per mobile per day.
+  3. A Cloudflare Turnstile check on Confirm.
+  4. Rate limits: 20 page loads per minute and 5 confirmations per hour per IP.
+
+  Link bookings carry an "Online" badge at check-in.
+- **Privacy.** Without a one-time code, the public page never lists names already registered under a mobile; anyone typing a number would otherwise see that household's names. The visitor types their name, and the front desk matches it to the existing person at check-in. With a verified code, the page may offer the names already under that number.
+- **Source.** Each link's label is recorded as the booking source for the Bookings by source report.
+- Not in this build: visitor self-cancel or reschedule through the link.
+
+---
+
+## 5. Arrival: check-in, walk-in, the token
+
+Check-in is the only moment a token is born, and it starts the clock for every timing metric.
+
+### 5.1 Check-in of a booking
+
+1. The front desk's default tab is "Booked, not checked in" for today. Search by reference, mobile or name. Same-name results show the provider and the last 4 digits of the mobile so staff can tell them apart.
+2. Optional read-back, then one tap: **Check in**.
+3. If the booked provider is no longer on shift, the screen offers the providers on shift now.
+   - The visitor accepts: they are checked in with that provider, and the booking is marked "switched".
+   - The visitor leaves: the booking is marked "showed, declined another provider", which never counts as a no-show.
+
+### 5.2 Walk-in
+
+- Uses the same mobile-first form, fixed to today. Each provider shows walk-in places left.
+- A hard block stops the walk-in. A soft block warns, asks for a reason and logs the override.
+- Only the front desk issues walk-in tokens (#33). Touchpoints and pipelines cannot (pipeline entry counters issue only P-series tokens, section 10).
+
+### 5.3 Overrun check before the token prints (#37)
+
+When the projected finish for the chosen provider is later than their shift end plus the shift's overrun limit (Default 15 min, #38), the desk sees a check before the token is issued:
+
+> Leena would finish at 1:28 PM, 13 min past the limit. Arjun can serve this visitor by about 1:00 PM.
+
+- Projected finish = now + (waiting tokens + 1) × the provider's median, using today's median once 5 have been served.
+- Only providers in the same hall who can finish within their own limit are offered.
+- If none can, the desk gets a one-tap booking for the provider's next shift.
+- The offer and the visitor's answer are logged.
+
+### 5.4 The token screen
+
+It appears full screen right after check-in or walk-in and shows:
+
+- the token number, large, with the provider, counter and hall;
+- a headcount stepper (default 1). A visitor with two companions is headcount 3. Headcount feeds hall occupancy, not the queue;
+- the estimated wait, shown as a range. The calculation is people ahead × the provider's 30-day median (target time with no history). For Leena at 13 min with two ahead that is 26 min, shown as "about 20 to 30 min". The range is the estimate rounded down and up to the nearest 10 minutes (0 ahead shows "about 0 to 10 min");
+- the token prints automatically if the organisation turned that on;
+- the Send on WhatsApp (wa.me) button with the token template, as secondary.
+
+### 5.5 Direct token
+
+When a visitor walks straight up to a service counter, the provider taps Direct token. The name is optional, and the number comes from the D-series. The entry goes straight to In service and carries a Direct badge on every counter's screen.
+
+---
+
+## 6. The provider screen and calling
+
+The provider sees one large centred button, and which button it is depends on where the current token sits in its call cycle. The dangerous click is never the big one.
+
+1. **Call Next** calls the first waiting token.
+   - The TV shows it and the voice plays.
+   - The service timer starts.
+   - A 60-second Undo appears at the top.
+2. **Grace window**, fixed at 3 minutes (#31). During it the big button is **Call Again**, and Call Next moves to the side, so a provider cannot skip a visitor by reflex.
+3. **Call Again** re-announces the token, adds one recall (the TV shows "Recall 1, 2, 3") and restarts the timer.
+4. After **N recalls** (Default 3, #28) the big button becomes **Move back and call next**. The token rejoins K places back (Default 3, #29) and the next token is called in one tap.
+5. After **M move-back cycles** (Default 2, #30) the token goes to the **Missed** list. A queue operator can still call it by typing its number.
+6. If the grace window ends with no recall, the visitor is assumed to have arrived at the counter, and Call Next becomes the big button again.
+
+A token only reaches Missed after N recalls repeated over M move-back cycles. Every arrow is one event, and Undo reverses any of them within 60 seconds.
+
+```
+Waiting ──Call Next──> Called ──(3 min, no recall)──> In service ──next Call Next──> Served
+                         │  ▲
+                Call Again (recall +1, max N)
+                         │
+             after N recalls: Move back and call next
+                         ▼
+        Waiting (K places back, cycle +1) ── after M cycles ──> Missed ──manual call──> Called
+```
+
+**Service time** runs from the last call of a token to the provider's next Call Next on that counter. Undo reverts the state and the TV and writes a reversal event, so an accidental click never enters the averages.
+
+**Low-confidence services.** Some services are phantoms: the visitor never came, nobody recalled, and the grace window quietly started a service. A service that began by grace straight after a recall is flagged low-confidence and kept out of the median.
+
+**Side panel.** This counter's waiting list with labels (returning, transferred, direct), internal tags and wait so far. Tapping a token to call it out of order is a per-user permission (#58, Default off), and the out-of-order call is logged.
+
+**Stats strip.** Today's median, the 30-day median, and the organisation-set target for this provider (#52). Each is coloured against the target: green at or under target, amber up to 25% over, red beyond.
+
+**Message the operators** (#21). Preset messages plus free text. The presets are:
+
+- "No more walk-ins for me today"
+- "Taking 10 minutes"
+- "Send returning {person_plural} next"
+
+A message reaches every operator of this provider's hall as a banner showing who sent it and when. This replaces any provider-side hard block (#20: providers cannot block walk-ins themselves).
+
+**Overrun banner.** When the projection says the provider will finish past their limit: "At your current pace you finish about 40 min after shift end."
+
+---
+
+## 7. Returning visitors, transfers, the last-visit guard
+
+A token can move ahead of Call Next order only three ways: a returning label, a transfer, or a manual call. Each is guarded and logged.
+
+### 7.1 Returning visitor
+
+A visitor goes back to a provider after a touchpoint or pipeline (for example back from document check to finish the service).
+
+- Offered only for a token that has been served at least once today.
+- The operator picks "Returning from …". The choices are built from the organisation's own touchpoint and pipeline counters, never hard-coded.
+- The token is inserted P places after the one in service (Default 2, #35). The TV and lists show the label.
+- It returns to the same provider by default. The operator can change the provider.
+- A manual call of an already-served token forces a "Returning from" choice first.
+
+### 7.2 Wait-gap prompt (#36)
+
+The operator sees a prompt when one provider's projected wait is X minutes longer than another on-shift provider's in the same hall (Default X = 30).
+
+- Projected wait = visitors waiting × that provider's median service time, or target time for the first 30 days.
+- The prompt says how many to offer and starts from the back of the queue, because those visitors save the most time. Example: "Leena 130 min, Arjun 10 min. Offer up to 5 from the back of Leena's queue." (10 waiting × 13 = 130 min; 1 waiting × 10 = 10 min; moving 5 gives 65 vs 60, moving 6 would give 52 vs 70.)
+- "Up to" is the largest number that keeps the receiving provider's wait at or below the sending provider's.
+- It shows once, then again only if the gap is still there 15 minutes later.
+
+### 7.3 Overrun prompt during the shift (#37, #38)
+
+- It fires when projected finish = now + (waiting × median) is later than shift end + the shift's overrun limit (Default 15 min), and another provider in the same hall can take visitors within their own limit.
+- The operator sees "Arjun will overrun by about 40 min" with the same back-of-queue offer.
+- It uses today's median once 5 have been served.
+
+### 7.4 Doing the transfer
+
+1. The operator works down the waiting list, asks each visitor, and taps **Move to Leena**.
+2. The last-visit guard runs on each one (below), and the visitor decides.
+3. The token number does not change.
+4. The entry lands in the new queue by its **original check-in time**.
+5. It is labelled "Transferred" on operator screens only, never on the TV.
+6. Every offer and answer is logged.
+
+### 7.5 Last-visit guard
+
+A pop-up with a fixed 5-second countdown before a transfer can be confirmed (#40).
+
+| Rule | Fires when | Why | Default |
+| --- | --- | --- | --- |
+| Continuation | The visitor was served by their booked or current provider within D1 days | A follow-up belongs with the same provider | 7 days (#39) |
+| Switched away | The visitor was served by the target provider within D2 days | They may have chosen to leave that provider, and won't say so at the desk | 30 days (#41) |
+
+The pop-up names both providers and dates. Overriding it is allowed and logged, so the Transfers report shows who ignores it. The check reads the whole organisation's history, across branches.
+
+---
+
+## 8. Hall occupancy and provider pressure
+
+Occupancy = total headcount of tokens waiting in a hall ÷ its seats. It is the one number that tells a remote owner the waiting area is overflowing. Example: 60 tokens with 95 people in a 100-seat hall is 95%.
+
+- **What counts.** A token's headcount counts while its entry is Waiting or Called. It leaves the hall when the token goes In service, and comes back if the visitor returns to a queue. (Builder's call: companions usually go to the counter with the visitor.) Touchpoint and pipeline visitors do not count.
+- **Colours** are fixed: green under 10%, blue 10 to 40%, amber 40 to 70%, red 70 to 99%, black at 100% and above (#18, #19).
+- **Shown as** a top-view seat map with filled seats plus the percentage.
+- **Who sees it.** Queue operators and admins always. Providers only if the organisation turns it on (#16). A provider sees other providers' waiting counts in a shared hall only if turned on for that provider (#17).
+- **Pressure alert.** When the hall is red or black and this provider holds more than 50% of the waiting tokens, their screen shows: "18 {person_plural} are waiting for you. Please pick up the pace." It shows at most once per 15 minutes.
+
+---
+
+## 9. Touchpoints
+
+Touchpoints exist to measure where visitors go after the provider, so they do one thing: tap a checked-in token.
+
+- Search today's checked-in tokens only, never bookings.
+- One tap logs "visited Document check at 10:42". Repeat taps are allowed, and each one is an event.
+- Reprint a lost token, if the counter allows it (#48).
+- Book a future token (#32, Default on). The booking is attributed to that counter as a lead. This is the "the provider you need is only in tomorrow, book it now" case.
+- No check-in and no walk-in at touchpoints (#33).
+
+The value is the onward-visits (capture) report: for each provider, what share of their visitors reach each touchpoint and pipeline. A provider whose visitors rarely reach the add-on counter is a conversation to have, and the data makes it a fact instead of a hunch.
+
+---
+
+## 10. Pipelines
+
+A pipeline is a mini-queue of its own: a job moves through 2 to 5 named stages while the visitor waits for Ready. In the demo tenant the pipeline is "Kit issue", and the visitor never talks to the preparation staff.
+
+### 10.1 Demo setup
+
+The pipeline "Kit issue" has three stages: **Yet to start**, **Preparing**, **Ready for collection**. Its entry counter is "Issue desk" (a pipeline counter), and its stage counter is "Preparation".
+
+1. **Entry counter** finds the token by number, mobile or name. Same-name matches show the token and mobile together. If the organisation allows it, the counter also shows today's visit trail (#42) and "last visit 12 days ago with Arjun" (#43).
+2. Any charging happens in the tenant's own billing software. QuDesk does not bill; it only records stages.
+3. **Send to {pipeline}** creates an order at the first stage, stamps the order time and clears the screen for the next token.
+4. **Stage screen** lists orders first in, first out, with the oldest on top.
+5. **Start** moves the order to the middle stage ("Preparing") and opens a stopwatch (minutes and seconds) with the visitor name, token and mobile (masked by permission).
+6. **Ready** moves the order to the done stage.
+   - It prints the pickup slip (if the organisation enabled it).
+   - The token shows in the Ready column on the pipeline's TV for 3 minutes (#47, Default 3).
+   - The automatic "ready" message goes out if messaging is connected.
+7. **Collected** is an optional tap on the Ready list. It is never required and gives a true pickup time when used.
+
+**P-series.** The entry counter can also issue a P-series token to a visitor who came only for the pipeline (Builder's call, see `02-core-model-and-labels.md` 6.1).
+
+**TV columns.** One column per stage. The organisation can hide the first column (#45). Pipeline counters can share one TV (#46).
+
+### 10.2 General pipeline rules
+
+- 2 to 5 named stages in a straight line: no branches and no skipping. Each press moves the order to the next stage ("Move to {next stage}"; the first move is labelled Start and the last Ready). The last stage is always the done stage, which prints and starts the idle timer.
+- Entry counters: the counters allowed to send a visit into the pipeline. They can be any staffed counter: a pipeline counter, a service counter or a front desk. A service counter or front desk then shows "Send to {pipeline}" as a secondary action, never as the big button.
+- Optional capacity: the maximum number of open orders. Going over it shows a warning but does not block.
+- Stages are rows the organisation edits in Settings. Once a pipeline has orders, editing its stages creates a new version, so old reports keep their meaning.
+- A visit can have a second order later in the day. Each order keeps its own stage times.
+- The stamps (order created, each stage advance, ready) give the pipeline report its order-to-start, start-to-ready and total times, without anyone typing a number.
+
+---
+
+## 11. Checkout rules
+
+A visit closes one of three ways, and its recorded checkout time is always the last real activity, never the moment the system noticed.
+
+| Trigger | When it fires | Applies to | Recorded checkout time | Outcome |
+| --- | --- | --- | --- | --- |
+| Manual | Front desk taps Check out | Any open visit, including urgent exits before service | Now | Complete if served, otherwise incomplete ("left before service") |
+| Idle timer | X hours after the last activity (Default 2 h, #49) | Only when the last activity was a touchpoint tap or a pipeline stage. Never while Waiting, Called or In service, and never when the last activity was check-in | The last activity's time | Complete |
+| Day-end sweep | Daily at 11:59 PM branch time (fixed, #51) | Every visit still open | The last activity's time | Complete if served at least once, otherwise incomplete |
+
+A visitor who checked in and left silently stays open until the day-end sweep. Incomplete visits are kept out of timing averages and get their own Walked out report: count, wait before leaving, and provider. (Builder's call: a visitor who waited 90 minutes and left is the most expensive event of the day, and dropping them would make the reports look healthiest on the worst days.)
+
+The day-end sweep also:
+
+- marks still-booked bookings as no-shows;
+- moves Missed tokens to closed;
+- re-spaces the queue keys.
+
+---
+
+## 12. Displays, the TV app, voice, screen health
+
+A display is a paired device bound to counters. It shows and speaks calls, and every bound counter can see at a glance whether its TV is alive.
+
+- **Pairing.** The TV shows a 6-digit code (valid 15 minutes) and a QR code. An admin enters the code in Settings, Displays and picks the counters it serves. No staff login ever happens on a TV. The TV then holds only a long random device secret, and the database stores its hash. Unpairing revokes it at once.
+- **Layouts** (organisation picks one per TV, #22):
+  - current calls large, with the next five below (Default);
+  - one column per provider;
+  - the pipeline board.
+
+  Recall counts ("Recall 2") and the Returning label show automatically. Transferred and internal tags never show.
+- **Voice** in each visitor language that is on, from recorded clips, never live text-to-speech: "Token number 23, please go to Desk 2". It plays in each language the organisation turned on, repeated per the display's count (Default 1). Names are never spoken.
+  - The clips are numbers 1 to 999, "Token number", "please go to", "Recall", the letters for the D and P series, and one clip per counter name.
+  - Counter name clips are recorded or uploaded by the organisation. Until one exists, the voice says "counter" plus the counter's number.
+  - The browser needs one tap on a new TV before it may play sound; the TV page asks for it.
+- **Privacy default:** token numbers only. Masked names (the first 3 letters, "Meh…") are an organisation opt-in per display, audited. Phones and internal tags never reach a TV.
+- **Screen health chip** in the top bar of each bound counter: "TV online", "TV offline 12 min", or "TV last online yesterday 9:14 PM". A heartbeat is sent every 30 seconds. The branch manager gets an in-app alert after 5 minutes offline, plus SMS or WhatsApp if connected.
+- **Offline calls are not replayed.** Calls made while a TV is offline are not played when it reconnects, because a late voice call sends the wrong person to the counter. The TV redraws the current state instead.
+- **Recovery.** A TV reconnects by itself within 30 seconds of the network returning, and after a power cut it reopens on its own.
+
+---
+
+## 13. Printing
+
+There are two print templates, the queue token and the pickup slip, and any counter with permission can reprint.
+
+| Template | Prints when | Contents (each field has its own switch) |
+| --- | --- | --- |
+| Queue token | Automatically at check-in and walk-in (organisation switch, #59) | Organisation name and logo, token number large, provider, counter, hall, date and time, people ahead, estimated wait as a range (#60), booking reference if any, header and footer text, optional QR |
+| Pickup slip | At Ready (#61) | Token number and visitor name large, order time, ready time, stage duration (#62, can hide), instructions text (#63), optional QR |
+
+- **Paper and printer.** 80 mm thermal paper. Print through the browser to the counter PC's thermal printer, with Chrome in kiosk-printing mode so no dialog appears (Builder's call). The print page is a plain HTML layout sized for 80 mm (72 mm printable width) with no external assets.
+- **QR on prints** (#66, #67): one switch for all prints. The organisation pastes any link (review page, feedback form, website). The QR encodes a QuDesk short link (`/q/<code>`) that redirects to that link, so the destination can change without reprinting anything, and scans are counted per branch.
+- **Print content.** Each template has a switch per field, header and footer text, and a logo. There is no drag-and-drop designer: on 80 mm paper that is weeks of work for little gain.
+
+---
+
+## 14. Messaging
+
+wa.me links (a staff tap) and printing work for every organisation out of the box. An organisation that connects an SMS provider or the WhatsApp Business API also gets automatic sending. Email to visitors is off.
+
+| Message | Trigger | Without a connection | With SMS or WhatsApp API connected |
+| --- | --- | --- | --- |
+| Booking confirmation | Booking confirmed | wa.me tap | Sent automatically |
+| Token issued | Check-in or walk-in | Printed token, optional wa.me tap | Sent automatically |
+| You are X away | Queue position reaches X (#56, Default 3) | Not possible | Sent automatically (#55) |
+| Ready for pickup | Ready tapped | TV and pickup slip | Sent automatically |
+| Booking-link one-time code | Visitor opens a booking link with the code on | Not possible; spam guards only | Code by SMS or WhatsApp (#65) |
+| Provider to operators | Provider sends | In-app | In-app |
+| TV offline | 5 minutes without a heartbeat | In-app to the branch manager | Also to the manager by SMS or WhatsApp |
+
+- **Connections** live in Settings, Messaging. The organisation pastes its own provider keys, picks the channel per message type, and pays the provider directly. Keys are stored encrypted server-side, are never sent to the browser, and are shown masked after saving.
+- **The toggle guard.** Until a provider is connected, every automatic-message switch stays off. That includes "You are X away", automatic confirmations, token messages, ready messages and the booking-link code. Trying to turn one on shows: "This needs an SMS or WhatsApp connection. Set it up in Settings, Messaging, then turn this on." The switch stays off, and the server refuses the change even if called directly.
+- **Regulation.** SMS in India needs DLT registration of the sender name and every template. WhatsApp API needs Meta business verification and pre-approved templates. Each takes days to weeks per organisation, so the Messaging page shows a checklist for it and a template ID field per message.
+- **Integrations.** Build exactly one SMS provider and Meta's own WhatsApp Cloud API, behind one adapter interface.
+- **Templates.** One per message type, in each visitor language, with the placeholders `{name}`, `{ref}`, `{provider}`, `{date}`, `{bracket}`, `{token}`, `{position}`, `{counter}`, `{organisation}` and `{branch}`. The same templates fill the wa.me links (#5, #54).
+- **Consent and limits.** Automatic messages go only to a mobile with recorded consent. Consent is captured by a tick at booking or check-in, or by the booking-link consent line. Each message kind is sent at most once per booking or visit. Quiet hours run from 9 PM to 8 AM branch time (fixed) and hold non-urgent messages until morning; one-time codes ignore quiet hours.
+- Email is used only for staff sign-in codes and staff notifications.
+
+---
+
+## 15. Front desk views, tags, undo
+
+**Front desk tabs.** The default tab is "Booked, not checked in", because that is who walks up most often; check-in from it is one tap. The tabs are:
+
+- Booked, not checked in;
+- All bookings today;
+- Checked in;
+- In hall now;
+- one "Last seen at {counter}" tab per touchpoint and pipeline counter, built from the organisation's counter list;
+- Incomplete;
+- Missed.
+
+**Live strip.** Today's branch median service time, each provider's median, and hall occupancy.
+
+**Visit trail.** Tap any token to see its whole day: booked (when and by whom), checked in, each call and recall, service start and end, transfers, touchpoint taps, pipeline stages and checkout.
+
+**Internal tags** (#53). An organisation-defined list with a name and colour (for example VIP, Senior citizen, Priority, Follow-up). Front desk, queue operators and providers can set them. They are never printed and never shown on a TV.
+
+**Undo everywhere.** Every state-changing action shows a 60-second Undo to the user who did it. Undo writes a reversal event, so the audit trail stays append-only. After 60 seconds, only a branch manager can correct an action, with a mandatory reason. The correction is also a reversal event and is audited.

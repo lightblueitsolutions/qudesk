@@ -1,0 +1,97 @@
+/**
+ * Clock and date formatting in a location's time zone (spec 07 §3.5, ux-spec §4.6).
+ * Pure: never reads the device's zone. Used by the top-bar clock on the server (first
+ * paint) and in the browser (ticks), so both render the same string.
+ */
+
+export type TimeFormat = "12h" | "24h";
+export type DateFormat = "ddd, DD MMM YYYY" | "DD/MM/YY" | "MM/DD/YY" | "DD-MM-YYYY" | "YYYY-MM-DD" | "DD/MM/YYYY";
+
+export interface ClockSettings {
+  show: boolean;
+  timeFormat: TimeFormat;
+  seconds: boolean;
+  showDate: boolean;
+  dateFormat: DateFormat;
+  timeZone: string;
+}
+
+export const DEFAULT_CLOCK: ClockSettings = {
+  show: true,
+  timeFormat: "12h",
+  seconds: true,
+  // ux-spec §0.2 overrides 05 §2: the date is shown by default (decision-log D-0003).
+  showDate: true,
+  dateFormat: "ddd, DD MMM YYYY",
+  timeZone: "Asia/Kolkata",
+};
+
+interface Parts {
+  weekday: string; day: string; month: string; monthShort: string; year: string;
+  hour24: string; hour12: string; minute: string; second: string; period: "AM" | "PM";
+}
+
+const partCache = new Map<string, Intl.DateTimeFormat>();
+function fmt(timeZone: string): Intl.DateTimeFormat {
+  let f = partCache.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-GB", {
+      timeZone, weekday: "short", day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+    });
+    partCache.set(timeZone, f);
+  }
+  return f;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function zonedParts(date: Date, timeZone: string): Parts {
+  const map: Record<string, string> = {};
+  for (const p of fmt(timeZone).formatToParts(date)) map[p.type] = p.value;
+  const h = Number(map.hour) % 24;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const month = map.month!;
+  return {
+    weekday: map.weekday!, day: map.day!, month, monthShort: MONTHS[Number(month) - 1]!, year: map.year!,
+    hour24: String(h).padStart(2, "0"), hour12: String(h12).padStart(2, "0"),
+    minute: map.minute!, second: map.second!, period: h < 12 ? "AM" : "PM",
+  };
+}
+
+export function formatDate(p: Parts, format: DateFormat): string {
+  switch (format) {
+    case "ddd, DD MMM YYYY": return `${p.weekday}, ${p.day} ${p.monthShort} ${p.year}`;
+    case "DD/MM/YY": return `${p.day}/${p.month}/${p.year.slice(2)}`;
+    case "MM/DD/YY": return `${p.month}/${p.day}/${p.year.slice(2)}`;
+    case "DD-MM-YYYY": return `${p.day}-${p.month}-${p.year}`;
+    case "YYYY-MM-DD": return `${p.year}-${p.month}-${p.day}`;
+    case "DD/MM/YYYY": return `${p.day}/${p.month}/${p.year}`;
+  }
+}
+
+/** Short zone name ("IST", "GST") for the clock suffix when the device zone differs. */
+export function zoneAbbreviation(date: Date, timeZone: string): string {
+  const name = new Intl.DateTimeFormat("en-IN", { timeZone, timeZoneName: "short" })
+    .formatToParts(date).find((p) => p.type === "timeZoneName")?.value ?? timeZone;
+  return name;
+}
+
+export interface ClockReading { date: string; time: string; period: string | null }
+
+export function readClock(date: Date, s: Pick<ClockSettings, "timeFormat" | "seconds" | "dateFormat" | "timeZone">): ClockReading {
+  const p = zonedParts(date, s.timeZone);
+  const hh = s.timeFormat === "12h" ? p.hour12 : p.hour24;
+  const time = s.seconds ? `${hh}:${p.minute}:${p.second}` : `${hh}:${p.minute}`;
+  return { date: formatDate(p, s.dateFormat), time, period: s.timeFormat === "12h" ? p.period : null };
+}
+
+/** True when an IANA zone name is valid in this runtime. */
+export function isValidTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -1,0 +1,171 @@
+# QuDesk: stack, platform standards, security, privacy, quality
+
+This file holds the binding engineering standards: the stack, repository and environments, the operator's standing platform rules (identity, sign-in, roles, shell, clock, multi-tenancy, users, audit, notifications, data conventions), the speed rules, security, privacy, CI guards and testing. **Where these standards conflict with any other file, these win.**
+
+## 1. Stack
+
+| Layer | Choice | Notes |
+| --- | --- | --- |
+| Web app | Next.js (App Router, current stable), TypeScript strict, React server components | Read the installed Next.js docs before writing code; APIs change between majors |
+| Styling | Tailwind CSS with design tokens as CSS variables | Light theme by default, dark when the device asks |
+| Database, auth, realtime, storage | Supabase (Postgres, Auth, Realtime, Storage, pg_cron) | Region: Mumbai (`ap-south-1`) |
+| Hosting | Vercel | Region pinned to `bom1` in `vercel.json`; preview deployment per pull request; production from `main` |
+| Validation | Zod on every server action and route handler input |  |
+| Tests | Vitest (unit, database), Playwright (end to end) | Database tests run against the Supabase local stack in CI |
+| Staff email | One transactional email provider (Resend by default) wired into Supabase Auth SMTP | Sign-in codes and staff notifications only |
+| Bot check | Cloudflare Turnstile | Booking links only |
+| SMS | One DLT-compliant Indian SMS provider behind the messaging adapter | Tenant supplies their own keys |
+| WhatsApp | Meta WhatsApp Cloud API behind the same adapter | Tenant supplies their own keys |
+| TV app | Android TV wrapper around the web display page | Kotlin WebView, sideloaded APK |
+
+Do not add other services without a decision-log row. Every extra service is another bill, another secret and another outage.
+
+## 2. Repository and environments
+
+- Private GitHub repository. `main` is protected: pull requests only, CI must pass, no force pushes.
+- CI on every pull request: lint, type check, unit tests, database tests (isolation, permissions, policies), build, secret scan (gitleaks over history and tree), migration guard, words check.
+- Three environments: **local** (Supabase local stack), **staging** (a separate Supabase project used by every preview deployment) and **production**. Previews never touch the production database.
+- Migrations live in `supabase/migrations`, are plain SQL and run in file order. They are applied to staging on merge to `main`, then promoted to production by a manual, approved workflow run. Each migration runs in its own transaction and the workflow stops at the first failure.
+- Secrets live only in the host's environment settings and in GitHub environment secrets. `.env.example` lists every variable with empty values. Any secret that ever lands in the repository is rotated at once, not just removed from history.
+- No real visitor data in the repository, test fixtures, screenshots or issues. Seed data is synthetic and industry-neutral.
+- Required docs in the repo: `README.md`, `docs/decision-log.md`, `docs/progress.md`, `docs/environments.md`, `docs/runbook.md` (backups, restore drill, rotating keys, counter PC print setup, TV setup, breach response), and the context files copied into `docs/spec/`.
+- Automated dependency updates are on; major versions are reviewed by hand and not merged mid-phase.
+
+## 3. Platform standards (binding)
+
+### 3.1 Organisation identity
+
+- Every organisation gets a platform-generated 10-digit Organisation ID, chosen at random (cryptographic source) from 1000000001 to 9999999999 and unique (retry on collision). It is stored as text, never changes, and is shown in Settings, Organisation, About and on platform pages.
+- The internal concept is always `location`. Each organisation picks its own display word (Location by default; Branch, Store, Site, Centre, Unit or any typed word). Every screen, export, error and message uses that word, including role names ("Branch manager").
+- Each location has a short Location ID in an organisation-chosen format: numeric (2 to 6 digits, zero-padded), letters (2 to 8, upper case) or alphanumeric (2 to 10, upper case). The format locks after the first location exists. Location IDs are unique within the organisation. Auto-generation within the format is optional.
+- Public URLs use the organisation's slug, never an internal ID.
+
+### 3.2 Sign-in
+
+- Username plus password, or email plus password. The username is 3 to 30 characters of lowercase letters, digits, `_` and `-`, unique across the platform ignoring case, stored lower case. An availability check runs as the user types, 300 ms after they stop. Sign-in resolves the username to the stored email before calling Supabase Auth.
+- Passwords are 8 to 128 characters with at least one letter and one digit, hashed by Supabase Auth only. An admin can force a reset at next sign-in.
+- A failed sign-in shows one message ("Username or password incorrect.") that never says which field was wrong. Five failures in 10 minutes lock the account for 15 minutes, enforced in the database.
+- One-time code sign-in is mandatory for the platform admin's first access and for organisation onboarding, and it is the recovery path. The code is 6 digits from a cryptographic source, stored as a SHA-256 hash, valid for 10 minutes and single use. At most 3 code requests per user per 5 minutes; 3 wrong tries invalidate a code. Email is always available as a channel; SMS or WhatsApp only when configured. The wording never says "password". Email subject: "QuDesk — Your sign-in code: XXXXXX".
+- Sessions: an HttpOnly secure cookie, 7-day life with auto-refresh, sign-out after 8 hours idle, sign-out is server side. The session is checked once per request in middleware, not again in page code.
+- Multi-factor sign-in (a one-time code by email at each sign-in on a new device) is required for org super-admins and branch managers.
+
+### 3.3 Roles
+
+- Tier 0 is the platform super-admin: the operator's own staff. It is invisible to tenants and reaches tenant data only through a support function that names the organisation and writes an audit row.
+- Tier 1 is the org super-admin. One is created at onboarding and holds every permission in its organisation. It cannot be edited or removed (the existing one can grant another).
+- Tier 2 and below are the template roles in `04-roles-screens-reports.md`. Organisations copy a template role and rename or adjust it.
+- A user holds exactly one role per organisation. Roles never stack.
+- The permission catalogue is static in code. A `role_permissions` table assigns permissions to roles. Every protected server action checks permissions on the server; client checks are UX only.
+
+### 3.4 App shell
+
+Every signed-in page has:
+
+- the logo, linking home, and the module menu on the left (never collapsed to a hamburger on desktop);
+- in the top bar: a location picker for multi-location users (showing Location ID and name, labelled with the tenant's word), the clock, a Refresh button, the notification bell, and the user's first name with their employee ID;
+- a Sign out link that is always visible at the bottom of the left menu, not hidden in a menu. It is a POST server action with no confirmation.
+
+The active module is marked on the server from the route segment (no flash on load). A new-version banner polls `/api/version` (returns the deployed commit SHA) every minute and offers "Reload now"; this check never counts as user activity. The Refresh button calls `router.refresh()` to re-read data without a full reload.
+
+### 3.5 Clock
+
+Default: 12-hour with seconds and no date. The organisation can change show/hide, format, seconds, date, date format and time zone. The clock ticks client-side with no server requests and always uses the location's configured zone, never the browser's.
+
+### 3.6 Multi-tenancy
+
+- One shared database. Every tenant table has `entity_id` (a UUID foreign key to `entities`); a query without it is a bug.
+- `entity_id` is a custom claim in the auth token, set by an access-token hook.
+- Onboarding is run by the platform (no public self sign-up). It creates the organisation, its first location, the org super-admin and the subscription, applies any label overrides, then sends a one-time code setup link.
+- A suspended organisation's users can sign in but see only a suspended page. Its data is kept for 90 days.
+
+### 3.7 Users
+
+- Lifecycle: invited, active, suspended, deactivated. A user is never hard-deleted, and a deactivated username is freed after 12 months.
+- Profile: username, full name, email (only the org super-admin can change it), optional phone in E.164, role, assigned locations, optional employee ID, avatar, force-reset flag and status.
+
+### 3.8 Audit
+
+Every create, update, delete, sign-in, sign-out and export on business tables writes one row to the append-only `audit_logs` table (id, entity_id, actor_user_id, actor_display_name, action, resource_type, resource_id, diff, ip_address, user_agent, prev_hash, hash, created_at).
+
+- Each row stores the hash of the previous row for its organisation; inserts for one organisation are serialised so the chain stays in order. A nightly job verifies the chain.
+- Diffs never contain a visitor's name or phone, only their id.
+- Also audited: every settings change, user and role change, cap override, guard override, correction, export, data request, display pairing, messaging connection change.
+- The audit viewer (org super-admin, plus roles with `audit.view`) filters by date, action, resource, user and one record's history, 100 rows a page. Every search and export of the log is itself audited.
+
+### 3.9 Staff notifications
+
+An in-app notification centre (a bell with an unread count) is always on and cannot be disabled. Email, browser push, SMS and WhatsApp are added when configured, each with an organisation master switch. Every event that affects another user goes through one dispatcher (`Promise.allSettled`); a failed send never breaks the action that triggered it. Notifications expire after 90 days.
+
+### 3.10 Data conventions
+
+- Timestamps are `timestamptz` in UTC and shown in the location's zone. Every table has `created_at` and `updated_at`.
+- Soft delete uses `deleted_at`, with partial indexes that exclude deleted rows. Hard deletes need an org super-admin action and are audited first.
+- Money (plans only) is `numeric(12,2)` with a currency code.
+- Phones are E.164; the country code is always shown and saved, pre-filled from the organisation's country.
+- Every address has a Country field.
+
+### 3.11 Security and scale
+
+- Security is the first priority for every decision. If a feature cannot be built securely, it is not built. A conflict between security and scalability is flagged in the decision log, never resolved silently; security wins by default.
+- HTTPS and HSTS on every response. Strict Content Security Policy, `frame-ancestors 'none'` (except the TV page inside its own app), `nosniff`.
+- Every mutation goes through a server action or a database function, and every input is validated with a schema. All user text placed in email HTML is escaped through one shared helper.
+- The anon key is the only database key in the browser. The service role key is used only in background jobs, and those still filter by `entity_id`.
+- Rate limits: sign-in 5 failures then a 15-minute lock; one-time codes 3 per 5 minutes per user; username check 60 per minute per IP; general API 100 per minute per IP; booking links per `03-flows.md` section 4.
+- Every list is paginated (default 50 rows). No unbounded selects. No N+1 queries.
+- Composite indexes on `entity_id` and `location_id` (and every column a policy filters on) go in the migration that creates the table.
+- Logs that contain personal data stay server-side. Error reports strip names and phones.
+- Every module must be understandable and extendable by a future developer without asking the original builder. No clever logic that only one person understands.
+
+## 4. Speed rules (apply from day one)
+
+1. **Server next to the database.** Supabase in Mumbai (`ap-south-1`) and `vercel.json` with `"regions": ["bom1"]`, committed in code. After the first deploy, check the deployment's region field shows `bom1`. A server in another region turns every click into several cross-continent trips.
+2. **Policies work things out once per query.** Wrap every `auth.uid()`, `auth.jwt()` and helper call in `(select ...)`. For "rows in my locations", compute the allowed list once and compare with `= any(...)`. Index every policy column. A CI test reads `pg_policies` and fails on a bare per-row call.
+3. **Count the database trips per page.** Write down the chain for each main screen. Run independent queries in parallel (`Promise.all`). Do not check the session twice. Wrap shared loaders (user context, tenant settings, labels) in React `cache()`. Prefer one database function per screen.
+4. **Make every click feel instant.** `loading.tsx` in the signed-in route group; `<Link>` for navigation; Refresh re-reads without a full reload.
+5. **Measure the real app.** Before saying "fast", time real clicks on the deployed site from India (DevTools, "Waiting for server response"): target under 500 ms. The load test fails CI if a screen goes over 500 ms at p95.
+6. **Seed and bulk data safely.** Wrap scripts in a transaction; test on a local copy and run twice to prove re-runnable; look up existing rows by name and create only what is missing; derive related values (start and end) from one random draw; keep synthetic personal data out of production.
+
+## 5. Privacy (India's DPDP Act 2023)
+
+- **Minimum data.** A person is a name and a mobile, nothing else. No age, gender, address or any other attribute.
+- **Consent.** The booking link and the desk read-back carry a consent line, logged in `consents`: "Your name and mobile are kept by {organisation} for bookings and visit updates, shared across its {location_plural}. Reply STOP or ask at the front desk to stop messages."
+- **On screens.** Providers never see full phones; touchpoint and pipeline staff see the last 4 digits. TVs show token numbers only unless masked names are switched on (first 3 letters). Phones never reach a TV, a print or an export.
+- **Data requests page** (permission `privacy.manage`). Requests are logged by mobile, with a 30-day due date.
+  - **Access** produces a file of everything held for that mobile (audited as an export).
+  - **Correction** uses the normal edit.
+  - **Removal** deletes the phone, every name under it, its messages, consent text and booking notes, and cancels future bookings. Visits and events stay, linked to an empty person, so counts and reports still add up. Removal is refused while the person has an open visit, is audited by id before it runs, and cannot be undone.
+- **Retention.** A contact with no booking, visit or consent change for the organisation's retention period (1, 2 or 3 years, default 3) loses its identity nightly, as above. Outbox rows older than 90 days are deleted.
+- **Audit rows** never contain a name or a phone, so removal never touches the audit log.
+- **Breach response** steps are in `docs/runbook.md`: who to tell, what to rotate, and the 72-hour notice. A lawyer should confirm the consent wording and retention period before the first paying tenant (owner's task; note it in `docs/progress.md`).
+
+## 6. CI guards (a failure blocks the merge)
+
+1. **Migration guard.** Every new table has `entity_id` (unless it is on the short platform allow-list), row-level security enabled, at least one policy and an `entity_id` index, all in the same migration.
+2. **Isolation tests.** Generated from the table list. Two organisations are seeded; for every table and every template role, organisation A can neither read nor write any row of organisation B.
+3. **Permission tests.** Each template role can call exactly the actions in its row of the access matrix.
+4. **Function exposure test.** Every `security definer` function pins its `search_path`. The anon role can execute only the listed public functions (sign-in helpers, display feed and heartbeat, booking-link functions, short-link redirect). Adding one is a deliberate edit to the test.
+5. **Policy audit.** No policy calls a function per row; every `auth.*` or helper call is wrapped in `(select ...)`.
+6. **Append-only test.** UPDATE and DELETE on `events` and `audit_logs` fail for every role.
+7. **Words check.** No literal label words in interface code outside the label helper.
+8. **Settings registry test.** The registry matches `05-settings-registry.md` exactly.
+9. **Secret scan** over the full history and the working tree.
+
+## 7. Testing
+
+- **Derivation unit tests** with fixed event sequences and known answers: wait and service time; low-confidence flag; projected wait and finish; wait-gap "offer up to"; overrun check; bracket capacity with late start, booked arrivals, walk-ins, carry-over and fill; onward-visit credit; checkout time; queue key insertion for returning, move back and transfer. The demo worked day (`09-demo-tenant-and-worked-day.md`) is the main fixture.
+- **Database tests** against the Supabase local stack: CI guards 1 to 6, token uniqueness under concurrent check-ins, `call_next` under concurrent presses, idempotent retries, projection rebuild equals cache.
+- **End-to-end tests** (Playwright), one per flow in `03-flows.md`, run against a preview deployment with the seeded demo organisation.
+- **Load test** (outside the normal run). Seed one branch with 30 days of 600 visits a day, 20,000 contacts and 150 visitors waiting. Screen reads stay under 500 ms at p95 and reports under 5 seconds.
+- **Definition of done for every feature:**
+  - it matches the context files;
+  - its tests pass;
+  - it works with the generic labels and with a tenant that has overridden every label;
+  - it works for an organisation with two branches in different time zones;
+  - the isolation and permission tests still pass;
+  - a decision-log row exists for any departure from the context files.
+
+## 8. Before the first paying tenant
+
+- Turn on daily backups and point-in-time recovery, leaked-password protection and the access token hook.
+- Run a restore drill into a separate project (never over production): compare organisation, user and visit counts, sign in, check the audit tail, then delete the copy. Record it in the decision log, and repeat every 3 months.
+- Walk the whole demo worked day on production with the demo organisation.
