@@ -49,4 +49,4 @@ jobs:
       - name: Show pending migrations
         run: supabase migration list --db-url "$DB_URL"
       - name: Push migrations and seed
-        run: supabase db push --db-url "$DB_URL" --include-all --include-seed
+        run: supabase db push --db-url "$DB_URL" --include-all --include-seed --yes
