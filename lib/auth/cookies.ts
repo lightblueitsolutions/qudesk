@@ -27,6 +27,7 @@ export function isPublicPath(pathname: string): boolean {
     pathname.startsWith("/api/jobs/") ||
     pathname.startsWith("/tv") ||
     pathname.startsWith("/b/") ||
+    pathname.startsWith("/q/") ||
     pathname === "/suspended"
   );
 }

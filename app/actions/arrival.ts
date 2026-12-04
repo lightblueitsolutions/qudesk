@@ -40,13 +40,14 @@ export interface TokenView {
 }
 
 /** The chosen counter at this branch (qd_counter cookie): the source of the arrival. */
-async function sourceCounter(locationId: string): Promise<string | null> {
+async function sourceCounter(locationId: string, given?: string): Promise<string | null> {
+  if (given && uuid.safeParse(given).success) return given; // the database checks it is at this location
   const [loc, id] = ((await cookies()).get("qd_counter")?.value ?? "").split(":");
   return loc === locationId && id && uuid.safeParse(id).success ? id : null;
 }
 
 const checkInInput = z.object({
-  cid: uuid, bookingId: uuid, locationId: uuid, switchShiftId: uuid.optional(), headcount: z.number().int().min(1).max(50).default(1), prompt,
+  cid: uuid, bookingId: uuid, locationId: uuid, counterId: uuid.optional(), switchShiftId: uuid.optional(), headcount: z.number().int().min(1).max(50).default(1), prompt,
 });
 export async function checkInAction(input: z.input<typeof checkInInput>): Promise<Result<TokenView>> {
   const v = checkInInput.safeParse(input);
@@ -54,7 +55,7 @@ export async function checkInAction(input: z.input<typeof checkInInput>): Promis
   const i = v.data;
   const r = await call<TokenView>("check_in", {
     p_client_event_id: i.cid, p_booking_id: i.bookingId,
-    p: { switch_shift_id: i.switchShiftId ?? null, headcount: i.headcount, source_counter_id: await sourceCounter(i.locationId), prompt: i.prompt ?? null },
+    p: { switch_shift_id: i.switchShiftId ?? null, headcount: i.headcount, source_counter_id: await sourceCounter(i.locationId, i.counterId), prompt: i.prompt ?? null },
   });
   if (r.ok) revalidatePath("/w", "layout");
   return r;
@@ -66,7 +67,7 @@ export async function declineSwitchAction(cid: string, bookingId: string): Promi
 }
 
 const walkInInput = z.object({
-  cid: uuid, locationId: uuid, shiftId: uuid,
+  cid: uuid, locationId: uuid, counterId: uuid.optional(), shiftId: uuid,
   personId: uuid.optional(), phone: z.string().regex(/^\+[1-9][0-9]{6,14}$/).optional(), name: z.string().trim().max(80).optional(),
   noMobile: z.boolean().default(false), overrideReason: z.string().trim().max(200).optional(), consent: z.boolean().default(false),
   headcount: z.number().int().min(1).max(50).default(1), prompt,
@@ -88,7 +89,7 @@ export async function walkInAction(input: z.input<typeof walkInInput>): Promise<
     p: {
       shift_id: i.shiftId, person_id: i.noMobile ? null : i.personId ?? null, phone: i.noMobile ? null : i.phone ?? null,
       name: i.name || null, no_mobile: i.noMobile, override_reason: i.overrideReason || null, consent: i.consent,
-      headcount: i.headcount, source_counter_id: await sourceCounter(i.locationId), prompt: i.prompt ?? null,
+      headcount: i.headcount, source_counter_id: await sourceCounter(i.locationId, i.counterId), prompt: i.prompt ?? null,
     },
   });
   if (r.ok) {

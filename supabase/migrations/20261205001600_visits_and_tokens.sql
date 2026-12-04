@@ -558,6 +558,7 @@ begin
   v_date := private.business_date(p_location_id);
   return jsonb_build_object(
     'business_date', v_date,
+    'auto_print', coalesce(private.setting_value(v_entity, 'counters.auto_print', p_location_id, 'counter', p_counter_id), 'true'::jsonb),
     'booked', coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'reference', b.reference, 'person_name', case when v_names then pr.name end,
         'phone', private.phone_for_viewer(c.phone_e164), 'provider_name', pv.name, 'provider_id', b.provider_id, 'shift_id', b.shift_id,
         'bracket_start', b.bracket_start, 'source_kind', b.source_kind, 'no_mobile', b.no_mobile,

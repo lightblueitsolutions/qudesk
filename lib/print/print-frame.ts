@@ -1,0 +1,25 @@
+/**
+ * Prints an 80 mm print page silently through Chrome kiosk printing (03 §13): the page is
+ * loaded in a hidden frame and printed from there, so the counter screen stays put.
+ */
+export function printInFrame(url: string) {
+  const f = document.createElement("iframe");
+  f.style.position = "fixed";
+  f.style.width = "0";
+  f.style.height = "0";
+  f.style.border = "0";
+  f.setAttribute("aria-hidden", "true");
+  f.src = url;
+  f.onload = () => {
+    try {
+      f.contentWindow?.focus();
+      f.contentWindow?.print();
+    } finally {
+      setTimeout(() => f.remove(), 60_000);
+    }
+  };
+  document.body.appendChild(f);
+}
+
+/** The token print page for a visit. */
+export const tokenPrintUrl = (visitId: string, reprint = false) => `/print/token/${visitId}${reprint ? "?reprint=1" : ""}`;
