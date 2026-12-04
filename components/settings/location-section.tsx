@@ -8,9 +8,8 @@ import { LocationForm } from "./location-form";
 import { OrganisationForm } from "./organisation-form";
 import { SettingRow } from "./setting-row";
 
-// Regional values live on the organisation and location records (forms above), so the
-// registry rows that describe them are not repeated as generic controls.
-const COLUMN_BACKED = new Set(["location.time_zone", "location.country", "location.country_code", "clock.time_format", "clock.date_format"]);
+// Values stored on the organisation and location records (forms above) are not repeated
+// as generic controls; record-backed registry rows carry storedOn (D-0027).
 
 /** Settings, {location} (ux-spec §10.15): organisation, this location, all locations, and the generated settings form. */
 export async function LocationSection({ ctx }: { ctx: ShellContext }) {
@@ -20,7 +19,7 @@ export async function LocationSection({ ctx }: { ctx: ShellContext }) {
   const loc = ctx.currentLocation ? locations.find((l) => l.id === ctx.currentLocation!.id) : undefined;
   const idLabel = t("{Location} ID");
 
-  const forms = SETTINGS.filter((s) => !s.fixed && !COLUMN_BACKED.has(s.key) && (s.levels.includes("organisation") || s.levels.includes("location")));
+  const forms = SETTINGS.filter((s) => !s.fixed && !s.storedOn && (s.levels.includes("organisation") || s.levels.includes("location")));
   const groups = new Map<string, typeof forms>();
   for (const s of forms) groups.set(s.key.split(".")[0]!, [...(groups.get(s.key.split(".")[0]!) ?? []), s]);
   const valueOf = (key: string, level: string, scope: string | null) => stored.find((v) => v.key === key && v.level === level && (v.scope_id ?? null) === scope);
