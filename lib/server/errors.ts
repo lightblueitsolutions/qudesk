@@ -107,6 +107,16 @@ export const ERROR_MESSAGES: Record<string, string> = {
   shift_has_bookings: "Move or cancel this {shift}'s {booking_plural} before changing its {provider}.",
   merge_other_mobile: "Only {person_plural} under the same mobile can be merged.",
   no_mobile_too_soon: "Wait for the countdown to finish.",
+  // phase 4: arrival
+  not_today: "That {booking} is for another day.",
+  provider_not_on_shift: "That {provider} is not on {shift} now. Choose another, or record that the {person} is leaving.",
+  counter_cannot_walk_in: "Only a {counter_type.front_desk} issues {walk_in} {token_plural}.",
+  visit_closed: "That {visit} is already closed.",
+  invalid_headcount: "Enter 1 to 50.",
+  already_undone: "That action was already undone.",
+  cannot_undo: "This can no longer be undone here. Ask a manager to correct it.",
+  not_your_action: "You can only undo your own action.",
+  undo_expired: "The 60 seconds to undo have passed. Ask a manager to correct it.",
   client_event_id_reused: "Something went wrong. Refresh and try again.",
 };
 
