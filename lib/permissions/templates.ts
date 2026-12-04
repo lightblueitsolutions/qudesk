@@ -1,0 +1,77 @@
+/**
+ * Template roles (spec 04 §1, §3). Organisations copy a template and rename or adjust it.
+ * The super admin (tier 1) is not a template: it holds everything by definition.
+ * Role names use placeholders so they follow the tenant's words ("{Location} manager").
+ */
+import { PERMISSION_KEYS } from "./catalogue";
+
+export interface RoleTemplate {
+  key: string;
+  name: string;
+  description: string;
+  permissions: readonly string[];
+}
+
+const FRONT_DESK = [
+  "bookings.view", "bookings.create", "bookings.edit", "bookings.cancel", "bookings.no_mobile",
+  "visits.view", "visits.create", "visits.walk_in", "visits.checkout", "visits.reprint",
+  "tags.assign", "caps.override", "contacts.view", "contacts.phone_full", "shifts.view",
+] as const;
+
+const QUEUE_CONTROL = ["calls.create", "calls.manage", "calls.out_of_order", "transfers.create", "returning.create"] as const;
+
+export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
+  {
+    key: "branch_manager",
+    name: "{Location} manager",
+    description: "Settings, {shift_plural}, limits, {user_plural}, {counter_type.display_plural}, words and reports for their {location_plural}; corrections after the undo window.",
+    permissions: [
+      ...FRONT_DESK, ...QUEUE_CONTROL,
+      "orders.create", "orders.advance", "orders.otc_token", "tags.manage", "events.correct",
+      "locations.view", "settings.location_regional.manage", "halls.manage", "counters.manage", "queues.manage",
+      "providers.manage", "shifts.manage", "pipelines.manage", "displays.manage", "booking_links.manage",
+      "templates.manage", "users.view", "users.create", "users.edit", "users.deactivate", "users.landing_page",
+      "roles.view", "settings.view", "settings.manage", "labels.manage",
+      "live.view", "reports.view", "reports.compare_locations", "reports.export",
+    ],
+  },
+  { key: "front_desk", name: "{Counter_type.front_desk}", description: "Book, check in, {walk_in_plural}, {checkout}, reprint, {tag_plural}.", permissions: [...FRONT_DESK] },
+  {
+    key: "front_desk_queue",
+    name: "{Counter_type.front_desk} with queue control",
+    description: "{Counter_type.front_desk}, plus calling, recalls, move back, {missed} list, transfers and {returning} for their {hall_plural}.",
+    permissions: [...FRONT_DESK, ...QUEUE_CONTROL],
+  },
+  {
+    key: "provider",
+    name: "{Provider}",
+    description: "Own {counter} only: call next, call again, move back, {direct_token}, {tag_plural}, own statistics.",
+    permissions: ["calls.create", "direct_tokens.create", "tags.assign", "contacts.view", "reports.own_stats", "visits.view"],
+  },
+  {
+    key: "touchpoint",
+    name: "{Counter_type.touchpoint} staff",
+    description: "Log a {visit}; reprint and book a future {token} where the {counter} allows it.",
+    permissions: ["touches.create", "visits.view", "visits.reprint", "bookings.view", "bookings.create", "contacts.view", "shifts.view"],
+  },
+  {
+    key: "pipeline_entry",
+    name: "{Counter_type.pipeline} entry",
+    description: "Find a {token}, send it into a {counter_type.pipeline}, issue a {counter_type.pipeline}-only {token}.",
+    permissions: ["orders.create", "orders.otc_token", "visits.view", "contacts.view"],
+  },
+  {
+    key: "pipeline_stage",
+    name: "{Counter_type.pipeline} stage",
+    description: "Start, move and mark {order_plural} ready; collected; reprint the {pickup_slip}.",
+    permissions: ["orders.advance", "visits.view", "contacts.view"],
+  },
+  {
+    key: "viewer",
+    name: "Viewer",
+    description: "Reports and the live view, read only, with no names or phone numbers.",
+    permissions: ["live.view", "reports.view", "reports.compare_locations"],
+  },
+];
+
+for (const t of ROLE_TEMPLATES) for (const p of t.permissions) if (!PERMISSION_KEYS.has(p)) throw new Error(`Template ${t.key} uses unknown permission ${p}`);

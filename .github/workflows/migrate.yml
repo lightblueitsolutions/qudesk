@@ -1,0 +1,38 @@
+name: Migrate database
+
+# Applies supabase/migrations and the generated catalogue seed to the Supabase project
+# after a merge to main. Only migrations that already passed the Database tests job on
+# their pull request reach main (branch protection).
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/migrations/**", "supabase/seed/**", "supabase/config.toml"]
+  workflow_dispatch:
+
+concurrency:
+  group: migrate
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    name: Apply migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.62.10
+      - name: Link project
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+      - name: Show pending migrations
+        run: supabase migration list --password "$SUPABASE_DB_PASSWORD"
+      - name: Push migrations and seed
+        run: supabase db push --include-all --include-seed --password "$SUPABASE_DB_PASSWORD"

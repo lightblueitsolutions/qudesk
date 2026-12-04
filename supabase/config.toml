@@ -1,0 +1,11 @@
+# Minimal Supabase CLI config. Used by the migrate workflow (`supabase db push`) and by
+# `supabase start` for end-to-end tests. Remote Auth settings are set in the dashboard
+# (see docs/environments.md).
+project_id = "qudesk"
+
+[db]
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed/catalogues.sql"]

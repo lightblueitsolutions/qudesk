@@ -1,0 +1,75 @@
+/**
+ * Function exposure and policy audit (07 §6): anon can run only the gated sign-in
+ * helpers; no policy calls a function per row; every function pins search_path.
+ */
+import { afterAll, describe, expect, it } from "vitest";
+import { closeDb, db } from "./helpers";
+
+afterAll(closeDb);
+
+// Each of these checks the server secret first. Later phases add the display-device and
+// booking-link functions here, each with its own test.
+const ANON_ALLOWED = [
+  "auth_device_trusted", "auth_login_lookup", "auth_login_result", "auth_otp_can_try", "auth_otp_request",
+  "auth_otp_result", "auth_trust_device", "auth_username_available",
+];
+
+describe("function exposure", () => {
+  it("anon can execute only the allow-listed public functions", async () => {
+    const r = await (await db()).query(`
+      select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute') order by 1`);
+    expect(r.rows.map((x) => x.proname)).toEqual(ANON_ALLOWED);
+  });
+
+  it("anon and authenticated cannot execute any private function except the policy helpers", async () => {
+    const r = await (await db()).query(`
+      select p.proname, has_function_privilege('authenticated', p.oid, 'execute') as auth,
+             has_function_privilege('anon', p.oid, 'execute') as anon
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' order by 1`);
+    const policyHelpers = ["current_entity_id", "has_permission", "is_product_admin", "is_super_admin", "my_location_ids", "my_permissions"];
+    expect(r.rows.filter((x) => x.anon).map((x) => x.proname)).toEqual([]);
+    expect(r.rows.filter((x) => x.auth).map((x) => x.proname).sort()).toEqual(policyHelpers);
+  });
+
+  it("job functions are callable only by the service role", async () => {
+    const r = await (await db()).query(`
+      select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.proname like 'job\\_%' and has_function_privilege('authenticated', p.oid, 'execute')`);
+    expect(r.rows).toEqual([]);
+  });
+
+  it("every security definer function pins search_path", async () => {
+    const r = await (await db()).query(`
+      select n.nspname || '.' || p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname in ('public', 'private') and p.prosecdef
+        and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')`);
+    expect(r.rows.map((x) => x.f)).toEqual([]);
+  });
+});
+
+describe("policy audit", () => {
+  it("no policy calls auth or a helper per row", async () => {
+    const r = await (await db()).query(`select tablename, policyname, coalesce(qual, '') || ' ' || coalesce(with_check, '') as expr from pg_policies`);
+    const bad = r.rows.filter((p) => {
+      // Remove every scalar subquery "(SELECT ...)" and check that no function call remains.
+      let e: string = p.expr;
+      let prev = "";
+      while (prev !== e) { prev = e; e = e.replace(/\(\s*SELECT\s[^()]*(\([^()]*\)[^()]*)*\)/gi, "(subquery)"); }
+      return /\b(auth|private|public)\.[a-z_]+\(/i.test(e);
+    });
+    expect(bad.map((p) => `${p.tablename}.${p.policyname}: ${p.expr}`)).toEqual([]);
+  });
+
+  it("no insert, update or delete policy exists for signed-in users", async () => {
+    const r = await (await db()).query(`select tablename, policyname, cmd from pg_policies where cmd <> 'SELECT'`);
+    expect(r.rows).toEqual([]);
+  });
+
+  it("signed-in users hold no write grants on public tables", async () => {
+    const r = await (await db()).query(`
+      select table_name, privilege_type from information_schema.role_table_grants
+      where table_schema = 'public' and grantee in ('anon', 'authenticated') and privilege_type <> 'SELECT'`);
+    expect(r.rows).toEqual([]);
+  });
+});

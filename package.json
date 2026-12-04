@@ -13,7 +13,8 @@
     "check:words": "tsx scripts/ci/check-words.ts",
     "check:style": "tsx scripts/ci/check-style.ts",
     "check:migrations": "tsx scripts/ci/check-migrations.ts",
-    "check:all": "npm run check:words && npm run check:style && npm run check:migrations"
+    "check:all": "npm run check:words && npm run check:style && npm run check:migrations",
+    "gen:sql": "tsx scripts/gen-sql.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

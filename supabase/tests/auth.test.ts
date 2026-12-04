@@ -1,0 +1,82 @@
+/** Sign-in support (08 phase 1 check 1; 07 §3.2). */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { as, closeDb, db, errorOf, makeOrg, SERVER_SECRET, type Org } from "./helpers";
+
+let org: Org;
+let username: string;
+beforeAll(async () => {
+  org = await makeOrg("auth");
+  username = (await (await db()).query(`select username from public.users where id = $1`, [org.adminId])).rows[0].username;
+});
+afterAll(closeDb);
+
+const anon = <T>(sql: string, params: unknown[]) => as(null, async (c) => (await c.query(sql, params)).rows[0] as T, { commit: true });
+const lookup = (id: string) => anon<{ r: Record<string, unknown> }>(`select public.auth_login_lookup($1, $2, '10.0.0.1') as r`, [SERVER_SECRET, id]);
+const result = (ok: boolean) => anon(`select public.auth_login_result($1, $2, $3, '10.0.0.1')`, [SERVER_SECRET, org.adminId, ok]);
+
+describe("sign-in", () => {
+  it("refuses callers without the server secret", async () => {
+    expect(await errorOf(as(null, (c) => c.query(`select public.auth_login_lookup('wrong', 'x', null)`)))).toBe("forbidden");
+  });
+
+  it("resolves a username or email, ignoring case, to the stored email", async () => {
+    const r1 = await lookup(username.toUpperCase());
+    expect(r1.r.ok).toBe(true);
+    const email = r1.r.email as string;
+    const r2 = await lookup(email.toUpperCase());
+    expect(r2.r.user_id).toBe(org.adminId);
+    expect(r1.r.mfa_required).toBe(true); // super admin
+  });
+
+  it("gives an unknown identifier the same shape of refusal", async () => {
+    const r = await lookup("nobody_here");
+    expect(r.r).toEqual({ ok: false, reason: "unknown" });
+  });
+
+  it("locks the account for 15 minutes after five failures in 10 minutes", async () => {
+    for (let i = 0; i < 4; i++) await result(false);
+    expect((await lookup(username)).r.ok).toBe(true);
+    await result(false);
+    const r = await lookup(username);
+    expect(r.r.reason).toBe("locked");
+    const until = new Date(r.r.locked_until as string).getTime();
+    expect(until - Date.now()).toBeGreaterThan(14 * 60_000);
+    expect(until - Date.now()).toBeLessThanOrEqual(15 * 60_000 + 5_000);
+    const audit = await (await db()).query(`select count(*)::int n from public.audit_logs where entity_id = $1 and action = 'auth.locked'`, [org.entityId]);
+    expect(audit.rows[0].n).toBe(1);
+    await (await db()).query(`delete from private.account_locks where user_id = $1`, [org.adminId]);
+    await (await db()).query(`delete from private.login_attempts where user_id = $1`, [org.adminId]);
+  });
+
+  it("allows 3 code requests per 5 minutes and 3 wrong tries per code", async () => {
+    const req = () => anon<{ r: Record<string, unknown> }>(`select public.auth_otp_request($1, $2, 'sign_in', '10.0.0.2') as r`, [SERVER_SECRET, username]);
+    const canTry = () => anon<{ r: boolean }>(`select public.auth_otp_can_try($1, $2) as r`, [SERVER_SECRET, org.adminId]);
+    const wrong = () => anon(`select public.auth_otp_result($1, $2, false, '10.0.0.2')`, [SERVER_SECRET, org.adminId]);
+    expect((await req()).r.ok).toBe(true);
+    expect((await canTry()).r).toBe(true);
+    await wrong(); await wrong();
+    expect((await canTry()).r).toBe(true);
+    await wrong();
+    expect((await canTry()).r).toBe(false);
+    expect((await req()).r.ok).toBe(true);
+    expect((await req()).r.ok).toBe(true);
+    expect((await req()).r).toEqual({ ok: false, reason: "too_many_codes" });
+  });
+
+  it("trusts a device only after it is recorded, by hash", async () => {
+    const device = "d".repeat(43);
+    const trusted = () => anon<{ r: boolean }>(`select public.auth_device_trusted($1, $2, $3) as r`, [SERVER_SECRET, org.adminId, device]);
+    expect((await trusted()).r).toBe(false);
+    await anon(`select public.auth_trust_device($1, $2, $3)`, [SERVER_SECRET, org.adminId, device]);
+    expect((await trusted()).r).toBe(true);
+    const stored = await (await db()).query(`select device_hash from private.trusted_devices where user_id = $1`, [org.adminId]);
+    expect(stored.rows[0].device_hash).not.toContain(device);
+  });
+
+  it("reports username availability", async () => {
+    const r = await anon<{ r: Record<string, unknown> }>(`select public.auth_username_available($1, $2, '10.0.0.3') as r`, [SERVER_SECRET, username.toUpperCase()]);
+    expect(r.r.available).toBe(false);
+    const r2 = await anon<{ r: Record<string, unknown> }>(`select public.auth_username_available($1, 'free_name_123', '10.0.0.3') as r`, [SERVER_SECRET]);
+    expect(r2.r.available).toBe(true);
+  });
+});
