@@ -94,6 +94,19 @@ export const ERROR_MESSAGES: Record<string, string> = {
   upload_rejected: "Nothing was saved. Fix the rows below and upload again.",
   missing_column: "Column missing",
   invalid_device: "This TV could not start pairing. Reload the page.",
+  // phase 3: register and booking
+  invalid_shift: "That {shift} is no longer open. Choose another.",
+  invalid_bracket: "Choose a {bracket} inside the {shift}.",
+  date_in_past: "That date has passed.",
+  same_day_too_soon: "That {bracket} starts too soon for a {booking}. Issue a walk-in {token} instead.",
+  counter_cannot_book: "{Booking_plural} are off at this {counter}.",
+  cap_reached: "This {shift} is full. Choose another {provider} or date.",
+  cap_reason_required: "This {shift} is over its limit. Give a reason to book anyway.",
+  invalid_person: "Choose a {person} again.",
+  booking_closed: "That {booking} is already closed.",
+  shift_has_bookings: "Move or cancel this {shift}'s {booking_plural} before changing its {provider}.",
+  merge_other_mobile: "Only {person_plural} under the same mobile can be merged.",
+  no_mobile_too_soon: "Wait for the countdown to finish.",
   client_event_id_reused: "Something went wrong. Refresh and try again.",
 };
 

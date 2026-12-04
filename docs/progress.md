@@ -52,3 +52,17 @@ These need the owner's accounts, money or legal sign-off. Everything else is bui
 | Screens | Settings sections for halls, counters, pipelines, providers, shifts (week grid, upload, patterns, closed dates), displays (pair, unpair), booking links, tags; staff counter and hall assignment; the counter picker after sign-in; the counter workspace page; `/tv` pairing page | Each record saves through its own function and appears in the audit log |
 
 All four phase 2 checks are database tests (`supabase/tests/branch-structure.test.ts`, `supabase/tests/shifts.test.ts`). Browser tests of these screens run once the demo organisation exists on the project. Decisions D-0027 to D-0033.
+
+## Phase 3: Register and booking
+
+**Plan**
+
+| Slice | Delivers | Acceptance check |
+| --- | --- | --- |
+| Database | `events` (append-only), contacts, persons (households, anonymous), consents, bookings with references, caps (hard, soft with reason), same-day buffer, cancel, move, cancelled-shift call list, register search, rename and merge | Soft cap asks for a reason and logs it; hard cap refuses; same-day booking 20 minutes before its bracket is refused with the walk-in message when B = 30 |
+| Bracket fill | Pure derivation in `lib/derivations/bracket-fill.ts`, run in the browser on inputs from `bracket_inputs` | The 03 §3.4 example gives 200% black, 100% black, 0% green; a 9:15 usual start gives 9:00 to 9:30 capacity 1 |
+| Book token | Top-bar button and `B`, mobile first, persons under the number, date chips then providers with places left, bracket chips with why line and quieter suggestion, soft-cap reason, read-back with consent line, reference with Send on WhatsApp | Hard-capped provider is disabled ("Limit reached"), so Confirm cannot enable |
+| No mobile | "Book without mobile number" opens a 10-second countdown enforced by the server (D-0037); the booking is flagged and a `no_mobile.used` event is written | Unlocks only after 10 seconds; flagged |
+| Screens | Bookings (date chips, bracket grid, why line, day list, move and cancel side sheet, call-list banner and dialog); register (search, contact sheet, edit name, merge) | Each write is one database function with an event and an audit row without names or phones |
+
+Checks are covered by `supabase/tests/booking.test.ts` and `lib/derivations/bracket-fill.test.ts`. Decisions D-0034 to D-0040.

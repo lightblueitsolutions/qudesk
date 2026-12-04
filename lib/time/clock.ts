@@ -95,3 +95,16 @@ export function isValidTimeZone(tz: string): boolean {
     return false;
   }
 }
+
+/** "9:00 AM" or "09:00" for an instant, in a location's zone. */
+export function formatTimeOf(iso: string | Date, timeZone: string, timeFormat: TimeFormat): string {
+  const p = zonedParts(typeof iso === "string" ? new Date(iso) : iso, timeZone);
+  return timeFormat === "24h" ? `${p.hour24}:${p.minute}` : `${Number(p.hour12)}:${p.minute} ${p.period}`;
+}
+
+/** "Mon, 07 Dec" for a business date (YYYY-MM-DD), independent of any zone. */
+export function formatBusinessDate(date: string, withYear = false): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  const p = zonedParts(d, "UTC");
+  return `${p.weekday}, ${p.day} ${p.monthShort}${withYear ? ` ${p.year}` : ""}`;
+}
