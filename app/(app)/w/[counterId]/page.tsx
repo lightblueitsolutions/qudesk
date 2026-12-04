@@ -6,6 +6,8 @@ import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { myCounters } from "@/lib/server/counters";
 import { listProviders, listShifts } from "@/lib/server/setup-queries";
+import { FrontDesk, type DeskView } from "@/components/arrival/front-desk";
+import { rpc } from "@/lib/server/rpc";
 
 export async function generateMetadata({ params }: PageProps<"/w/[counterId]">): Promise<Metadata> {
   const { counterId } = await params;
@@ -26,6 +28,22 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
   if (!loc) notFound();
   const counter = (await myCounters(loc.id)).find((c) => c.id === counterId);
   if (!counter) notFound();
+  const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
+  if (counter.type === "front_desk") {
+    const view = await rpc<DeskView>("front_desk_view", { p_location_id: loc.id, p_counter_id: counter.id });
+    return (
+      <PageFrame ctx={ctx} crumb={`Workspaces / ${t("{Counter_type.front_desk}")}`} title={counter.name}>
+        {view.ok ? (
+          <FrontDesk
+            labels={ctx.labels} view={view.data} locationId={loc.id} counterId={counter.id} countryCode={ctx.organisation.countryCode}
+            organisationName={ctx.organisation.name} timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat}
+            canWalkIn={can("visits.walk_in")} canCheckIn={can("visits.create")} canNoMobile={can("bookings.no_mobile")}
+            canOverride={can("caps.override")} canReprint={can("visits.reprint")}
+          />
+        ) : <Panel><p className="text-body text-bad">{t("This {counter} could not load. Refresh to try again.")}</p></Panel>}
+      </PageFrame>
+    );
+  }
   const tz = loc.timeZone ?? ctx.clock.timeZone;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
   const [shifts, { rows: providers }] = await Promise.all([listShifts(loc.id, today, today), listProviders()]);

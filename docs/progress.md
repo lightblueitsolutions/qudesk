@@ -66,3 +66,15 @@ All four phase 2 checks are database tests (`supabase/tests/branch-structure.tes
 | Screens | Bookings (date chips, bracket grid, why line, day list, move and cancel side sheet, call-list banner and dialog); register (search, contact sheet, edit name, merge) | Each write is one database function with an event and an audit row without names or phones |
 
 Checks are covered by `supabase/tests/booking.test.ts` and `lib/derivations/bracket-fill.test.ts`. Decisions D-0034 to D-0040.
+
+## Phase 4: Arrival and the event engine
+
+**Plan**
+
+| Slice | Delivers | Acceptance check |
+| --- | --- | --- |
+| Database | `visits`, `token_counters` (row-locked), `queue_entries`, `visit_tags`, check-in (switched, declined), walk-in with caps, headcount, token view and estimate range, overrun check, undo (60 s, own action) and manager correction, projection rebuild functions, print data, QR short links and scan counts | Fifty concurrent arrivals get fifty distinct consecutive numbers; the same `client_event_id` records once; undo reverses and the number is not reused; with Leena past her limit the check names Arjun; rebuild from events equals the cached rows |
+| Front desk | Tabs (booked, waiting, in service, incomplete, checked out), search, Enter to check in, the switch dialog, the overrun check, walk-in with caps and reasons, the token screen with headcount and WhatsApp, the Undo bar | Hard walk-in cap disables the provider; soft cap asks for a reason |
+| Printing | 80 mm token print page (no name, no phone), auto print per counter, reprint (audited), QR to `/q/<code>` | Shows "Wait about 20 to 30 min" for a 26-minute estimate |
+
+Checks are covered by `supabase/tests/arrival.test.ts` and `lib/derivations/estimate.test.ts`. A real thermal print check needs the owner's printer (owner list). Decisions D-0041 to D-0048.

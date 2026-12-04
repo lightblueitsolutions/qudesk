@@ -7,7 +7,8 @@ import { checkSession } from "@/lib/auth/session-proxy";
  *
  * CSP: scripts need this request's nonce; inline style attributes are allowed through
  * style-src-attr only (React style props), never inline <style> without the nonce.
- * frame-ancestors 'none' everywhere except /tv, which runs inside the QuDesk TV app.
+ * frame-ancestors 'none' everywhere except /tv, which runs inside the QuDesk TV app, and
+ * /print, which the counter screen loads in a hidden same-origin frame to print.
  */
 export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -15,6 +16,7 @@ export async function proxy(request: NextRequest) {
   const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   const supabaseWs = supabase.replace(/^https:/, "wss:");
   const isTv = request.nextUrl.pathname.startsWith("/tv");
+  const isPrint = request.nextUrl.pathname.startsWith("/print/");
   // Only upgrade when served over HTTPS (always on Vercel); a local http server would break.
   const isHttps = (request.headers.get("x-forwarded-proto") ?? request.nextUrl.protocol.replace(":", "")) === "https";
 
@@ -31,7 +33,7 @@ export async function proxy(request: NextRequest) {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    isTv ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
+    isTv || isPrint ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
     isHttps ? "upgrade-insecure-requests" : "",
   ].filter(Boolean).join("; ");
 
@@ -45,7 +47,8 @@ export async function proxy(request: NextRequest) {
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
-  if (!isTv) response.headers.set("X-Frame-Options", "DENY");
+  if (isPrint) response.headers.set("X-Frame-Options", "SAMEORIGIN");
+  else if (!isTv) response.headers.set("X-Frame-Options", "DENY");
   return response;
 }
 
