@@ -9,7 +9,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const shell = await loadShell();
   if (shell.kind === "signed_out") redirect("/sign-in");
   if (shell.kind === "no_access") redirect("/suspended");
-  if (shell.kind === "product_admin") redirect("/platform");
+  if (shell.kind === "product_admin") redirect("/platform/organisations");
   if (shell.mustSetPassword) redirect("/set-password");
   const ctx = shell.ctx;
   const t = createT(ctx.labels);

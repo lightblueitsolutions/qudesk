@@ -12,7 +12,7 @@ export interface SidebarProps {
   entries: NavEntry[];
   homeHref: string;
   subtitle: string;
-  settings: { href: string; label: string; icon: "settings" | "user"; segment: string };
+  settings?: { href: string; label: string; icon: "settings" | "user"; segment: string };
   profile: { firstName: string; secondLine: string; secondLineIsId: boolean; avatarUrl: string | null; initials: string };
   initialCollapsed: boolean;
 }
@@ -126,15 +126,17 @@ export function Sidebar({ entries, homeHref, subtitle, settings, profile, initia
 
       {/* Footer: never scrolls */}
       <div className="shrink-0 border-t border-line p-2">
-        <Link
-          href={settings.href}
-          title={collapsed ? settings.label : undefined}
-          aria-current={active === settings.segment ? "page" : undefined}
-          className={`${itemBase} ${itemShape} ${stateClass(active === settings.segment)}`}
-        >
-          <NavIcon name={settings.icon} />
-          {!collapsed ? <span className="truncate">{settings.label}</span> : null}
-        </Link>
+        {settings ? (
+          <Link
+            href={settings.href}
+            title={collapsed ? settings.label : undefined}
+            aria-current={active === settings.segment ? "page" : undefined}
+            className={`${itemBase} ${itemShape} ${stateClass(active === settings.segment)}`}
+          >
+            <NavIcon name={settings.icon} />
+            {!collapsed ? <span className="truncate">{settings.label}</span> : null}
+          </Link>
+        ) : null}
 
         <div
           className={collapsed ? "mt-1 flex flex-col items-center gap-1" : "mt-1 flex h-14 items-center gap-2 rounded-panel border border-line bg-sunken p-2"}

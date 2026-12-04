@@ -26,7 +26,7 @@ export interface ShellUser {
 }
 
 export interface ShellContext {
-  organisation: { id: string; orgNumber: string; name: string; slug: string; country: string };
+  organisation: { id: string; orgNumber: string; name: string; slug: string; country: string; countryCode: string };
   user: ShellUser;
   locations: ShellLocation[];
   currentLocation: ShellLocation | null;

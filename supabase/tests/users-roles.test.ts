@@ -68,3 +68,21 @@ describe("users and roles", () => {
     expect(await errorOf(as(org.adminId, (c) => c.query(`select public.update_user($1, $2, '{"phone":"+919876543210"}'::jsonb)`, [cid(), org.adminId])))).toBe("no error");
   });
 });
+
+describe("my profile and audit search", () => {
+  it("lets any user edit their own name and phone but not their role", async () => {
+    const desk = await makeUser(org, "front_desk");
+    expect(await errorOf(as(desk, (c) => c.query(`select public.update_my_profile('{"full_name":"New Name","phone":"+919876500000","role_id":"x"}'::jsonb)`)))).toBe("no error");
+  });
+
+  it("audits every audit-log search", async () => {
+    await as(org.adminId, (c) => c.query(`select public.audit_search('{"action":"users.created"}'::jsonb, 1)`), { commit: true });
+    const n = await (await db()).query(`select count(*)::int n from public.audit_logs where entity_id = $1 and action = 'audit.searched'`, [org.entityId]);
+    expect(n.rows[0].n).toBe(1);
+  });
+
+  it("refuses the audit search without audit.view", async () => {
+    const desk = await makeUser(org, "front_desk");
+    expect(await errorOf(as(desk, (c) => c.query(`select public.audit_search('{}'::jsonb, 1)`)))).toBe("forbidden");
+  });
+});

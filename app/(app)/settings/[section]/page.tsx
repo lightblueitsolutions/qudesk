@@ -1,0 +1,63 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { AuditSection } from "@/components/settings/audit-section";
+import { LocationSection } from "@/components/settings/location-section";
+import { RolesSection } from "@/components/settings/roles-section";
+import { StaffSection } from "@/components/settings/staff-section";
+import { SettingsSubNav } from "@/components/settings/sub-nav";
+import { WordsSection } from "@/components/settings/words-section";
+import { PageFrame } from "@/components/shell/page-frame";
+import { Forbidden } from "@/components/shell/forbidden";
+import { getShellContext } from "@/lib/context/shell";
+import { createT } from "@/lib/labels/format";
+import { canSee, settingsSections } from "@/lib/nav/settings";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const ctx = await getShellContext();
+  return { title: `Settings · ${ctx.organisation.name}` };
+}
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+
+/** Settings (template E): sub-nav on the left, the section on the right. */
+export default async function SettingsPage({ params, searchParams }: PageProps<"/settings/[section]">) {
+  const { section } = await params;
+  const sp = await searchParams;
+  const ctx = await getShellContext();
+  const t = createT(ctx.labels);
+  const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
+  const all = settingsSections(t);
+  const visible = all.filter((s) => canSee(s, can));
+  const current = all.find((s) => s.id === section);
+  if (!current) notFound();
+  const page = Math.max(1, Number(one(sp.page)) || 1);
+
+  let body: React.ReactNode;
+  if (!canSee(current, can)) body = <Forbidden ctx={ctx} />;
+  else if (section === "location") body = <LocationSection ctx={ctx} />;
+  else if (section === "staff") body = <StaffSection ctx={ctx} page={page} q={one(sp.q).slice(0, 60)} />;
+  else if (section === "roles") body = <RolesSection ctx={ctx} />;
+  else if (section === "words") body = <WordsSection ctx={ctx} scope={one(sp.scope) === "location" ? "location" : "organisation"} q={one(sp.q).slice(0, 40)} />;
+  else if (section === "audit") {
+    const day = (v: string, end = false) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T${end ? "23:59:59" : "00:00:00"}Z` : undefined);
+    body = (
+      <AuditSection
+        ctx={ctx}
+        page={page}
+        filters={{
+          from: day(one(sp.from)), to: day(one(sp.to), true), action: one(sp.action).slice(0, 80) || undefined,
+          resource_type: one(sp.resource_type).slice(0, 40) || undefined, resource_id: one(sp.resource_id).slice(0, 80) || undefined,
+        }}
+      />
+    );
+  }
+
+  return (
+    <PageFrame ctx={ctx} crumb={`Settings · ${current.organisationLevel ? ctx.organisation.name : ctx.currentLocation?.name ?? ""}`} title={current.label}>
+      <div className="grid grid-cols-1 gap-4 narrow:grid-cols-[var(--subnav)_minmax(0,1fr)]">
+        <SettingsSubNav sections={visible} active={section} organisationWord={t.word("organisation")} />
+        <div className="min-w-0">{body}</div>
+      </div>
+    </PageFrame>
+  );
+}
