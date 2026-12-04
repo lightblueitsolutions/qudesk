@@ -1,0 +1,11 @@
+{
+  "disable_signup": true,
+  "external_email_enabled": true,
+  "mailer_autoconfirm": false,
+  "mailer_otp_length": 6,
+  "mailer_otp_exp": 600,
+  "mailer_subjects_magic_link": "QuDesk — Your sign-in code: {{ .Token }}",
+  "password_min_length": 8,
+  "password_required_characters": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789",
+  "jwt_exp": 3600
+}
