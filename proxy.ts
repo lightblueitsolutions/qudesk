@@ -1,14 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { checkSession } from "@/lib/auth/session-proxy";
 
 /**
  * Runs before every page request: sets the security headers (07 §3.11).
- * Phase 1 adds the session check here (checked once per request, not again in pages).
+ * Then checks the session once (lib/auth/session-proxy.ts); pages do not check it again.
  *
  * CSP: scripts need this request's nonce; inline style attributes are allowed through
  * style-src-attr only (React style props), never inline <style> without the nonce.
  * frame-ancestors 'none' everywhere except /tv, which runs inside the QuDesk TV app.
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
   const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -38,7 +39,7 @@ export function proxy(request: NextRequest) {
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  const response = await checkSession(request, NextResponse.next({ request: { headers: requestHeaders } }));
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
   response.headers.set("X-Content-Type-Options", "nosniff");

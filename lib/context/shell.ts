@@ -2,40 +2,132 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { cache } from "react";
-import { GENERIC_LABELS } from "@/lib/labels/format";
-import { DEFAULT_CLOCK } from "@/lib/time/clock";
-import type { ShellContext, Theme } from "./types";
+import { GENERIC_LABELS, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
+import { hasSupabase } from "@/lib/supabase/env";
+import { supabaseServer } from "@/lib/supabase/server";
+import { DEFAULT_CLOCK, type DateFormat, type TimeFormat } from "@/lib/time/clock";
+import type { ShellContext, ShellLocation, Theme } from "./types";
+
+interface DbLocation {
+  id: string; code: string; name: string; time_zone: string; time_format: TimeFormat; date_format: DateFormat;
+  country: string; country_code: string; day_start_hour: number;
+}
+
+interface DbShell {
+  kind: "tenant" | "product_admin" | "none";
+  user: { id: string; full_name: string; username: string; employee_id: string | null; avatar_path: string | null;
+    theme: Theme | null; landing_page: string | null; status: string; force_password_reset: boolean; role_name?: string };
+  entity: { id: string; org_number: string; slug: string; name: string; location_word: string; location_word_plural: string;
+    theme_colour: string | null; logo_path: string | null; default_country: string; default_country_code: string };
+  is_super_admin: boolean;
+  permissions: string[];
+  locations: DbLocation[];
+  location_id: string | null;
+  labels: Record<string, [string, string]>;
+  clock: { show: boolean | null; seconds: boolean | null; date: boolean | null };
+  unread_notifications: number;
+}
+
+export type ShellResult =
+  | { kind: "signed_out" }
+  | { kind: "no_access" }
+  | { kind: "product_admin"; fullName: string; username: string; labels: ShellContext["labels"] }
+  | { kind: "tenant"; ctx: ShellContext; mustSetPassword: boolean; landingPage: string | null };
+
+const toLocation = (l: DbLocation): ShellLocation => ({ id: l.id, code: l.code, name: l.name, timeZone: l.time_zone });
+
+function labelsFrom(db: Record<string, [string, string]> | null | undefined, locationWord?: [string, string]) {
+  const layer: LabelOverrides = {};
+  for (const [k, [singular, plural]] of Object.entries(db ?? {})) (layer as Record<string, unknown>)[k] = { singular, plural };
+  // The organisation's location word (07 §3.1) is stored on the organisation itself.
+  const org: LabelOverrides = locationWord ? { location: { singular: locationWord[0], plural: locationWord[1] } } : {};
+  return resolveLabels(org, layer);
+}
 
 /**
- * Loads the signed-in user's shell context once per request.
- *
- * Phase 0: a fixed synthetic context so the shell can be reviewed on a preview
- * deployment before sign-in exists. Phase 1 replaces the body with one database
- * function call (`app_shell_context`) that returns the same shape.
+ * Loads the signed-in user's shell in one database call (`app_shell_context`), once per
+ * request. The location comes from the `qd_location` cookie when it is one of theirs.
  */
-export const getShellContext = cache(async (): Promise<ShellContext> => {
+export const loadShell = cache(async (): Promise<ShellResult> => {
   const jar = await cookies();
   const theme: Theme = jar.get("qd_theme")?.value === "dark" ? "dark" : "light";
   const navCollapsed = jar.get("qd_nav")?.value === "collapsed";
-  const location = { id: "00000000-0000-0000-0000-000000000001", code: "01", name: "Location A", timeZone: "Asia/Kolkata" };
+
+  if (!hasSupabase()) return previewShell(theme, navCollapsed);
+
+  const supabase = await supabaseServer();
+  const wanted = jar.get("qd_location")?.value ?? null;
+  const { data, error } = await supabase.rpc("app_shell_context", { p_location_id: wanted });
+  if (error || !data) return { kind: "signed_out" };
+  const s = data as DbShell;
+  if (s.kind === "none") return { kind: "no_access" };
+  if (s.kind === "product_admin") return { kind: "product_admin", fullName: s.user.full_name, username: s.user.username, labels: labelsFrom(s.labels) };
+
+  // An org-level location-word override in labels wins over the organisation column.
+  const labels = labelsFrom(s.labels, s.labels?.location ? undefined : [s.entity.location_word, s.entity.location_word_plural]);
+  const current = s.locations.find((l) => l.id === s.location_id) ?? null;
   return {
-    organisation: { id: "00000000-0000-0000-0000-000000000000", orgNumber: "0000000000", name: "Preview", slug: "preview", country: "IN" },
-    user: {
-      id: "00000000-0000-0000-0000-0000000000aa",
-      fullName: "Preview User",
-      firstName: "Preview",
-      employeeId: "E-001",
-      roleName: "Super admin",
-      avatarUrl: null,
-      isSuperAdmin: true,
+    kind: "tenant",
+    mustSetPassword: s.user.force_password_reset,
+    landingPage: s.user.landing_page,
+    ctx: {
+      organisation: { id: s.entity.id, orgNumber: s.entity.org_number, name: s.entity.name, slug: s.entity.slug, country: s.entity.default_country },
+      user: {
+        id: s.user.id,
+        fullName: s.user.full_name,
+        firstName: s.user.full_name.split(/\s+/)[0] ?? s.user.full_name,
+        employeeId: s.user.employee_id,
+        roleName: s.user.role_name ?? "",
+        avatarUrl: null,
+        isSuperAdmin: s.is_super_admin,
+      },
+      locations: s.locations.map(toLocation),
+      currentLocation: current ? toLocation(current) : null,
+      labels,
+      clock: {
+        ...DEFAULT_CLOCK,
+        show: s.clock.show ?? DEFAULT_CLOCK.show,
+        seconds: s.clock.seconds ?? DEFAULT_CLOCK.seconds,
+        showDate: s.clock.date ?? DEFAULT_CLOCK.showDate,
+        timeFormat: current?.time_format ?? DEFAULT_CLOCK.timeFormat,
+        dateFormat: current?.date_format ?? DEFAULT_CLOCK.dateFormat,
+        timeZone: current?.time_zone ?? DEFAULT_CLOCK.timeZone,
+      },
+      theme: s.user.theme ?? theme,
+      navCollapsed,
+      permissions: new Set(s.permissions),
+      brandColour: s.entity.theme_colour,
+      unreadNotifications: s.unread_notifications,
     },
-    locations: [location],
-    currentLocation: location,
-    labels: GENERIC_LABELS,
-    clock: { ...DEFAULT_CLOCK, timeZone: location.timeZone },
-    theme,
-    navCollapsed,
-    permissions: new Set(["reports.view", "live.view", "bookings.view", "contacts.view", "displays.manage", "settings.manage"]),
-    brandColour: null,
   };
 });
+
+/** Synthetic shell for a local preview with no Supabase configured. */
+function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
+  const location = { id: "00000000-0000-0000-0000-000000000001", code: "01", name: "Location A", timeZone: "Asia/Kolkata" };
+  return {
+    kind: "tenant",
+    mustSetPassword: false,
+    landingPage: null,
+    ctx: {
+      organisation: { id: "00000000-0000-0000-0000-000000000000", orgNumber: "0000000000", name: "Preview", slug: "preview", country: "IN" },
+      user: { id: "00000000-0000-0000-0000-0000000000aa", fullName: "Preview User", firstName: "Preview", employeeId: "E-001", roleName: "Super admin", avatarUrl: null, isSuperAdmin: true },
+      locations: [location],
+      currentLocation: location,
+      labels: GENERIC_LABELS,
+      clock: { ...DEFAULT_CLOCK, timeZone: location.timeZone },
+      theme,
+      navCollapsed,
+      permissions: new Set(["reports.view", "live.view", "bookings.view", "contacts.view", "displays.manage", "settings.manage"]),
+      brandColour: null,
+      unreadNotifications: 0,
+    },
+  };
+}
+
+/** For pages inside the signed-in layout, which has already redirected every other case. */
+export async function getShellContext(): Promise<ShellContext> {
+  const r = await loadShell();
+  if (r.kind !== "tenant") throw new Error("getShellContext called outside the tenant shell");
+  return r.ctx;
+}

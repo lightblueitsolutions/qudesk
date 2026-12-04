@@ -8,8 +8,9 @@
  *   - create an index whose first column is entity_id (for tenant tables).
  * It also fails on a bare auth.uid()/auth.jwt() call that is not wrapped in (select ...),
  * and on UPDATE/DELETE grants or policies on events and audit_logs.
- * Tables in the `private` schema are server-only (no client grants) and are exempt from
- * the policy rule but still need RLS on.
+ * Tables in the `private` schema are server-only security support (no client grants, not
+ * exposed by the Data API): they are exempt from the entity_id, index and policy rules but
+ * still need RLS on.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -24,6 +25,9 @@ export const PLATFORM_ALLOW_LIST = new Set([
   "platform_admins",
   "platform_support_sessions",
   "display_pairings",
+  "permission_catalogue",
+  "role_templates",
+  "setting_definitions",
 ]);
 
 export interface Problem { file: string; table: string; problem: string }
@@ -39,7 +43,7 @@ export function checkMigration(file: string, rawSql: string): Problem[] {
     const table = m[2]!.toLowerCase();
     const body = m[3]!;
     const qualified = `(?:${schema}\\.)?"?${table}"?`;
-    const isPlatform = PLATFORM_ALLOW_LIST.has(table);
+    const isPlatform = PLATFORM_ALLOW_LIST.has(table) || schema === "private";
     if (!isPlatform && !/\bentity_id\b/i.test(body)) problems.push({ file, table, problem: "no entity_id column" });
     if (!new RegExp(`alter\\s+table\\s+(?:only\\s+)?${qualified}\\s+enable\\s+row\\s+level\\s+security`, "i").test(sql))
       problems.push({ file, table, problem: "row level security not enabled in the same migration" });

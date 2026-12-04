@@ -1,0 +1,32 @@
+name: Configure Supabase Auth
+
+# Keeps the hosted Auth settings in code (07 §3.2, decision-log D-0020): sign-ups off,
+# 6-digit codes valid for 10 minutes, the code email's subject and body.
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/auth/**", ".github/workflows/configure-auth.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  configure:
+    name: Apply Auth settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch Auth config
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          body=$(jq --rawfile tpl supabase/auth/magic-link.html '. + {mailer_templates_magic_link_content: $tpl}' supabase/auth/config.json)
+          status=$(curl -sS -o /tmp/out.json -w '%{http_code}' -X PATCH \
+            "https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF}/config/auth" \
+            -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" -H "Content-Type: application/json" --data "$body")
+          echo "HTTP $status"
+          if [ "$status" -ge 300 ]; then jq -c '{message, error}' /tmp/out.json || true; exit 1; fi
+          jq -c '{disable_signup, mailer_otp_length, mailer_otp_exp, mailer_subjects_magic_link}' /tmp/out.json
