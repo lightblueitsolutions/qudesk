@@ -439,7 +439,12 @@ begin
   end if;
   perform private.audit(v_entity, 'bookings.created', 'booking', v_id::text, jsonb_build_object('no_mobile', v_no_mobile), v_loc);
   select jsonb_build_object('booking_id', b.id, 'reference', b.reference, 'person_id', b.person_id, 'business_date', b.business_date,
-    'bracket_start', b.bracket_start, 'no_mobile', b.no_mobile) into v_result from public.bookings b where b.id = v_id;
+    'bracket_start', b.bracket_start, 'no_mobile', b.no_mobile, 'provider_name', pv.name, 'location_name', l.name, 'organisation_name', e.name,
+    'template', private.setting_value(v_entity, 'messages.booking_reference_template', b.location_id))
+  into v_result
+  from public.bookings b join public.providers pv on pv.id = b.provider_id join public.locations l on l.id = b.location_id
+  join public.entities e on e.id = b.entity_id
+  where b.id = v_id;
   return private.receipt_put(v_entity, p_client_event_id, 'book', v_result);
 end;
 $$;
