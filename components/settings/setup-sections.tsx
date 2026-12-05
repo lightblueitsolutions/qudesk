@@ -94,7 +94,9 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
         {c ? <TextInput defaultValue={typeWord(t, c.type)} disabled /> : <Select name="type" options={COUNTER_TYPES.map((k) => ({ id: k, label: typeWord(t, k) }))} value="service" />}
       </Field>
       <Field label="Number" help={t("Used when the voice has no recorded name for this {counter}.")}><TextInput name="number" type="number" min={1} max={999} defaultValue={c?.number ?? ""} className="figures" /></Field>
-      <Field label={t("Default {hall}")}><Select name="default_hall_id" options={hallOpts} value={c?.default_hall_id ?? halls.find((h) => h.is_default)?.id} /></Field>
+      <Field label={t("Default {hall}")} help={t("Pick none if {person_plural} don't sit and wait for this {counter}.")}>
+        <Select name="default_hall_id" options={hallOpts} blank={t("No {hall}")} value={c ? c.default_hall_id : ""} />
+      </Field>
       {!c || c.type === "service" ? (
         <Field label="Who can call" help={t("Applies to {counter_type.service_plural}.")}>
           <Select name="call_by" options={Object.entries(CALL_BY).map(([id, label]) => ({ id, label }))} value={c?.call_by ?? "both"} />
