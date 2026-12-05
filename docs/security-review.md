@@ -124,6 +124,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `move_back_and_call_next` | signed in | `require_caller` (as above); idempotent (client event id) | calling |
 | `move_booking` | signed in | permission `bookings.edit`; location in scope; idempotent (client event id); audited; event | register and booking |
 | `my_counters` | signed in | location in scope | branch structure |
+| `my_landing_page` | signed in | member; only the caller's own row; returns the page only while their role allows it | roles scope and landing |
 | `my_halls` | signed in | permission `calls.manage`; location in scope | calling |
 | `my_workspaces` | signed in | permission `calls.manage`, `has counters.manage`; location in scope | touchpoints pipelines checkout |
 | `offline_check_in` | signed in | permission `visits.walk_in`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event | offline desk |
@@ -162,7 +163,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `save_messaging_connection` | signed in | permission `messaging.manage`; idempotent (client event id); audited | messaging |
 | `save_pipeline` | signed in | permission `pipelines.manage`; location in scope; idempotent (client event id); audited | branch structure |
 | `save_provider` | signed in | permission `providers.manage`; location in scope; idempotent (client event id); audited | branch structure |
-| `save_role` | signed in | permission `roles.manage`; can grant only own permissions; idempotent (client event id); audited | organisations users roles |
+| `save_role` | signed in | permission `roles.manage`; can grant only own permissions; an all-{location} role only by someone who sees every {location}; idempotent (client event id); audited | roles scope and landing |
 | `save_shift` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | register and booking |
 | `save_shift_pattern` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shifts |
 | `save_tag` | signed in | permission `tags.manage`; idempotent (client event id); audited | tag colours |
@@ -187,7 +188,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `update_location` | signed in | permission `locations.manage`, `has settings.location_regional.manage`; location in scope; idempotent (client event id); audited | organisations users roles |
 | `update_my_profile` | signed in | member; only the caller's own row; audited | profile and audit search |
 | `update_organisation` | signed in | permission `settings.manage`; idempotent (client event id); audited | organisations users roles |
-| `update_user` | signed in | permission `users.edit`, `has users.landing_page`; may manage that user; idempotent (client event id); audited | organisations users roles |
+| `update_user` | signed in | permission `users.edit`, `users.landing_page` to change the start page, which must be a page the role allows; may manage that user; idempotent (client event id); audited | roles scope and landing |
 | `upload_shifts` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shifts |
 | `visit_trail` | signed in | permission `visits.view`; location in scope | touchpoints pipelines checkout |
 | `walk_in` | signed in | permission `visits.walk_in`, `has bookings.no_mobile`, `has caps.override`; location in scope; idempotent (client event id); audited; event | visits and tokens |

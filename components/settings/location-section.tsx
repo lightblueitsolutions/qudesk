@@ -115,5 +115,5 @@ const GROUP_TITLES: Record<string, string> = {
   occupancy: "Occupancy", organisation: "{Organisation}", pipeline: "{Counter_type.pipeline_plural}", print: "Printing",
   privacy: "Privacy", prompts: "Prompts", provider: "{Provider_plural}", queue: "{Queue}", regional: "Regional",
   shifts: "{Shift_plural}", tags: "{Tag_plural}", tokens: "{Token_plural}", touchpoint: "{Counter_type.touchpoint_plural}",
-  user: "Staff", users: "Staff",
+  user: "{User_plural}", users: "{User_plural}",
 };

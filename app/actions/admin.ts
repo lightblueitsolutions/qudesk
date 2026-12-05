@@ -7,6 +7,7 @@ import { z } from "zod";
 import { kickJob } from "@/lib/jobs/auth";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
+import { withNeeds } from "@/lib/permissions/groups";
 
 /**
  * Server actions for the phase 1 admin screens. Each validates with Zod, then calls one
@@ -14,7 +15,7 @@ import { rpc } from "@/lib/server/rpc";
  * `cid` is the screen's client_event_id, so a double press is recorded once.
  */
 
-export interface ActionState { ok?: boolean; error?: string; field?: string; at?: number }
+export interface ActionState { ok?: boolean; error?: string; field?: string; at?: number; id?: string }
 
 const done = (path?: string): ActionState => {
   if (path) revalidatePath(path);
@@ -38,7 +39,7 @@ const phoneOf = (f: FormData) => {
   return `${cc.startsWith("+") ? cc : `+${cc}`}${num.replace(/^0+/, "")}`;
 };
 
-// ---------------------------------------------------------------- staff
+// ---------------------------------------------------------------- users
 
 const UserForm = z.object({
   username: z.string().regex(/^[a-z0-9_-]{3,30}$/),
@@ -47,7 +48,7 @@ const UserForm = z.object({
   employee_id: z.string().max(30),
   role_id: uuid,
   location_ids: z.array(uuid).max(500),
-  landing_page: z.string().regex(/^(\/[a-z0-9/_-]*)?$/),
+  landing_page: z.string().max(200).regex(/^(\/[a-z0-9/_-]*)?$/),
 });
 
 export async function saveUserAction(_: ActionState, f: FormData): Promise<ActionState> {
@@ -66,47 +67,62 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
     const code = { username: "invalid_username", email: "invalid_email", full_name: "invalid_name", role_id: "invalid_role" }[field] ?? "invalid_setting";
     return failed(code, field);
   }
-  const p = { ...parsed.data, phone: phoneOf(f) || null, landing_page: parsed.data.landing_page || null };
+  const { landing_page: landing, ...fields } = parsed.data;
+  // The landing page is sent only when the editor could see the picker (users.landing_page);
+  // the database checks the permission and that the page is one the role allows.
+  const p = { ...fields, phone: phoneOf(f) || null, ...(f.has("landing_page") ? { landing_page: landing || null } : {}) };
   if (id) {
     const { username: _u, ...rest } = p;
     void _u;
     const r = await rpc("update_user", { p_client_event_id: cidOf(f), p_user_id: id, p: rest });
-    return r.ok ? done("/settings/staff") : failed(r.code);
+    return r.ok ? done("/settings/users") : failed(r.code);
   }
   const r = await rpc<{ id: string }>("create_user", { p_client_event_id: cidOf(f), p });
   if (!r.ok) return failed(r.code);
   kickJob("/api/jobs/provision");
-  return done("/settings/staff");
+  return done("/settings/users");
 }
 
 export async function setUserStatusAction(_: ActionState, f: FormData): Promise<ActionState> {
   const status = z.enum(["active", "suspended", "deactivated"]).safeParse(str(f, "status"));
   if (!status.success) return failed("invalid_status");
   const r = await rpc("set_user_status", { p_client_event_id: cidOf(f), p_user_id: str(f, "id"), p_status: status.data });
-  return r.ok ? done("/settings/staff") : failed(r.code);
+  return r.ok ? done("/settings/users") : failed(r.code);
 }
 
 export async function forceResetAction(_: ActionState, f: FormData): Promise<ActionState> {
   const r = await rpc("force_password_reset", { p_client_event_id: cidOf(f), p_user_id: str(f, "id") });
-  return r.ok ? done("/settings/staff") : failed(r.code);
+  return r.ok ? done("/settings/users") : failed(r.code);
 }
 
 // ---------------------------------------------------------------- roles
+
+const RoleForm = z.object({
+  scope: z.enum(["assigned", "all"]),
+  template: z.string().regex(/^[a-z_]{1,40}$/).nullable(),
+});
 
 export async function saveRoleAction(_: ActionState, f: FormData): Promise<ActionState> {
   const keepRaw = (field: string) => (str(f, field) === str(f, `shown_${field}`) && f.has(`raw_${field}`) ? str(f, `raw_${field}`) : str(f, field));
   const name = z.string().min(2).max(60).safeParse(keepRaw("name"));
   if (!name.success) return failed("invalid_name", "name");
-  const perms = f.getAll("permissions").map(String).filter((k) => /^[a-z_]+(\.[a-z_]+)+$/.test(k));
-  const r = await rpc("save_role", {
+  const extra = RoleForm.safeParse({ scope: str(f, "location_scope") || "assigned", template: str(f, "template_key") || null });
+  if (!extra.success) return failed("invalid_setting");
+  // A permission is saved with everything it needs (D-0109); the database validates the keys again.
+  const perms = withNeeds(f.getAll("permissions").map(String));
+  const r = await rpc<{ id: string }>("save_role", {
     p_client_event_id: cidOf(f),
     p_role_id: str(f, "id") || null,
     p_name: name.data,
     p_description: keepRaw("description").slice(0, 300),
     p_permissions: perms,
-    p_template_key: null,
+    p_template_key: extra.data.template,
+    p_location_scope: extra.data.scope,
   });
-  return r.ok ? done("/settings/roles") : failed(r.code);
+  if (!r.ok) return failed(r.code);
+  revalidatePath("/settings/roles");
+  revalidatePath("/settings/users");
+  return { ok: true, at: Date.now(), id: r.data?.id };
 }
 
 export async function deleteRoleAction(_: ActionState, f: FormData): Promise<ActionState> {

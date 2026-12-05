@@ -49,7 +49,7 @@ export const GENERIC_PACK = {
   pickup_slip: { singular: "Pickup slip", plural: "Pickup slips" },
   checkout: { singular: "Check out", plural: "Check out" },
   tag: { singular: "Tag", plural: "Tags" },
-  user: { singular: "Staff member", plural: "Staff members" },
+  user: { singular: "User", plural: "Users" },
   capture: { singular: "Onward visits", plural: "Onward visits" },
 } as const satisfies Record<string, LabelForms>;
 

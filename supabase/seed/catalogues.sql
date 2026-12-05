@@ -207,7 +207,7 @@ insert into public.labels (entity_id, location_id, pack, key, language, singular
   (null, null, 'generic', 'pickup_slip', 'en', 'Pickup slip', 'Pickup slips'),
   (null, null, 'generic', 'checkout', 'en', 'Check out', 'Check out'),
   (null, null, 'generic', 'tag', 'en', 'Tag', 'Tags'),
-  (null, null, 'generic', 'user', 'en', 'Staff member', 'Staff members'),
+  (null, null, 'generic', 'user', 'en', 'User', 'Users'),
   (null, null, 'generic', 'capture', 'en', 'Onward visits', 'Onward visits')
 on conflict (coalesce(entity_id, '00000000-0000-0000-0000-000000000000'::uuid), coalesce(location_id, '00000000-0000-0000-0000-000000000000'::uuid), pack, key, language)
 do update set singular = excluded.singular, plural = excluded.plural;

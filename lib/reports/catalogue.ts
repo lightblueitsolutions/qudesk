@@ -95,7 +95,7 @@ export const REPORTS: ReportDef[] = [
       { key: "total", label: "Total", kind: "int" },
     ],
     splits: ["none"],
-    chart: { kind: "bars", label: "user", value: "total", unit: "int", title: "Flags per staff member" },
+    chart: { kind: "bars", label: "user", value: "total", unit: "int", title: "Flags per {user}" },
   },
   {
     id: "mix", n: 3, title: "{Booking} mix",
