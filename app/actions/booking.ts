@@ -1,6 +1,6 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -167,6 +167,15 @@ export async function bookAction(input: BookInput): Promise<Result<Booked>> {
   if (r.ok) {
     if (i.noMobile) (await cookies()).delete(NO_MOBILE_COOKIE);
     revalidatePath("/bookings");
+  } else if (r.code === "same_day_too_soon") {
+    // The refusal rolled back with the booking; record it on its own for report 2.
+    // The id is derived from the attempt's id, so a retried attempt is counted once.
+    const h = createHash("sha256").update(`refusal:${i.cid}`).digest("hex");
+    const refusalId = `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+    await rpc("log_refusal", {
+      p_client_event_id: refusalId, p_location_id: i.locationId, p_code: "same_day_too_soon",
+      p_counter_id: await sourceCounter(i.locationId),
+    });
   }
   return r;
 }
