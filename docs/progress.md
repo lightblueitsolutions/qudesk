@@ -78,3 +78,18 @@ Checks are covered by `supabase/tests/booking.test.ts` and `lib/derivations/brac
 | Printing | 80 mm token print page (no name, no phone), auto print per counter, reprint (audited), QR to `/q/<code>` | Shows "Wait about 20 to 30 min" for a 26-minute estimate |
 
 Checks are covered by `supabase/tests/arrival.test.ts` and `lib/derivations/estimate.test.ts`. A real thermal print check needs the owner's printer (owner list). Decisions D-0041 to D-0048.
+
+## Phase 5: Calling and the hall
+
+**Plan**
+
+| Slice | Delivers | Acceptance check |
+| --- | --- | --- |
+| Database | Call next under a queue lock, call again (recall limit), move back K places, Missed after M cycles, manual and out-of-order calls (logged), direct D-tokens, returning (P places after the head), transfers by original check-in time with the last-visit guard, operator messages, occupancy, counter and hall reads, group undo with before/after rows, `events.seq`, realtime topic policy, `my_workspaces` | Grace means Call Again; 3 recalls then Move back lands 3 places back; 2 cycles to Missed; concurrent Call Next never calls the same token; a transfer keeps its number, lands by check-in time, labelled; undo restores both tokens; rebuild equals cache |
+| Prompt maths | Big-action state machine, stats colours, wait-gap "up to", overrun offer, pressure alert, 15-minute re-show, occupancy bands, stopwatch | 130 vs 10 offers up to 5 and re-shows after 15 minutes |
+| Provider screen | Now region with stopwatch, the big action (Enter), secondary row, stats strip, served today, waiting list with out-of-order Call, Missed, other providers, occupancy, overrun and pressure banners, Direct token and Message operators dialogs, Undo | |
+| Hall desk | Provider columns with Call next, row menu (Call, Move to), Missed with call by number, Returning soon, prompt banner with Start offering, guard countdown, seat map and pressure, messages banner and tone, arrow-key navigation | |
+| Live updates | Private Realtime channels with the user's token, debounced re-read, 15-second safety re-read; Workspaces group in the menu | |
+
+**Result.** Checks covered by `supabase/tests/calling.test.ts` (18 tests) and `lib/derivations/calling.test.ts`; earlier phases' DB tests still pass (136 in all). The "under 2 seconds to the hall desk and TV" check needs the TV page (phase 7) and a signed-in browser on the preview; the broadcast is sent in the same transaction as the call. The "Went on to" column waits for touchpoints (phase 6). Decisions D-0049 to D-0057.
+

@@ -2,6 +2,7 @@
 @import "./styles/ds/tokens.css";
 @import "./styles/ds/bundle.css";
 @import "./styles/qudesk.css";
+@import "./styles/calling.css";
 
 /* Dark theme is chosen by data-theme on <html>, rendered by the server (no flash). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

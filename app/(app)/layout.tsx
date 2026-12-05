@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { loadShell } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { buildTenantMenu, canOpenSettings } from "@/lib/nav/menu";
+import { buildWorkspaces, type WorkspaceRow } from "@/lib/nav/workspaces";
+import { rpc } from "@/lib/server/rpc";
 
 /** Signed-in shell (ux-spec §3.1): sidebar plus the page column, as a full-height grid. */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
@@ -14,7 +16,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const ctx = shell.ctx;
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
-  const entries = buildTenantMenu({ t, can, locationCount: ctx.locations.length, isSuperAdmin: ctx.user.isSuperAdmin });
+  const ws = ctx.currentLocation ? await rpc<WorkspaceRow[]>("my_workspaces", { p_location_id: ctx.currentLocation.id }) : null;
+  const workspaces = ws?.ok ? buildWorkspaces(ws.data ?? [], t) : [];
+  const entries = buildTenantMenu({ t, can, locationCount: ctx.locations.length, isSuperAdmin: ctx.user.isSuperAdmin, hasWorkspaces: workspaces.length > 0 });
   const settingsOpen = canOpenSettings(ctx.permissions, ctx.user.isSuperAdmin);
   const initials = ctx.user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
@@ -22,6 +26,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <div className="grid h-dvh grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-page">
       <Sidebar
         entries={entries}
+        workspaces={workspaces}
         homeHref="/today"
         subtitle={`${ctx.organisation.name}${ctx.currentLocation ? ` · ${ctx.currentLocation.name}` : ""}`}
         settings={

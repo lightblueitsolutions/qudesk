@@ -6,10 +6,13 @@ import { useSelectedLayoutSegments } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { signOutAction } from "@/app/actions/auth";
 import type { NavEntry } from "@/lib/nav/menu";
+import type { WorkspaceItem } from "@/lib/nav/workspaces";
 import { NavIcon } from "./nav-icon";
+import { WorkspacesGroup } from "./workspaces-group";
 
 export interface SidebarProps {
   entries: NavEntry[];
+  workspaces?: WorkspaceItem[];
   homeHref: string;
   subtitle: string;
   settings?: { href: string; label: string; icon: "settings" | "user"; segment: string };
@@ -28,7 +31,7 @@ function isTextField(el: Element | null) {
  * on its own. The collapsed state lives in a cookie so the server renders the right width.
  * The active item comes from the route segment during server rendering, so there is no flash.
  */
-export function Sidebar({ entries, homeHref, subtitle, settings, profile, initialCollapsed }: SidebarProps) {
+export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings, profile, initialCollapsed }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const segments = useSelectedLayoutSegments();
   const active = segments.find((s) => !s.startsWith("(")) ?? "";
@@ -95,7 +98,9 @@ export function Sidebar({ entries, homeHref, subtitle, settings, profile, initia
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2.5" data-testid="sidebar-nav">
         <ul className="flex flex-col gap-0.5">
           {entries.map((e) =>
-            e.kind === "label" ? (
+            e.kind === "workspaces" ? (
+              <WorkspacesGroup key={e.id} label={e.label} items={workspaces} collapsed={collapsed} />
+            ) : e.kind === "label" ? (
               collapsed ? (
                 <li key={e.id} aria-hidden className="mx-3 my-2 border-t border-line" />
               ) : (

@@ -20,20 +20,25 @@ export interface NavLink {
   count?: number;
 }
 export interface NavLabel { kind: "label"; id: string; label: string }
-export type NavEntry = NavLink | NavLabel;
+/** Where the Workspaces group goes; its items come from `buildWorkspaces`. */
+export interface NavWorkspaces { kind: "workspaces"; id: string; label: string }
+export type NavEntry = NavLink | NavLabel | NavWorkspaces;
 
 export interface MenuInput {
   t: T;
   can: (permission: string) => boolean;
   locationCount: number;
   isSuperAdmin: boolean;
+  /** The user has at least one counter or hall desk at the current location. */
+  hasWorkspaces?: boolean;
 }
 
-export function buildTenantMenu({ t, can, locationCount, isSuperAdmin }: MenuInput): NavEntry[] {
+export function buildTenantMenu({ t, can, locationCount, isSuperAdmin, hasWorkspaces }: MenuInput): NavEntry[] {
   const out: NavEntry[] = [];
   if (isSuperAdmin || locationCount > 1)
     out.push({ kind: "link", id: "all", label: t("All {location_plural}"), href: "/all", icon: "globe", segment: "all" });
   if (can("reports.view")) out.push({ kind: "link", id: "today", label: "Today", href: "/today", icon: "home", segment: "today" });
+  if (hasWorkspaces) out.push({ kind: "workspaces", id: "workspaces", label: "Workspaces" });
 
   const locationItems: NavLink[] = [];
   if (can("live.view")) locationItems.push({ kind: "link", id: "live", label: "Live view", href: "/live", icon: "activity", segment: "live" });
