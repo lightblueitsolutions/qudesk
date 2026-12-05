@@ -1,12 +1,12 @@
 name: Voice clips
 
-# Builds the built-in TV voice clips (03 §12) with a local neural voice and uploads them to
-# the public "voice" bucket under system/<language>/. Run by hand, or when the clip script
-# changes. Uses only free, local tools; no visitor data is involved.
+# Builds the built-in TV voice clips (03 §12) with a local neural voice (Piper) and uploads
+# them as a build artifact. The clips are committed to public/voice/system/<language>/ and
+# served with the app (D-0105), so no Storage key is needed. Runs on a pull request that
+# changes the clip script, or by hand. Uses only free, local tools; no visitor data.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+  pull_request:
     paths: ["scripts/voice/**", ".github/workflows/voice-clips.yml"]
 
 permissions:
@@ -46,43 +46,9 @@ jobs:
           curl -fsSL -o model/voice.onnx.json "$base.onnx.json"
       - name: Generate clips
         run: python3 -I scripts/voice/clips.py out ${{ matrix.language }} model/voice.onnx
-      - name: Upload a review sample
+      - name: Upload the clips
         uses: actions/upload-artifact@v4
         with:
-          name: voice-sample-${{ matrix.language }}
-          path: |
-            out/${{ matrix.language }}/phrase/*.mp3
-            out/${{ matrix.language }}/n/1.mp3
-            out/${{ matrix.language }}/n/2.mp3
-            out/${{ matrix.language }}/n/7.mp3
-            out/${{ matrix.language }}/n/12.mp3
-            out/${{ matrix.language }}/n/23.mp3
-            out/${{ matrix.language }}/n/40.mp3
-            out/${{ matrix.language }}/n/99.mp3
-            out/${{ matrix.language }}/n/105.mp3
-            out/${{ matrix.language }}/n/250.mp3
-            out/${{ matrix.language }}/n/512.mp3
-            out/${{ matrix.language }}/n/999.mp3
-            out/${{ matrix.language }}/letter/d.mp3
-            out/${{ matrix.language }}/letter/p.mp3
-            out/${{ matrix.language }}/letter/a.mp3
-      - name: Upload to Storage
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
-        run: |
-          set -euo pipefail
-          keys=$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/api-keys?reveal=true")
-          key=$(echo "$keys" | jq -r '[.[] | select(.type == "secret" or .name == "service_role")][0].api_key')
-          if [ -z "$key" ] || [ "$key" = "null" ]; then echo "No server key returned"; exit 1; fi
-          echo "::add-mask::$key"
-          url="https://$SUPABASE_PROJECT_REF.supabase.co"
-          cd out
-          # A new-style secret key (sb_secret_...) is not a JWT: it goes in apikey only, and the
-          # gateway signs the request as service_role. A legacy JWT key also needs Authorization.
-          case "$key" in sb_*) auth="" ;; *) auth="Authorization: Bearer $key" ;; esac
-          find "${{ matrix.language }}" -name '*.mp3' -print0 | xargs -0 -P 16 -I{} sh -c '
-            curl -fsS -o /dev/null -X POST "$0/storage/v1/object/voice/system/{}" \
-              ${2:+-H "$2"} -H "apikey: $1" -H "x-upsert: true" -H "Content-Type: audio/mpeg" \
-              -H "Cache-Control: max-age=86400" --data-binary @"{}"' "$url" "$key" "$auth"
-          echo "Uploaded $(find "${{ matrix.language }}" -name '*.mp3' | wc -l) clips"
+          name: voice-clips-${{ matrix.language }}
+          path: out/${{ matrix.language }}
+          retention-days: 7
