@@ -50,3 +50,8 @@ jobs:
         run: supabase migration list --db-url "$DB_URL"
       - name: Push migrations and seed
         run: supabase db push --db-url "$DB_URL" --include-all --include-seed --yes
+      # The CLI seeds a file only once: when catalogues.sql changes it just records the new
+      # hash ("Updating seed hash") without running it. The catalogue seed is idempotent, so
+      # apply it on every run to keep permissions, templates, settings and words in step (D-0112).
+      - name: Apply the catalogue seed
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/seed/catalogues.sql
