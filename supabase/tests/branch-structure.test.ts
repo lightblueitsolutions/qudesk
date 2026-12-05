@@ -63,6 +63,14 @@ describe("counters", () => {
     expect(ids).toContain(mine.id);
     expect(ids).not.toContain(theirs.id);
     expect(list.rows.find((r) => r.id === mine.id)?.assigned).toBe(true);
+    // A super admin opens every counter the sidebar lists, including ones assigned to others (D-0101).
+    const adminList = await as(org.adminId, (c) => c.query(`select id, assigned from public.my_counters($1)`, [org.locationId]));
+    const adminIds = adminList.rows.map((r) => r.id);
+    expect(adminIds).toEqual(expect.arrayContaining([mine.id, theirs.id]));
+    expect(adminList.rows.find((r) => r.id === theirs.id)?.assigned).toBe(false);
+    const ws = await as(org.adminId, (c) => c.query(`select public.my_workspaces($1) as w`, [org.locationId]));
+    const wsIds = (ws.rows[0].w as { kind: string; id: string }[]).filter((w) => w.kind === "counter").map((w) => w.id);
+    for (const id of wsIds) expect(adminIds).toContain(id);
   });
 
   it("a front-desk user cannot create counters", async () => {
