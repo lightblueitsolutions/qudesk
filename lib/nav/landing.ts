@@ -87,7 +87,7 @@ export function landingOptions(t: T, records: LandingRecords): LandingOption[] {
     });
   }
   for (const h of records.halls) {
-    out.push({ path: `/w/hall/${h.id}`, label: t("{Hall} desk · {name}", { name: h.name }), detail: h.locationName, group: "Workspaces", need: { any: ["calls.manage"], record: "hall" }, locationId: h.location_id });
+    out.push({ path: `/w/hall/${h.id}`, label: t("{name} · {Queue_operator} desk", { name: h.name ?? t.word("hall") }), detail: h.locationName, group: "Workspaces", need: { any: ["calls.manage"], record: "hall" }, locationId: h.location_id });
   }
   for (const s of settingsSections(t)) out.push({ path: `/settings/${s.id}`, label: s.label, detail: "Settings", group: "Settings", need: landingNeed(`/settings/${s.id}`)! });
   out.push({ path: "/notifications", label: "Notifications", group: "Personal", need: { any: [] } });
