@@ -148,7 +148,7 @@ At onboarding, the platform operator can apply a set of overrides in one step (f
 | `pickup_slip` | Pickup slip | Collection slip |
 | `checkout` | Check out | Check out |
 | `tag` | Tag | Tag |
-| `user` | Staff member | Employee |
+| `user` | User | Employee |
 | `capture` | Onward visits | Cross-sell, Onward visits |
 
 The builder writes the English generic values. Visitor-language strings (Malayalam in this build) for every key a visitor sees (token, booking reference, provider, hall, ready for pickup) are added as data by the organisation in Settings, Words; the generic pack may ship a Malayalam set for those keys if a reviewed translation is available.
