@@ -65,6 +65,12 @@ jobs:
       - name: Commit
         run: |
           set -euo pipefail
+          # Only when the app itself changed since the APK was last published, so a bot commit
+          # doesn't follow every PR push (APK builds are not byte-for-byte reproducible).
+          last=$(git log -1 --format=%H -- public/tv.apk)
+          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- apps/tv-android ':!apps/tv-android/README.md'; then
+            echo "APK already published for this app source"; exit 0
+          fi
           apk=$(find art -name '*release*.apk' ! -name '*unsigned*' | head -1)
           [ -n "$apk" ] || apk=$(find art -name '*debug*.apk' | head -1)
           cp "$apk" public/tv.apk
