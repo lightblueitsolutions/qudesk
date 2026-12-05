@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ShellContext } from "@/lib/context/types";
 import { rpc } from "@/lib/server/rpc";
-import { Panel, Table, Td } from "@/components/ui/panel";
+import { Table, Td } from "@/components/ui/panel";
+import { Primary, SettingsCard, SettingsPage } from "./layout";
 import { createT } from "@/lib/labels/format";
 
 interface AuditRow {
@@ -21,23 +22,28 @@ export async function AuditSection({ ctx, filters, page }: { ctx: ShellContext; 
   const qs = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), page: String(p) })}`;
 
   return (
-    <Panel title="Audit log" meta={`${ctx.organisation.name} · append-only, hash-chained`} bodyClassName="">
-      <form className="grid grid-cols-2 gap-2 border-b border-line p-3 desktop:grid-cols-6" role="search">
-        <input type="date" name="from" defaultValue={filters.from?.slice(0, 10)} className="qd-input" aria-label="From" />
-        <input type="date" name="to" defaultValue={filters.to?.slice(0, 10)} className="qd-input" aria-label="To" />
-        <input name="action" defaultValue={filters.action} placeholder="Action, e.g. users.created" className="qd-input" aria-label="Action" />
-        <input name="resource_type" defaultValue={filters.resource_type} placeholder="Resource, e.g. user" className="qd-input" aria-label="Resource" />
-        <input name="resource_id" defaultValue={filters.resource_id} placeholder="Record id" className="qd-input font-mono" aria-label="Record id" />
+    <SettingsPage title="Audit log"
+      description={t("Every change any {user} made, who made it and when. Entries can never be edited or removed.")}
+      scope={`${ctx.organisation.name} · append-only, hash-chained`}>
+      <SettingsCard flush>
+      <form className="grid grid-cols-2 items-end gap-3 border-b border-line px-4 py-3 tablet:grid-cols-3 desktop:grid-cols-[10.5rem_10.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" role="search">
+        <label className="qd-field"><span className="qd-label">From</span><input type="date" name="from" defaultValue={filters.from?.slice(0, 10)} className="qd-input" /></label>
+        <label className="qd-field"><span className="qd-label">To</span><input type="date" name="to" defaultValue={filters.to?.slice(0, 10)} className="qd-input" /></label>
+        <label className="qd-field"><span className="qd-label">Action</span><input name="action" defaultValue={filters.action} placeholder="users.created" className="qd-input" /></label>
+        <label className="qd-field"><span className="qd-label">Resource</span><input name="resource_type" defaultValue={filters.resource_type} placeholder="user" className="qd-input" /></label>
+        <label className="qd-field"><span className="qd-label">Record id</span><input name="resource_id" defaultValue={filters.resource_id} className="qd-input font-mono" /></label>
         <button type="submit" className="qd-btn qd-btn--secondary">Filter</button>
       </form>
       {!r.ok ? <p className="p-4 text-table text-bad">The audit log could not be read.</p> : null}
-      <Table head={["Time", t("{User}"), "Action", "Resource", "Record", "IP", ""]} empty={r.ok && !rows.length ? "Nothing matches these filters." : undefined}>
+      <Table head={["Time", "Who and what", "Record", "IP", ""]} empty={r.ok && !rows.length ? "Nothing matches these filters." : undefined}>
         {rows.map((a) => (
           <tr key={a.id} className="align-top">
             <Td mono>{fmt(a.created_at)}</Td>
-            <Td>{a.actor_display_name ?? (a.actor_kind === "system" ? "System" : a.actor_kind === "product_admin" ? "Platform support" : "—")}</Td>
-            <Td><span className="font-mono text-caption">{a.action}</span></Td>
-            <Td>{a.resource_type}</Td>
+            <Td>
+              <Primary sub={<><span className="font-mono">{a.action}</span> · {a.resource_type}</>}>
+                {a.actor_display_name ?? (a.actor_kind === "system" ? "System" : a.actor_kind === "product_admin" ? "Platform support" : "—")}
+              </Primary>
+            </Td>
             <Td mono>{a.resource_id ? <Link href={`?resource_type=${a.resource_type}&resource_id=${encodeURIComponent(a.resource_id)}`} className="underline">{a.resource_id.slice(0, 8)}</Link> : "—"}</Td>
             <Td mono>{a.ip_address || "—"}</Td>
             <Td>
@@ -50,11 +56,12 @@ export async function AuditSection({ ctx, filters, page }: { ctx: ShellContext; 
         ))}
       </Table>
       {page > 1 || more ? (
-        <div className="flex justify-end gap-2 p-3">
+        <div className="flex justify-end gap-2 px-4 py-3">
           {page > 1 ? <Link className="qd-btn qd-btn--secondary qd-btn--sm" href={qs(page - 1)}>Previous</Link> : null}
           {more ? <Link className="qd-btn qd-btn--secondary qd-btn--sm" href={qs(page + 1)}>Next</Link> : null}
         </div>
       ) : null}
-    </Panel>
+      </SettingsCard>
+    </SettingsPage>
   );
 }

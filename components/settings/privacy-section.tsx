@@ -1,7 +1,8 @@
 import type { ShellContext } from "@/lib/context/types";
 import { createT } from "@/lib/labels/format";
 import { rpc } from "@/lib/server/rpc";
-import { Panel } from "@/components/ui/panel";
+import { Badge } from "@/components/ui/panel";
+import { SettingsCard, SettingsPage } from "./layout";
 import { OpenRequestForm, RequestActions } from "./privacy-client";
 
 interface RequestRow {
@@ -20,43 +21,45 @@ export async function PrivacySection({ ctx, page }: { ctx: ShellContext; page: n
   const rows = r.ok ? r.data.rows.slice(0, 50) : [];
   const more = r.ok && r.data.rows.length > 50;
   return (
-    <div className="flex flex-col gap-4">
-      <Panel title="New data request" meta={t("By mobile · due in 30 days · every step is audited")}>
+    <SettingsPage title="Privacy"
+      description={t("When a {person} asks to see, correct or remove what you hold about them, log it here. Each request is due within 30 days.")}
+      scope={`${ctx.organisation.name} · every step is audited`}>
+      <SettingsCard title="Log a new request" description="Search is by mobile number">
         <OpenRequestForm countryCode={ctx.organisation.countryCode} />
-        <p className="mt-3 text-caption text-ink-3">
+        <p className="mt-4 border-t border-line pt-3 text-caption text-ink-3">
           {t("Access gives a file of everything held for the mobile. Correction is done with the normal edit in the register, then marked done here. Removal deletes the mobile and every name under it, its pending messages and notes, and cancels future {booking_plural}; {visit_plural} stay in the reports without a name. Removal cannot be undone.")}
         </p>
-      </Panel>
-      <Panel title="Data requests" meta={r.ok ? `${r.data.open} open` : undefined} bodyClassName="">
+      </SettingsCard>
+      <SettingsCard title="Requests" description={r.ok ? `${r.data.open} open` : undefined} flush>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-table">
             <thead>
-              <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">
-                <th className="px-3.5">Mobile</th><th className="px-3.5">Request</th><th className="px-3.5">Received</th>
-                <th className="px-3.5">Due</th><th className="px-3.5">Status</th><th className="px-3.5" />
+              <tr className="h-10 border-b border-line bg-sunken text-left text-caption font-semibold text-ink-3">
+                <th className="pl-4 pr-3">Mobile</th><th className="px-3">Request</th><th className="px-3">Received</th>
+                <th className="px-3">Due</th><th className="px-3">Status</th><th className="pr-4" />
               </tr>
             </thead>
             <tbody>
               {rows.map((x) => (
                 <tr key={x.id} className="border-b border-line">
-                  <td className="figures h-11.5 px-3.5">{x.mobile}</td>
-                  <td className="px-3.5 capitalize">{x.kind}</td>
-                  <td className="figures px-3.5 text-ink-2">{x.created_at.slice(0, 10)}</td>
-                  <td className={`figures px-3.5 ${x.overdue ? "text-bad" : "text-ink-2"}`}>{x.due_on}</td>
-                  <td className="px-3.5">{x.status === "open" ? (x.overdue ? "Overdue" : "Open") : t(RESULT[x.result ?? ""] ?? x.status)}</td>
-                  <td className="px-3.5 text-right">{x.status === "open" ? <RequestActions id={x.id} kind={x.kind} /> : null}</td>
+                  <td className="figures h-11.5 whitespace-nowrap pl-4 pr-3 font-semibold">{x.mobile}</td>
+                  <td className="px-3 capitalize">{x.kind}</td>
+                  <td className="figures whitespace-nowrap px-3 text-ink-2">{x.created_at.slice(0, 10)}</td>
+                  <td className={`figures whitespace-nowrap px-3 ${x.overdue ? "text-bad" : "text-ink-2"}`}>{x.due_on}</td>
+                  <td className="px-3">{x.status === "open" ? <Badge tone={x.overdue ? "bad" : "warn"}>{x.overdue ? "Overdue" : "Open"}</Badge> : <span className="text-ink-2">{t(RESULT[x.result ?? ""] ?? x.status)}</span>}</td>
+                  <td className="whitespace-nowrap pr-4 text-right">{x.status === "open" ? <RequestActions id={x.id} kind={x.kind} /> : null}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {rows.length === 0 ? <p className="flex h-30 items-center justify-center text-table text-ink-3">No data requests yet.</p> : null}
+          {rows.length === 0 ? <p className="flex h-24 items-center justify-center text-table text-ink-3">No data requests yet.</p> : null}
         </div>
         <div className="flex items-center gap-2 border-t border-line px-4 py-3">
           <span className="flex-1 text-caption text-ink-3">Page {page}</span>
           {page > 1 ? <a className="qd-btn qd-btn--secondary qd-btn--sm" href={`/settings/privacy?page=${page - 1}`}>Previous</a> : null}
           {more ? <a className="qd-btn qd-btn--secondary qd-btn--sm" href={`/settings/privacy?page=${page + 1}`}>Next</a> : null}
         </div>
-      </Panel>
-    </div>
+      </SettingsCard>
+    </SettingsPage>
   );
 }

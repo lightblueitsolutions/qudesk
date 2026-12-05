@@ -68,7 +68,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
 
   return (
     <PageFrame ctx={ctx} crumb={`Settings · ${current.organisationLevel ? ctx.organisation.name : ctx.currentLocation?.name ?? ""}`} title={current.label}>
-      <div className="grid grid-cols-1 gap-4 narrow:grid-cols-[var(--subnav)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 desktop:grid-cols-[var(--subnav)_minmax(0,1fr)] desktop:gap-6">
         <SettingsSubNav sections={visible} active={section} organisationWord={t.word("organisation")} />
         <div className="min-w-0">{body}</div>
       </div>

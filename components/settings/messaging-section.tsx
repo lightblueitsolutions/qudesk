@@ -5,7 +5,8 @@ import { MESSAGE_KINDS, PROVIDED_MESSAGES, templateFields, type MessageKind } fr
 import { listConnections, listMessageTemplates, outboxLog } from "@/lib/server/messaging-queries";
 import { storedSettings } from "@/lib/server/queries";
 import { SETTINGS } from "@/lib/settings/registry";
-import { Badge, Panel, Table, Td } from "@/components/ui/panel";
+import { Badge, Table, Td } from "@/components/ui/panel";
+import { OptionalCard, SettingsCard, SettingsPage } from "./layout";
 import { ChannelsForm, ChecklistForm, ConnectionForm, TemplateForm } from "./messaging-forms";
 import { SettingRow } from "./setting-row";
 
@@ -80,50 +81,63 @@ export async function MessagingSection({ ctx }: { ctx: ShellContext }) {
     ([ch === "sms" ? "msg91" : "whatsapp_cloud", ...(testProviderAllowed() ? ["test"] : [])] as ProviderKey[])
       .map((p) => ({ id: p, label: PROVIDER_LABELS[p], fields: PROVIDER_FIELDS[p].map((f) => ({ ...f, label: FIELD_LABELS[f.key] ?? f.key })) }));
 
+  const intro = t("Your own account: you paste its keys and pay the SMS or WhatsApp company directly. Keys are stored encrypted and never shown again.");
+
   return (
-    <div className="flex flex-col gap-4">
-      {manage ? (
-        <div className="grid grid-cols-1 gap-4 desktop:grid-cols-2">
-          {(["sms", "whatsapp"] as const).map((ch) => {
-            const c = conn(ch);
-            return (
-              <Panel key={ch} title={ch === "sms" ? "SMS" : "WhatsApp"}
-                meta={c ? `${PROVIDER_LABELS[c.provider as ProviderKey] ?? c.provider} · key ${c.key_hint}${c.sender_id ? ` · sender ${c.sender_id}` : ""}` : "Not connected"}
-                actions={c ? <Badge tone={tone(c.status)}>{c.status === "active" ? "Connected" : c.status === "failed" ? "Test failed" : "Not tested"}</Badge> : null}>
-                <div className="flex flex-col gap-4">
-                  <p className="text-table text-ink-2">
-                    {t("Your own account: you paste its keys and pay the SMS or WhatsApp company directly. Keys are stored encrypted and never shown again.")}
-                    {c?.last_error ? <span className="block text-bad">Last test: {c.last_error}</span> : null}
-                  </p>
-                  <ConnectionForm channel={ch} providers={providersFor(ch)} sender={ch === "sms"} connected={!!c} />
-                  {c ? (
-                    <div className="border-t border-line pt-3">
-                      <p className="mb-2 text-caption font-semibold uppercase tracking-wide text-ink-3">{ch === "sms" ? "DLT checklist" : "Meta checklist"}</p>
-                      <ChecklistForm channel={ch} items={CHECKLIST[ch]} checked={c.checklist ?? {}} />
-                    </div>
-                  ) : null}
+    <SettingsPage title="Messaging"
+      description={t("How {person_plural} hear from you. wa.me taps and prints always work for free; automatic SMS or WhatsApp needs your own connection.")}
+      scope={`${ctx.organisation.name} · every change is audited`}>
+      {manage ? (["sms", "whatsapp"] as const).map((ch) => {
+        const c = conn(ch);
+        const name = ch === "sms" ? "SMS" : "WhatsApp";
+        const form = <ConnectionForm channel={ch} providers={providersFor(ch)} sender={ch === "sms"} connected={!!c} />;
+        if (!c) {
+          return (
+            <OptionalCard key={ch} title={name} description="Not connected. Connect only if you want automatic messages on this channel.">
+              <div className="flex flex-col gap-4">
+                <p className="text-table text-ink-2">{intro}</p>
+                {form}
+              </div>
+            </OptionalCard>
+          );
+        }
+        return (
+          <SettingsCard key={ch} title={name}
+            description={`${PROVIDER_LABELS[c.provider as ProviderKey] ?? c.provider} · key ${c.key_hint}${c.sender_id ? ` · sender ${c.sender_id}` : ""}`}
+            actions={<Badge tone={tone(c.status)}>{c.status === "active" ? "Connected" : c.status === "failed" ? "Test failed" : "Not tested"}</Badge>}>
+            <div className="flex flex-col gap-4">
+              {c.last_error ? <p className="text-table text-bad">Last test: {c.last_error}</p> : null}
+              <div>
+                <p className="mb-2 text-caption font-semibold uppercase tracking-wide text-ink-3">{ch === "sms" ? "DLT checklist" : "Meta checklist"}</p>
+                <ChecklistForm channel={ch} items={CHECKLIST[ch]} checked={c.checklist ?? {}} />
+              </div>
+              <details className="group border-t border-line pt-3">
+                <summary className="cursor-pointer list-none text-small font-semibold text-brand-text [&::-webkit-details-marker]:hidden">Replace the keys or send another test</summary>
+                <div className="mt-3 flex flex-col gap-3">
+                  <p className="text-table text-ink-2">{intro}</p>
+                  {form}
                 </div>
-              </Panel>
-            );
-          })}
-        </div>
-      ) : null}
+              </details>
+            </div>
+          </SettingsCard>
+        );
+      }) : null}
 
       {manage ? (
-        <Panel title="Channels" meta={t("wa.me taps and prints always work; automatic sending needs a connection")} bodyClassName="">
+        <SettingsCard title="Channels" description={t("Which channel each automatic message uses. A channel shows once it is connected.")} flush>
           <ChannelsForm kinds={MESSAGE_KINDS.map((k) => ({ id: k, label: kinds[k] }))} value={channels} active={active} canEdit={manage} />
-        </Panel>
+        </SettingsCard>
       ) : null}
 
-      <Panel title="Automatic messages" meta={t("Quiet hours 9 PM to 8 AM {location} time; codes ignore them")} bodyClassName="">
+      <SettingsCard title="Automatic messages" description={t("Quiet hours 9 PM to 8 AM {location} time; codes ignore them")} flush>
         {loc ? setting("messages.places_away_enabled", "location", loc.id) : null}
         {loc ? setting("messages.places_away_count", "location", loc.id) : null}
         {setting("booking_links.require_code", "organisation", null)}
-      </Panel>
+      </SettingsCard>
 
-      <Panel title="Templates" meta={t("One per message and {person} language. Leave the text empty to use the provided one.")} bodyClassName="">
+      <OptionalCard title="Message texts" badge="Advanced" description={t("One per message and {person} language. Leave a text empty to use the provided one.")} flush>
         {MESSAGE_KINDS.map((k) => (
-          <div key={k} className="grid grid-cols-1 gap-3 border-b border-line px-4 py-3 desktop:grid-cols-[14rem_minmax(0,1fr)_minmax(0,1fr)]">
+          <div key={k} className="grid grid-cols-1 gap-3 border-b border-line px-4 py-4 last:border-0 desktop:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)]">
             <p className="text-table font-semibold">{kinds[k]}</p>
             {(["en", "ml"] as const).map((lang) => {
               const row = templates.find((x) => x.kind === k && x.language === lang);
@@ -132,8 +146,8 @@ export async function MessagingSection({ ctx }: { ctx: ShellContext }) {
               const body = settingKey ? (typeof fromSetting === "string" && fromSetting !== "provided" ? fromSetting : "") : row?.body ?? "";
               const provided = formatText(PROVIDED_MESSAGES[k][lang].replace(/\{\{/g, "[").replace(/\}\}/g, "]"), ctx.labels);
               return (
-                <div key={lang} className="flex flex-col gap-1">
-                  <span className="text-caption text-ink-3">{lang === "en" ? "English" : "മലയാളം"}</span>
+                <div key={lang} className="flex min-w-0 flex-col gap-1">
+                  <span className="text-caption font-semibold text-ink-3">{lang === "en" ? "English" : "മലയാളം"}</span>
                   <TemplateForm kind={k} language={lang} body={body} provided={provided} templateId={row?.provider_template_id ?? ""}
                     fields={templateFields(body || PROVIDED_MESSAGES[k][lang]).join(", ")} canEdit={can("templates.manage")} />
                 </div>
@@ -141,25 +155,33 @@ export async function MessagingSection({ ctx }: { ctx: ShellContext }) {
             })}
           </div>
         ))}
-      </Panel>
+      </OptionalCard>
 
       {manage ? (
-        <Panel title="Delivery log" meta="Last 100 automatic messages. Numbers and names are never shown here." bodyClassName="">
-          <Table head={["Queued", "Message", "Channel", t("{Location}"), "Status", "Tries", "Sent"]} empty={log.length ? undefined : "Nothing sent yet."}>
+        <OptionalCard title="Delivery log" badge={`${log.length} recent`} description="The last 100 automatic messages. Numbers and names are never shown here." flush>
+          <Table head={["Queued", "Message", "Status", "Tries", "Sent"]} empty={log.length ? undefined : "Nothing sent yet."}>
             {log.map((r) => (
               <tr key={r.id}>
                 <Td mono>{when(r.created_at)}</Td>
-                <Td>{kinds[r.kind as MessageKind] ?? r.kind}</Td>
-                <Td>{r.channel === "sms" ? "SMS" : "WhatsApp"}</Td>
-                <Td>{r.location_name ?? "—"}</Td>
-                <Td><Badge tone={r.status === "sent" ? "ok" : r.status === "failed" || r.status === "dropped" ? "bad" : "neutral"}>{r.status}{r.error ? ` · ${r.error}` : ""}</Badge></Td>
+                <Td>
+                  <span className="flex flex-col">
+                    <span className="font-semibold text-ink">{kinds[r.kind as MessageKind] ?? r.kind}</span>
+                    <span className="text-caption text-ink-3">{r.channel === "sms" ? "SMS" : "WhatsApp"}{r.location_name ? ` · ${r.location_name}` : ""}</span>
+                  </span>
+                </Td>
+                <Td>
+                  <span className="flex flex-col items-start gap-0.5">
+                    <Badge tone={r.status === "sent" ? "ok" : r.status === "failed" || r.status === "dropped" ? "bad" : "neutral"}>{r.status}</Badge>
+                    {r.error ? <span className="text-caption text-ink-3">{r.error}</span> : null}
+                  </span>
+                </Td>
                 <Td mono>{r.attempts}</Td>
                 <Td mono>{when(r.sent_at)}</Td>
               </tr>
             ))}
           </Table>
-        </Panel>
+        </OptionalCard>
       ) : null}
-    </div>
+    </SettingsPage>
   );
 }
