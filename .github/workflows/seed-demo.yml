@@ -1,10 +1,14 @@
 name: Seed demo
 
 # Creates the demo organisation (docs/spec/09 §1) and the second synthetic organisation
-# on the Supabase project, through scripts/seed-demo.ts. Run by hand. Safe to re-run:
+# on the Supabase project, through scripts/seed-demo.ts. Runs when the seed changes on
+# main (after Migrate database, which shares its concurrency group) and by hand. Safe to re-run:
 # an organisation whose slug exists is skipped. Optional repo secrets (never in git):
 # DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD, DEMO_STAFF_PASSWORD.
 on:
+  push:
+    branches: [main]
+    paths: ["scripts/seed-demo.ts", ".github/workflows/seed-demo.yml"]
   workflow_dispatch:
 
 concurrency:
