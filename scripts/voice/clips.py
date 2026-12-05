@@ -7,7 +7,7 @@ a native speaker approves a 20-clip sample before tenants rely on a language.
 Usage: python3 -I clips.py <out_dir> <language> <piper_model.onnx>
 Writes <out_dir>/<language>/<key>.mp3, for example en/n/23.mp3 and ml/phrase/recall.mp3.
 """
-# Regenerated: D-0105 (clips ship with the app).
+# Clips ship with the app under public/voice/system (D-0106).
 import subprocess
 import sys
 import tempfile
