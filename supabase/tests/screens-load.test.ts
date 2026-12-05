@@ -13,7 +13,7 @@ let desk: string;
 let manager: string;
 let providerUser: string;
 let frontCounter: string;
-let counters: string[] = [];
+const counters: string[] = [];
 let hall: string;
 let touch: string;
 let toucher: string;
