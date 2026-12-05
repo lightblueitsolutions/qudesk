@@ -12,5 +12,9 @@ Signing: the release APK is signed only when `TV_KEYSTORE_PATH`, `TV_KEYSTORE_PA
 `TV_KEY_ALIAS` and `TV_KEY_PASSWORD` are set (the owner's key, kept out of the repository).
 Without them CI builds a debug APK for testing.
 
-Install: copy the APK to the TV (USB or a file app), allow installs from that source, open
-QuDesk TV, then pair it from Settings, Displays with the code it shows.
+Install: the newest APK is served by the app at `https://www.qudesk.in/tv.apk` (the "TV app"
+workflow commits it to `public/tv.apk` on pull requests that change the app; decision D-0113).
+On the TV, open the Downloader app (or a browser), enter that address, allow installs from it,
+open QuDesk TV, then pair it from Settings, Displays with the code it shows. Until the owner's
+signing key exists this is a debug-signed build: fine for testing, and a signed release
+replaces it (uninstall the debug app first, since the signatures differ).
