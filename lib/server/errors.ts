@@ -78,6 +78,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   overlaps_counter: "Another {shift} on this {counter} overlaps.",
   overlaps_provider: "This {provider} already has a {shift} at that time.",
   invalid_value: "That value is not valid.",
+  invalid_range: "Choose a start and end date no more than a year apart, the end on or after the start.",
   file_too_large: "The file is over 800 KB. Trim the recording and try again.",
   invalid_file_type: "Upload an MP3, OGG, WAV, WebM or M4A recording.",
   upload_failed: "The file could not be uploaded. Try again.",

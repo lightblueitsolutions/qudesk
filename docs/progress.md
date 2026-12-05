@@ -138,3 +138,17 @@ Checks are covered by `supabase/tests/arrival.test.ts` and `lib/derivations/esti
 **Result.** Checks covered by `supabase/tests/messaging.test.ts` (15 tests; 175 database tests in all), `lib/booking-link/view.test.ts` and `lib/messaging/messaging.test.ts`. Decisions D-0074 to D-0083.
 
 **Owner next:** Turnstile keys (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`); for the first tenant using SMS or WhatsApp, their own MSG91 or Meta account, DLT and Meta approvals, and a native Malayalam review of the Malayalam message texts.
+
+## Phase 9: Reports and live view
+
+**Plan**
+
+| Slice | Delivers | Acceptance check |
+| --- | --- | --- |
+| Facts | `report_facts`: identity-free facts per location and business day (visit, service, wait, onward, lost, booking, discipline, order, transfer, prompt, screen outage, forecast), derived from events; stored nightly by pg_cron and derived live for today and unbuilt days; display outages from heartbeat gaps; forecast snapshots every 15 minutes | Stored days equal live days |
+| Reports | `report_run`: the 16 reports with location, provider, counter, user, weekday and hour filters, named periods or a range up to 370 days, splits, grouping by location; `report_export_logged` | Each report matches the hand calculation over the worked day; 3-month load test under 5 s |
+| Screens | Reports (template E, sub-nav, filter bar, table, chart, metric note), CSV export, Today (phone-first), Live view (live channels plus a 15 s re-read), today's figures on All locations | Exports hold no mobile numbers and are audited |
+
+**Result.** `supabase/tests/reports.test.ts` (16 tests over the worked day: figures, filters, stored vs live, access, export audit, Today, live view, viewer without names, SQL vs TypeScript bracket fill) and `supabase/tests/reports-load.test.ts` (3 locations × 92 days, about 158,000 facts; every report under 5 s; slowest locally about 2.2 s, onward visits). Unit tests in `lib/reports/`. Decisions D-0084 to D-0090.
+
+**Try it:** Reports, Today and Live view in the left menu for a role with `reports.view` or `live.view`.
