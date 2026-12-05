@@ -24,7 +24,13 @@ import { Client } from "pg";
 
 type Row = Record<string, unknown>;
 
-export interface SeedOptions { adminEmail?: string; adminPassword?: string; staffPassword?: string; historyDays?: number; log?: (m: string) => void }
+export interface SeedOptions {
+  adminEmail?: string; adminPassword?: string; staffPassword?: string; historyDays?: number; log?: (m: string) => void;
+  /** The demo centre's time zone (default Asia/Kolkata). End-to-end tests pass one where it is late morning now (D-0106). */
+  timeZone?: string;
+  /** Shift patterns on all seven days, not Monday to Saturday (end-to-end tests, so a Sunday run has advisors on shift). */
+  allWeek?: boolean;
+}
 export interface SeedResult { demo: { entityId: string; locationId: string; adminId: string } | null; bank: { entityId: string; locationId: string; adminId: string } | null }
 
 const LEENA_MIN = [9, 10, 12, 13, 13, 13, 14, 16, 18]; // median 13
@@ -35,7 +41,7 @@ const NAMES = ["Asha", "Biju", "Chitra", "Deepa", "Eldho", "Fathima", "Gopal", "
 export async function seedDemo(c: Client, opts: SeedOptions = {}): Promise<SeedResult> {
   const log = opts.log ?? (() => {});
   const plan = await ensurePlan(c);
-  const demo = await seedOrg(c, plan, "demo", log, (ctx) => demoSetup(c, ctx));
+  const demo = await seedOrg(c, plan, "demo", log, (ctx) => demoSetup(c, ctx, opts.allWeek ?? false), opts.timeZone);
   const bank = await seedOrg(c, plan, "demo-bank", log, (ctx) => bankSetup(c, ctx));
   // History resumes on every run: a day whose shifts exist is skipped.
   const d = await c.query(`select e.id entity, l.id location from public.entities e join public.locations l on l.entity_id = e.id where e.slug = 'demo'`);
@@ -62,12 +68,12 @@ async function ensurePlan(c: Client): Promise<string> {
      values ('Demo plan', 0, 50, 50, 10, false) returning id`)).rows[0].id;
 }
 
-async function seedOrg(c: Client, plan: string, slug: string, log: (m: string) => void, setup: (ctx: Ctx) => Promise<void>): Promise<Ctx | null> {
+async function seedOrg(c: Client, plan: string, slug: string, log: (m: string) => void, setup: (ctx: Ctx) => Promise<void>, timeZone?: string): Promise<Ctx | null> {
   if ((await c.query(`select 1 from public.entities where slug = $1`, [slug])).rowCount) {
     log(`${slug}: already exists, skipped`);
     return null;
   }
-  const payload = slug === "demo" ? demoOrgPayload(plan) : bankOrgPayload(plan);
+  const payload = slug === "demo" ? demoOrgPayload(plan, timeZone) : bankOrgPayload(plan);
   // Activate the plan for the length of the call; demo plans stay inactive so no tenant can pick them.
   const seedAdmin = randomUUID();
   await c.query("begin");
@@ -97,10 +103,10 @@ async function seedOrg(c: Client, plan: string, slug: string, log: (m: string) =
 
 const label = (key: string, singular: string, plural: string) => ({ key, singular, plural });
 
-function demoOrgPayload(plan: string) {
+function demoOrgPayload(plan: string, timeZone = "Asia/Kolkata") {
   return {
     name: "QuDesk Demo", slug: "demo", plan_id: plan, location_word: "Centre", location_word_plural: "Centres",
-    location_id_format: "numeric", location_id_width: 2, country: "IN", country_code: "+91", time_zone: "Asia/Kolkata",
+    location_id_format: "numeric", location_id_width: 2, country: "IN", country_code: "+91", time_zone: timeZone,
     location: { name: "Central Service Centre", location_code: "01" },
     admin: { username: "demo", full_name: "Owner", email: "demo-owner@example.invalid" },
     labels: [label("provider", "Advisor", "Advisors"), label("person", "Customer", "Customers"), label("hall", "Lounge", "Lounges"),
@@ -148,7 +154,7 @@ async function staff(c: Client, ctx: Ctx, username: string, fullName: string, te
   return id(u);
 }
 
-async function demoSetup(c: Client, ctx: Ctx) {
+async function demoSetup(c: Client, ctx: Ctx, allWeek: boolean) {
   const A = ctx.adminId;
   const L = ctx.locationId;
   const set = (level: string, scope: string | null, key: string, value: unknown) =>
@@ -202,7 +208,7 @@ async function demoSetup(c: Client, ctx: Ctx) {
     await call(c, A, "save_tag", [randomUUID(), null, { name, colour }]);
 
   // 09 gives Monday shifts; the same figures run Monday to Saturday so the demo works any day (D-0096).
-  for (let weekday = 1; weekday <= 6; weekday++) {
+  for (let weekday = 1; weekday <= (allWeek ? 7 : 6); weekday++) {
     await call(c, A, "save_shift_pattern", [randomUUID(), L, null, { weekday, start: "09:00", end: "13:00", counter_id: d2, provider_id: leena, hall_id: hall,
       prebook_cap: "12", prebook_block: "soft", walkin_cap: "8", walkin_block: "hard", online_cap: "4", overrun_minutes: 15 }]);
     await call(c, A, "save_shift_pattern", [randomUUID(), L, null, { weekday, start: "09:00", end: "13:00", counter_id: d1, provider_id: arjun, hall_id: hall,

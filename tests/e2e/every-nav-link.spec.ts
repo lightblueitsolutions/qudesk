@@ -26,7 +26,7 @@ async function trustThisBrowser(email: string): Promise<string> {
 /**
  * Every link in a super admin's menu opens a real page (D-0101): sidebar entries, every
  * workspace (front desk, hall desk, service, touchpoint, pipeline), every settings section
- * and every report. A 404 anywhere fails the build.
+ * and every report. A 404 or a server error anywhere fails the build.
  */
 test("a super admin can open every menu link, settings section and report", async ({ page }) => {
   test.setTimeout(180_000);
@@ -59,7 +59,10 @@ test("a super admin can open every menu link, settings section and report", asyn
     // A live page can start its own refresh as we leave it, which aborts our navigation; go again once.
     const res = await page.goto(href, { waitUntil: "domcontentloaded" }).catch(() => page.goto(href, { waitUntil: "domcontentloaded" }));
     const notFound = (res?.status() ?? 0) === 404 || (await page.getByText("This page could not be found").count()) > 0;
-    if (notFound) broken.push(href);
+    // A server render error (D-0106: Settings, Shifts passed a function to a client component).
+    await page.waitForLoadState("load").catch(() => {});
+    const failed = (res?.status() ?? 0) >= 500 || (await page.getByText(/This page couldn.t load/).count()) > 0;
+    if (notFound || failed) broken.push(href);
   }
   expect(broken).toEqual([]);
 });
