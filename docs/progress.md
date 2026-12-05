@@ -170,3 +170,9 @@ Checks are covered by `supabase/tests/arrival.test.ts` and `lib/derivations/esti
 `scripts/seed-demo.ts` (workflow "Seed demo": runs when the seed changes on main, or by hand) makes "QuDesk Demo" exactly as 09 §1 lists it, plus "Demo Branch Bank" with its own words. A database test (`demo-seed.test.ts`) runs the same script and checks the setup and the history medians (Arjun 10 min, Leena 13 min). Decision D-0096.
 
 To sign in as `demo`, the repo needs the secrets `DEMO_ADMIN_PASSWORD` and `DEMO_ADMIN_EMAIL` (the super admin's second step sends a 6-digit code to that address). `DEMO_STAFF_PASSWORD` is optional and gives every other demo user a password for end-to-end tests.
+
+### Load test, security review, runbook
+
+- `screens-load.test.ts` seeds one location with 30 days of 600 visits a day, 20,000 contacts and 150 waiting, then times 17 screen reads. All are under 500 ms at p95 after the fixes in D-0097. The 3-month report load test (`reports-load.test.ts`) still keeps every report under 5 s.
+- `docs/security-review.md` covers every public function and server route, with findings that need the owner (D-0098).
+- `docs/runbook.md` now has backups and PITR, the restore drill steps, key rotation for every secret, and the breach response with the 72-hour notice. The first restore drill needs the production project (owner).

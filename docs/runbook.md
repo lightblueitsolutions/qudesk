@@ -3,15 +3,33 @@
 Operational procedures. Each section is completed in the phase that builds the feature it covers.
 
 ## Backups and point-in-time recovery
-To be completed in phase 10 (needs the production project on compute above Micro).
+- The production Supabase project (Mumbai) must be on a paid plan with daily backups. Point-in-time recovery must be on before the first paying tenant (07 §8). PITR needs compute above Micro. The build project "qudesk" is Micro, with daily backups only.
+- Also before the first paying tenant: Auth, Attack protection, leaked-password protection on; the access token hook on.
+- To recover from a bad write: find the time just before it in the audit log (Settings, Audit). Restore to that time **into a new project** (Dashboard, Database, Backups, Restore to new project). Compare as in the restore drill, then repoint Vercel only after the owner approves. Never restore over production.
+- Migrations reach a database only through the "Migrate database" workflow on merge to `main`, so the schema can always be rebuilt from git.
 
 ## Restore drill
-Restore into a separate project, never over production. Compare organisation, user and visit counts, sign in, check the audit tail, then delete the copy. Record each drill in the decision log. Repeat every 3 months. Procedure completed in phase 10.
+Every 3 months, and once before the first paying tenant. Never over production.
+1. Dashboard, Database, Backups: restore the latest backup (or a PITR time) into a **new** project in Mumbai.
+2. On both projects run:
+   `select (select count(*) from entities) orgs, (select count(*) from users) users, (select count(*) from visits) visits, (select max(created_at) from audit_logs) audit_tail;`
+   The copy must match production as of the backup time.
+3. Run `select * from private.audit_chain_breaks();` on the copy. It must return no rows.
+4. Point a local build at the copy (its URL and publishable key in `.env.local`, never committed). Sign in as the demo super admin and open Today and one report.
+5. Delete the copy project.
+6. Add a decision-log row: the date, the backup time, the counts, and the result.
+
+The first drill needs the production project, so it waits for the owner (see `docs/progress.md`).
 
 ## Rotating keys
 - Supabase secret key: create a new secret key in the Supabase dashboard, set `SUPABASE_SECRET_KEY` in Vercel, redeploy, then revoke the old key.
+- `SERVER_RPC_SECRET` (Vercel): make 64 random hex characters. Write its SHA-256 into `private.server_secrets` through a migration that replaces the row, and set the new value in Vercel in the same release. Calls with the old value fail from that moment.
+- `CRON_SECRET` (Vercel): replace it in Vercel and redeploy. The database's own outbox kick uses its Vault token and is not affected.
+- `MESSAGING_KEYS_SECRET` (Vercel): decrypt-and-re-encrypt is needed. Until a rotation tool exists, ask each tenant to re-enter their SMS or WhatsApp keys after the change.
+- TV device secrets: unpair the TV in Settings, Displays (revokes at once), then pair it again.
+- Supabase database password and the GitHub repo secrets (`SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `DEMO_*`): change them in Supabase, then update the GitHub repo secrets. The access token expires about 2027-03-04.
+- A staff member who leaves: deactivate the user (Users). Their sessions end at the next request.
 - Any secret that lands in git is rotated at once, then removed from history.
-More keys are added as each integration is built.
 
 ## Counter PC print setup
 Completed in phase 4.
@@ -20,4 +38,11 @@ Completed in phase 4.
 Completed in phase 7.
 
 ## Breach response
-Completed in phase 10 (who to tell, what to rotate, the 72-hour notice).
+A breach is any access to visitor or staff data by someone who should not have it: a leaked key, a cross-tenant read, a lost device that is still signed in, or an export sent to the wrong person.
+
+1. **Contain (first hour).** Rotate whatever leaked (see above). Deactivate the users involved, unpair the TVs involved, and switch the organisation to suspended in the platform console if the leak is still running.
+2. **Find the scope.** Use the audit log (who, when, which records, by id), the Vercel and Supabase logs, and `report_export_logged` rows. Write down which organisations, which data (names, mobiles, visit times) and how many people.
+3. **Tell.** Within 24 hours, tell the product owner and the affected organisation's super admin, with what happened, the scope and what is done. Within **72 hours** of becoming aware, the data fiduciary (the tenant) must notify the Data Protection Board of India under the DPDP Act and Rules. QuDesk, as processor, gives the tenant everything it needs for that notice. Where the law requires it, the people affected are told in plain words what happened, what data, and what to do.
+4. **Fix and record.** Fix the cause with a test that would have caught it. Add a decision-log row. Keep the incident notes for 1 year.
+
+The owner's lawyer confirms these duties and the notice wording before the first paying tenant (see `docs/progress.md`).
