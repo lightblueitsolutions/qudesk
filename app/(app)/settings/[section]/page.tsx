@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AuditSection } from "@/components/settings/audit-section";
 import { LocationSection } from "@/components/settings/location-section";
+import { MessagingSection } from "@/components/settings/messaging-section";
 import { RolesSection } from "@/components/settings/roles-section";
 import { BookingLinksSection, CountersSection, DisplaysSection, HallsSection, PipelinesSection, ProvidersSection, TagsSection } from "@/components/settings/setup-sections";
 import { ShiftsSection } from "@/components/settings/shifts-section";
@@ -46,6 +47,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   else if (section === "shifts") body = <ShiftsSection ctx={ctx} week={one(sp.week) || null} />;
   else if (section === "displays") body = <DisplaysSection ctx={ctx} checkedAt={new Date().getTime()} />;
   else if (section === "booking-links") body = <BookingLinksSection ctx={ctx} />;
+  else if (section === "messaging") body = <MessagingSection ctx={ctx} />;
   else if (section === "tags") body = <TagsSection ctx={ctx} />;
   else if (section === "words") body = <WordsSection ctx={ctx} scope={one(sp.scope) === "location" ? "location" : "organisation"} q={one(sp.q).slice(0, 40)} />;
   else if (section === "audit") {

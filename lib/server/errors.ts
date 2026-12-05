@@ -10,7 +10,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   not_found: "That record no longer exists.",
   invalid_setting: "That value is not allowed here.",
   setting_level_not_allowed: "This setting cannot be changed at this level.",
-  needs_connection: "Connect an SMS or WhatsApp account first.",
+  needs_connection: "This needs an SMS or WhatsApp connection. Set it up in Settings, Messaging, then turn this on.",
   unknown_setting: "That setting does not exist.",
   unknown_label: "That word does not exist.",
   invalid_label: "Enter 1 to 40 characters for each form.",
@@ -139,6 +139,17 @@ export const ERROR_MESSAGES: Record<string, string> = {
   guard_not_confirmed: "Wait for the countdown, then confirm the move.",
   messages_off: "Messages to operators are off at this {location}.",
   invalid_message: "Write a message of up to 200 characters.",
+  // phase 8: messaging and booking links
+  messaging_key_missing: "Messaging is not set up on this server yet. Ask the platform team.",
+  test_failed: "The test message was not accepted. Check the keys and the template ID.",
+  template_id_missing: "Enter the template ID approved for this message.",
+  link_closed: "This link is not taking {booking_plural} right now.",
+  link_daily_limit: "This mobile number already has 2 {booking_plural} from links today.",
+  code_required: "Enter the code we sent to your mobile first.",
+  otp_wrong: "That code is not right. Check the message and try again.",
+  otp_locked: "Too many wrong codes. Ask for a new code.",
+  otp_expired: "That code has expired. Ask for a new code.",
+  turnstile_failed: "We could not check that you are a person. Try again.",
 };
 
 export function messageFor(code: string): string {

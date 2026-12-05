@@ -1,0 +1,74 @@
+import { randomBytes } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { msg91Adapter, whatsappCloudAdapter } from "./adapter";
+import { composeMessage, type OutboxRow } from "./compose";
+import { keyHint, openKeys, sealKeys } from "./crypto";
+import { PROVIDED_MESSAGES, templateFields } from "./templates";
+
+const row = (over: Partial<OutboxRow> = {}): OutboxRow => ({
+  id: "o1", entity_id: "e1", kind: "places_away", channel: "sms", language: "en", to: "+919876543210",
+  values: { organisation: "Demo", location: "Main", token: "L-24", position: "3", time_zone: "Asia/Kolkata" },
+  body: null, provider_template_id: "flow-1", labels: { organisation: null, location: null }, ...over,
+});
+
+describe("message composition", () => {
+  it("fills the provided text with the tenant's words and lists variables in order", () => {
+    const m = composeMessage(row());
+    expect(m.text).toBe("Demo, Main: token L-24, you are 3 places away. Please stay close.");
+    expect(m.variables).toEqual(["Demo", "Main", "L-24", "3"]);
+    expect(m.templateId).toBe("flow-1");
+  });
+  it("uses the tenant's word and the tenant's own text", () => {
+    const m = composeMessage(row({ labels: { organisation: { token: { singular: "Ticket", plural: "Tickets" } }, location: null } }));
+    expect(m.text).toMatch(/ticket L-24/);
+    expect(composeMessage(row({ body: "{{token}} is {{position}} away" })).variables).toEqual(["L-24", "3"]);
+  });
+  it("formats dates and arrival times in the branch zone", () => {
+    const m = composeMessage(row({ kind: "booking_confirmation", values: { reference: "BK-1", organisation: "Demo", location: "Main", date: "2026-12-07",
+      bracket: "2026-12-07T03:30:00Z", provider: "Leena", time_zone: "Asia/Kolkata" } }));
+    expect(m.text).toContain("Mon, 07 Dec, 9:00 AM");
+  });
+  it("has a provided text for every kind in both languages", () => {
+    for (const k of Object.values(PROVIDED_MESSAGES)) for (const v of Object.values(k)) expect(v.length).toBeGreaterThan(10);
+    expect(templateFields("{{a}} {{b}} {{a}}")).toEqual(["a", "b"]);
+  });
+});
+
+describe("provider keys", () => {
+  const k = randomBytes(32);
+  it("round-trips sealed keys and rejects tampering", () => {
+    const sealed = sealKeys({ authkey: "secret-123" }, k);
+    expect(sealed).not.toContain("secret");
+    expect(openKeys(sealed, k)).toEqual({ authkey: "secret-123" });
+    const parts = sealed.split(".");
+    parts[3] = Buffer.from("tampered").toString("base64url");
+    expect(() => openKeys(parts.join("."), k)).toThrow();
+    expect(() => openKeys(sealed, randomBytes(32))).toThrow();
+  });
+  it("shows only the last four characters", () => expect(keyHint("abcdefgh1234")).toBe("••••1234"));
+});
+
+describe("adapters", () => {
+  const msg = { to: "+919876543210", text: "x", templateId: "t1", variables: ["A", "B"], language: "en" as const };
+  it("MSG91 sends a flow with VAR1..n and digits-only mobiles", async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ type: "success", message: "id-1" }), { status: 200 }));
+    const r = await msg91Adapter({ authkey: "k" }, "QUDESK", f as unknown as typeof fetch).send(msg);
+    expect(r).toEqual({ ok: true, id: "id-1" });
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://control.msg91.com/api/v5/flow/");
+    expect(JSON.parse(String(init.body))).toMatchObject({ flow_id: "t1", sender: "QUDESK", recipients: [{ mobiles: "919876543210", VAR1: "A", VAR2: "B" }] });
+  });
+  it("WhatsApp sends a template with body parameters; 5xx is retried, 4xx is not", async () => {
+    const ok = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: "wamid.1" }] }), { status: 200 }));
+    expect(await whatsappCloudAdapter({ access_token: "a", phone_number_id: "123" }, ok as unknown as typeof fetch).send(msg)).toEqual({ ok: true, id: "wamid.1" });
+    const body = JSON.parse(String((ok.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(body.template.components[0].parameters).toEqual([{ type: "text", text: "A" }, { type: "text", text: "B" }]);
+    const bad = vi.fn(async () => new Response("{}", { status: 400 }));
+    expect(await whatsappCloudAdapter({ access_token: "a", phone_number_id: "123" }, bad as unknown as typeof fetch).send(msg)).toMatchObject({ ok: false, retry: false });
+    const down = vi.fn(async () => new Response("{}", { status: 503 }));
+    expect(await whatsappCloudAdapter({ access_token: "a", phone_number_id: "123" }, down as unknown as typeof fetch).send(msg)).toMatchObject({ ok: false, retry: true });
+  });
+});

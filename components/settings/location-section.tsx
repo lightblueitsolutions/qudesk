@@ -19,7 +19,9 @@ export async function LocationSection({ ctx }: { ctx: ShellContext }) {
   const loc = ctx.currentLocation ? locations.find((l) => l.id === ctx.currentLocation!.id) : undefined;
   const idLabel = t("{Location} ID");
 
-  const forms = SETTINGS.filter((s) => !s.fixed && !s.storedOn && (s.levels.includes("organisation") || s.levels.includes("location")));
+  // Messages and the one-time code live on the Messaging page.
+  const forms = SETTINGS.filter((s) => !s.fixed && !s.storedOn && !s.key.startsWith("messages.") && s.key !== "booking_links.require_code"
+    && (s.levels.includes("organisation") || s.levels.includes("location")));
   const groups = new Map<string, typeof forms>();
   for (const s of forms) groups.set(s.key.split(".")[0]!, [...(groups.get(s.key.split(".")[0]!) ?? []), s]);
   const valueOf = (key: string, level: string, scope: string | null) => stored.find((v) => v.key === key && v.level === level && (v.scope_id ?? null) === scope);

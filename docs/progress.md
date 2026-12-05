@@ -123,3 +123,18 @@ Checks are covered by `supabase/tests/arrival.test.ts` and `lib/derivations/esti
 
 **Owner next:** the native Malayalam speaker listens to the review sample from the "Voice clips" run; the APK signing key (secrets `TV_KEYSTORE_BASE64`, `TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS`, `TV_KEY_PASSWORD`) for a signed APK.
 
+
+## Phase 8: Messaging and booking links
+
+**Plan**
+
+| Slice | Delivers | Acceptance check |
+| --- | --- | --- |
+| Database | Connections (sealed keys, test result), toggle guard in `set_setting`, templates per kind and language, outbox with once-per-kind rule, consent and quiet hours, automatic-message triggers, TV-offline copy to managers, sender functions, pg_cron kick | Guard refuses #55 with no connection, also on a direct call; one "X away" message |
+| Sender | MSG91 flow and WhatsApp Cloud adapters, AES-256-GCM keys, composition with tenant words, `/api/jobs/outbox` | |
+| Messaging page | Connect and test, DLT and Meta checklists, channel per message, #55, #56, #65, templates with IDs, delivery log without numbers or names | |
+| Public link | `/b/<organisation>/<code>`: mobile, optional code, name, date, provider with online places left, colour-only brackets with the quieter suggestion, consent, Turnstile, success page with the WhatsApp button; fixed rate limits | Third link booking refused; no names without a code; colours only |
+
+**Result.** Checks covered by `supabase/tests/messaging.test.ts` (15 tests; 175 database tests in all), `lib/booking-link/view.test.ts` and `lib/messaging/messaging.test.ts`. Decisions D-0074 to D-0083.
+
+**Owner next:** Turnstile keys (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`); for the first tenant using SMS or WhatsApp, their own MSG91 or Meta account, DLT and Meta approvals, and a native Malayalam review of the Malayalam message texts.

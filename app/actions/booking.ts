@@ -9,6 +9,7 @@ import { loadShell } from "@/lib/context/shell";
 import type { BracketInputs } from "@/lib/derivations/bracket-fill";
 import { formatText, GENERIC_LABELS } from "@/lib/labels/format";
 import { messageFor } from "@/lib/server/errors";
+import { kickOutbox } from "@/lib/jobs/auth";
 import { rpc } from "@/lib/server/rpc";
 
 /**
@@ -28,6 +29,7 @@ async function fail(code: string): Promise<{ ok: false; error: string; code: str
 
 async function call<T>(fn: string, args: Record<string, unknown>): Promise<Result<T>> {
   const r = await rpc<T>(fn, args);
+  if (r.ok) kickOutbox();
   return r.ok ? { ok: true, data: r.data } : fail(r.code);
 }
 

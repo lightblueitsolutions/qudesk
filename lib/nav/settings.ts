@@ -25,6 +25,7 @@ export function settingsSections(t: T): SettingsSection[] {
     { id: "displays", label: t("{Counter_type.display_plural}"), organisationLevel: false, permission: ["displays.manage"] },
     { id: "words", label: "Words", organisationLevel: true, permission: ["labels.manage"] },
     { id: "booking-links", label: t("{Booking} links"), organisationLevel: true, permission: ["booking_links.manage"] },
+    { id: "messaging", label: "Messaging", organisationLevel: true, permission: ["messaging.manage", "templates.manage"] },
     { id: "tags", label: t("{Tag_plural}"), organisationLevel: true, permission: ["tags.manage"] },
     { id: "audit", label: "Audit log", organisationLevel: true, permission: ["audit.view"] },
   ];

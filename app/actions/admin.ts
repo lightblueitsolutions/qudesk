@@ -152,7 +152,8 @@ export async function saveSettingAction(_: ActionState, f: FormData): Promise<Ac
     p_key: str(f, "key"),
     p_value: value,
   });
-  return r.ok ? done("/settings/location") : failed(r.code);
+  if (r.ok) revalidatePath("/settings", "layout");
+  return r.ok ? done() : failed(r.code);
 }
 
 export async function resetSettingAction(_: ActionState, f: FormData): Promise<ActionState> {
@@ -163,7 +164,8 @@ export async function resetSettingAction(_: ActionState, f: FormData): Promise<A
     p_scope_id: level === "organisation" ? null : str(f, "scope_id"),
     p_key: str(f, "key"),
   });
-  return r.ok ? done("/settings/location") : failed(r.code);
+  if (r.ok) revalidatePath("/settings", "layout");
+  return r.ok ? done() : failed(r.code);
 }
 
 // ---------------------------------------------------------------- organisation and locations
