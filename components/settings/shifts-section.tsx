@@ -107,7 +107,7 @@ export async function ShiftsSection({ ctx, week }: { ctx: ShellContext; week: st
         bodyClassName=""
         actions={canEdit && !noSetup ? (
           <div className="flex flex-wrap items-center gap-2">
-            <CopyLastWeek locationId={loc.id} week={monday} labels={{ button: "Copy last week", done: (c, s) => `Copied ${c}${s ? `, skipped ${s}` : ""}.` }} />
+            <CopyLastWeek locationId={loc.id} week={monday} labels={{ button: "Copy last week" }} />
             <UploadShifts locationId={loc.id} messages={messages} columns={SHEET_COLUMNS.join(", ")} />
             <a href="#patterns" className="qd-btn qd-btn--secondary qd-btn--sm">Patterns</a>
             <RecordSheet title={t("Add {shift}")} triggerLabel={t("Add {shift}")} triggerClass="qd-btn qd-btn--primary qd-btn--sm" locationId={loc.id} save={saveShift}>{shiftFields()}</RecordSheet>
