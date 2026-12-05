@@ -526,7 +526,7 @@ Shown between the top bar and the workspace area, full width, 40 px high, never 
 
 | Banner | When | Style | Content |
 | --- | --- | --- | --- |
-| New version | `/api/version` returns a new SHA (07 3.4) | Info | "A new version of QuDesk is ready." + primary button "Reload now". Not dismissible. |
+| New version | `/api/version` returns a new SHA (07 3.4) | Update pill (D-0100) | Not a full-width banner: a small floating pill, top centre below the top bar, that slides in: "A new update is available" + "Update". One click reloads. Not dismissible, never reloads by itself on a staff screen. TVs reload themselves when quiet instead. |
 | Offline | No network | Warning | "You are offline. {token_plural} are issued from this device's reserved numbers (3 left) and will send when you are back online." Front desk only; other counters: "You are offline. Actions are paused until the connection returns." |
 | Suspended organisation | Org suspended | Bare page instead (template J) | |
 | Support access | A platform operator is in the org under audited support access | Danger | "Platform support is viewing this organisation until 11:30 AM. Every action is audited." |

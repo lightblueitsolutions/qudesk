@@ -6,6 +6,8 @@ import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { nowCallingLine } from "@/lib/tv/phrases";
 import { clipUrl, playlist, takeCalls, VoiceQueue, type TenantClip, type VoiceCall } from "@/lib/tv/voice";
+import { tvMayReload } from "@/lib/version/update";
+import { useNewVersion } from "@/components/shell/use-new-version";
 
 /**
  * TV page (03 §12, 06 §8, ux-spec 10.9). Holds a device secret in local storage; unpaired,
@@ -87,6 +89,9 @@ export function TvScreen() {
   const cursor = useRef<number | null>(null);
   const gap = useRef(true);
   const lastCall = useRef<string | null>(null);
+  const lastCallAt = useRef<number | null>(null);
+  const soundNeedsTap = useRef(false);
+  const stale = useNewVersion(process.env.NEXT_PUBLIC_COMMIT_SHA ?? "local");
   const lastTest = useRef<string | null>(null);
   const topic = useRef<string | null>(null);
   const player = useRef<ReturnType<typeof makePlayer> | null>(null);
@@ -120,7 +125,10 @@ export function TvScreen() {
     // A new call outlines the token for 6 s.
     const top = f.calling[0];
     const key = top ? `${top.token}|${top.called_at}` : null;
-    if (key && key !== lastCall.current && lastCall.current !== null) setFlashUntil(stamp() + FLASH_MS);
+    if (key && key !== lastCall.current && lastCall.current !== null) {
+      setFlashUntil(stamp() + FLASH_MS);
+      lastCallAt.current = stamp();
+    }
     lastCall.current = key ?? "";
     setView({ kind: "paired", feed: f });
   }, [speak]);
@@ -163,7 +171,10 @@ export function TvScreen() {
       const ctx = new Ctx();
       const state = ctx.state;
       void ctx.close();
-      if (state !== "running") window.setTimeout(() => setSoundOn(false), 0);
+      if (state !== "running") {
+        soundNeedsTap.current = true;
+        window.setTimeout(() => setSoundOn(false), 0);
+      }
     } catch { /* no Web Audio: try anyway */ }
     const clock = window.setInterval(() => setTick((n) => n + 1), 1_000);
     return () => { window.clearTimeout(first); window.clearInterval(beat); window.clearInterval(clock); window.removeEventListener("online", online); };
@@ -173,6 +184,19 @@ export function TvScreen() {
     const t = window.setTimeout(() => void refresh(), offline ? RETRY_MS : POLL_MS);
     return () => window.clearTimeout(t);
   });
+
+  // A newer deployment is live: reload once the board is quiet (D-0100). Checked every second.
+  useEffect(() => {
+    if (!stale) return;
+    const id = window.setInterval(() => {
+      const ok = tvMayReload({
+        stale, online: navigator.onLine && !offline, speaking: queue.current?.busy ?? false,
+        flashing: flashUntil > stamp(), lastCallAt: lastCallAt.current, now: stamp(), soundNeedsTap: soundNeedsTap.current,
+      });
+      if (ok) window.location.reload();
+    }, 1_000);
+    return () => window.clearInterval(id);
+  }, [stale, offline, flashUntil]);
 
   // The public "changed" ping on this TV's own channel: kinds only, then a re-read.
   const tvTopic = view.kind === "paired" ? view.feed.tv_topic : null;

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { VersionBanner } from "@/components/shell/version-banner";
+import { UpdatePill } from "@/components/shell/update-pill";
 
 /** Page column for platform console pages: a plain top bar and the workspace. */
 export function PlatformFrame({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
@@ -12,7 +12,7 @@ export function PlatformFrame({ title, actions, children }: { title: string; act
         </div>
         {actions}
       </header>
-      <VersionBanner builtSha={process.env.NEXT_PUBLIC_COMMIT_SHA ?? "local"} />
+      <UpdatePill builtSha={process.env.NEXT_PUBLIC_COMMIT_SHA ?? "local"} />
       <main className="min-h-0 flex-1 overflow-y-auto p-3 tablet:p-6"><div className="flex flex-col gap-4">{children}</div></main>
     </div>
   );

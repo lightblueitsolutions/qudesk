@@ -1,0 +1,65 @@
+/* Update pill (ux-spec §4.9, D-0100): floats at the top centre of the workspace, below the
+   top bar, so it never shifts the page. Inverse surface like the press-feedback toast. */
+@layer components {
+  .qd-update {
+    position: fixed; z-index: var(--z-toast);
+    top: calc(var(--topbar) + var(--space-3)); left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .qd-update__pill {
+    pointer-events: auto;
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    height: 36px; padding: 0 4px 0 var(--space-3);
+    border: 1px solid color-mix(in srgb, var(--text-inverse) 12%, transparent);
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--surface-inverse) 92%, transparent);
+    backdrop-filter: blur(8px);
+    color: var(--text-inverse);
+    box-shadow: var(--shadow-2);
+    font: 500 13px/18px var(--font-sans);
+    white-space: nowrap; cursor: pointer;
+    animation: qd-update-in 420ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+    transition: transform var(--m-base) ease-out, box-shadow var(--m-base) ease-out;
+  }
+  .qd-update__pill:hover { transform: translateY(-1px); box-shadow: var(--shadow-3); }
+  .qd-update__pill:active { transform: translateY(0) scale(0.98); }
+  .qd-update__pill:disabled { cursor: progress; }
+  .qd-update__pill:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
+
+  .qd-update__dot {
+    position: relative; width: 8px; height: 8px; flex: none;
+    border-radius: var(--radius-pill); background: var(--tenant-brand);
+  }
+  .qd-update__dot::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: var(--tenant-brand);
+    animation: qd-update-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+  .qd-update__text { padding-right: var(--space-1); }
+  .qd-update__action {
+    display: inline-flex; align-items: center; gap: var(--space-1);
+    height: 28px; padding: 0 var(--space-3) 0 10px;
+    border-radius: var(--radius-pill);
+    background: var(--tenant-brand); color: var(--text-on-brand);
+    font-weight: 600;
+    transition: background var(--m-fast) ease-out;
+  }
+  .qd-update__pill:hover .qd-update__action { background: var(--tenant-brand-hover); }
+  .qd-update__spin { animation: qd-update-spin 800ms linear infinite; }
+
+  @keyframes qd-update-in {
+    from { opacity: 0; transform: translateY(-14px) scale(0.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes qd-update-ping {
+    0% { transform: scale(1); opacity: 0.7; }
+    80%, 100% { transform: scale(2.6); opacity: 0; }
+  }
+  @keyframes qd-update-spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 767px) {
+    .qd-update { top: calc(var(--topbar) + var(--space-2)); }
+    .qd-update__text { max-width: 52vw; overflow: hidden; text-overflow: ellipsis; }
+  }
+}
