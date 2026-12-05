@@ -56,7 +56,8 @@ test("a super admin can open every menu link, settings section and report", asyn
 
   const broken: string[] = [];
   for (const href of [...new Set([...menu, ...settings, ...reports])]) {
-    const res = await page.goto(href);
+    // A live page can start its own refresh as we leave it, which aborts our navigation; go again once.
+    const res = await page.goto(href, { waitUntil: "domcontentloaded" }).catch(() => page.goto(href, { waitUntil: "domcontentloaded" }));
     const notFound = (res?.status() ?? 0) === 404 || (await page.getByText("This page could not be found").count()) > 0;
     if (notFound) broken.push(href);
   }
