@@ -3,7 +3,7 @@ import type { ShellContext } from "@/lib/context/types";
 import { createT, type T } from "@/lib/labels/format";
 import { listLocations, storedSettings } from "@/lib/server/queries";
 import {
-  counterStaff, listBookingLinks, listCounters, listDisplays, listVoiceClips, listHalls, listPipelines, listProviders, listTags, locationUsers,
+  counterStaff, listBookingLinks, listCounters, listDisplays, listVoiceClips, listHalls, listPipelines, listProviders, listTags, locationUsers, userHalls,
 } from "@/lib/server/setup-queries";
 import { supabaseServer } from "@/lib/supabase/server";
 import { Field, TextInput } from "@/components/ui/field";
@@ -38,21 +38,29 @@ export async function HallsSection({ ctx }: { ctx: ShellContext }) {
   const loc = ctx.currentLocation;
   if (!loc) return <NoLocation ctx={ctx} />;
   const t = createT(ctx.labels);
-  const [halls, counters, displays] = await Promise.all([listHalls(loc.id), listCounters(loc.id), listDisplays(loc.id)]);
+  const editOps = can(ctx, "users.edit");
+  const [halls, counters, displays, users, byUser] = await Promise.all([listHalls(loc.id), listCounters(loc.id), listDisplays(loc.id), locationUsers(loc.id), userHalls()]);
   const hallName = (h: { name: string | null }) => h.name ?? t.word("hall");
+  const userOpts = users.map((u) => ({ id: u.id, label: u.full_name }));
+  const opsOf = (hallId: string) => users.filter((u) => (byUser.get(u.id) ?? []).includes(hallId));
   const save = saveRecordAction.bind(null, "hall");
   const remove = deleteRecordAction.bind(null, "hall");
-  const fields = (h?: { name: string | null; seats: number }) => (
+  const fields = (h?: { id: string; name: string | null; seats: number }) => (
     <>
-      <Field label="Name" help={t("Leave blank to use the word \"{hall}\".")}><TextInput name="name" defaultValue={h?.name ?? ""} maxLength={60} /></Field>
+      <Field label="Name" help={t("Also the name of its {queue_operator} desk under Workspaces. Leave blank to use the word \"{hall}\".")}><TextInput name="name" defaultValue={h?.name ?? ""} maxLength={60} /></Field>
       <Field label="Seats"><TextInput name="seats" type="number" min={1} max={2000} defaultValue={h?.seats ?? 30} required className="figures" /></Field>
+      {editOps ? (
+        <Field label={t("{Queue_operator_plural}")} help={t("Who may call {person_plural} into this {hall} from its desk. None ticked means everyone at this {location} who can call. A person ticked here sees only the {hall_plural} they are ticked for.")}>
+          <CheckList name="operator_ids" options={userOpts} checked={h ? opsOf(h.id).map((u) => u.id) : []} empty={t("No {user_plural} at this {location} yet.")} />
+        </Field>
+      ) : null}
     </>
   );
   return (
     <SettingsPage title={t("{Hall_plural}")} description={t("Where {person_plural} sit and wait. Each {counter} calls into one {hall}.")} scope={scopeNote(ctx)}
       actions={<RecordSheet title={t("Add {hall}")} triggerLabel={t("Add {hall}")} triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
       <SettingsCard flush>
-      <Table head={["Name", "Seats", t("{Counter_plural}"), "TVs", ""]} empty={halls.length ? undefined : t("No {hall_plural} yet.")}>
+      <Table head={["Name", "Seats", t("{Counter_plural}"), t("{Queue_operator_plural}"), "TVs", ""]} empty={halls.length ? undefined : t("No {hall_plural} yet.")}>
         {halls.map((h) => {
           const cs = counters.filter((c) => c.default_hall_id === h.id);
           const tvs = displays.rows.filter((d) => (displays.counters.get(d.id) ?? []).some((cid) => cs.some((c) => c.id === cid)));
@@ -61,6 +69,7 @@ export async function HallsSection({ ctx }: { ctx: ShellContext }) {
               <Td><span className="flex items-center gap-2"><Primary>{hallName(h)}</Primary>{h.is_default ? <Badge>Default</Badge> : null}</span></Td>
               <Td mono>{h.seats}</Td>
               <Td className="text-ink-2">{cs.map((c) => c.name).join(", ") || "—"}</Td>
+              <Td className="text-ink-2">{opsOf(h.id).map((u) => u.full_name).join(", ") || "Everyone"}</Td>
               <Td className="text-ink-2">{tvs.map((d) => d.name).join(", ") || "—"}</Td>
               <Td><RowActions>
                 <RecordSheet title={hallName(h)} triggerLabel="Edit" id={h.id} locationId={loc.id} save={save} remove={h.is_default ? undefined : remove}>{fields(h)}</RecordSheet>
