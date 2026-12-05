@@ -7,6 +7,7 @@ import { createT } from "@/lib/labels/format";
 import { myCounters } from "@/lib/server/counters";
 import { listProviders, listShifts } from "@/lib/server/setup-queries";
 import { FrontDesk, type DeskView } from "@/components/arrival/front-desk";
+import { OfflineDesk } from "@/components/arrival/offline-desk";
 import { rpc } from "@/lib/server/rpc";
 import { ProviderScreen } from "@/components/calling/provider-screen";
 import type { CounterView } from "@/components/calling/types";
@@ -46,6 +47,11 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
     return (
       <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.front_desk}")}`} title={counter.name}>
         {view.ok ? (
+          <>
+          {can("visits.walk_in") ? (
+            <OfflineDesk labels={ctx.labels} locationId={loc.id} counterId={counter.id} countryCode={ctx.organisation.countryCode}
+              timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat} canNoMobile={can("bookings.no_mobile")} />
+          ) : null}
           <FrontDesk
             labels={ctx.labels} view={view.data} locationId={loc.id} counterId={counter.id} countryCode={ctx.organisation.countryCode}
             organisationName={ctx.organisation.name} timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat}
@@ -53,6 +59,7 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
             canOverride={can("caps.override")} canReprint={can("visits.reprint")}
             lists={lists.ok ? lists.data : null} canCheckout={can("visits.checkout")} canTag={can("tags.assign")}
           />
+          </>
         ) : <Panel><p className="text-body text-bad">{t("This {counter} could not load. Refresh to try again.")}</p></Panel>}
       </PageFrame>
     );

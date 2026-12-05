@@ -27,6 +27,7 @@ export function settingsSections(t: T): SettingsSection[] {
     { id: "booking-links", label: t("{Booking} links"), organisationLevel: true, permission: ["booking_links.manage"] },
     { id: "messaging", label: "Messaging", organisationLevel: true, permission: ["messaging.manage", "templates.manage"] },
     { id: "tags", label: t("{Tag_plural}"), organisationLevel: true, permission: ["tags.manage"] },
+    { id: "privacy", label: "Privacy", organisationLevel: true, permission: ["privacy.manage"] },
     { id: "audit", label: "Audit log", organisationLevel: true, permission: ["audit.view"] },
   ];
 }

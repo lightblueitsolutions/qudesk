@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AuditSection } from "@/components/settings/audit-section";
 import { LocationSection } from "@/components/settings/location-section";
 import { MessagingSection } from "@/components/settings/messaging-section";
+import { PrivacySection } from "@/components/settings/privacy-section";
 import { RolesSection } from "@/components/settings/roles-section";
 import { BookingLinksSection, CountersSection, DisplaysSection, HallsSection, PipelinesSection, ProvidersSection, TagsSection } from "@/components/settings/setup-sections";
 import { ShiftsSection } from "@/components/settings/shifts-section";
@@ -49,6 +50,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   else if (section === "booking-links") body = <BookingLinksSection ctx={ctx} />;
   else if (section === "messaging") body = <MessagingSection ctx={ctx} />;
   else if (section === "tags") body = <TagsSection ctx={ctx} />;
+  else if (section === "privacy") body = <PrivacySection ctx={ctx} page={page} />;
   else if (section === "words") body = <WordsSection ctx={ctx} scope={one(sp.scope) === "location" ? "location" : "organisation"} q={one(sp.q).slice(0, 40)} />;
   else if (section === "audit") {
     const day = (v: string, end = false) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T${end ? "23:59:59" : "00:00:00"}Z` : undefined);

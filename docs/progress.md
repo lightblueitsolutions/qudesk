@@ -152,3 +152,15 @@ Checks are covered by `supabase/tests/arrival.test.ts` and `lib/derivations/esti
 **Result.** `supabase/tests/reports.test.ts` (16 tests over the worked day: figures, filters, stored vs live, access, export audit, Today, live view, viewer without names, SQL vs TypeScript bracket fill) and `supabase/tests/reports-load.test.ts` (3 locations × 92 days, about 158,000 facts; every report under 5 s; slowest locally about 2.2 s, onward visits). Unit tests in `lib/reports/`. Decisions D-0084 to D-0090.
 
 **Try it:** Reports, Today and Live view in the left menu for a role with `reports.view` or `live.view`.
+
+## Phase 10: Offline, privacy, hardening, demo tenant
+
+**Plan**
+
+| Slice | Delivers | Acceptance check |
+| --- | --- | --- |
+| Privacy | Settings, Privacy: data requests by mobile (access file, correction, removal), identity removal, nightly retention, 90-day outbox purge | Removing a test mobile deletes its names and phone, keeps its visits in reports, refused with an open visit |
+| Offline desk | 5 reserved numbers per device, offline form with local print, IndexedDB replay queue with real arrival times, service worker, "Checked in offline" review | 2 offline tokens replay into the right queue with their arrival times |
+| Demo tenants, load test, security review, runbook, end-to-end tests | See the notes below as each lands | |
+
+**Privacy and offline result.** `supabase/tests/privacy.test.ts` (6 tests) and `supabase/tests/offline.test.ts` (4 tests); `lib/offline/queue.test.ts`. Decisions D-0091 to D-0095.

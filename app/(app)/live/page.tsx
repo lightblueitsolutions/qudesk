@@ -10,6 +10,8 @@ import { createT } from "@/lib/labels/format";
 import { formatCell } from "@/lib/reports/catalogue";
 import { messageFor } from "@/lib/server/errors";
 import { liveView } from "@/lib/server/report-queries";
+import { rpc } from "@/lib/server/rpc";
+import { ReviewButton } from "@/components/reports/offline-review";
 import { formatTimeOf } from "@/lib/time/clock";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -36,7 +38,12 @@ export default async function LivePage() {
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const loc = ctx.currentLocation;
   if (!loc || !can("live.view")) return <PageFrame ctx={ctx} crumb="" title="Live view"><Forbidden ctx={ctx} /></PageFrame>;
-  const res = await liveView(loc.id);
+  const [res, offline] = await Promise.all([
+    liveView(loc.id),
+    rpc<{ id: string; occurred_at: string; reasons: string[]; token: string; provider: string | null; reviewed: boolean }[]>("offline_review_list", { p_location_id: loc.id }),
+  ]);
+  const replays = offline.ok ? offline.data : [];
+  const canReview = can("caps.override");
   if (!res.ok) {
     return (
       <PageFrame ctx={ctx} crumb={loc.name} title="Live view">
@@ -110,6 +117,24 @@ export default async function LivePage() {
             ))}
           </div>
         </Panel>
+
+        {replays.length ? (
+          <Panel className="mid:col-span-12" title="Checked in offline" meta={t("Sent from a {counter_type.front_desk} after the connection returned")} bodyClassName="">
+            <ul>
+              {replays.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 text-table">
+                  <span className="figures w-20 text-ink-2">{time(r.occurred_at)}</span>
+                  <span className="figures font-semibold">{r.token}</span>
+                  <span className="text-ink-2">{r.provider ?? "—"}</span>
+                  <span className="flex-1 text-caption text-ink-3">
+                    {r.reasons.length ? r.reasons.map((x) => (x === "possible_duplicate" ? "May repeat a check-in made meanwhile" : "Passed a hard cap")).join(" · ") : "Nothing to check"}
+                  </span>
+                  {r.reviewed ? <Badge tone="ok">Reviewed</Badge> : canReview ? <ReviewButton id={r.id} /> : null}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        ) : null}
 
         <Panel className="mid:col-span-12" title="Event log" meta="Newest first · last 50" bodyClassName="">
           <div className="overflow-x-auto">
