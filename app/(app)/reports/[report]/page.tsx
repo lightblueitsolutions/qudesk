@@ -1,0 +1,126 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ReportFilterBar } from "@/components/reports/report-filters";
+import { ReportChart, ReportTable } from "@/components/reports/report-view";
+import { Forbidden } from "@/components/shell/forbidden";
+import { PageFrame } from "@/components/shell/page-frame";
+import { Panel } from "@/components/ui/panel";
+import { getShellContext } from "@/lib/context/shell";
+import { createT } from "@/lib/labels/format";
+import { columnsFor, REPORTS, reportById, rowsFor, type Row } from "@/lib/reports/catalogue";
+import { parseFilters, toQuery, toRunParams } from "@/lib/reports/params";
+import { messageFor } from "@/lib/server/errors";
+import { reportProviders, runReport } from "@/lib/server/report-queries";
+
+export async function generateMetadata({ params }: PageProps<"/reports/[report]">): Promise<Metadata> {
+  const ctx = await getShellContext();
+  const def = reportById((await params).report);
+  return { title: `${def ? createT(ctx.labels)(def.title) : "Reports"} · ${ctx.organisation.name}` };
+}
+
+/** Reports (ux-spec 10.14, template E): the 16 reports, filters, table, chart, export. */
+export default async function ReportPage({ params, searchParams }: PageProps<"/reports/[report]">) {
+  const ctx = await getShellContext();
+  const t = createT(ctx.labels);
+  const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
+  const def = reportById((await params).report);
+  if (!def) notFound();
+  if (!can("reports.view") || !ctx.currentLocation) {
+    return <PageFrame ctx={ctx} crumb="" title="Reports"><Forbidden ctx={ctx} /></PageFrame>;
+  }
+  const f = parseFilters(await searchParams, def.splits);
+  const canCompare = can("reports.compare_locations");
+  if (f.scope === "all" && !canCompare) f.scope = "current";
+  const runParams = toRunParams(f, ctx.locations, ctx.currentLocation.id);
+  const [res, providers] = await Promise.all([runReport(def.id, runParams), reportProviders()]);
+  const grouped = runParams.group_by_location === true;
+  const query = toQuery(f);
+
+  const subNav = (
+    <nav aria-label="Reports" className="flex flex-col gap-0.5 rounded-panel border border-line bg-surface p-1.5 narrow:w-60 narrow:shrink-0 narrow:self-start">
+      {REPORTS.map((r) => (
+        <div key={r.id}>
+          <Link href={`/reports/${r.id}?${query}`} aria-current={r.id === def.id ? "page" : undefined}
+            className={`flex h-10 items-center gap-2 rounded-sm px-2 text-table ${r.id === def.id ? "bg-brand-subtle font-medium text-brand-text" : "text-ink-2 hover:bg-hover"}`}>
+            <span className="figures w-5 text-caption text-ink-4">{r.n}</span>
+            <span className="truncate">{t(r.title)}</span>
+          </Link>
+          {r.n === 2 ? <hr className="my-1 border-line" /> : null}
+        </div>
+      ))}
+    </nav>
+  );
+
+  let body;
+  if (!res.ok) {
+    body = <div className="p-4"><div className="qd-msg qd-msg--danger"><div className="qd-msg__body">{t(messageFor(res.code))}</div></div></div>;
+  } else {
+    const cols = columnsFor(def, res.data, { grouped, split: f.split });
+    const rows: Row[] = rowsFor(def, res.data);
+    const extra = def.id === "transfers" ? <TransferExtras t={t} data={res.data} /> : def.id === "lead_time" ? <LeadSummary data={res.data} /> : null;
+    body = (
+      <div className="flex flex-col">
+        <p className="border-b border-line px-4 py-2 text-caption text-ink-3">
+          <span className="figures">{res.data.from}</span> to <span className="figures">{res.data.to}</span>
+        </p>
+        {def.chart.kind !== "heatmap" ? <ReportTable t={t} cols={cols} rows={rows} empty="Nothing to report for these filters." /> : null}
+        {extra}
+        <div className="border-t border-line p-4">
+          <ReportChart t={t} chart={def.chart} rows={rows} grouped={grouped} />
+        </div>
+        {def.chart.kind === "heatmap" ? <ReportTable t={t} cols={cols} rows={rows} empty="Nothing to report for these filters." /> : null}
+        <p className="border-t border-line px-4 py-3 text-caption text-ink-3">{t(def.note)}</p>
+      </div>
+    );
+  }
+
+  return (
+    <PageFrame ctx={ctx} crumb="Reports" title={t(def.title)}>
+      <div className="flex flex-1 flex-col gap-4 narrow:flex-row">
+        {subNav}
+        <Panel className="min-w-0 flex-1" title={`${def.n}. ${t(def.title)}`} bodyClassName=""
+          actions={can("reports.export") && res.ok ? (
+            <a href={`/api/reports/export?report=${def.id}&${query}`} download className="qd-btn qd-btn--secondary qd-btn--sm">Export CSV</a>
+          ) : null}>
+          <ReportFilterBar action={`/reports/${def.id}`} f={f}
+            text={{
+              location: t("{Location}"), allLocations: t("All {location_plural}"), provider: t("{Provider}"),
+              allProviders: t("All {provider_plural}"), group: t("Group by {location}"),
+            }}
+            locations={ctx.locations} currentId={ctx.currentLocation.id} providers={providers} canCompare={canCompare} splits={def.splits} />
+          {body}
+        </Panel>
+      </div>
+    </PageFrame>
+  );
+}
+
+function TransferExtras({ t, data }: { t: ReturnType<typeof createT>; data: Record<string, unknown> }) {
+  const byUser = (data.by_user as Row[] | undefined) ?? [];
+  const prompts = (data.prompts as Row[] | undefined) ?? [];
+  return (
+    <div className="grid gap-4 border-t border-line p-4 tablet:grid-cols-2">
+      <div>
+        <h3 className="mb-2 text-h3 font-semibold">{t("Guard warnings overridden, by {user}")}</h3>
+        <ReportTable t={t} rows={byUser} empty="No transfers."
+          cols={[{ key: "user", label: "{User}", kind: "text" }, { key: "transfers", label: "Transfers", kind: "int" }, { key: "guard_overridden", label: "Overridden", kind: "int" }]} />
+      </div>
+      <div>
+        <h3 className="mb-2 text-h3 font-semibold">Prompt offers</h3>
+        <ReportTable t={t} rows={prompts.map((p) => ({ ...p, prompt: String(p.prompt).replace(/_/g, " ") }))} empty="No prompts answered."
+          cols={[{ key: "prompt", label: "Prompt", kind: "text" }, { key: "offered", label: "Offered", kind: "int" }, { key: "taken", label: "Accepted", kind: "int" }]} />
+      </div>
+    </div>
+  );
+}
+
+function LeadSummary({ data }: { data: Record<string, unknown> }) {
+  const s = ((data.summary as Row[] | undefined) ?? [])[0];
+  if (!s) return null;
+  return (
+    <p className="border-t border-line px-4 py-2 text-caption text-ink-3">
+      Median lead time <span className="figures text-ink">{String(s.median_hours)} h</span> · mean <span className="figures">{String(s.mean_hours)} h</span>
+    </p>
+  );
+}

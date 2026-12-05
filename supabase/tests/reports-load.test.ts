@@ -57,13 +57,16 @@ describe("load", () => {
   it("every report over 3 months of 3 locations returns in under 5 seconds", async () => {
     const n = (await (await db()).query(`select count(*)::int n from public.report_facts where entity_id = $1`, [org.entityId])).rows[0].n;
     expect(n).toBeGreaterThan(140000);
+    const times: string[] = [];
     for (const report of ["onward", "discipline", "mix", "lead_time", "arrival", "service", "wait", "turnaround", "pipeline", "lost", "source",
       "heatmap", "transfers", "uptime", "forecast", "walked_out"]) {
       const t0 = performance.now();
       await call(manager, "report_run", [report, { location_ids: locs, from, to, group_by_location: true, split: "weekday" }]);
       const ms = performance.now() - t0;
+      times.push(`${report} ${Math.round(ms)}`);
       expect(ms, `${report} took ${Math.round(ms)} ms`).toBeLessThan(5000);
     }
+    console.log(`report ms: ${times.join(", ")}`);
   }, 180_000);
 
   it("without grouping, three locations add up to one row per provider or user", async () => {

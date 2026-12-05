@@ -1,0 +1,59 @@
+import "server-only";
+
+import { cache } from "react";
+import type { ReportData } from "@/lib/reports/catalogue";
+import { rpc, type RpcResult } from "@/lib/server/rpc";
+import { supabaseServer } from "@/lib/supabase/server";
+
+/** Reads for Reports, Today and the live view (08 phase 9). Each is one database function. */
+
+export function runReport(report: string, p: Record<string, unknown>): Promise<RpcResult<ReportData>> {
+  return rpc<ReportData>("report_run", { p_report: report, p });
+}
+
+export const reportProviders = cache(async (): Promise<{ id: string; name: string }[]> => {
+  const db = await supabaseServer();
+  const { data } = await db.from("providers").select("id, name").is("deleted_at", null).order("name").limit(500);
+  return (data ?? []) as { id: string; name: string }[];
+});
+
+export interface TodayProvider {
+  provider_id: string; provider: string; counter: string | null; served: number; waiting: number;
+  median_min: number | null; mean_min: number | null; median_30d_min: number | null; target_min: number;
+  ends_at: string; projected_finish: string; over_minutes: number;
+}
+export interface TodayOnward { provider_id: string; provider: string; served: number; any: number; any_pct: number | null; targets: Record<string, { n: number; pct: number }> }
+export interface TodaySummary {
+  date: string; now: string; time_zone: string;
+  visits: number; visits_last_week: number; served: number; waiting: number; most_waiting: { provider: string; n: number } | null;
+  median_wait_min: number | null; mean_wait_min: number | null; p90_wait_min: number | null;
+  capture_pct: number | null; capture_pct_4w: number | null; walked_out: number; walked_out_longest_min: number | null;
+  providers: TodayProvider[];
+  half_hours: { start: string; actual: number; forecast: number | null }[];
+  halls: { hall_id: string; hall: string; seats: number | null; now: number; peak: number }[];
+  flags: { user_id: string; user: string; counter: string | null; n: number; kinds: Record<string, number> }[];
+  prompts: { at: string; prompt: string }[];
+  onward: TodayOnward[];
+  targets: { id: string; name: string; kind: string }[];
+}
+export function todaySummary(locationId: string): Promise<RpcResult<TodaySummary>> {
+  return rpc<TodaySummary>("today_summary", { p_location_id: locationId });
+}
+
+export interface LiveProvider {
+  provider_id: string; provider: string; shift_id: string; counter: string | null; starts_at: string; ends_at: string;
+  waiting: number; median_min: number | null; projected_wait_min: number | null; projected_finish: string; over_minutes: number;
+  tv: "online" | "offline" | null;
+}
+export interface LiveEvent { id: string; at: string; kind: string; token: string | null; counter: string | null; by: string | null; provider: string | null; undone: boolean }
+export interface LiveView {
+  now: string; date: string; time_zone: string;
+  checkins: number; waiting: number; in_service: number; pipeline_open: number; pipeline_ready: number;
+  tvs_online: number; tvs: number; last_heartbeat: string | null; prompts: number;
+  halls: { hall_id: string; hall: string; seats: number | null; occupied: number }[];
+  providers: LiveProvider[];
+  events: LiveEvent[];
+}
+export function liveView(locationId: string): Promise<RpcResult<LiveView>> {
+  return rpc<LiveView>("live_view", { p_location_id: locationId });
+}

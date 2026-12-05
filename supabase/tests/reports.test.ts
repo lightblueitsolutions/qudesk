@@ -223,7 +223,7 @@ describe("reports over the worked day", () => {
 
   it("data discipline and transfers", async () => {
     const d = await run(manager, "discipline");
-    expect(d.rows.find((x) => x.user_id === desk)).toMatchObject({ no_mobile: 1, total: 1 });
+    expect(d.rows.find((x) => x.user_id === desk)).toMatchObject({ no_mobile: 1, total: 1, role: expect.any(String) });
     expect(d.rows.find((x) => x.user_id === arjun)).toMatchObject({ undo: 1 });
     expect(d.rows.find((x) => x.user_id === operator)).toMatchObject({ guard_override: 1 });
     const t = await run(manager, "transfers");
@@ -241,6 +241,14 @@ describe("reports over the worked day", () => {
     const today = (await (await db()).query(`select private.business_date($1)::text d`, [org.locationId])).rows[0].d as string;
     const d = await run(manager, "discipline", { from: today, to: today });
     expect(d.rows.find((x) => x.user_id === desk)).toMatchObject({ buffer_refused: 1 });
+  });
+
+  it("named periods count back from the business day", async () => {
+    const today = (await (await db()).query(`select private.business_date($1)::text d`, [org.locationId])).rows[0].d as string;
+    const r = await call<{ from: string; to: string }>(manager, "report_run", ["service", { location_ids: [org.locationId], period: "4w" }]);
+    expect(r.to).toBe(today);
+    expect((Date.parse(r.to) - Date.parse(r.from)) / 86_400_000).toBe(27);
+    expect(await errorOf(call(manager, "report_run", ["service", { location_ids: [org.locationId], period: "year" }]))).toBe("invalid_range");
   });
 
   it("filters: provider, hour and weekday", async () => {
@@ -316,11 +324,40 @@ describe("access and exports", () => {
   });
 
   it("Today summary and live view", async () => {
-    const t = await call<Row>(manager, "today_summary", [org.locationId]);
-    expect(t).toHaveProperty("visits");
-    expect(t).toHaveProperty("halls");
-    const l = await call<{ providers: Row[]; halls: Row[] }>(manager, "live_view", [org.locationId]);
-    expect(Array.isArray(l.halls)).toBe(true);
+    const c = await db();
+    const today = (await c.query(`select private.business_date($1)::text d`, [org.locationId])).rows[0].d as string;
+    const shiftT = (await call<{ id: string }>(org.adminId, "save_shift", [cid(), org.locationId, null,
+      { date: today, start: "04:00", end: "23:30", counter_id: c1, provider_id: arjun, prebook_cap: "10", walkin_cap: "10" }])).id;
+    const vt = (await c.query(
+      `insert into public.visits (entity_id, location_id, business_date, kind, token_series, token_number, first_provider_id, source_counter_id, status, checked_in_at, created_by)
+       values ($1, $2, $3, 'walk_in', 'main', 501, $4, $5, 'open', now() - interval '20 minutes', $6) returning id`,
+      [org.entityId, org.locationId, today, arjun, deskCounter, desk])).rows[0].id;
+    const q = (await c.query(`select queue_id from public.shifts where id = $1`, [shiftT])).rows[0].queue_id;
+    await c.query(
+      `insert into public.queue_entries (entity_id, location_id, queue_id, visit_id, shift_id, provider_id, sort_key, state, entered_at, origin_checkin_at)
+       values ($1, $2, $3, $4, $5, $6, 1, 'waiting', now() - interval '20 minutes', now() - interval '20 minutes')`,
+      [org.entityId, org.locationId, q, vt, shiftT, arjun]);
+    await c.query(
+      `insert into public.events (entity_id, location_id, occurred_at, client_event_id, kind, actor_user_id, counter_id, visit_id, data)
+       values ($1, $2, now() - interval '20 minutes', gen_random_uuid(), 'visit.checked_in', $3, $4, $5, '{}'::jsonb)`,
+      [org.entityId, org.locationId, desk, deskCounter, vt]);
+
+    const t = await call<Row & { providers: Row[]; half_hours: Row[] }>(manager, "today_summary", [org.locationId]);
+    expect(t).toMatchObject({ visits: 1, waiting: 1, most_waiting: { provider: "Arjun", n: 1 } });
+    expect(t.providers).toEqual([expect.objectContaining({ provider_id: arjun, waiting: 1, target_min: 10 })]);
+    expect((t.half_hours as { actual: number }[]).reduce((a, h) => a + h.actual, 0)).toBe(1);
+
+    const l = await call<Row & { providers: Row[]; events: Row[] }>(manager, "live_view", [org.locationId]);
+    expect(l).toMatchObject({ checkins: 1, waiting: 1, in_service: 0 });
+    expect(l.providers[0]).toMatchObject({ provider: "Arjun", waiting: 1, tv: null });
+    const checkin = l.events.find((e) => e.kind === "visit.checked_in")!;
+    expect(checkin).toMatchObject({ token: "501", counter: "Reception" });
+    const managerSees = checkin.by as string;
+    expect(managerSees).not.toMatch(/^Staff /);
+    // The viewer role sees no staff names.
+    const lv = await call<{ events: Row[] }>(viewer, "live_view", [org.locationId]);
+    expect(lv.events.find((e) => e.kind === "visit.checked_in")!.by).toMatch(/^Staff [0-9A-F]{4}$/);
+    expect(JSON.stringify(lv)).not.toContain(managerSees);
     expect(await errorOf(call(desk, "live_view", [org.locationId]))).toBe("forbidden");
   });
 });
