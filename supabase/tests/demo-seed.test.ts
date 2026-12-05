@@ -75,6 +75,7 @@ describe("second synthetic organisation", () => {
     expect(Object.fromEntries(labels.map((r) => [r.key, r.singular]))).toMatchObject({ provider: "Teller", token: "Ticket", counter: "Window" });
     const counters = await q(`select count(*)::int n from public.counters where entity_id = $1`, [e]);
     expect(counters[0].n).toBe(6);
+    expect((await q(`select count(*)::int n from public.users where entity_id = $1`, [e]))[0].n).toBe(2);
   });
 
   it("re-running skips both organisations", async () => {

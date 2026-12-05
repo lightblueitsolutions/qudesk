@@ -1,7 +1,7 @@
 import { Sidebar } from "@/components/shell/sidebar";
 import { redirect } from "next/navigation";
 import { loadShell } from "@/lib/context/shell";
-import { createT } from "@/lib/labels/format";
+import { createT, formatText } from "@/lib/labels/format";
 import { buildTenantMenu, canOpenSettings } from "@/lib/nav/menu";
 import { buildWorkspaces, type WorkspaceRow } from "@/lib/nav/workspaces";
 import { rpc } from "@/lib/server/rpc";
@@ -36,7 +36,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         }
         profile={{
           firstName: ctx.user.firstName,
-          secondLine: ctx.user.employeeId ?? ctx.user.roleName,
+          secondLine: ctx.user.employeeId ?? formatText(ctx.user.roleName, ctx.labels),
           secondLineIsId: !!ctx.user.employeeId,
           avatarUrl: ctx.user.avatarUrl,
           initials,

@@ -1,0 +1,43 @@
+import { expect, test } from "@playwright/test";
+import { signIn } from "./helpers";
+
+/**
+ * Flow 03 §4 and §5: the front desk issues a walk-in for Arjun; Arjun calls it at Desk 1.
+ * Runs on the demo organisation, so every word on screen is its relabelled word.
+ */
+test("walk-in at reception, called at the advisor's desk", async ({ browser }) => {
+  const mobile = `9000${String(Date.now()).slice(-6)}`;
+  const desk = await (await browser.newContext()).newPage();
+  await signIn(desk, "demo-reception");
+  await desk.getByRole("button", { name: "Walk-in" }).click();
+  await desk.getByTestId("walkin-mobile").fill(mobile);
+  await expect(desk.getByTestId("walkin-name")).toBeVisible();
+  await desk.getByTestId("walkin-name").fill("Meera Test");
+  await desk.getByTestId("walkin-provider").filter({ hasText: "Arjun" }).click();
+  // Repeat runs on the same day fill Arjun's soft walk-in limit; the desk then gives a reason (03 §4).
+  const overLimit = desk.getByText(/over its limit/);
+  if (await overLimit.isVisible().catch(() => false)) await desk.getByRole("button", { name: "Urgent" }).click();
+  await desk.getByTestId("issue-token").click();
+  const token = (await desk.getByTestId("token-number").innerText()).trim();
+  expect(token).toMatch(/^\d+$/);
+  // The visitor's name never shows on the token screen's number, and the mobile is masked.
+  await expect(desk.getByText(mobile)).toHaveCount(0);
+  await desk.getByTestId("token-done").click();
+
+  const adv = await (await browser.newContext()).newPage();
+  await signIn(adv, "demo-arjun");
+  await adv.getByRole("link", { name: /Desk 1/ }).first().click();
+  await expect(adv.getByTestId("provider-screen")).toBeVisible();
+  // Earlier runs may have left people waiting; Call next until this token is the current one.
+  const callNext = adv.getByRole("button", { name: "Call next", exact: true });
+  const bigNext = adv.getByTestId("big-action").filter({ hasText: /^Call next/ });
+  for (let i = 0; i < 40; i++) {
+    const current = (await adv.getByTestId("current-token").innerText()).trim();
+    if (current === token) break;
+    const before = current;
+    if (await bigNext.isVisible().catch(() => false)) await bigNext.click();
+    else await callNext.click();
+    await expect(adv.getByTestId("current-token")).not.toHaveText(before);
+  }
+  await expect(adv.getByTestId("current-token")).toHaveText(token);
+});

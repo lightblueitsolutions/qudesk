@@ -214,8 +214,10 @@ async function demoSetup(c: Client, ctx: Ctx) {
 async function bankSetup(c: Client, ctx: Ctx) {
   const A = ctx.adminId;
   const L = ctx.locationId;
-  const counter = async (name: string, type: string) => id(await call(c, A, "save_counter", [randomUUID(), L, null, { name, type }]));
-  await counter("Enquiry", "front_desk");
+  const counter = async (name: string, type: string, users: string[] = []) => id(await call(c, A, "save_counter", [randomUUID(), L, null, { name, type, user_ids: users }]));
+  // One front desk user, for the relabelling end-to-end test.
+  const enquiry = await staff(c, ctx, "demo-bank-desk", "Enquiry clerk", "front_desk_queue");
+  await counter("Enquiry", "front_desk", [enquiry]);
   for (let i = 1; i <= 3; i++) await counter(`Window ${i}`, "service");
   await counter("KYC desk", "touchpoint");
   const cards = await counter("Card desk", "pipeline");
@@ -362,9 +364,9 @@ async function accounts(c: Client, entityId: string, adminId: string | null, opt
         [u.id, u.email, pw]);
       await c.query(
         `insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
-         values (gen_random_uuid(), $1, $1::text, 'email', jsonb_build_object('sub', $1::text, 'email', $2::text, 'email_verified', true), null, now(), now())
+         values (gen_random_uuid(), $1::uuid, $3::text, 'email', jsonb_build_object('sub', $3::text, 'email', $2::text, 'email_verified', true), null, now(), now())
          on conflict do nothing`,
-        [u.id, u.email]);
+        [u.id, u.email, String(u.id)]);
       await c.query(`delete from private.auth_provisioning where user_id = $1`, [u.id]);
       await c.query(`update public.users set force_password_reset = false where id = $1`, [u.id]);
       await c.query("commit");
