@@ -4,7 +4,7 @@ plugins {
 }
 
 // The page the app opens. Pass -PtvUrl=https://<your QuDesk address>/tv when building.
-val tvUrl: String = (project.findProperty("tvUrl") as String?) ?: "https://qudesk.vercel.app/tv"
+val tvUrl: String = (project.findProperty("tvUrl") as String?) ?: "https://www.qudesk.in/tv"
 
 android {
     namespace = "com.qudesk.tv"

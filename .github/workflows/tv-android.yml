@@ -30,7 +30,7 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Debug APK
-        run: gradle -p apps/tv-android assembleDebug --no-daemon -PtvUrl="${{ vars.TV_URL || 'https://qudesk.vercel.app/tv' }}"
+        run: gradle -p apps/tv-android assembleDebug --no-daemon -PtvUrl="${{ vars.TV_URL || 'https://www.qudesk.in/tv' }}"
       - name: Signed release APK
         if: ${{ env.HAS_KEY == 'true' }}
         env:
@@ -39,7 +39,7 @@ jobs:
           TV_KEY_PASSWORD: ${{ secrets.TV_KEY_PASSWORD }}
         run: |
           echo "${{ secrets.TV_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/tv.jks"
-          TV_KEYSTORE_PATH="$RUNNER_TEMP/tv.jks" gradle -p apps/tv-android assembleRelease --no-daemon -PtvUrl="${{ vars.TV_URL || 'https://qudesk.vercel.app/tv' }}"
+          TV_KEYSTORE_PATH="$RUNNER_TEMP/tv.jks" gradle -p apps/tv-android assembleRelease --no-daemon -PtvUrl="${{ vars.TV_URL || 'https://www.qudesk.in/tv' }}"
       - uses: actions/upload-artifact@v4
         with:
           name: qudesk-tv-apk
