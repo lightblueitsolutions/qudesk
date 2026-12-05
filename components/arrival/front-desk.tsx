@@ -8,6 +8,7 @@ import {
 } from "@/app/actions/arrival";
 import { lookupMobileAction, startNoMobileAction, type LookupPerson } from "@/app/actions/booking";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
+import { LiveStrip, VisitSheet, type DeskLists } from "@/components/onward/desk-extras";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";
 import { createT, type Labels } from "@/lib/labels/format";
@@ -40,9 +41,13 @@ export interface DeskView {
 interface Props {
   labels: Labels; view: DeskView; locationId: string; counterId: string; countryCode: string; organisationName: string;
   timeZone: string; timeFormat: TimeFormat; canWalkIn: boolean; canCheckIn: boolean; canNoMobile: boolean; canOverride: boolean; canReprint: boolean;
+  /** Phase 6 lists (front_desk_lists): all bookings, missed, last seen at each touchpoint or pipeline, tags, live strip. */
+  lists: DeskLists | null; canCheckout: boolean; canTag: boolean;
 }
 
-type Tab = "booked" | "waiting" | "in_service" | "incomplete" | "checked_out";
+type BaseTab = "booked" | "waiting" | "in_service" | "incomplete" | "checked_out";
+type Tab = BaseTab | "all_bookings" | "missed" | `seen:${string}`;
+const isBase = (k: Tab): k is BaseTab => ["booked", "waiting", "in_service", "incomplete", "checked_out"].includes(k);
 type Flow =
   | { step: "switch"; booking: DeskBooking }
   | { step: "overrun"; check: OverrunCheck; go: (shiftId: string, answer: string) => void; shiftId: string }
@@ -66,6 +71,7 @@ export function FrontDesk(p: Props) {
   const [undo, setUndo] = useState<UndoItem | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState<{ id: string; token: string } | null>(null);
 
   const match = (...vals: (string | null | undefined)[]) => {
     const s = q.trim().toLowerCase();
@@ -79,9 +85,18 @@ export function FrontDesk(p: Props) {
     incomplete: p.view.visits.filter((v) => v.outcome === "incomplete" && match(v.token, v.person_name)),
     checked_out: p.view.visits.filter((v) => v.status === "closed" && match(v.token, v.person_name)),
   };
+  const extra = p.lists;
+  const allBookings = (extra?.all_bookings ?? []).filter((b) => match(b.reference, b.person_name));
+  const missed = (extra?.missed ?? []).filter((m) => match(m.token, m.person_name));
+  const seen = (extra?.last_seen ?? []).map((c) => ({ ...c, visits: c.visits.filter((v) => match(v.token, v.person_name)) }));
   const tabs: [Tab, string][] = [
     ["booked", "Booked, not checked in"], ["waiting", "Waiting"], ["in_service", "In service"], ["incomplete", "Incomplete"], ["checked_out", "Checked out"], // words-ok: queue state names (02 §7.1), not the service noun
+    ...(extra ? [["all_bookings", t("All {booking_plural} today")], ["missed", t("{Missed}")]] as [Tab, string][] : []),
+    ...seen.map((c) => [`seen:${c.counter_id}`, `Last seen at ${c.counter_name}`] as [Tab, string]),
   ];
+  const count = (k: Tab) => isBase(k) ? lists[k].length : k === "all_bookings" ? allBookings.length : k === "missed" ? missed.length
+    : seen.find((c) => `seen:${c.counter_id}` === k)?.visits.length ?? 0;
+  const seenTab = !isBase(tab) && tab.startsWith("seen:") ? seen.find((c) => `seen:${c.counter_id}` === tab) : undefined;
 
   const issued = useCallback((token: TokenView) => {
     setFlow({ step: "token", token });
@@ -141,12 +156,13 @@ export function FrontDesk(p: Props) {
   return (
     <div className="grid gap-4 narrow:grid-cols-[minmax(0,1fr)_360px]">
       <div className="flex min-w-0 flex-col gap-4">
+        {extra ? <LiveStrip t={t} live={extra.live} /> : null}
         <section className="flex min-w-0 flex-col rounded-panel border border-line bg-surface" data-testid="front-desk">
           <div className="flex overflow-x-auto border-b border-line" role="tablist">
             {tabs.map(([k, label]) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setSel(0); }}
                 className={`flex h-12 shrink-0 items-center gap-2 border-b-2 px-3.5 text-table font-medium ${tab === k ? "border-brand text-brand-text" : "border-transparent text-ink-3 hover:text-ink"}`}>
-                {label}<span className="figures rounded-full bg-sunken px-1.5 text-caption">{lists[k].length}</span>
+                {label}<span className="figures rounded-full bg-sunken px-1.5 text-caption">{count(k)}</span>
               </button>
             ))}
           </div>
@@ -163,6 +179,10 @@ export function FrontDesk(p: Props) {
             ) : null}
           </div>
           {message ? <p className="border-b border-line bg-bad-bg px-3 py-2 text-body text-bad" role="alert">{message}</p> : null}
+          {!isBase(tab) ? (
+            <ExtraTable t={t} tab={tab} time={time} allBookings={allBookings} missed={missed} seen={seenTab?.visits ?? []}
+              onOpen={(id, token) => setSheet({ id, token })} />
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-table">
               <thead>
@@ -193,7 +213,9 @@ export function FrontDesk(p: Props) {
                   </tr>
                 )) : (lists[tab] as DeskVisit[]).map((v) => (
                   <tr key={v.id} className="h-12 border-b border-line last:border-0">
-                    <td className="px-3.5 figures font-semibold">{v.token}</td>
+                    <td className="px-3.5 figures font-semibold">
+                      <button type="button" className="underline-offset-2 hover:underline" onClick={() => setSheet({ id: v.id, token: v.token })}>{v.token}</button>
+                    </td>
                     <td className="px-3.5">{v.person_name ?? "—"}</td>
                     <td className="px-3.5">{v.provider_name ?? "—"}</td>
                     {tab === "waiting" ? (
@@ -223,9 +245,10 @@ export function FrontDesk(p: Props) {
               </tbody>
             </table>
           </div>
+          )}
           <p className="flex justify-between gap-4 px-3.5 py-2 text-caption text-ink-3">
             <span>Enter checks in the selected row. Read the details back before you confirm.</span>
-            <span className="figures">{lists[tab].length} shown</span>
+            <span className="figures">{count(tab)} shown</span>
           </p>
         </section>
 
@@ -330,6 +353,11 @@ export function FrontDesk(p: Props) {
             });
             return out;
           }} />
+      ) : null}
+      {sheet ? (
+        <VisitSheet t={t} labels={p.labels} visitId={sheet.id} token={sheet.token} counterId={p.counterId} tags={extra?.tags ?? []}
+          canCheckout={p.canCheckout} canTag={p.canTag} time={time} onClose={() => setSheet(null)}
+          onDone={(label, eventId) => { if (eventId) setUndo({ label, eventId, at: Date.now() }); router.refresh(); }} />
       ) : null}
       <UndoBar item={undo} onDone={(undone, error) => { setUndo(null); if (error) setMessage(error); if (undone) router.refresh(); }} />
     </div>
@@ -522,5 +550,56 @@ function WalkInDialog(p: Props & {
         </CountdownConfirm>
       ) : null}
     </Modal>
+  );
+}
+
+/** The phase 6 tabs: all bookings today, missed tokens, and last seen at a touchpoint or pipeline counter. */
+function ExtraTable({ t, tab, time, allBookings, missed, seen, onOpen }: {
+  t: ReturnType<typeof createT>; tab: Tab; time: (iso: string) => string;
+  allBookings: DeskLists["all_bookings"]; missed: DeskLists["missed"]; seen: DeskLists["last_seen"][number]["visits"];
+  onOpen: (visitId: string, token: string) => void;
+}) {
+  const head = tab === "all_bookings" ? ["Reference", t("{Person}"), t("{Provider}"), t("{Bracket}"), "Status"]
+    : tab === "missed" ? [t("{Token}"), t("{Person}"), t("{Provider}"), "Moved back"]
+    : [t("{Token}"), t("{Person}"), "Seen at"];
+  const n = tab === "all_bookings" ? allBookings.length : tab === "missed" ? missed.length : seen.length;
+  const tok = (id: string, token: string) => (
+    <button type="button" className="underline-offset-2 hover:underline" onClick={() => onOpen(id, token)}>{token}</button>
+  );
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-table">
+        <thead>
+          <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">
+            {head.map((h, i) => <th key={i} className="h-10 px-3.5 font-medium">{h}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {tab === "all_bookings" ? allBookings.map((b) => (
+            <tr key={b.id} className="h-12 border-b border-line last:border-0">
+              <td className="px-3.5 figures">{b.reference}</td>
+              <td className="px-3.5">{b.person_name ?? "—"}</td>
+              <td className="px-3.5">{b.provider_name ?? "—"}</td>
+              <td className="px-3.5 figures">{time(b.bracket_start)}</td>
+              <td className="px-3.5"><Badge tone={b.status === "booked" ? "info" : b.status === "cancelled" || b.status === "no_show" ? "warn" : "ok"}>{(b.outcome ?? b.status).replace(/_/g, " ")}</Badge></td>
+            </tr>
+          )) : tab === "missed" ? missed.map((m) => (
+            <tr key={m.queue_entry_id} className="h-12 border-b border-line last:border-0">
+              <td className="px-3.5 figures font-semibold">{tok(m.visit_id, m.token)}</td>
+              <td className="px-3.5">{m.person_name ?? "—"}</td>
+              <td className="px-3.5">{m.provider_name ?? "—"}</td>
+              <td className="px-3.5 figures">{m.cycles}</td>
+            </tr>
+          )) : seen.map((v) => (
+            <tr key={v.visit_id} className="h-12 border-b border-line last:border-0">
+              <td className="px-3.5 figures font-semibold">{tok(v.visit_id, v.token)}</td>
+              <td className="px-3.5">{v.person_name ?? "—"}</td>
+              <td className="px-3.5 figures">{time(v.at)}</td>
+            </tr>
+          ))}
+          {n === 0 ? <tr><td colSpan={5} className="px-3.5 py-6 text-ink-3">Nothing here.</td></tr> : null}
+        </tbody>
+      </table>
+    </div>
   );
 }
