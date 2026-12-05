@@ -18,7 +18,13 @@ test("walk-in at reception, called at the advisor's desk", async ({ browser }) =
   const overLimit = desk.getByText(/over its limit/);
   if (await overLimit.isVisible().catch(() => false)) await desk.getByRole("button", { name: "Urgent" }).click();
   await desk.getByTestId("issue-token").click();
-  const token = (await desk.getByTestId("token-number").innerText()).trim();
+  // Near the end of the business day the shift is short, so the overrun check (03 §5.3) may ask
+  // first; the desk keeps the visitor with Arjun, as it would at the counter.
+  const tokenNumber = desk.getByTestId("token-number");
+  const overrun = desk.getByTestId("overrun-check");
+  await expect(tokenNumber.or(overrun)).toBeVisible();
+  if (await overrun.isVisible()) await desk.getByRole("button", { name: /^Keep with/ }).click();
+  const token = (await tokenNumber.innerText()).trim();
   expect(token).toMatch(/^\d+$/);
   // The visitor's name never shows on the token screen's number, and the mobile is masked.
   await expect(desk.getByText(mobile)).toHaveCount(0);
