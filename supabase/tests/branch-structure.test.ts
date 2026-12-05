@@ -47,6 +47,21 @@ describe("counters", () => {
     expect(await errorOf(call(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Dup", type: "touchpoint", number: n }]))).toBe("counter_number_taken");
   });
 
+  it("any counter can have no waiting area; a service counter set to none uses the default one (D-0108)", async () => {
+    const hallOf = async (id: string) => (await (await db()).query(`select default_hall_id h from public.counters where id = $1`, [id])).rows[0].h;
+    const def = (await (await db()).query(`select id from public.halls where location_id = $1 and is_default`, [org.locationId])).rows[0].id;
+    const pipe = await call<{ id: string }>(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Collect", type: "pipeline", default_hall_id: null }]);
+    expect(await hallOf(pipe.id)).toBeNull();
+    const tp = await call<{ id: string }>(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Stop", type: "touchpoint", default_hall_id: def }]);
+    expect(await hallOf(tp.id)).toBe(def);
+    await call(org.adminId, "save_counter", [cid(), org.locationId, tp.id, { name: "Stop", default_hall_id: null }]);
+    expect(await hallOf(tp.id)).toBeNull();
+    const svc = await call<{ id: string }>(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Desk 9", type: "service", default_hall_id: null }]);
+    expect(await hallOf(svc.id)).toBe(def);
+    await call(org.adminId, "save_counter", [cid(), org.locationId, svc.id, { name: "Desk 9", default_hall_id: null }]);
+    expect(await hallOf(svc.id)).toBe(def);
+  });
+
   it("type is fixed after create, and display is not a counter type", async () => {
     const c = await call<{ id: string }>(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Front", type: "front_desk" }]);
     expect(await errorOf(call(org.adminId, "save_counter", [cid(), org.locationId, c.id, { name: "Front", type: "service" }]))).toBe("counter_type_fixed");
