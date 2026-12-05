@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { deleteClipAction, testVoiceAction, uploadClipAction } from "@/app/actions/displays";
 import { useNow } from "@/components/calling/use-now";
 import { Modal } from "@/components/ui/modal";
+import { playlist, type TenantClip } from "@/lib/tv/voice";
 
 /** "12 s ago" for a heartbeat. */
 function ago(iso: string | null, now: number): string {
@@ -156,5 +157,46 @@ export function VoiceClips({ clips, counters, labels }: {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Test voice, right in the display's row (owner request, D-0106). "Play here" speaks a sample
+ * call ("token 23" to this display's first counter) in this browser, in the display's
+ * languages; "On the TV" asks the paired TV to speak it within a few seconds.
+ */
+export function VoiceTest({ id, paired, languages, counter, clips }: {
+  id: string; paired: boolean; languages: string[]; counter: { id: string; number: number } | null; clips: TenantClip[];
+}) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const playHere = async () => {
+    setBusy(true);
+    setNote("Playing…");
+    const urls = playlist({ seq: 0, number: 23, letter: null, counter_id: counter?.id ?? "", counter_number: counter?.number ?? 1, recall: 0 },
+      { base: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", languages, repeat: 1, tenant: clips });
+    let missing = 0;
+    for (const u of urls) {
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const a = new Audio(u);
+          a.onended = () => resolve();
+          a.onerror = () => reject(new Error("clip"));
+          a.play().catch(reject);
+        });
+      } catch { missing++; }
+    }
+    setBusy(false);
+    setNote(missing ? `${missing} of ${urls.length} clips did not play.` : "Played in this browser.");
+  };
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={busy} onClick={playHere} data-testid="voice-play-here">Test voice here</button>
+      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={!paired || busy} title={paired ? undefined : "Pair the TV first"} onClick={async () => {
+        const r = await testVoiceAction(id);
+        setNote(r.ok ? "Sent. The TV speaks it within a few seconds." : r.error);
+      }}>Test voice on TV</button>
+      {note ? <span className="text-caption text-ink-2" role="status">{note}</span> : null}
+    </span>
   );
 }

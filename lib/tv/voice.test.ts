@@ -16,11 +16,11 @@ describe("clip keys", () => {
   it("plays English then Malayalam, repeated per the display", () => {
     const urls = playlist(call(1), { base: "https://x", languages: ["en", "ml"], repeat: 2, tenant: [{ language: "en", key: "counter/c2", path: "e/a.mp3" }] });
     expect(urls).toHaveLength(2 * (4 + 5));
-    expect(urls[0]).toBe("https://x/storage/v1/object/public/voice/system/en/phrase/token_number.mp3");
+    expect(urls[0]).toBe("/voice/system/en/phrase/token_number.mp3");
     expect(urls[3]).toBe("https://x/storage/v1/object/public/voice/e/a.mp3");
-    expect(urls[4]).toBe("https://x/storage/v1/object/public/voice/system/ml/phrase/token_number.mp3");
-    expect(urls[7]).toBe("https://x/storage/v1/object/public/voice/system/ml/n/2.mp3");
-    expect(urls[8]).toBe("https://x/storage/v1/object/public/voice/system/ml/phrase/please_go_to.mp3");
+    expect(urls[4]).toBe("/voice/system/ml/phrase/token_number.mp3");
+    expect(urls[7]).toBe("/voice/system/ml/n/2.mp3");
+    expect(urls[8]).toBe("/voice/system/ml/phrase/please_go_to.mp3");
   });
 });
 

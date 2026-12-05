@@ -1,7 +1,7 @@
 import { deleteRecordAction, saveRecordAction, savePipelineAction, deletePipelineAction } from "@/app/actions/setup";
 import type { ShellContext } from "@/lib/context/types";
 import { createT, type T } from "@/lib/labels/format";
-import { listLocations } from "@/lib/server/queries";
+import { listLocations, storedSettings } from "@/lib/server/queries";
 import {
   counterStaff, listBookingLinks, listCounters, listDisplays, listVoiceClips, listHalls, listPipelines, listProviders, listTags, locationUsers,
 } from "@/lib/server/setup-queries";
@@ -11,7 +11,7 @@ import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, OptionalCard, Primary, RowActions, SettingsCard, SettingsPage, Steps } from "./layout";
 import { CheckList, Select, Toggle } from "./fields";
 import { CopyLink, PairDisplay } from "./setup-client";
-import { DisplayPreview, VoiceClips } from "./display-tools";
+import { DisplayPreview, VoiceClips, VoiceTest } from "./display-tools";
 import { RecordSheet } from "./record-sheet";
 
 /**
@@ -252,10 +252,10 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
   const loc = ctx.currentLocation;
   if (!loc) return <NoLocation ctx={ctx} />;
   const t = createT(ctx.labels);
-  const [{ rows, counters: bound }, counters, clips] = await Promise.all([listDisplays(loc.id), listCounters(loc.id), listVoiceClips()]);
+  const [{ rows, counters: bound }, counters, clips, stored] = await Promise.all([listDisplays(loc.id), listCounters(loc.id), listVoiceClips(), storedSettings()]);
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   const LANGS: Record<string, string> = { en: "English", ml: "Malayalam" };
-  const voiceWords = (d: (typeof rows)[number]) => (d.voice_languages?.length ? d.voice_languages : ["en", "ml"]).map((l) => LANGS[l] ?? l).join(", ");
+  const voiceWords = (d: (typeof rows)[number]) => (d.voice_languages?.length ? d.voice_languages : visitorLangs).map((l) => LANGS[l] ?? l).join(", ");
   const clipKeys = [
     { id: "phrase/token_number", label: t("\"{Token} number\"") }, { id: "phrase/please_go_to", label: "\"please go to\"" },
     { id: "phrase/recall", label: "\"Recall\"" }, { id: "phrase/counter", label: t("\"{Counter}\" (before a number)") },
@@ -263,6 +263,14 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
   ];
   const counterOpts = counters.map((c) => ({ id: c.id, label: c.name }));
   const counterName = new Map(counters.map((c) => [c.id, c.name]));
+  // The organisation's visitor languages: what a display with no languages ticked speaks.
+  const langSetting = stored.find((v) => v.key === "languages.visitor" && v.level === "organisation")?.value;
+  const visitorLangs = Array.isArray(langSetting) && langSetting.length ? langSetting.map(String) : ["en"];
+  const tenantClips = clips.map((c) => ({ language: c.language, key: c.clip_key, path: c.storage_path }));
+  const firstCounter = (displayId: string) => {
+    const c = counters.filter((x) => (bound.get(displayId) ?? []).includes(x.id)).sort((a, b) => a.number - b.number)[0];
+    return c ? { id: c.id, number: c.number } : null;
+  };
   const save = saveRecordAction.bind(null, "display");
   const remove = deleteRecordAction.bind(null, "display");
   const layoutWord = (k: string) => t(LAYOUTS[k as keyof typeof LAYOUTS] ?? k);
@@ -308,6 +316,8 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
                 <RowActions>
                   <DisplayPreview id={d.id} name={d.name} paired={Boolean(d.paired_at)} lastHeartbeat={d.last_heartbeat_at}
                     counters={shown(d)} layout={layoutWord(d.layout)} privacy={privacyWord(d)} languages={`${voiceWords(d)} · ${d.voice_repeat}×`} />
+                  <VoiceTest id={d.id} paired={Boolean(d.paired_at)} languages={d.voice_languages?.length ? d.voice_languages : visitorLangs}
+                    counter={firstCounter(d.id)} clips={tenantClips} />
                   <PairDisplay id={d.id} paired={Boolean(d.paired_at)} name={d.name} />
                   <RecordSheet title={d.name} triggerLabel="Edit" id={d.id} locationId={loc.id} save={save} remove={remove}>{fields(d)}</RecordSheet>
                 </RowActions>

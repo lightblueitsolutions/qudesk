@@ -34,10 +34,13 @@ export function callKeys(c: VoiceCall, hasCounterClip: boolean, language = "en")
   return [...(c.recall > 0 ? ["phrase/recall"] : []), "phrase/token_number", ...token, ...go];
 }
 
-/** Where a clip is served from: the tenant's own recording when one exists, else the system clip. */
+/**
+ * Where a clip is served from: the tenant's own recording (Storage) when one exists, else
+ * the built-in clip, which ships with the app under /voice/system (D-0106).
+ */
 export function clipUrl(base: string, language: string, key: string, tenant: TenantClip[]): string {
   const own = tenant.find((t) => t.language === language && t.key === key);
-  return own ? `${base}/storage/v1/object/public/voice/${own.path}` : `${base}/storage/v1/object/public/voice/system/${language}/${key}.mp3`;
+  return own ? `${base}/storage/v1/object/public/voice/${own.path}` : `/voice/system/${language}/${key}.mp3`;
 }
 
 /** The full playlist for one call: each language in order, the whole set repeated `repeat` times. */
