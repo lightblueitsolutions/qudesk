@@ -16,7 +16,7 @@ export function RecordSheet({
   title, triggerLabel, triggerClass = "qd-btn qd-btn--ghost qd-btn--sm", id, locationId, save, remove, removeLabel = "Remove",
   removeReason = false, canEdit = true, children,
 }: {
-  title: string; triggerLabel: string; triggerClass?: string; id?: string | null; locationId?: string | null;
+  title: string; triggerLabel: ReactNode; triggerClass?: string; id?: string | null; locationId?: string | null;
   save: Action; remove?: Action; removeLabel?: string; removeReason?: boolean; canEdit?: boolean; children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
