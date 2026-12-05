@@ -45,7 +45,7 @@ jobs:
           name: qudesk-tv-apk
           path: apps/tv-android/app/build/outputs/apk/**/*.apk
 
-  # Serves the newest APK from the app at /tv.apk (D-0109) so a TV can download it by
+  # Serves the newest APK from the app at /tv.apk (D-0112) so a TV can download it by
   # typing a short address: the signed release when the owner's key exists, else debug.
   publish:
     name: Publish APK at /tv.apk

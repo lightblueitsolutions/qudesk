@@ -27,6 +27,20 @@ describe("halls", () => {
     expect(await errorOf(call(org.adminId, "delete_hall", [cid(), h.id]))).toBe("no error");
   });
 
+  it("a waiting area's edit sets who may operate it; none means everyone; it needs users.edit (D-0111)", async () => {
+    const op = await makeUser(org, "front_desk");
+    const h = await call<{ id: string }>(org.adminId, "save_hall", [cid(), org.locationId, null, { name: "Side room", seats: 8, operator_ids: [op] }]);
+    const ops = async () => (await (await db()).query(`select user_id from public.user_halls where hall_id = $1`, [h.id])).rows.map((r) => r.user_id);
+    expect(await ops()).toEqual([op]);
+    await call(org.adminId, "save_hall", [cid(), org.locationId, h.id, { name: "Side room", seats: 8 }]);
+    expect(await ops()).toEqual([op]);
+    await call(org.adminId, "save_hall", [cid(), org.locationId, h.id, { name: "Side room", seats: 8, operator_ids: [] }]);
+    expect(await ops()).toEqual([]);
+    expect(await errorOf(call(org.adminId, "save_hall", [cid(), other.locationId, null, { seats: 5 }]))).not.toBe("no error");
+    const stranger = await makeUser(other, "front_desk");
+    expect(await errorOf(call(org.adminId, "save_hall", [cid(), org.locationId, h.id, { seats: 8, operator_ids: [stranger] }]))).toBe("invalid_user");
+  });
+
   it("another organisation cannot see or edit them", async () => {
     const seen = await as(other.adminId, (c) => c.query(`select count(*)::int n from public.halls where entity_id = $1`, [org.entityId]));
     expect(seen.rows[0].n).toBe(0);

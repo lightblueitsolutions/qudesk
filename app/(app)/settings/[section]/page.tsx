@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { AuditSection } from "@/components/settings/audit-section";
 import { LocationSection } from "@/components/settings/location-section";
 import { MessagingSection } from "@/components/settings/messaging-section";
@@ -7,7 +7,7 @@ import { PrivacySection } from "@/components/settings/privacy-section";
 import { RolesSection } from "@/components/settings/roles-section";
 import { BookingLinksSection, CountersSection, DisplaysSection, HallsSection, PipelinesSection, ProvidersSection, TagsSection } from "@/components/settings/setup-sections";
 import { ShiftsSection } from "@/components/settings/shifts-section";
-import { StaffSection } from "@/components/settings/staff-section";
+import { UsersSection } from "@/components/settings/users-section";
 import { SettingsSubNav } from "@/components/settings/sub-nav";
 import { WordsSection } from "@/components/settings/words-section";
 import { PageFrame } from "@/components/shell/page-frame";
@@ -27,6 +27,8 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 export default async function SettingsPage({ params, searchParams }: PageProps<"/settings/[section]">) {
   const { section } = await params;
   const sp = await searchParams;
+  // "Staff" became "Users" (D-0109); old links keep working.
+  if (section === "staff") redirect("/settings/users");
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
@@ -39,8 +41,11 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   let body: React.ReactNode;
   if (!canSee(current, can)) body = <Forbidden ctx={ctx} />;
   else if (section === "location") body = <LocationSection ctx={ctx} />;
-  else if (section === "staff") body = <StaffSection ctx={ctx} page={page} q={one(sp.q).slice(0, 60)} />;
-  else if (section === "roles") body = <RolesSection ctx={ctx} />;
+  else if (section === "users") body = <UsersSection ctx={ctx} page={page} q={one(sp.q).slice(0, 60)} role={one(sp.role).slice(0, 40)} />;
+  else if (section === "roles") {
+    const list = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => x.slice(0, 40));
+    body = <RolesSection ctx={ctx} view={{ role: one(sp.role).slice(0, 40) || undefined, template: one(sp.template).slice(0, 40) || undefined, from: one(sp.from).slice(0, 40) || undefined, compare: list(sp.compare), diff: one(sp.diff) === "1" }} />;
+  }
   else if (section === "halls") body = <HallsSection ctx={ctx} />;
   else if (section === "counters") body = <CountersSection ctx={ctx} />;
   else if (section === "pipelines") body = <PipelinesSection ctx={ctx} />;

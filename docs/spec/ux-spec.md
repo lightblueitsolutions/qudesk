@@ -1094,15 +1094,16 @@ Filter panel: search field (mobile or name) and a 12 px note "Register shared by
 
 ### 10.15 Settings (template E)
 
-- **Sub-nav** sections in this order (numbered 01–16): {location} ("Centre"), {hall_plural}, Counters, {pipeline_plural}, Staff, Roles, {provider_plural}, {shift_plural}, Displays, Words, Booking links, Messaging, Prints, Tags, Privacy, Audit log. Organisation-level sections (Words, Messaging, Roles, Booking links, Privacy, Audit log) carry a 12 px `--ink-4` "Organisation" line under their name.
-- **List sections** (Halls, Counters, Pipelines, Staff, Roles, Providers, Shifts, Displays, Booking links, Tags): header with the section name, meta "{location name} · every change is audited", primary "Add {thing}". A table of the records (columns below), ghost "Edit" per row. Add and Edit open the record's form in a 560 px right-hand side sheet (header, generated form, footer Cancel / Save), never a new page.
+- **Sub-nav** sections in this order (numbered 01–16): {location} ("Centre"), {hall_plural}, Counters, {pipeline_plural}, {user_plural} (was Staff, D-0109), Roles, {provider_plural}, {shift_plural}, Displays, Words, Booking links, Messaging, Prints, Tags, Privacy, Audit log. Organisation-level sections (Words, Messaging, Roles, Booking links, Privacy, Audit log) carry a 12 px `--ink-4` "Organisation" line under their name.
+- **List sections** (Halls, Counters, Pipelines, {user_plural}, Roles, Providers, Shifts, Displays, Booking links, Tags): header with the section name, meta "{location name} · every change is audited", primary "Add {thing}". A table of the records (columns below), ghost "Edit" per row. Add and Edit open the record's form in a 560 px right-hand side sheet (header, generated form, footer Cancel / Save), never a new page.
 
 | Section | Table columns |
 | --- | --- |
 | {hall_plural} | Name · Seats · Counters · TVs |
 | Counters | Name · Type · {hall} · Who may work here · Who calls (#26) · Display |
 | {pipeline_plural} | Name · Stages (as a trail) · Entry counters · Capacity · Version |
-| Staff | Name · Employee ID (mono) · Role · {location_plural} · Counters · Status badge · Last sign-in |
+| {User_plural} | Name · Employee ID (mono) · Role · {location_plural} · Starts on · Counters · Status badge · Last sign-in. The side sheet has two tabs: Details, and Access and start page (the start page picker and a live summary of what the role allows), D-0110 |
+| Roles (editor) | A role opens as a full-width editor in the section, not a side sheet (owner request, D-0109): name, description, where it applies, permissions grouped by area with switches and plain explanations, and a "What this role can do" summary. The list shows Role · Access and where · {User_plural}. Roles can be duplicated, started from a template, and compared side by side |
 | Roles | Role · Based on template · Users · Changed |
 | {provider_plural} | Name · Target (min) · Prefix · {location_plural} · Linked user |
 | {shift_plural} | a week grid (rows {provider}, columns Mon–Sun) of shift cells "9:00 AM–1:00 PM · Desk 2 · 12/8/4", plus toolbar buttons "Copy last week", "Upload sheet", "Patterns" |

@@ -5,7 +5,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 
 /** Reads for the phase 1 admin screens. Row-level security scopes every one. */
 
-export interface RoleRow { id: string; name: string; tier: number; template_key: string | null; description: string; updated_at: string }
+export interface RoleRow { id: string; name: string; tier: number; template_key: string | null; description: string; updated_at: string; location_scope: "assigned" | "all" }
 export interface UserRow {
   id: string; username: string; full_name: string; email: string; phone: string | null; employee_id: string | null;
   role_id: string; status: string; landing_page: string | null; last_sign_in_at: string | null;
@@ -19,7 +19,7 @@ export interface LocationRow {
 
 export const listRoles = cache(async (): Promise<RoleRow[]> => {
   const db = await supabaseServer();
-  const { data } = await db.from("roles").select("id, name, tier, template_key, description, updated_at").is("deleted_at", null).order("tier").order("name").limit(200);
+  const { data } = await db.from("roles").select("id, name, tier, template_key, description, updated_at, location_scope").is("deleted_at", null).order("tier").order("name").limit(200);
   return (data ?? []) as RoleRow[];
 });
 
@@ -31,10 +31,11 @@ export async function rolePermissions(): Promise<Map<string, string[]>> {
   return m;
 }
 
-export async function listUsers(page: number, q: string): Promise<{ rows: UserRow[]; more: boolean; locations: Map<string, string[]> }> {
+export async function listUsers(page: number, q: string, roleId?: string): Promise<{ rows: UserRow[]; more: boolean; locations: Map<string, string[]> }> {
   const db = await supabaseServer();
   let query = db.from("users").select("id, username, full_name, email, phone, employee_id, role_id, status, landing_page, last_sign_in_at")
     .order("full_name").range((page - 1) * 50, page * 50);
+  if (roleId) query = query.eq("role_id", roleId);
   if (q) query = query.or(`full_name.ilike.%${q.replace(/[%,()]/g, "")}%,username.ilike.%${q.replace(/[%,()]/g, "")}%`);
   const { data } = await query;
   const rows = (data ?? []) as UserRow[];
@@ -79,3 +80,39 @@ export async function listNotifications(page: number) {
   const { data } = await db.from("notifications").select("id, kind, body, link, read_at, created_at").order("created_at", { ascending: false }).range((page - 1) * 50, page * 50);
   return (data ?? []) as { id: string; kind: string; body: { text?: string }; link: string | null; read_at: string | null; created_at: string }[];
 }
+
+/** Active users per role, for the role list and editor (names only; RLS limits to users.view holders). */
+export async function usersByRole(): Promise<Map<string, string[]>> {
+  const db = await supabaseServer();
+  const { data } = await db.from("users").select("full_name, role_id").neq("status", "deactivated").order("full_name").limit(10000);
+  const m = new Map<string, string[]>();
+  for (const u of (data ?? []) as { full_name: string; role_id: string }[]) m.set(u.role_id, [...(m.get(u.role_id) ?? []), u.full_name]);
+  return m;
+}
+
+/** The counters and halls a landing page may point at, at the caller's locations, with who is assigned to each counter. */
+export async function landingRecords(): Promise<{
+  counters: { id: string; name: string; type: string; location_id: string; assignees: string[] }[];
+  halls: { id: string; name: string | null; location_id: string }[];
+}> {
+  const db = await supabaseServer();
+  const [c, uc, h] = await Promise.all([
+    db.from("counters").select("id, name, type, location_id, number").is("deleted_at", null).order("number").limit(2000),
+    db.from("user_counters").select("counter_id, user_id").limit(20000),
+    db.from("halls").select("id, name, location_id").is("deleted_at", null).limit(2000),
+  ]);
+  const assignees = new Map<string, string[]>();
+  for (const r of (uc.data ?? []) as { counter_id: string; user_id: string }[]) assignees.set(r.counter_id, [...(assignees.get(r.counter_id) ?? []), r.user_id]);
+  return {
+    counters: ((c.data ?? []) as { id: string; name: string; type: string; location_id: string }[]).map((x) => ({ ...x, assignees: assignees.get(x.id) ?? [] })),
+    halls: (h.data ?? []) as { id: string; name: string | null; location_id: string }[],
+  };
+}
+
+/** True when the signed-in user sees every location (super admin, or a role that applies everywhere). */
+export const seesAllLocations = cache(async (userId: string): Promise<boolean> => {
+  const db = await supabaseServer();
+  const { data } = await db.from("users").select("roles(tier, location_scope)").eq("id", userId).single();
+  const r = (data as { roles: { tier: number; location_scope: string } | null } | null)?.roles;
+  return !!r && (r.tier === 1 || r.location_scope === "all");
+});

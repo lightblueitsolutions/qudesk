@@ -42,6 +42,9 @@ live.view  reports.view  reports.export  audit.view  audit.export  privacy.manag
 ```
 
 - The org super-admin holds every permission by definition; its permissions are not stored as rows and are bypassed at the check layer.
+- Each role also says **where** it applies (D-0109): only the user's own locations (the default) or every location, including ones added later. Only someone who already sees every location can create, edit or hand out an every-location role.
+- Permissions that need another to be useful (for example `bookings.create` needs `bookings.view`) are saved together; the list is `PERMISSION_NEEDS` in `lib/permissions/groups.ts`.
+- A user's landing page is any page their role can open, down to one report, one Settings section or one counter or hall desk (D-0110). The database refuses any other page, and clears a landing page a role or location change makes impossible.
 - Each server action names the permission it needs, and the database function checks it again.
 - Standard verbs: `.view .create .edit .delete .approve .export .manage`.
 
