@@ -1,0 +1,82 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { clientIp, linkRpc, verifyTurnstile } from "@/lib/booking-link/server";
+import { toPublicShift, type PublicShift, type RawLinkShift } from "@/lib/booking-link/view";
+import { kickOutbox } from "@/lib/jobs/auth";
+import { formatText, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
+import { messageFor } from "@/lib/server/errors";
+
+/**
+ * Public booking-link actions (03 §4). No session: each goes through a server-secret
+ * database function that applies the link's rules and the fixed spam guards.
+ */
+
+type Out<T> = { ok: true; data: T } | { ok: false; error: string; code: string };
+const slug = z.string().regex(/^[a-z0-9-]{1,40}$/);
+const code = z.string().regex(/^[A-Za-z0-9]{4,12}$/);
+const phone = z.string().regex(/^\+[1-9][0-9]{6,14}$/);
+const stamp = () => Date.now();
+
+function err(code: string, labels?: { organisation: LabelOverrides | null; location: LabelOverrides | null }): { ok: false; error: string; code: string } {
+  return { ok: false, error: formatText(messageFor(code), resolveLabels(labels?.organisation, labels?.location)), code };
+}
+
+export async function linkDayAction(s: string, c: string, date: string): Promise<Out<PublicShift[]>> {
+  if (!slug.safeParse(s).success || !code.safeParse(c).success || !z.iso.date().safeParse(date).success) return err("invalid_value");
+  const r = await linkRpc<{ ok: boolean; reason?: string; buffer_minutes?: number; shifts?: RawLinkShift[] }>("link_day",
+    { p_slug: s, p_code: c, p_date: date, p_ip: await clientIp() });
+  if (!r.ok) return err(r.code);
+  if (!r.data.ok) return err(r.data.reason === "rate_limited" ? "rate_limited" : "link_closed");
+  const now = stamp();
+  return { ok: true, data: (r.data.shifts ?? []).map((x) => toPublicShift(x, now, r.data.buffer_minutes ?? 30)) };
+}
+
+export async function linkRequestCodeAction(s: string, c: string, mobile: string): Promise<Out<null>> {
+  if (!slug.safeParse(s).success || !code.safeParse(c).success) return err("invalid_value");
+  if (!phone.safeParse(mobile).success) return err("invalid_phone");
+  const r = await linkRpc<{ ok: boolean; reason?: string }>("link_request_code", { p_slug: s, p_code: c, p_phone: mobile, p_ip: await clientIp() });
+  if (!r.ok) return err(r.code);
+  if (!r.data.ok) return err(r.data.reason === "rate_limited" ? "rate_limited" : r.data.reason === "invalid_phone" ? "invalid_phone" : "unexpected");
+  kickOutbox();
+  return { ok: true, data: null };
+}
+
+export async function linkVerifyCodeAction(s: string, c: string, mobile: string, otp: string): Promise<Out<{ token: string; persons: { id: string; name: string }[] }>> {
+  if (!slug.safeParse(s).success || !code.safeParse(c).success || !phone.safeParse(mobile).success) return err("invalid_value");
+  const r = await linkRpc<{ ok: boolean; reason?: string; token?: string; persons?: { id: string; name: string }[] }>("link_verify_code",
+    { p_slug: s, p_code: c, p_phone: mobile, p_otp: otp.replace(/\D/g, "").slice(0, 6), p_ip: await clientIp() });
+  if (!r.ok) return err(r.code);
+  if (!r.data.ok) {
+    const reason = r.data.reason ?? "";
+    return err(reason === "wrong" ? "otp_wrong" : reason === "too_many" ? "otp_locked" : reason === "expired" ? "otp_expired" : reason === "rate_limited" ? "rate_limited" : "unexpected");
+  }
+  return { ok: true, data: { token: r.data.token!, persons: r.data.persons ?? [] } };
+}
+
+const confirmSchema = z.object({
+  phone, name: z.string().trim().max(80).optional(), person_id: z.uuid().optional(), shift_id: z.uuid(), bracket_start: z.iso.datetime({ offset: true }),
+  consent: z.boolean(), token: z.string().max(128).optional(), turnstile: z.string().max(2048), client_event_id: z.uuid().optional(),
+});
+
+export interface Confirmed {
+  reference: string; business_date: string; bracket_start: string; provider_name: string; location_name: string; organisation_name: string;
+  name: string; template: unknown; labels: { organisation: LabelOverrides | null; location: LabelOverrides | null };
+}
+
+export async function linkConfirmAction(s: string, c: string, input: z.input<typeof confirmSchema>): Promise<Out<Confirmed>> {
+  if (!slug.safeParse(s).success || !code.safeParse(c).success) return err("invalid_value");
+  const p = confirmSchema.safeParse(input);
+  if (!p.success) return err(p.error.issues[0]?.path[0] === "phone" ? "invalid_phone" : "invalid_value");
+  if (!p.data.person_id && !p.data.name) return err("invalid_name");
+  const ip = await clientIp();
+  if (!(await verifyTurnstile(p.data.turnstile, ip))) return err("turnstile_failed");
+  const { turnstile, ...rest } = p.data;
+  void turnstile;
+  const r = await linkRpc<Confirmed & { ok: boolean }>("link_confirm",
+    { p_slug: s, p_code: c, p: { ...rest, client_event_id: rest.client_event_id ?? randomUUID() }, p_ip: ip });
+  if (!r.ok) return err(r.code);
+  kickOutbox();
+  return { ok: true, data: r.data };
+}

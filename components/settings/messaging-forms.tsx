@@ -1,0 +1,152 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import type { ActionState } from "@/app/actions/admin";
+import {
+  deleteConnectionAction, saveChannelsAction, saveChecklistAction, saveConnectionAction, saveTemplateAction,
+} from "@/app/actions/messaging";
+
+function Note({ state, okText }: { state: ActionState; okText: string }) {
+  if (state.error) return <p role="alert" className="text-table text-bad">{state.error}</p>;
+  if (state.ok) return <p role="status" className="text-table text-ok">{okText}</p>;
+  return null;
+}
+
+function useCid() {
+  const [cid, setCid] = useState(() => crypto.randomUUID());
+  return [cid, () => setCid(crypto.randomUUID())] as const;
+}
+
+/** Paste keys, a number to test with, and Save and test. */
+export function ConnectionForm({ channel, providers, sender, connected }: {
+  channel: "sms" | "whatsapp"; providers: { id: string; label: string; fields: { key: string; label: string; secret: boolean }[] }[];
+  sender: boolean; connected: boolean;
+}) {
+  const [state, save, saving] = useActionState(saveConnectionAction, {} as ActionState);
+  const [delState, remove, removing] = useActionState(deleteConnectionAction, {} as ActionState);
+  const [cid, nextCid] = useCid();
+  const [provider, setProvider] = useState(providers[0]!.id);
+  const fields = providers.find((p) => p.id === provider)?.fields ?? [];
+  return (
+    <div className="flex flex-col gap-3">
+      <form action={(f) => { save(f); nextCid(); }} className="grid grid-cols-1 gap-3 desktop:grid-cols-2">
+        <input type="hidden" name="cid" value={cid} />
+        <input type="hidden" name="channel" value={channel} />
+        {providers.length > 1 ? (
+          <label className="flex flex-col gap-1 text-table">
+            <span className="font-semibold">Account type</span>
+            <select name="provider" className="qd-select" value={provider} onChange={(e) => setProvider(e.target.value)}>
+              {providers.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+          </label>
+        ) : <input type="hidden" name="provider" value={provider} />}
+        {fields.map((fl) => (
+          <label key={fl.key} className="flex flex-col gap-1 text-table">
+            <span className="font-semibold">{fl.label}</span>
+            <input name={fl.key} type={fl.secret ? "password" : "text"} autoComplete="off" className="qd-input font-mono" required maxLength={1000} />
+          </label>
+        ))}
+        {sender ? (
+          <label className="flex flex-col gap-1 text-table">
+            <span className="font-semibold">Sender ID (DLT header)</span>
+            <input name="sender_id" className="qd-input font-mono" maxLength={40} />
+          </label>
+        ) : null}
+        <label className="flex flex-col gap-1 text-table">
+          <span className="font-semibold">Send a test to</span>
+          <input name="test_to" className="qd-input figures" placeholder="+91 98765 43210" required inputMode="tel" />
+          <span className="text-caption text-ink-3">Your own mobile, with the country code.</span>
+        </label>
+        <label className="flex flex-col gap-1 text-table">
+          <span className="font-semibold">{channel === "sms" ? "Test flow ID" : "Test template name"}</span>
+          <input name="test_template" className="qd-input font-mono" maxLength={120} placeholder={channel === "whatsapp" ? "hello_world" : ""} />
+        </label>
+        <div className="flex items-center gap-3 desktop:col-span-2">
+          <button type="submit" className="qd-btn qd-btn--primary" disabled={saving}>{saving ? "Testing…" : "Save and test"}</button>
+          <Note state={state} okText="Connected. The test message was accepted." />
+        </div>
+      </form>
+      {connected ? (
+        <form action={(f) => { remove(f); nextCid(); }} className="flex items-center gap-3">
+          <input type="hidden" name="cid" value={cid} />
+          <input type="hidden" name="channel" value={channel} />
+          <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={removing}>Remove connection</button>
+          <Note state={delState} okText="Removed. Messages waiting on it were dropped." />
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+/** DLT or Meta steps the organisation ticks off as they finish them. */
+export function ChecklistForm({ channel, items, checked }: { channel: string; items: { id: string; label: string }[]; checked: Record<string, boolean> }) {
+  const [state, save, saving] = useActionState(saveChecklistAction, {} as ActionState);
+  const [cid, nextCid] = useCid();
+  return (
+    <form action={(f) => { save(f); nextCid(); }} className="flex flex-col gap-2">
+      <input type="hidden" name="cid" value={cid} />
+      <input type="hidden" name="channel" value={channel} />
+      {items.map((i) => (
+        <label key={i.id} className="flex items-center gap-2 text-table">
+          <input type="checkbox" name="item" value={i.id} defaultChecked={!!checked[i.id]} className="qd-check" />
+          {i.label}
+        </label>
+      ))}
+      <div className="flex items-center gap-3">
+        <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={saving}>Save checklist</button>
+        <Note state={state} okText="Saved." />
+      </div>
+    </form>
+  );
+}
+
+/** #57: the channel for each automatic message; a channel shows only once connected. */
+export function ChannelsForm({ kinds, value, active, canEdit }: {
+  kinds: { id: string; label: string }[]; value: Record<string, string>; active: { sms: boolean; whatsapp: boolean }; canEdit: boolean;
+}) {
+  const [state, save, saving] = useActionState(saveChannelsAction, {} as ActionState);
+  const [cid, nextCid] = useCid();
+  return (
+    <form action={(f) => { save(f); nextCid(); }} className="flex flex-col">
+      <input type="hidden" name="cid" value={cid} />
+      {kinds.map((k) => (
+        <div key={k.id} className="grid grid-cols-[minmax(0,1fr)_12rem] items-center gap-3 border-b border-line px-4 py-2">
+          <span className="text-table">{k.label}</span>
+          <select name={k.id} defaultValue={value[k.id] ?? "off"} className="qd-select" disabled={!canEdit} aria-label={k.label}>
+            <option value="off">Off (wa.me tap only)</option>
+            {active.sms || value[k.id] === "sms" ? <option value="sms">SMS</option> : null}
+            {active.whatsapp || value[k.id] === "whatsapp" ? <option value="whatsapp">WhatsApp</option> : null}
+          </select>
+        </div>
+      ))}
+      <div className="flex items-center gap-3 px-4 py-3">
+        {canEdit ? <button type="submit" className="qd-btn qd-btn--primary qd-btn--sm" disabled={saving}>Save channels</button> : null}
+        <Note state={state} okText="Saved." />
+      </div>
+    </form>
+  );
+}
+
+/** One message text and its provider template ID, per language. */
+export function TemplateForm({ kind, language, body, provided, templateId, fields, canEdit }: {
+  kind: string; language: string; body: string; provided: string; templateId: string; fields: string; canEdit: boolean;
+}) {
+  const [state, save, saving] = useActionState(saveTemplateAction, {} as ActionState);
+  const [cid, nextCid] = useCid();
+  return (
+    <form action={(f) => { save(f); nextCid(); }} className="flex flex-col gap-2">
+      <input type="hidden" name="cid" value={cid} />
+      <input type="hidden" name="kind" value={kind} />
+      <input type="hidden" name="language" value={language} />
+      <textarea name="body" defaultValue={body} placeholder={provided} maxLength={1000} disabled={!canEdit} lang={language}
+        className="qd-input h-20 py-2 text-table" aria-label={`Text (${language})`} />
+      <div className="flex flex-wrap items-center gap-2">
+        <input name="provider_template_id" defaultValue={templateId} maxLength={120} disabled={!canEdit} placeholder="Template ID"
+          className="qd-input w-56 font-mono" aria-label="Template ID" />
+        <span className="text-caption text-ink-3">Variables, first to last: {fields || "none"}</span>
+        {canEdit ? <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={saving}>Save</button> : null}
+        <Note state={state} okText="Saved." />
+      </div>
+    </form>
+  );
+}

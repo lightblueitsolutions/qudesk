@@ -1,0 +1,30 @@
+import "server-only";
+
+import { supabaseServer } from "@/lib/supabase/server";
+
+export interface ConnectionRow {
+  id: string; channel: "sms" | "whatsapp"; provider: string; key_hint: string; sender_id: string | null;
+  status: "pending" | "active" | "failed"; checklist: Record<string, boolean>; verified_at: string | null; last_test_at: string | null; last_error: string | null;
+}
+export interface TemplateRow { kind: string; language: "en" | "ml"; body: string | null; provider_template_id: string | null }
+export interface OutboxLogRow { id: string; kind: string; channel: string; status: string; attempts: number; created_at: string; sent_at: string | null; error: string | null; location_name: string | null }
+
+export async function listConnections(): Promise<ConnectionRow[]> {
+  const db = await supabaseServer();
+  const { data } = await db.from("messaging_connections")
+    .select("id, channel, provider, key_hint, sender_id, status, checklist, verified_at, last_test_at, last_error").order("channel");
+  return (data ?? []) as ConnectionRow[];
+}
+
+/** Organisation-wide templates (location overrides are set per location). */
+export async function listMessageTemplates(): Promise<TemplateRow[]> {
+  const db = await supabaseServer();
+  const { data } = await db.from("message_templates").select("kind, language, body, provider_template_id").is("location_id", null);
+  return (data ?? []) as TemplateRow[];
+}
+
+export async function outboxLog(limit = 100): Promise<OutboxLogRow[]> {
+  const db = await supabaseServer();
+  const { data } = await db.rpc("outbox_log", { p_limit: limit });
+  return (data ?? []) as OutboxLogRow[];
+}

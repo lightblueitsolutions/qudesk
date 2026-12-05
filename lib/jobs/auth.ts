@@ -24,3 +24,17 @@ export function kickJob(path: string): void {
   if (bypass) headers["x-vercel-protection-bypass"] = bypass;
   void fetch(new URL(path, base), { method: "POST", headers, cache: "no-store" }).catch(() => undefined);
 }
+
+let lastOutboxKick = 0;
+const kickStamp = () => Date.now();
+
+/**
+ * Asks the sender to run after a write that may have queued an automatic message, at
+ * most once every 3 seconds per server instance; the minute schedule catches the rest.
+ */
+export function kickOutbox(): void {
+  const now = kickStamp();
+  if (now - lastOutboxKick < 3000) return;
+  lastOutboxKick = now;
+  kickJob("/api/jobs/outbox");
+}
