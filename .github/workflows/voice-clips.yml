@@ -78,8 +78,11 @@ jobs:
           echo "::add-mask::$key"
           url="https://$SUPABASE_PROJECT_REF.supabase.co"
           cd out
+          # A new-style secret key (sb_secret_...) is not a JWT: it goes in apikey only, and the
+          # gateway signs the request as service_role. A legacy JWT key also needs Authorization.
+          case "$key" in sb_*) auth="" ;; *) auth="Authorization: Bearer $key" ;; esac
           find "${{ matrix.language }}" -name '*.mp3' -print0 | xargs -0 -P 16 -I{} sh -c '
             curl -fsS -o /dev/null -X POST "$0/storage/v1/object/voice/system/{}" \
-              -H "Authorization: Bearer $1" -H "apikey: $1" -H "x-upsert: true" -H "Content-Type: audio/mpeg" \
-              -H "Cache-Control: max-age=86400" --data-binary @"{}"' "$url" "$key"
+              ${2:+-H "$2"} -H "apikey: $1" -H "x-upsert: true" -H "Content-Type: audio/mpeg" \
+              -H "Cache-Control: max-age=86400" --data-binary @"{}"' "$url" "$key" "$auth"
           echo "Uploaded $(find "${{ matrix.language }}" -name '*.mp3' | wc -l) clips"
