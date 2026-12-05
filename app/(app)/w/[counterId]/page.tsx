@@ -13,6 +13,7 @@ import type { CounterView } from "@/components/calling/types";
 import { TouchpointScreen, type TouchpointView } from "@/components/onward/touchpoint-screen";
 import { PipelineScreen, type PipelineView } from "@/components/onward/pipeline-screen";
 import type { DeskLists } from "@/components/onward/desk-extras";
+import { HealthChips, type DisplayHealthRow } from "@/components/tv/health-chip";
 
 export async function generateMetadata({ params }: PageProps<"/w/[counterId]">): Promise<Metadata> {
   const { counterId } = await params;
@@ -34,13 +35,16 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
   const counter = (await myCounters(loc.id)).find((c) => c.id === counterId);
   if (!counter) notFound();
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
+  const health = await rpc<{ displays: DisplayHealthRow[] }>("display_health", { p_location_id: loc.id });
+  const bound = health.ok ? health.data.displays.filter((d) => d.counter_ids.includes(counter.id)) : [];
+  const chips = <HealthChips displays={bound} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat} word={t("{Counter_type.display}")} />;
   if (counter.type === "front_desk") {
     const [view, lists] = await Promise.all([
       rpc<DeskView>("front_desk_view", { p_location_id: loc.id, p_counter_id: counter.id }),
       rpc<DeskLists>("front_desk_lists", { p_location_id: loc.id }),
     ]);
     return (
-      <PageFrame ctx={ctx} crumb={`Workspaces / ${t("{Counter_type.front_desk}")}`} title={counter.name}>
+      <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.front_desk}")}`} title={counter.name}>
         {view.ok ? (
           <FrontDesk
             labels={ctx.labels} view={view.data} locationId={loc.id} counterId={counter.id} countryCode={ctx.organisation.countryCode}
@@ -61,7 +65,7 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
     const sendTo = pipes?.ok ? pipes.data.entry_for.map((p) => ({ id: p.id, name: p.name })) : [];
     const first = view.ok ? view.data.shift?.provider_name.trim().split(/\s+/)[0] : undefined;
     return (
-      <PageFrame ctx={ctx} crumb={`Workspaces / ${t("{Counter_type.service}")}`} title={first ? `${counter.name} · ${first}` : counter.name}>
+      <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.service}")}`} title={first ? `${counter.name} · ${first}` : counter.name}>
         {view.ok ? (
           <ProviderScreen labels={ctx.labels} view={view.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat}
             canDirect={can("direct_tokens.create")} sendTo={sendTo} />
@@ -78,7 +82,7 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
       timeZone: tz0, timeFormat: ctx.clock.timeFormat, today: today0, canNoMobile: can("bookings.no_mobile"), canOverride: can("caps.override"),
     } : null;
     return (
-      <PageFrame ctx={ctx} crumb={`Workspaces / ${t("{Counter_type.touchpoint}")}`} title={counter.name}>
+      <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.touchpoint}")}`} title={counter.name}>
         {view.ok ? (
           <TouchpointScreen labels={ctx.labels} view={view.data} timeZone={tz0} timeFormat={ctx.clock.timeFormat}
             canReprintPermission={can("visits.reprint")} booking={booking} />
@@ -89,7 +93,7 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
   if (counter.type === "pipeline") {
     const view = await rpc<PipelineView>("pipeline_view", { p_counter_id: counter.id });
     return (
-      <PageFrame ctx={ctx} crumb={`Workspaces / ${t("{Counter_type.pipeline}")}`} title={counter.name}>
+      <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.pipeline}")}`} title={counter.name}>
         {view.ok ? (
           <PipelineScreen labels={ctx.labels} view={view.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat}
             countryCode={ctx.organisation.countryCode} canCreate={can("orders.create")} canOtc={can("orders.otc_token")}
@@ -104,7 +108,7 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
   const mine = shifts.filter((s) => s.counter_id === counter.id);
   const time = (iso: string) => new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: ctx.clock.timeFormat === "12h", timeZone: tz }).format(new Date(iso));
   return (
-    <PageFrame ctx={ctx} crumb={t.word(`counter_type.${counter.type}` as Parameters<typeof t.word>[0])} title={counter.name}>
+    <PageFrame ctx={ctx} actions={chips} crumb={t.word(`counter_type.${counter.type}` as Parameters<typeof t.word>[0])} title={counter.name}>
       <Panel title={t("Today's {shift_plural}")} meta={loc.name} bodyClassName="">
         <Table head={[t("{Provider}"), "From", "To", t("Limits (pre-book/{walk_in}/online)")]} empty={mine.length ? undefined : t("No {shift_plural} on this {counter} today.")}>
           {mine.map((s) => (

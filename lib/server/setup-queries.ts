@@ -8,7 +8,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 export interface HallRow { id: string; name: string | null; seats: number; is_default: boolean }
 export interface CounterRow { id: string; name: string; number: number; type: string; default_hall_id: string | null; call_by: string }
 export interface ProviderRow { id: string; name: string; user_id: string | null; target_minutes: number; display_prefix: string | null }
-export interface DisplayRow { id: string; name: string; layout: string; privacy: string; voice_repeat: number; hide_first_stage: boolean; paired_at: string | null; last_heartbeat_at: string | null }
+export interface DisplayRow { id: string; name: string; layout: string; privacy: string; voice_repeat: number; hide_first_stage: boolean; paired_at: string | null; last_heartbeat_at: string | null; voice_languages: string[] | null }
 export interface PipelineRow { id: string; name: string; capacity: number | null; current_version: number }
 export interface StageRow { pipeline_id: string; version: number; position: number; name: string; counter_id: string | null }
 export interface BookingLinkRow { id: string; label: string; code: string; provider_id: string | null; active: boolean }
@@ -74,7 +74,7 @@ export const listProviders = cache(async (): Promise<{ rows: ProviderRow[]; loca
 
 export const listDisplays = cache(async (location: string): Promise<{ rows: DisplayRow[]; counters: Map<string, string[]> }> => {
   const db = await supabaseServer();
-  const { data } = await db.from("displays").select("id, name, layout, privacy, voice_repeat, hide_first_stage, paired_at, last_heartbeat_at").eq("location_id", location).is("deleted_at", null).order("name").limit(200);
+  const { data } = await db.from("displays").select("id, name, layout, privacy, voice_repeat, hide_first_stage, paired_at, last_heartbeat_at, voice_languages").eq("location_id", location).is("deleted_at", null).order("name").limit(200);
   const rows = (data ?? []) as DisplayRow[];
   const counters = new Map<string, string[]>();
   if (rows.length) {
@@ -82,6 +82,13 @@ export const listDisplays = cache(async (location: string): Promise<{ rows: Disp
     for (const l of (links ?? []) as { display_id: string; counter_id: string }[]) counters.set(l.display_id, [...(counters.get(l.display_id) ?? []), l.counter_id]);
   }
   return { rows, counters };
+});
+
+/** The organisation's own voice recordings (live ones only). */
+export const listVoiceClips = cache(async (): Promise<{ id: string; language: string; clip_key: string; storage_path: string }[]> => {
+  const db = await supabaseServer();
+  const { data } = await db.from("voice_clips").select("id, language, clip_key, storage_path").is("deleted_at", null).order("created_at", { ascending: false }).limit(2000);
+  return (data ?? []) as { id: string; language: string; clip_key: string; storage_path: string }[];
 });
 
 export const listPipelines = cache(async (location: string): Promise<{ rows: PipelineRow[]; stages: StageRow[]; entry: Map<string, string[]> }> => {
