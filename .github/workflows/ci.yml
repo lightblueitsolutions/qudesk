@@ -65,6 +65,55 @@ jobs:
       - name: Isolation, permissions, exposure, policy audit, append-only
         run: npm run test:db
 
+  e2e:
+    name: End-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      # The local stack: migrations, catalogue seed, Auth with the code email, the mailbox.
+      - name: Start the local Supabase stack
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta
+      - name: App environment (local stack, random test secrets)
+        run: |
+          eval "$(supabase status -o env)"
+          rpc=$(openssl rand -hex 32)
+          echo "::add-mask::$rpc"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
+            echo "SUPABASE_SECRET_KEY=$SECRET_KEY"
+            echo "SERVER_RPC_SECRET=$rpc"
+            echo "CRON_SECRET=$(openssl rand -hex 32)"
+            echo "MESSAGING_KEYS_SECRET=$(openssl rand -base64 32)"
+            echo "QD_MESSAGING_TEST_PROVIDER=1"
+            echo "NEXT_PUBLIC_APP_URL=http://localhost:3100"
+            echo "E2E_DB_URL=$DB_URL"
+            echo "E2E_MAILPIT_URL=$MAILPIT_URL"
+          } >> "$GITHUB_ENV"
+      - name: Build
+        run: npm run build
+      - name: Start the app
+        run: |
+          nohup npx next start -p 3100 > /tmp/next.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3100/sign-in && exit 0; sleep 2; done
+          cat /tmp/next.log; exit 1
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Playwright
+        run: npm run test:e2e
+      - name: App log on failure
+        if: failure()
+        run: tail -100 /tmp/next.log
+
   secret-scan:
     name: Secret scan
     runs-on: ubuntu-latest

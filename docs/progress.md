@@ -176,3 +176,7 @@ To sign in as `demo`, the repo needs the secrets `DEMO_ADMIN_PASSWORD` and `DEMO
 - `screens-load.test.ts` seeds one location with 30 days of 600 visits a day, 20,000 contacts and 150 waiting, then times 17 screen reads. All are under 500 ms at p95 after the fixes in D-0097. The 3-month report load test (`reports-load.test.ts`) still keeps every report under 5 s.
 - `docs/security-review.md` covers every public function and server route, with findings that need the owner (D-0098).
 - `docs/runbook.md` now has backups and PITR, the restore drill steps, key rotation for every secret, and the breach response with the 72-hour notice. The first restore drill needs the production project (owner).
+
+### End-to-end tests
+
+`tests/e2e/` (Playwright) runs in the "End-to-end tests" CI job against the local Supabase stack (D-0099). Run it locally with `supabase start`, a build with the local stack's keys on port 3100, then `npm run test:e2e`. The specs that pass: sign-in, walk-in → call, offline check-in replay, and the relabelled organisation. While writing them, a role name on the sidebar showed an unresolved placeholder; that is fixed in the same pull request.
