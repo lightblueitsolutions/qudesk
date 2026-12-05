@@ -227,7 +227,7 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
 
 // ---------------------------------------------------------------- displays
 
-const LAYOUTS = { calls_next_five: "Current calls and the next five", columns_per_counter: "One column per {counter}", calls_only: "Current calls only", pipeline_board: "{Counter_type.pipeline} board" } as const;
+const LAYOUTS = { calls_next_five: "Current calls and the next five", columns_per_counter: "Two {counter_plural} side by side", calls_only: "Current calls only", pipeline_board: "{Counter_type.pipeline} board" } as const;
 
 export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; checkedAt: number }) {
   const loc = ctx.currentLocation;
@@ -259,6 +259,9 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
       <Field label="Layout"><Select name="layout" options={Object.keys(LAYOUTS).map((k) => ({ id: k, label: layoutWord(k) }))} value={d?.layout ?? "calls_next_five"} /></Field>
       <Field label="What the TV shows" help={t("Phones and internal {tag_plural} never reach a TV.")}>
         <Select name="privacy" options={[{ id: "tokens_only", label: t("{Token} numbers only") }, { id: "masked_names", label: "Numbers and masked names (first 3 letters)" }]} value={d?.privacy ?? "tokens_only"} />
+      </Field>
+      <Field label="Announcement line" help="Optional. One line along the bottom of the TV, up to 140 characters. Leave empty for none.">
+        <TextInput name="announcement" defaultValue={d?.announcement ?? ""} maxLength={140} />
       </Field>
       <Field label="Voice repeat"><TextInput name="voice_repeat" type="number" min={1} max={3} defaultValue={d?.voice_repeat ?? 1} className="figures w-20" /></Field>
       <Toggle name="hide_first_stage" checked={d?.hide_first_stage ?? false} label={t("Hide the first stage column ({counter_type.pipeline} board)")} />

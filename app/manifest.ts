@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 /**
  * Lets the front desk be installed as an app on the counter PC (06 §5) and lets anyone
  * add QuDesk to a phone home screen. Android needs PNGs (an SVG alone is ignored there);
- * the maskable icon keeps the mark inside the safe zone so launchers can crop it (D-0102).
+ * the maskable icon keeps the mark inside the safe zone so launchers can crop it (D-0105).
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {

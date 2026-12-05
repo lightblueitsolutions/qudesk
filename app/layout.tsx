@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "QuDesk", template: "%s" },
-  // Phones need PNGs: iOS ignores SVG for the home screen icon (D-0102).
+  // Phones need PNGs: iOS ignores SVG for the home screen icon (D-0105).
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "48x48" },

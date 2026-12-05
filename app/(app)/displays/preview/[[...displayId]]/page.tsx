@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const LAYOUTS: Record<string, string> = {
-  calls_next_five: "Current calls and the next five", columns_per_counter: "One column per {counter}",
+  calls_next_five: "Current calls and the next five", columns_per_counter: "Two {counter_plural} side by side",
   calls_only: "Current calls only", pipeline_board: "{Counter_type.pipeline} board",
 };
 const LANGS: Record<string, string> = { en: "English", ml: "Malayalam" };

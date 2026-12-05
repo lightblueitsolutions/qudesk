@@ -24,7 +24,8 @@ type Feed = {
   paired: boolean; calling: { token: string; counter_name: string; recall: number; masked: string | null }[];
   next: { token: string; masked: string | null }[]; calls: { seq: number; number: number; counter_number: number; recall: number }[];
   cursor: number; voice: { languages: string[]; repeat: number; clips: { key: string }[]; test_at: string | null }; tv_topic: string;
-  columns: { counter_name: string; current: { token: string } | null; next: unknown[] }[];
+  columns: { counter_name: string; counter_number: number; provider_name: string | null; current: { token: string } | null; next: unknown[] }[];
+  logo_path: string | null; announcement: string | null; organisation_name: string; location_name: string;
 };
 const feed = async (secret = device) =>
   (await as(null, (c) => c.query(`select public.display_feed($1, $2) r`, [SERVER_SECRET, secret]))).rows[0].r as Feed;
@@ -128,6 +129,41 @@ describe("the TV feed", () => {
     expect((await feed()).voice.test_at).not.toBeNull();
     expect(await errorOf(as(org.adminId, (c) => c.query(`select tv_topic from public.displays`)))).toMatch(/permission denied/);
     expect((await feed()).tv_topic).toMatch(/^[0-9a-f]{32}$/);
+  });
+});
+
+describe("TV branding and announcement (D-0102)", () => {
+  it("a display's announcement line is saved trimmed, capped at 140 characters and shown on the feed", async () => {
+    await call(org.adminId, "save_display", [cid(), org.locationId, tv, { name: "Hall TV", counter_ids: [c1, c2], announcement: "  Please keep   your token slip ready  " }]);
+    expect((await feed()).announcement).toBe("Please keep your token slip ready");
+    expect(await errorOf(call(org.adminId, "save_display", [cid(), org.locationId, tv, { name: "Hall TV", counter_ids: [c1, c2], announcement: "x".repeat(141) }]))).toBe("invalid_announcement");
+    expect(await errorOf(call(desk, "save_display", [cid(), org.locationId, tv, { name: "Hall TV", counter_ids: [c1, c2], announcement: "Hi" }]))).toBe("forbidden");
+    await call(org.adminId, "save_display", [cid(), org.locationId, tv, { name: "Hall TV", counter_ids: [c1, c2], announcement: "" }]);
+    expect((await feed()).announcement).toBeNull();
+  });
+
+  it("a location logo is recorded only from the organisation's own folder, by users who manage locations", async () => {
+    const path = `${org.entityId}/${crypto.randomUUID()}.png`;
+    const r = await call<{ ok: boolean; replaced_path: string | null }>(org.adminId, "save_location_logo", [cid(), org.locationId, path]);
+    expect(r).toEqual({ ok: true, replaced_path: null });
+    expect((await feed()).logo_path).toBe(path);
+    expect(await errorOf(call(org.adminId, "save_location_logo", [cid(), org.locationId, `${other.entityId}/${crypto.randomUUID()}.png`]))).toBe("invalid_value");
+    expect(await errorOf(call(org.adminId, "save_location_logo", [cid(), org.locationId, `${org.entityId}/${crypto.randomUUID()}.svg`]))).toBe("invalid_value");
+    expect(await errorOf(call(desk, "save_location_logo", [cid(), org.locationId, `${org.entityId}/${crypto.randomUUID()}.png`]))).toBe("forbidden");
+    expect(await errorOf(call(other.adminId, "save_location_logo", [cid(), org.locationId, `${other.entityId}/${crypto.randomUUID()}.png`]))).toBeTruthy();
+    const next = `${org.entityId}/${crypto.randomUUID()}.webp`;
+    expect(await call(org.adminId, "save_location_logo", [cid(), org.locationId, next])).toEqual({ ok: true, replaced_path: path });
+    expect(await call(org.adminId, "save_location_logo", [cid(), org.locationId, null])).toEqual({ ok: true, replaced_path: next });
+    expect((await feed()).logo_path).toBeNull();
+  });
+
+  it("each counter column carries its number and who serves there, and still no visitor names", async () => {
+    const f = await feed();
+    const d1 = f.columns.find((x) => x.counter_name === "Desk 1")!;
+    expect(d1.provider_name).toBe("Leena");
+    expect(d1.counter_number).toEqual(expect.any(Number));
+    expect(f.columns.find((x) => x.counter_name === "Desk 2")!.provider_name).toBeNull();
+    expect(JSON.stringify(f)).not.toMatch(/Meherunnisa|\+9198/);
   });
 });
 
