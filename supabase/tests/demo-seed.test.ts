@@ -1,0 +1,85 @@
+/**
+ * Phase 10: the demo organisation (09 §1) and the second synthetic organisation are made
+ * by scripts/seed-demo.ts through the real functions, and the history gives the medians
+ * the spec fixes (Arjun 10 min, Leena 13 min).
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { seedDemo, type SeedResult } from "../../scripts/seed-demo";
+import { asCommit, closeDb, db } from "./helpers";
+
+let seeded: SeedResult;
+
+beforeAll(async () => {
+  const c = await db();
+  // A previous run in the same test database leaves the slugs taken; start clean of them.
+  if ((await c.query(`select 1 from public.entities where slug in ('demo', 'demo-bank')`)).rowCount) {
+    throw new Error("demo slugs already present in the test database");
+  }
+  seeded = await seedDemo(c, { historyDays: 14 });
+}, 120_000);
+afterAll(closeDb);
+
+const q = async (sql: string, args: unknown[] = []) => (await (await db()).query(sql, args)).rows;
+
+describe("demo organisation", () => {
+  it("is set up as 09 §1 describes", async () => {
+    const e = seeded.demo!.entityId;
+    const [org] = await q(`select name, location_word, org_number from public.entities where id = $1`, [e]);
+    expect(org.name).toBe("QuDesk Demo");
+    expect(org.location_word).toBe("Centre");
+    const counters = await q(`select name, type from public.counters where entity_id = $1 order by number`, [e]);
+    expect(counters.map((r) => `${r.type}:${r.name}`)).toEqual([
+      "front_desk:Reception", "service:Desk 1", "service:Desk 2", "touchpoint:Document check", "touchpoint:Device setup", "pipeline:Issue desk", "pipeline:Preparation",
+    ]);
+    const labels = await q(`select key, singular from public.labels where entity_id = $1 order by key`, [e]);
+    expect(Object.fromEntries(labels.map((r) => [r.key, r.singular]))).toMatchObject({ provider: "Advisor", person: "Customer", hall: "Lounge", ready: "Ready for collection" });
+    expect((await q(`select seats from public.halls where entity_id = $1 and is_default`, [e]))[0].seats).toBe(40);
+    expect((await q(`select count(*)::int n from public.users where entity_id = $1`, [e]))[0].n).toBe(10);
+    expect((await q(`select count(*)::int n from public.displays where entity_id = $1`, [e]))[0].n).toBe(2);
+    expect((await q(`select count(*)::int n from public.tags where entity_id = $1`, [e]))[0].n).toBe(3);
+    expect((await q(`select username from public.users where id = $1`, [seeded.demo!.adminId]))[0].username).toBe("demo");
+    // No seed product admin is left behind.
+    expect((await q(`select count(*)::int n from public.platform_admins where username like 'seed_%'`))[0].n).toBe(0);
+  });
+
+  it("future shifts come from the weekly patterns", async () => {
+    const r = await q(`select count(*)::int n from public.shifts where entity_id = $1 and business_date >= private.business_date($2)`,
+      [seeded.demo!.entityId, seeded.demo!.locationId]);
+    expect(r[0].n).toBeGreaterThan(100);
+  });
+
+  it("history gives Arjun a 10-minute and Leena a 13-minute service median", async () => {
+    const [mgr] = await q(`select u.id from public.users u where u.entity_id = $1 and u.username = 'demo-manager'`, [seeded.demo!.entityId]);
+    const today = (await q(`select private.business_date($1)::text d`, [seeded.demo!.locationId]))[0].d as string;
+    const from = (await q(`select ($1::date - 14)::text d`, [today]))[0].d;
+    const to = (await q(`select ($1::date - 1)::text d`, [today]))[0].d;
+    const r = await asCommit(mgr.id, (c) => c.query(`select public.report_run('service', $1) r`, [{ location_ids: [seeded.demo!.locationId], from, to }]));
+    const rows = r.rows[0].r.rows as { provider: string; median_min: number }[];
+    const by = Object.fromEntries(rows.map((x) => [x.provider, x]));
+    expect(Number(by.Arjun!.median_min)).toBe(10);
+    expect(Number(by.Leena!.median_min)).toBe(13);
+  });
+
+  it("the history is in the event log", async () => {
+    const r = await q(`select count(*)::int n from public.events where entity_id = $1 and kind = 'queue.served'`, [seeded.demo!.entityId]);
+    expect(r[0].n).toBeGreaterThan(100);
+  });
+});
+
+describe("second synthetic organisation", () => {
+  it("uses its own words with no code change", async () => {
+    const e = seeded.bank!.entityId;
+    const [org] = await q(`select location_word from public.entities where id = $1`, [e]);
+    expect(org.location_word).toBe("Branch");
+    const labels = await q(`select key, singular from public.labels where entity_id = $1`, [e]);
+    expect(Object.fromEntries(labels.map((r) => [r.key, r.singular]))).toMatchObject({ provider: "Teller", token: "Ticket", counter: "Window" });
+    const counters = await q(`select count(*)::int n from public.counters where entity_id = $1`, [e]);
+    expect(counters[0].n).toBe(6);
+  });
+
+  it("re-running skips both organisations", async () => {
+    const again = await seedDemo(await db(), { historyDays: 1 });
+    expect(again.demo).toBeNull();
+    expect(again.bank).toBeNull();
+  });
+});
