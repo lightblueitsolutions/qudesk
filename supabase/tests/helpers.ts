@@ -122,3 +122,17 @@ export async function makeUser(org: Org, templateKey: string, locationIds: strin
   await (await db()).query(`update public.users set status = 'active' where id = $1`, [id]);
   return id;
 }
+
+/**
+ * A fixed-offset zone where the local time is now within 30 minutes of noon, with the
+ * business day starting at midnight. Tests that build a shift "today" from 04:00 to 23:30
+ * use it so they do not depend on the hour the suite runs (D-0104).
+ */
+export async function useNoonZone(locationId: string): Promise<{ zone: string; before: { time_zone: string | null; day_start_hour: number } }> {
+  const offset = Math.max(-11, Math.min(12, 12 - new Date().getUTCHours()));
+  const zone = offset === 0 ? "Etc/GMT" : `Etc/GMT${offset > 0 ? "-" : "+"}${Math.abs(offset)}`;
+  const c = await db();
+  const before = (await c.query(`select time_zone, day_start_hour from public.locations where id = $1`, [locationId])).rows[0];
+  await c.query(`update public.locations set time_zone = $2, day_start_hour = 0 where id = $1`, [locationId, zone]);
+  return { zone, before };
+}

@@ -92,24 +92,31 @@ describe("same-day buffer", () => {
   it("a same-day booking 20 minutes before its bracket is refused when B = 30", async () => {
     const c = await db();
     const tz = "Asia/Kolkata";
-    // A shift today from the next half hour for 3 hours, on a fresh counter and provider.
-    const counter = (await call<{ id: string }>(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Desk 9", type: "service" }])).id;
-    const prov = (await call<{ id: string }>(org.adminId, "save_provider", [cid(), null, { name: "Same Day", location_ids: [org.locationId] }])).id;
-    const r = await c.query(`select private.business_date($1) d, to_char(date_trunc('hour', now() at time zone $2) + interval '1 hour', 'HH24:MI') s,
-      (date_trunc('hour', now() at time zone $2) + interval '1 hour')::time < time '20:00' ok`, [org.locationId, tz]);
-    if (!r.rows[0].ok) return; // too late in the day to build a same-day shift; covered on other runs
-    const d = r.rows[0].d as Date;
-    const day = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-    const startLocal = r.rows[0].s as string;
-    const shift = (await call<{ id: string }>(org.adminId, "save_shift", [cid(), org.locationId, null, { date: day, start: startLocal, end: "23:30", counter_id: counter, provider_id: prov }])).id;
-    // Build a shift starting 20 minutes from now is not on the grid; instead check via a bracket inside B.
-    const soon = await c.query(`select starts_at from public.shifts where id = $1`, [shift]);
-    const start = soon.rows[0].starts_at as Date;
-    const minutesAway = (start.getTime() - Date.now()) / 60000;
-    const res = await errorOf(book(desk, { phone: "+919800000008", name: "F", shift_id: shift, bracket_start: start.toISOString() }));
-    expect(res).toBe(minutesAway < 30 ? "same_day_too_soon" : "no error");
-    // A bracket 2 hours later is always fine.
-    expect(await errorOf(book(desk, { phone: "+919800000009", name: "G", shift_id: shift, bracket_start: new Date(start.getTime() + 2 * 3600_000).toISOString() }))).toBe("no error");
+    // The business day starts at midnight for this test, so "today" is the calendar day in
+    // the zone at any hour the suite runs (D-0104); restored below.
+    await c.query(`update public.locations set day_start_hour = 0 where id = $1`, [org.locationId]);
+    try {
+      // A shift today from the next half hour for 3 hours, on a fresh counter and provider.
+      const counter = (await call<{ id: string }>(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Desk 9", type: "service" }])).id;
+      const prov = (await call<{ id: string }>(org.adminId, "save_provider", [cid(), null, { name: "Same Day", location_ids: [org.locationId] }])).id;
+      const r = await c.query(`select private.business_date($1) d, to_char(date_trunc('hour', now() at time zone $2) + interval '1 hour', 'HH24:MI') s,
+        (date_trunc('hour', now() at time zone $2) + interval '1 hour')::time < time '20:00' ok`, [org.locationId, tz]);
+      if (!r.rows[0].ok) return; // too late in the day to build a same-day shift; covered on other runs
+      const d = r.rows[0].d as Date;
+      const day = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      const startLocal = r.rows[0].s as string;
+      const shift = (await call<{ id: string }>(org.adminId, "save_shift", [cid(), org.locationId, null, { date: day, start: startLocal, end: "23:30", counter_id: counter, provider_id: prov }])).id;
+      // Build a shift starting 20 minutes from now is not on the grid; instead check via a bracket inside B.
+      const soon = await c.query(`select starts_at from public.shifts where id = $1`, [shift]);
+      const start = soon.rows[0].starts_at as Date;
+      const minutesAway = (start.getTime() - Date.now()) / 60000;
+      const res = await errorOf(book(desk, { phone: "+919800000008", name: "F", shift_id: shift, bracket_start: start.toISOString() }));
+      expect(res).toBe(minutesAway < 30 ? "same_day_too_soon" : "no error");
+      // A bracket 2 hours later is always fine.
+      expect(await errorOf(book(desk, { phone: "+919800000009", name: "G", shift_id: shift, bracket_start: new Date(start.getTime() + 2 * 3600_000).toISOString() }))).toBe("no error");
+    } finally {
+      await c.query(`update public.locations set day_start_hour = 4 where id = $1`, [org.locationId]);
+    }
   });
 
   it("the buffer check uses the setting B", async () => {
