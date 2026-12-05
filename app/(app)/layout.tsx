@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { loadShell } from "@/lib/context/shell";
 import { createT, formatText } from "@/lib/labels/format";
 import { buildTenantMenu, canOpenSettings } from "@/lib/nav/menu";
+import { canSee, settingsSections } from "@/lib/nav/settings";
 import { buildWorkspaces, type WorkspaceRow } from "@/lib/nav/workspaces";
 import { rpc } from "@/lib/server/rpc";
 
@@ -20,6 +21,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const workspaces = ws?.ok ? buildWorkspaces(ws.data ?? [], t) : [];
   const entries = buildTenantMenu({ t, can, locationCount: ctx.locations.length, isSuperAdmin: ctx.user.isSuperAdmin, hasWorkspaces: workspaces.length > 0 });
   const settingsOpen = canOpenSettings(ctx.permissions, ctx.user.isSuperAdmin);
+  // Link straight to the first section the user may open, so a click is one round trip, not a redirect and a second one.
+  const firstSection = settingsOpen ? settingsSections(t).find((s) => canSee(s, can)) : undefined;
   const initials = ctx.user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
   return (
@@ -31,7 +34,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         subtitle={`${ctx.organisation.name}${ctx.currentLocation ? ` · ${ctx.currentLocation.name}` : ""}`}
         settings={
           settingsOpen
-            ? { href: "/settings", label: "Settings", icon: "settings", segment: "settings" }
+            ? { href: firstSection ? `/settings/${firstSection.id}` : "/settings", label: "Settings", icon: "settings", segment: "settings" }
             : { href: "/profile", label: "My profile", icon: "user", segment: "profile" }
         }
         profile={{
