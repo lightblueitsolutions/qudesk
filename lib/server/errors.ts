@@ -129,6 +129,10 @@ export const ERROR_MESSAGES: Record<string, string> = {
   already_in_queue: "That {token} is already waiting.",
   not_served_yet: "Only a {token} served today can come back as {returning}.",
   same_queue: "That {token} is already with this {provider}.",
+  // phase 6: touchpoints, pipelines, checkout
+  not_entry_counter: "This {counter} cannot send to that {counter_type.pipeline}.",
+  order_done: "That {order} is already ready.",
+  order_not_ready: "That {order} is not ready yet.",
   guard_not_confirmed: "Wait for the countdown, then confirm the move.",
   messages_off: "Messages to operators are off at this {location}.",
   invalid_message: "Write a message of up to 200 characters.",

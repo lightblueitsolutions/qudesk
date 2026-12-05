@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   answerPromptAction, callAgainAction, callNextAction, callTokenAction, directTokenAction, messageOperatorsAction, moveBackAction,
 } from "@/app/actions/calling";
+import { createOrderAction } from "@/app/actions/onward";
 import { UndoBar, type UndoItem } from "@/components/arrival/undo-bar";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";
@@ -20,6 +21,8 @@ import { useNow } from "./use-now";
 
 interface Props {
   labels: Labels; view: CounterView; timeZone: string; timeFormat: TimeFormat; canDirect: boolean;
+  /** Pipelines this counter may send a visit into (its entry counters), when the user may create orders. */
+  sendTo?: { id: string; name: string }[];
 }
 
 /** Queue state names (02 §7.1), not the tenant's service noun. */
@@ -29,7 +32,7 @@ const STAT_CLASS = { good: "text-ok", warn: "text-warn", bad: "text-bad", none: 
 const minutes = (iso: string, now: number) => Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
 
 /** The provider screen (ux-spec 10.3): one big action driven by the current token's call cycle. */
-export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect }: Props) {
+export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, sendTo = [] }: Props) {
   const t = useMemo(() => createT(labels), [labels]);
   const router = useRouter();
   const now = useNow();
@@ -166,6 +169,12 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect }
                   <Ticket size={16} aria-hidden /> {t("{Direct_token}")}
                 </button>
               ) : null}
+              {cur ? sendTo.map((p) => (
+                <button key={p.id} type="button" className="qd-btn qd-btn--secondary" disabled={busy}
+                  onClick={() => void run(`Sent ${cur.token} to ${p.name}`, () => createOrderAction(crypto.randomUUID(), p.id, cur.visit_id, counterId))}>
+                  Send to {p.name}
+                </button>
+              )) : null}
               {view.can_message ? (
                 <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setMessage(true)} disabled={!view.shift} aria-keyshortcuts="M">
                   <MessageSquare size={16} aria-hidden /> Message operators
@@ -201,11 +210,11 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect }
             <table className="w-full border-collapse text-table">
               <thead>
                 <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">
-                  {[t("{Token}"), t("{Person}"), "Called", "Waited", t("{Service_time}")].map((h) => <th key={h} className="h-10 px-3.5 font-medium">{h}</th>)}
+                  {[t("{Token}"), t("{Person}"), "Called", "Waited", t("{Service_time}"), "Went on to"].map((h) => <th key={h} className="h-10 px-3.5 font-medium">{h}</th>)}
                 </tr>
               </thead>
               <tbody>
-                {view.served.length === 0 ? <tr><td colSpan={5} className="px-3.5 py-4 text-ink-3">None yet today.</td></tr> : view.served.map((r) => (
+                {view.served.length === 0 ? <tr><td colSpan={6} className="px-3.5 py-4 text-ink-3">None yet today.</td></tr> : view.served.map((r) => (
                   <tr key={r.id + r.served_at} className="h-11 border-b border-line last:border-0">
                     <td className="px-3.5 figures font-semibold">{r.token}</td>
                     <td className="px-3.5">{r.person_name ?? "—"}</td>
@@ -215,6 +224,7 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect }
                       {r.service_seconds != null ? formatDuration(r.service_seconds) : "—"}
                       {r.low_confidence ? <> <Badge tone="warn">Low confidence</Badge></> : null}
                     </td>
+                    <td className="px-3.5"><span className="flex flex-wrap gap-1">{(r.went_to ?? []).map((w) => <Badge key={w}>{w}</Badge>)}</span></td>
                   </tr>
                 ))}
               </tbody>

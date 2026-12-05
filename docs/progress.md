@@ -93,3 +93,17 @@ Checks are covered by `supabase/tests/arrival.test.ts` and `lib/derivations/esti
 
 **Result.** Checks covered by `supabase/tests/calling.test.ts` (18 tests) and `lib/derivations/calling.test.ts`; earlier phases' DB tests still pass (136 in all). The "under 2 seconds to the hall desk and TV" check needs the TV page (phase 7) and a signed-in browser on the preview; the broadcast is sent in the same transaction as the call. The "Went on to" column waits for touchpoints (phase 6). Decisions D-0049 to D-0057.
 
+## Phase 6: Touchpoints, pipelines, checkout, front desk views
+
+**Plan**
+
+| Slice | Delivers | Acceptance check |
+| --- | --- | --- |
+| Database | `pipeline_orders` with RLS, tap credited to the last serving provider, find visits, visit trail, create/advance/collect orders, P-series tokens, pickup slip read, manual checkout, tags, idle and day-end jobs (pg_cron), front desk lists, rebuild of visits and orders, undo for every new event | Tap credit; idle never closes waiting/called; day-end records last activity; a second order keeps its own times; 2-stage and 5-stage pipelines |
+| Touchpoint screen | Token search by number, mobile or name, Log (Enter), already-logged notice, today's taps, reprint, book a future token | |
+| Pipeline screens | Entry (Send to, P-token dialog, trail chips, open orders), stage boards with stopwatch, Start, Ready, Collected, capacity notice, pickup slip print at Ready | |
+| Provider screen | "Send to {pipeline}" when the counter is an entry counter; "Went on to" on the served list | |
+| Front desk | All bookings today, Missed, Last seen at each touchpoint and pipeline, visit side sheet with trail, tags and Check out, live strip (median, then mean) | |
+
+**Result.** Checks covered by `supabase/tests/onward.test.ts` (14 tests); earlier phases' DB tests still pass (150 in all). Decisions D-0058 to D-0064.
+

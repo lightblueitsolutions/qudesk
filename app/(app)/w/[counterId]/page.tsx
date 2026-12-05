@@ -10,6 +10,9 @@ import { FrontDesk, type DeskView } from "@/components/arrival/front-desk";
 import { rpc } from "@/lib/server/rpc";
 import { ProviderScreen } from "@/components/calling/provider-screen";
 import type { CounterView } from "@/components/calling/types";
+import { TouchpointScreen, type TouchpointView } from "@/components/onward/touchpoint-screen";
+import { PipelineScreen, type PipelineView } from "@/components/onward/pipeline-screen";
+import type { DeskLists } from "@/components/onward/desk-extras";
 
 export async function generateMetadata({ params }: PageProps<"/w/[counterId]">): Promise<Metadata> {
   const { counterId } = await params;
@@ -19,8 +22,8 @@ export async function generateMetadata({ params }: PageProps<"/w/[counterId]">):
 }
 
 /**
- * Counter workspace (ux-spec §5.1 `/w/{counterId}`): the front desk (phase 4) and the provider
- * screen (phase 5); other counter types show today's shifts until their phase.
+ * Counter workspace (ux-spec §5.1 `/w/{counterId}`): the front desk (phase 4), the provider
+ * screen (phase 5), touchpoints and pipelines (phase 6); a display counter shows today's shifts.
  */
 export default async function WorkspacePage({ params }: PageProps<"/w/[counterId]">) {
   const { counterId } = await params;
@@ -32,7 +35,10 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
   if (!counter) notFound();
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
   if (counter.type === "front_desk") {
-    const view = await rpc<DeskView>("front_desk_view", { p_location_id: loc.id, p_counter_id: counter.id });
+    const [view, lists] = await Promise.all([
+      rpc<DeskView>("front_desk_view", { p_location_id: loc.id, p_counter_id: counter.id }),
+      rpc<DeskLists>("front_desk_lists", { p_location_id: loc.id }),
+    ]);
     return (
       <PageFrame ctx={ctx} crumb={`Workspaces / ${t("{Counter_type.front_desk}")}`} title={counter.name}>
         {view.ok ? (
@@ -41,19 +47,53 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
             organisationName={ctx.organisation.name} timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat}
             canWalkIn={can("visits.walk_in")} canCheckIn={can("visits.create")} canNoMobile={can("bookings.no_mobile")}
             canOverride={can("caps.override")} canReprint={can("visits.reprint")}
+            lists={lists.ok ? lists.data : null} canCheckout={can("visits.checkout")} canTag={can("tags.assign")}
           />
         ) : <Panel><p className="text-body text-bad">{t("This {counter} could not load. Refresh to try again.")}</p></Panel>}
       </PageFrame>
     );
   }
   if (counter.type === "service") {
-    const view = await rpc<CounterView>("counter_view", { p_counter_id: counter.id });
+    const [view, pipes] = await Promise.all([
+      rpc<CounterView>("counter_view", { p_counter_id: counter.id }),
+      can("orders.create") ? rpc<PipelineView>("pipeline_view", { p_counter_id: counter.id }) : Promise.resolve(null),
+    ]);
+    const sendTo = pipes?.ok ? pipes.data.entry_for.map((p) => ({ id: p.id, name: p.name })) : [];
     const first = view.ok ? view.data.shift?.provider_name.trim().split(/\s+/)[0] : undefined;
     return (
       <PageFrame ctx={ctx} crumb={`Workspaces / ${t("{Counter_type.service}")}`} title={first ? `${counter.name} · ${first}` : counter.name}>
         {view.ok ? (
           <ProviderScreen labels={ctx.labels} view={view.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat}
-            canDirect={can("direct_tokens.create")} />
+            canDirect={can("direct_tokens.create")} sendTo={sendTo} />
+        ) : <Panel><p className="text-body text-bad">{t("This {counter} could not load. Refresh to try again.")}</p></Panel>}
+      </PageFrame>
+    );
+  }
+  if (counter.type === "touchpoint") {
+    const view = await rpc<TouchpointView>("touchpoint_view", { p_counter_id: counter.id });
+    const tz0 = loc.timeZone ?? ctx.clock.timeZone;
+    const today0 = new Intl.DateTimeFormat("en-CA", { timeZone: tz0 }).format(new Date());
+    const booking = can("bookings.create") ? {
+      locationId: loc.id, locationName: loc.name, organisationName: ctx.organisation.name, countryCode: ctx.organisation.countryCode,
+      timeZone: tz0, timeFormat: ctx.clock.timeFormat, today: today0, canNoMobile: can("bookings.no_mobile"), canOverride: can("caps.override"),
+    } : null;
+    return (
+      <PageFrame ctx={ctx} crumb={`Workspaces / ${t("{Counter_type.touchpoint}")}`} title={counter.name}>
+        {view.ok ? (
+          <TouchpointScreen labels={ctx.labels} view={view.data} timeZone={tz0} timeFormat={ctx.clock.timeFormat}
+            canReprintPermission={can("visits.reprint")} booking={booking} />
+        ) : <Panel><p className="text-body text-bad">{t("This {counter} could not load. Refresh to try again.")}</p></Panel>}
+      </PageFrame>
+    );
+  }
+  if (counter.type === "pipeline") {
+    const view = await rpc<PipelineView>("pipeline_view", { p_counter_id: counter.id });
+    return (
+      <PageFrame ctx={ctx} crumb={`Workspaces / ${t("{Counter_type.pipeline}")}`} title={counter.name}>
+        {view.ok ? (
+          <PipelineScreen labels={ctx.labels} view={view.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat}
+            countryCode={ctx.organisation.countryCode} canCreate={can("orders.create")} canOtc={can("orders.otc_token")}
+            canAdvance={can("orders.advance")} autoSlip />
         ) : <Panel><p className="text-body text-bad">{t("This {counter} could not load. Refresh to try again.")}</p></Panel>}
       </PageFrame>
     );

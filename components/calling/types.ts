@@ -9,6 +9,7 @@ export interface QueueRow {
 }
 export interface ServedRow extends QueueRow {
   served_at: string; service_seconds: number | null; waited_seconds: number | null; called_at: string | null; low_confidence: boolean;
+  went_to?: string[];
 }
 export interface QueueRules { recall_limit: number; moveback_places: number; moveback_cycles: number; returning_places: number; grace_minutes: number }
 

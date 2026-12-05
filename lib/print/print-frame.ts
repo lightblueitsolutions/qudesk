@@ -23,3 +23,6 @@ export function printInFrame(url: string) {
 
 /** The token print page for a visit. */
 export const tokenPrintUrl = (visitId: string, reprint = false) => `/print/token/${visitId}${reprint ? "?reprint=1" : ""}`;
+
+/** The pickup slip print page for a pipeline order (03 §13; the name is allowed on a slip). */
+export const slipPrintUrl = (orderId: string) => `/print/slip/${orderId}`;
