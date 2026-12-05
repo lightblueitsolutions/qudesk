@@ -66,7 +66,7 @@ export function CopyLink({ path }: { path: string }) {
 }
 
 /** Copy last week onto the week shown. Reports how many were copied and skipped. */
-export function CopyLastWeek({ locationId, week, labels }: { locationId: string; week: string; labels: { button: string; done: (c: number, s: number) => string } }) {
+export function CopyLastWeek({ locationId, week, labels }: { locationId: string; week: string; labels: { button: string } }) {
   const [cid, setCid] = useState(() => crypto.randomUUID());
   const [state, action, pending] = useActionState(async (s: CopyState, f: FormData) => {
     const r = await copyLastWeekAction(s, f);
@@ -79,7 +79,7 @@ export function CopyLastWeek({ locationId, week, labels }: { locationId: string;
       <input type="hidden" name="location_id" value={locationId} />
       <input type="hidden" name="week" value={week} />
       <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={pending}>{labels.button}</button>
-      {state.ok ? <span className="text-small text-ok" role="status">{labels.done(state.copied ?? 0, state.skipped ?? 0)}</span> : <FormStatus state={state} />}
+      {state.ok ? <span className="text-small text-ok" role="status">{`Copied ${state.copied ?? 0}${state.skipped ? `, skipped ${state.skipped}` : ""}.`}</span> : <FormStatus state={state} />}
     </form>
   );
 }
