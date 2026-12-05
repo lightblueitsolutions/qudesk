@@ -118,6 +118,20 @@ export const ERROR_MESSAGES: Record<string, string> = {
   not_your_action: "You can only undo your own action.",
   undo_expired: "The 60 seconds to undo have passed. Ask a manager to correct it.",
   client_event_id_reused: "Something went wrong. Refresh and try again.",
+  // phase 5: calling and the hall
+  no_shift_now: "No {shift} is open on this {counter} now.",
+  nothing_called: "Nothing is called at this {counter} now.",
+  recall_limit_reached: "All recalls are used. Move the {token} back and call the next.",
+  recalls_not_done: "Call again first. Moving back comes after the recalls.",
+  not_in_this_queue: "That {token} is waiting for another {provider}.",
+  needs_returning: "That {token} was already served. Mark it {returning} first.",
+  not_waiting: "That {token} is not waiting any more.",
+  already_in_queue: "That {token} is already waiting.",
+  not_served_yet: "Only a {token} served today can come back as {returning}.",
+  same_queue: "That {token} is already with this {provider}.",
+  guard_not_confirmed: "Wait for the countdown, then confirm the move.",
+  messages_off: "Messages to operators are off at this {location}.",
+  invalid_message: "Write a message of up to 200 characters.",
 };
 
 export function messageFor(code: string): string {

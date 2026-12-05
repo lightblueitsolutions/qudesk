@@ -8,6 +8,8 @@ import { myCounters } from "@/lib/server/counters";
 import { listProviders, listShifts } from "@/lib/server/setup-queries";
 import { FrontDesk, type DeskView } from "@/components/arrival/front-desk";
 import { rpc } from "@/lib/server/rpc";
+import { ProviderScreen } from "@/components/calling/provider-screen";
+import type { CounterView } from "@/components/calling/types";
 
 export async function generateMetadata({ params }: PageProps<"/w/[counterId]">): Promise<Metadata> {
   const { counterId } = await params;
@@ -17,8 +19,8 @@ export async function generateMetadata({ params }: PageProps<"/w/[counterId]">):
 }
 
 /**
- * Counter workspace (ux-spec §5.1 `/w/{counterId}`). Phase 2 shows the counter and today's
- * shifts on it; the big action and queue arrive with the event engine (phases 4 and 5).
+ * Counter workspace (ux-spec §5.1 `/w/{counterId}`): the front desk (phase 4) and the provider
+ * screen (phase 5); other counter types show today's shifts until their phase.
  */
 export default async function WorkspacePage({ params }: PageProps<"/w/[counterId]">) {
   const { counterId } = await params;
@@ -40,6 +42,18 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
             canWalkIn={can("visits.walk_in")} canCheckIn={can("visits.create")} canNoMobile={can("bookings.no_mobile")}
             canOverride={can("caps.override")} canReprint={can("visits.reprint")}
           />
+        ) : <Panel><p className="text-body text-bad">{t("This {counter} could not load. Refresh to try again.")}</p></Panel>}
+      </PageFrame>
+    );
+  }
+  if (counter.type === "service") {
+    const view = await rpc<CounterView>("counter_view", { p_counter_id: counter.id });
+    const first = view.ok ? view.data.shift?.provider_name.trim().split(/\s+/)[0] : undefined;
+    return (
+      <PageFrame ctx={ctx} crumb={`Workspaces / ${t("{Counter_type.service}")}`} title={first ? `${counter.name} · ${first}` : counter.name}>
+        {view.ok ? (
+          <ProviderScreen labels={ctx.labels} view={view.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat}
+            canDirect={can("direct_tokens.create")} />
         ) : <Panel><p className="text-body text-bad">{t("This {counter} could not load. Refresh to try again.")}</p></Panel>}
       </PageFrame>
     );
