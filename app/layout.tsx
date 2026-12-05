@@ -5,7 +5,15 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "QuDesk", template: "%s" },
-  icons: { icon: "/brand/qudesk-favicon.svg" },
+  // Phones need PNGs: iOS ignores SVG for the home screen icon (D-0102).
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/brand/qudesk-favicon.svg", type: "image/svg+xml" },
+    ],
+    apple: [{ url: "/brand/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  appleWebApp: { capable: true, title: "QuDesk", statusBarStyle: "default" },
   robots: { index: false, follow: false },
 };
 
