@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { logoUrl, pageAt, pairPages } from "@/lib/tv/brand";
 import { nowCallingLine } from "@/lib/tv/phrases";
 import { clipUrl, playlist, takeCalls, VoiceQueue, type TenantClip, type VoiceCall } from "@/lib/tv/voice";
 import { tvMayReload } from "@/lib/version/update";
@@ -20,18 +21,28 @@ import { useNewVersion } from "@/components/shell/use-new-version";
 interface TvToken { token: string; number: number; letter: string | null; masked: string | null }
 interface Calling extends TvToken { counter_id: string; counter_name: string; recall: number; returning: boolean; called_at: string }
 interface Next extends TvToken { counter_id: string; counter_name: string; returning: boolean }
-interface Column { counter_id: string; counter_name: string; provider_name: string | null; current: (TvToken & { recall: number }) | null; next: (TvToken & { returning: boolean })[] }
+interface Column { counter_id: string; counter_name: string; counter_number?: number; provider_name: string | null; current: (TvToken & { recall: number }) | null; next: (TvToken & { returning: boolean })[] }
 interface Pipeline { id: string; name: string; stages: { position: number; name: string; is_done: boolean; tokens: string[] }[] }
 export interface PairedFeed {
   paired: true; display_id: string; name: string; layout: "calls_next_five" | "columns_per_counter" | "calls_only" | "pipeline_board";
   hide_first_stage: boolean; tv_topic: string; now: string; organisation_name: string; location_name: string; time_zone: string; time_format: TimeFormat;
+  /** D-0102: the location's logo (brand bucket path) and the display's announcement line. */
+  logo_path?: string | null; announcement?: string | null;
   voice: { languages: string[]; repeat: number; clips: TenantClip[]; test_at: string | null };
   labels: { organisation: LabelOverrides | null; location: LabelOverrides | null };
   counters: { id: string; name: string; number: number }[];
   calling: Calling[]; next: Next[]; columns: Column[]; pipelines: Pipeline[];
-  cursor: number; calls: (VoiceCall & { counter_name: string })[];
+  cursor: number; calls: (VoiceCall & { counter_name: string; token: string })[];
 }
 type Feed = { paired: false } | PairedFeed;
+/** Tokens in each pipeline's ready (last) stage, keyed by pipeline and token. */
+function readyTokens(f: PairedFeed): { list: { key: string; token: string; stage: string; pipeline: string }[] } {
+  return { list: f.pipelines.flatMap((p) => p.stages.filter((st) => st.is_done)
+    .flatMap((st) => st.tokens.map((tok) => ({ key: `${p.id}|${tok}`, token: tok, stage: st.name, pipeline: p.name })))) };
+}
+
+/** The latest call, shown as a full-screen announcement for FLASH_MS (D-0102). */
+export interface Announce { token: string; counter_id: string; counter_name: string; at: number; /** Shown above the token; a call says "Now calling". */ label?: string }
 type View = { kind: "loading" } | { kind: "code"; code: string; until: number } | { kind: "paired"; feed: PairedFeed } | { kind: "error"; message: string };
 
 const KEY = "qd_tv_device";
@@ -83,12 +94,14 @@ export function TvScreen() {
   const [offline, setOffline] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [flashUntil, setFlashUntil] = useState(0);
+  const [announce, setAnnounce] = useState<Announce | null>(null);
   const [skew, setSkew] = useState(0);
   const [, setTick] = useState(0);
   const device = useRef("");
   const cursor = useRef<number | null>(null);
   const gap = useRef(true);
   const lastCall = useRef<string | null>(null);
+  const readySeen = useRef<Set<string> | null>(null);
   const lastCallAt = useRef<number | null>(null);
   const soundNeedsTap = useRef(false);
   const stale = useNewVersion(process.env.NEXT_PUBLIC_COMMIT_SHA ?? "local");
@@ -107,11 +120,22 @@ export function TvScreen() {
 
   const apply = useCallback((f: PairedFeed) => {
     setSkew(Date.parse(f.now) - stamp());
+    // A token newly in a pipeline's ready stage is announced like a call (D-0103); after a
+    // gap the baseline resets without announcing (no replay).
+    const ready = readyTokens(f);
+    const fresh = readySeen.current && !gap.current ? ready.list.filter((r) => !readySeen.current!.has(r.key)) : [];
+    readySeen.current = new Set(ready.list.map((r) => r.key));
+    const newest = fresh[fresh.length - 1];
+    if (newest) setAnnounce({ token: newest.token, counter_id: "", counter_name: newest.stage, label: newest.pipeline, at: stamp() });
     // Voice: only calls after the cursor, and nothing after a gap.
     const t = takeCalls(cursor.current, gap.current, f);
     cursor.current = t.cursor;
     gap.current = false;
     speak(f, t.play);
+    // The newest new call is announced on screen too, with or without sound (no replay after a gap).
+    const latest = t.play[t.play.length - 1];
+    const shown = latest ? f.calls.find((c) => c.seq === latest.seq) : undefined;
+    if (shown) setAnnounce({ token: shown.token, counter_id: shown.counter_id, counter_name: shown.counter_name, at: stamp() });
     // Test voice from the display preview, when the request is under a minute old.
     if (f.voice.test_at && f.voice.test_at !== lastTest.current) {
       const fresh = Date.parse(f.now) - Date.parse(f.voice.test_at) < 60_000;
@@ -191,12 +215,12 @@ export function TvScreen() {
     const id = window.setInterval(() => {
       const ok = tvMayReload({
         stale, online: navigator.onLine && !offline, speaking: queue.current?.busy ?? false,
-        flashing: flashUntil > stamp(), lastCallAt: lastCallAt.current, now: stamp(), soundNeedsTap: soundNeedsTap.current,
+        flashing: flashUntil > stamp() || (announce !== null && stamp() - announce.at < FLASH_MS), lastCallAt: lastCallAt.current, now: stamp(), soundNeedsTap: soundNeedsTap.current,
       });
       if (ok) window.location.reload();
     }, 1_000);
     return () => window.clearInterval(id);
-  }, [stale, offline, flashUntil]);
+  }, [stale, offline, flashUntil, announce]);
 
   // The public "changed" ping on this TV's own channel: kinds only, then a re-read.
   const tvTopic = view.kind === "paired" ? view.feed.tv_topic : null;
@@ -248,7 +272,7 @@ export function TvScreen() {
     );
   }
   return (
-    <TvBoard feed={view.feed} offline={offline} flash={flashUntil > stamp()} now={stamp() + skew}
+    <TvBoard feed={view.feed} offline={offline} flash={flashUntil > stamp()} now={stamp() + skew} announce={announce} clock={stamp()}
       soundOn={soundOn} onUnlock={() => {
         setSoundOn(true);
         // A short silent play inside the tap unlocks audio for the page.
@@ -258,18 +282,34 @@ export function TvScreen() {
   );
 }
 
-export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock }: {
+export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, announce = null, clock }: {
   feed: PairedFeed; offline: boolean; flash: boolean; now: number; soundOn: boolean; onUnlock: () => void;
+  /** The latest call and the local time it arrived (TV only; the preview passes none). */
+  announce?: Announce | null; clock?: number;
 }) {
   const t = useMemo(() => createT(resolveLabels(f.labels.organisation, f.labels.location)), [f.labels]);
   const returning = t("{Returning}");
   const head = f.calling[0];
   const pipelines = f.pipelines.map((p) => ({ ...p, stages: f.hide_first_stage ? p.stages.slice(1) : p.stages }));
   const strip = f.layout !== "pipeline_board" && pipelines.length > 0;
+  const logo = logoUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", f.logo_path);
+  const local = clock ?? now;
+  const fresh = announce !== null && local - announce.at < FLASH_MS ? announce : null;
+  // The two-up layout and the pipeline board show each new call as a full-screen announcement;
+  // the calls layouts already show the call large and outline it (ux-spec 10.9).
+  const overlay = fresh && (f.layout === "columns_per_counter" || f.layout === "pipeline_board") ? fresh : null;
+  const nowLine = nowCallingLine(f.voice.languages);
   return (
     <main className="qd-tvs" data-testid="tv">
-      <header className="qd-tvs__head">
-        <span className="qd-tvs__place">{f.organisation_name} · {f.location_name}</span>
+      <header className="qd-tvs__head qd-tvs__head--brand">
+        {logo ? (
+          // eslint-disable-next-line @next/next/no-img-element -- the location's public logo, shown as uploaded
+          <img src={logo} alt="" className="qd-tvs__logo" data-testid="tv-logo" />
+        ) : null}
+        <span className="qd-tvs__brand">
+          <span className="qd-tvs__brand-name">{f.organisation_name}</span>
+          <span className="qd-tvs__brand-place">{f.location_name}</span>
+        </span>
         {offline ? <span className="qd-tvs__offline" role="status">Reconnecting…</span> : null}
         <span className="qd-tvs__clock">{formatTimeOf(new Date(now), f.time_zone, f.time_format)}</span>
       </header>
@@ -277,58 +317,48 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock }: {
       {f.layout === "pipeline_board" ? (
         <div className="qd-tvs__body flex-col">
           {pipelines.map((p) => (
-            <section key={p.id} className="qd-tvs__board">
-              {p.stages.map((s) => (
-                <div key={s.position} className="qd-tvs__board-col">
-                  <span className="qd-tvs__label">{p.name} · {s.name}</span>
-                  <div className="qd-tvs__board-tokens">
-                    {s.tokens.map((x) => <span key={x} className={`qd-tvs__ptok${s.is_done ? " qd-tvs__ptok--ready" : ""}`}>{x}</span>)}
+            <section key={p.id} className="qd-tvs__stages" data-testid="tv-stages">
+              {pipelines.length > 1 ? <span className="qd-tvs__stages-name">{p.name}</span> : null}
+              <div className="qd-tvs__stages-row">
+                {p.stages.map((s) => (
+                  <div key={s.position} className={`qd-tvs__half${s.is_done ? " qd-tvs__half--ready" : ""}`}>
+                    <div className="qd-tvs__half-head">
+                      <span className={s.is_done ? "qd-tvs__half-name" : "qd-tvs__stage-name"}>{s.name}</span>
+                      <span className="qd-tvs__label figures">{s.tokens.length}</span>
+                    </div>
+                    <div className="qd-tvs__stage-tokens">
+                      {s.tokens.slice(0, 12).map((x) => (
+                        <span key={x} className={`qd-tvs__stage-tok${s.is_done ? " qd-tvs__ptok--ready" : ""}${s.is_done && fresh?.token === x ? " qd-tvs__token--new" : ""}`}>{x}</span>
+                      ))}
+                    </div>
+                    {s.tokens.length > 12 ? <span className="qd-tvs__label">+{s.tokens.length - 12}</span> : null}
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </section>
           ))}
         </div>
       ) : f.layout === "columns_per_counter" ? (
-        <div className="qd-tvs__body">
-          <div className="qd-tvs__cols">
-            {f.columns.map((c) => (
-              <section key={c.counter_id} className="qd-tvs__col">
-                <span className="qd-tvs__col-name">{c.counter_name}</span>
-                {c.provider_name ? <span className="qd-tvs__label">{c.provider_name}</span> : null}
-                <span className="qd-tvs__col-token">{c.current?.token ?? "—"}</span>
-                {c.current && c.current.recall > 0 ? <span className="qd-tvs__label">Recall {c.current.recall}</span> : null}
-                {c.current?.masked ? <span className="qd-tvs__masked">{c.current.masked}</span> : null}
-                <span className="qd-tvs__label mt-[1vw]">Next</span>
-                {c.next.map((n) => (
-                  <div key={n.token} className="qd-tvs__row">
-                    <span className="qd-tvs__row-token">{n.token}</span>
-                    <span className="qd-tvs__row-dest">{[n.masked, n.returning ? returning : null].filter(Boolean).join(" · ")}</span>
-                  </div>
-                ))}
-              </section>
-            ))}
-          </div>
-        </div>
+        <SideBySide columns={f.columns} nowLine={nowLine} returning={returning} fresh={fresh} elapsed={local} />
       ) : f.layout === "calls_only" ? (
         <div className="qd-tvs__body">
           <section className="qd-tvs__now qd-tvs__now--full">
             {f.calling.slice(0, 3).map((c, i) => (
               <div key={`${c.token}-${c.counter_id}`} className="flex flex-col items-center gap-2">
-                {i === 0 ? <span className="qd-tvs__label">{nowCallingLine(f.voice.languages)}</span> : <span className="qd-tvs__label">&nbsp;</span>}
+                {i === 0 ? <span className="qd-tvs__label">{nowLine}</span> : <span className="qd-tvs__label">&nbsp;</span>}
                 <span className={`qd-tvs__token${i === 0 && flash ? " qd-tvs__token--new" : ""}`}>{c.token}</span>
                 {c.masked ? <span className="qd-tvs__masked">{c.masked}</span> : null}
                 <span className="qd-tvs__dest">{c.counter_name}</span>
                 {c.recall > 0 ? <span className="qd-tvs__label">Recall {c.recall}</span> : null}
               </div>
             ))}
-            {f.calling.length === 0 ? <span className="qd-tvs__label">{nowCallingLine(f.voice.languages)}: —</span> : null}
+            {f.calling.length === 0 ? <span className="qd-tvs__label">{nowLine}: —</span> : null}
           </section>
         </div>
       ) : (
         <div className="qd-tvs__body">
           <section className="qd-tvs__now" aria-live="polite">
-            <span className="qd-tvs__label">{nowCallingLine(f.voice.languages)}</span>
+            <span className="qd-tvs__label">{nowLine}</span>
             <span className={`qd-tvs__token${flash ? " qd-tvs__token--new" : ""}`} data-testid="tv-token">{head?.token ?? "—"}</span>
             {head?.masked ? <span className="qd-tvs__masked">{head.masked}</span> : null}
             {head ? <span className="qd-tvs__dest">{head.counter_name}</span> : null}
@@ -361,7 +391,81 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock }: {
         </footer>
       ) : null}
 
+      {f.announcement ? <Ticker text={f.announcement} /> : null}
+
+      {overlay ? (
+        <div className="qd-tvs__call" role="alert" data-testid="tv-call">
+          <div className="qd-tvs__call-box">
+            <span className="qd-tvs__label">{overlay.label ?? nowLine}</span>
+            <span className="qd-tvs__call-token">{overlay.token}</span>
+            <span className="qd-tvs__call-dest">{overlay.counter_name}</span>
+          </div>
+        </div>
+      ) : null}
+
       {!soundOn ? <button type="button" className="qd-tvs__unlock" onClick={onUnlock}>Tap once to turn on sound</button> : null}
     </main>
+  );
+}
+
+/**
+ * Two counters side by side (D-0102): counter name, who serves there, the token being
+ * served and the next four. With more than two counters it pages through them in pairs;
+ * a page with a fresh call is held while the call is announced.
+ */
+function SideBySide({ columns, nowLine, returning, fresh, elapsed }: {
+  columns: Column[]; nowLine: string; returning: string; fresh: Announce | null; elapsed: number;
+}) {
+  const pages = pairPages(columns);
+  const pinned = fresh ? pages.findIndex((p) => p.some((c) => c.counter_id === fresh.counter_id)) : null;
+  const page = pageAt(pages.length, elapsed, pinned === -1 ? null : pinned);
+  const shown = pages[page] ?? [];
+  return (
+    <div className="qd-tvs__body qd-tvs__duo" data-testid="tv-duo">
+      {shown.length === 0 ? <div className="qd-tvs__centre"><span className="qd-tvs__label">{nowLine}: —</span></div> : null}
+      {shown.map((c) => {
+        const isNew = fresh?.counter_id === c.counter_id;
+        return (
+          <section key={c.counter_id} className="qd-tvs__half">
+            <div className="qd-tvs__half-head">
+              <span className="qd-tvs__half-name">{c.counter_name}</span>
+              {c.provider_name ? <span className="qd-tvs__half-who">{c.provider_name}</span> : null}
+            </div>
+            <span className="qd-tvs__label">{nowLine}</span>
+            <span className={`qd-tvs__half-token${isNew ? " qd-tvs__token--new" : ""}`}>{c.current?.token ?? "—"}</span>
+            {c.current && c.current.recall > 0 ? <span className="qd-tvs__label">Recall {c.current.recall}</span> : null}
+            {c.current?.masked ? <span className="qd-tvs__masked">{c.current.masked}</span> : null}
+            <span className="qd-tvs__label qd-tvs__half-next">Next</span>
+            <ol className="qd-tvs__half-list">
+              {c.next.slice(0, 4).map((n) => (
+                <li key={n.token} className="qd-tvs__half-row">
+                  <span className="qd-tvs__row-token">{n.token}</span>
+                  <span className="qd-tvs__row-dest">{[n.masked, n.returning ? returning : null].filter(Boolean).join(" · ")}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        );
+      })}
+      {pages.length > 1 ? <span className="qd-tvs__pages figures">{page + 1} / {pages.length}</span> : null}
+    </div>
+  );
+}
+
+/** The display's announcement line along the bottom: still when it fits, scrolling slowly when it does not. */
+function Ticker({ text }: { text: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLSpanElement>(null);
+  const [scroll, setScroll] = useState(false);
+  useEffect(() => {
+    const measure = () => setScroll(!!box.current && !!line.current && line.current.scrollWidth > box.current.clientWidth);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [text]);
+  return (
+    <div ref={box} className="qd-tvs__ticker" data-testid="tv-ticker">
+      <span ref={line} className={`qd-tvs__ticker-text${scroll ? " qd-tvs__ticker-text--scroll" : ""}`}>{text}</span>
+    </div>
   );
 }

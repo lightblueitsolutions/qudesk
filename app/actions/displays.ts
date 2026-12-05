@@ -72,3 +72,38 @@ export async function deleteClipAction(clipId: string): Promise<Result<{ ok: tru
   revalidatePath("/settings/displays");
   return { ok: true, data: { ok: true } };
 }
+
+const LOGO_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+const LOGO_MAX_BYTES = 500 * 1024; // the "brand" bucket allows 512 KB
+
+/** Uploads a location's logo for its TVs (D-0102), replacing the old file. */
+export async function uploadLocationLogoAction(f: FormData): Promise<Result<{ path: string }>> {
+  const shell = await loadShell();
+  if (shell.kind !== "tenant") return fail("forbidden");
+  const locationId = String(f.get("location_id") ?? "");
+  const file = f.get("file");
+  if (!uuid.safeParse(locationId).success) return fail("not_found");
+  if (!(file instanceof File) || file.size === 0) return fail("invalid_value");
+  if (file.size > LOGO_MAX_BYTES) return fail("logo_too_large");
+  const ext = LOGO_TYPES[file.type];
+  if (!ext) return fail("invalid_logo_type");
+  const path = `${shell.ctx.organisation.id}/${crypto.randomUUID()}.${ext}`;
+  const db = await supabaseServer();
+  const up = await db.storage.from("brand").upload(path, file, { contentType: file.type, upsert: false, cacheControl: "31536000" });
+  if (up.error) return fail("upload_failed");
+  const r = await rpc<{ replaced_path: string | null }>("save_location_logo", { p_client_event_id: crypto.randomUUID(), p_location_id: locationId, p_storage_path: path });
+  if (!r.ok) { await db.storage.from("brand").remove([path]); return fail(r.code); }
+  if (r.data.replaced_path) await db.storage.from("brand").remove([r.data.replaced_path]);
+  revalidatePath("/settings", "layout");
+  return { ok: true, data: { path } };
+}
+
+/** Removes a location's logo; its TVs show the name only. */
+export async function removeLocationLogoAction(locationId: string): Promise<Result<{ ok: true }>> {
+  if (!uuid.safeParse(locationId).success) return fail("not_found");
+  const r = await rpc<{ replaced_path: string | null }>("save_location_logo", { p_client_event_id: crypto.randomUUID(), p_location_id: locationId, p_storage_path: null });
+  if (!r.ok) return fail(r.code);
+  if (r.data.replaced_path) await (await supabaseServer()).storage.from("brand").remove([r.data.replaced_path]);
+  revalidatePath("/settings", "layout");
+  return { ok: true, data: { ok: true } };
+}

@@ -89,6 +89,8 @@ This list is **final**. There are 67 numbered customisations: 56 are settings a 
 | Masked names on TV | Off | Display |
 | Voice repeat count | 1 | Display |
 | Voice languages per display | All visitor languages that are on | Display |
+| TV announcement line, up to 140 characters (D-0102) | None | Display |
+| Logo per location for its TVs (D-0102) | None | Branch |
 | Auto print token | On | Counter |
 | Day-start hour | 04:00 | Branch |
 | Time zone | Organisation default (Asia/Kolkata for India) | Branch |

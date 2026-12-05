@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, type Org } from "./helpers";
+import { asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, type Org, useNoonZone } from "./helpers";
 
 let org: Org;
 let desk: string;
@@ -28,6 +28,7 @@ beforeAll(async () => {
   desk = await makeUser(org, "front_desk");
   manager = await makeUser(org, "branch_manager");
   const c = await db();
+  await useNoonZone(org.locationId);
   const today = (await c.query(`select private.business_date($1)::text d`, [org.locationId])).rows[0].d;
   deskCounter = (await call<{ id: string }>(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Reception", type: "front_desk" }])).id;
   const c1 = (await call<{ id: string }>(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Desk 1", type: "service" }])).id;

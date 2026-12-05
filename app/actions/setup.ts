@@ -25,7 +25,7 @@ const cidOf = (f: FormData) => {
 const str = (f: FormData, k: string) => (typeof f.get(k) === "string" ? String(f.get(k)).trim() : "");
 const failed = (code: string) => failWith(code);
 
-type FieldKind = "text" | "int" | "bool" | "uuid" | "uuids" | "languages" | "time" | "date" | "cap" | "block" | "enum";
+type FieldKind = "text" | "note" | "int" | "bool" | "uuid" | "uuids" | "languages" | "time" | "date" | "cap" | "block" | "enum";
 interface RecordSpec {
   save: string;
   remove?: string;
@@ -48,7 +48,7 @@ const SPECS = {
   },
   display: {
     save: "save_display", remove: "delete_display", idArg: "p_display_id", byLocation: true, path: "/settings/displays",
-    fields: { name: "text", layout: { kind: "enum", options: ["calls_next_five", "columns_per_counter", "calls_only", "pipeline_board"] }, privacy: { kind: "enum", options: ["tokens_only", "masked_names"] }, voice_repeat: "int", hide_first_stage: "bool", counter_ids: "uuids", voice_languages: "languages" },
+    fields: { name: "text", layout: { kind: "enum", options: ["calls_next_five", "columns_per_counter", "calls_only", "pipeline_board"] }, privacy: { kind: "enum", options: ["tokens_only", "masked_names"] }, voice_repeat: "int", hide_first_stage: "bool", counter_ids: "uuids", voice_languages: "languages", announcement: "note" },
   },
   booking_link: { save: "save_booking_link", remove: "delete_booking_link", idArg: "p_link_id", byLocation: true, path: "/settings/booking-links", fields: { label: "text", provider_id: "uuid", active: "bool" } },
   tag: { save: "save_tag", remove: "delete_tag", idArg: "p_tag_id", byLocation: false, path: "/settings/tags", fields: { name: "text", colour: { kind: "enum", options: ["red", "amber", "blue", "green", "violet", "teal", "brown", "grey"] } } },
@@ -65,6 +65,7 @@ export type RecordKind = keyof typeof SPECS;
 
 const SCHEMA: Record<FieldKind, z.ZodType> = {
   text: z.string().max(120),
+  note: z.string().max(140),
   int: z.union([z.literal(""), z.string().regex(/^\d{1,4}$/)]),
   bool: z.boolean(),
   uuid: z.union([z.literal(""), uuid]),
