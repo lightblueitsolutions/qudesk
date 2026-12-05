@@ -1,0 +1,85 @@
+name: Voice clips
+
+# Builds the built-in TV voice clips (03 §12) with a local neural voice and uploads them to
+# the public "voice" bucket under system/<language>/. Run by hand, or when the clip script
+# changes. Uses only free, local tools; no visitor data is involved.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/voice/**", ".github/workflows/voice-clips.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-clips
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and upload clips
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: en
+            voice: en/en_US/lessac/medium/en_US-lessac-medium
+          - language: ml
+            voice: ml/ml_IN/meera/medium/ml_IN-meera-medium
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Piper and ffmpeg
+        run: |
+          python -m pip install --quiet piper-tts==1.2.0
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Download the voice
+        run: |
+          mkdir -p model
+          base="https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/${{ matrix.voice }}"
+          curl -fsSL -o model/voice.onnx "$base.onnx"
+          curl -fsSL -o model/voice.onnx.json "$base.onnx.json"
+      - name: Generate clips
+        run: python3 -I scripts/voice/clips.py out ${{ matrix.language }} model/voice.onnx
+      - name: Upload a review sample
+        uses: actions/upload-artifact@v4
+        with:
+          name: voice-sample-${{ matrix.language }}
+          path: |
+            out/${{ matrix.language }}/phrase/*.mp3
+            out/${{ matrix.language }}/n/1.mp3
+            out/${{ matrix.language }}/n/2.mp3
+            out/${{ matrix.language }}/n/7.mp3
+            out/${{ matrix.language }}/n/12.mp3
+            out/${{ matrix.language }}/n/23.mp3
+            out/${{ matrix.language }}/n/40.mp3
+            out/${{ matrix.language }}/n/99.mp3
+            out/${{ matrix.language }}/n/105.mp3
+            out/${{ matrix.language }}/n/250.mp3
+            out/${{ matrix.language }}/n/512.mp3
+            out/${{ matrix.language }}/n/999.mp3
+            out/${{ matrix.language }}/letter/d.mp3
+            out/${{ matrix.language }}/letter/p.mp3
+            out/${{ matrix.language }}/letter/a.mp3
+      - name: Upload to Storage
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          set -euo pipefail
+          keys=$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/api-keys?reveal=true")
+          key=$(echo "$keys" | jq -r '[.[] | select(.type == "secret" or .name == "service_role")][0].api_key')
+          if [ -z "$key" ] || [ "$key" = "null" ]; then echo "No server key returned"; exit 1; fi
+          echo "::add-mask::$key"
+          url="https://$SUPABASE_PROJECT_REF.supabase.co"
+          cd out
+          find "${{ matrix.language }}" -name '*.mp3' -print0 | xargs -0 -P 16 -I{} sh -c '
+            curl -fsS -o /dev/null -X POST "$0/storage/v1/object/voice/system/{}" \
+              -H "Authorization: Bearer $1" -H "apikey: $1" -H "x-upsert: true" -H "Content-Type: audio/mpeg" \
+              -H "Cache-Control: max-age=86400" --data-binary @"{}"' "$url" "$key"
+          echo "Uploaded $(find "${{ matrix.language }}" -name '*.mp3' | wc -l) clips"

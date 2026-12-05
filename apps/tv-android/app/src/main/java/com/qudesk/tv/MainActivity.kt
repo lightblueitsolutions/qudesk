@@ -1,0 +1,84 @@
+package com.qudesk.tv
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.KeyEvent
+import android.view.View
+import android.view.WindowManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+
+/**
+ * The QuDesk TV wrapper (06 §8): opens the /tv page full screen, keeps the screen on, plays
+ * sound without a tap, and reloads when the network returns. It has no logic of its own;
+ * the page holds the pairing and the board.
+ */
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private val main = Handler(Looper.getMainLooper())
+    private var failed = false
+    private val retry = Runnable { web.loadUrl(BuildConfig.TV_URL) }
+
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(n: Network) {
+            main.post { if (failed) { failed = false; web.loadUrl(BuildConfig.TV_URL) } }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        web = WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true // the device secret lives in local storage
+        web.settings.mediaPlaybackRequiresUserGesture = false // voice plays without a tap
+        web.isFocusable = false
+        web.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) {
+                    failed = true
+                    main.removeCallbacks(retry)
+                    main.postDelayed(retry, 10_000)
+                }
+            }
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                // Stay on QuDesk: other links never open on the TV.
+                return request.url.host != android.net.Uri.parse(BuildConfig.TV_URL).host
+            }
+        }
+        setContentView(web)
+        hideSystemUi()
+        web.loadUrl(BuildConfig.TV_URL)
+        getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hideSystemUi() {
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemUi()
+    }
+
+    // The remote's Back button does nothing, so a tap cannot leave the board by accident.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean =
+        if (keyCode == KeyEvent.KEYCODE_BACK) true else super.onKeyDown(keyCode, event)
+
+    override fun onDestroy() {
+        getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(network)
+        main.removeCallbacks(retry)
+        web.destroy()
+        super.onDestroy()
+    }
+}

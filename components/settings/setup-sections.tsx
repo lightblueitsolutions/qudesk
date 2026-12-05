@@ -3,13 +3,14 @@ import type { ShellContext } from "@/lib/context/types";
 import { createT, type T } from "@/lib/labels/format";
 import { listLocations } from "@/lib/server/queries";
 import {
-  counterStaff, listBookingLinks, listCounters, listDisplays, listHalls, listPipelines, listProviders, listTags, locationUsers,
+  counterStaff, listBookingLinks, listCounters, listDisplays, listVoiceClips, listHalls, listPipelines, listProviders, listTags, locationUsers,
 } from "@/lib/server/setup-queries";
 import { supabaseServer } from "@/lib/supabase/server";
 import { Field, TextInput } from "@/components/ui/field";
 import { Badge, Panel, Table, Td } from "@/components/ui/panel";
 import { CheckList, Select, Toggle } from "./fields";
 import { CopyLink, PairDisplay } from "./setup-client";
+import { DisplayPreview, VoiceClips } from "./display-tools";
 import { RecordSheet } from "./record-sheet";
 
 /**
@@ -232,7 +233,15 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
   const loc = ctx.currentLocation;
   if (!loc) return <NoLocation ctx={ctx} />;
   const t = createT(ctx.labels);
-  const [{ rows, counters: bound }, counters] = await Promise.all([listDisplays(loc.id), listCounters(loc.id)]);
+  const [{ rows, counters: bound }, counters, clips] = await Promise.all([listDisplays(loc.id), listCounters(loc.id), listVoiceClips()]);
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const LANGS: Record<string, string> = { en: "English", ml: "Malayalam" };
+  const voiceWords = (d: (typeof rows)[number]) => (d.voice_languages?.length ? d.voice_languages : ["en", "ml"]).map((l) => LANGS[l] ?? l).join(", ");
+  const clipKeys = [
+    { id: "phrase/token_number", label: t("\"{Token} number\"") }, { id: "phrase/please_go_to", label: "\"please go to\"" },
+    { id: "phrase/recall", label: "\"Recall\"" }, { id: "phrase/counter", label: t("\"{Counter}\" (before a number)") },
+    ...["d", "p"].map((x) => ({ id: `letter/${x}`, label: `Letter ${x.toUpperCase()}` })),
+  ];
   const counterOpts = counters.map((c) => ({ id: c.id, label: c.name }));
   const counterName = new Map(counters.map((c) => [c.id, c.name]));
   const save = saveRecordAction.bind(null, "display");
@@ -254,9 +263,13 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
       <Field label="Voice repeat"><TextInput name="voice_repeat" type="number" min={1} max={3} defaultValue={d?.voice_repeat ?? 1} className="figures w-20" /></Field>
       <Toggle name="hide_first_stage" checked={d?.hide_first_stage ?? false} label={t("Hide the first stage column ({counter_type.pipeline} board)")} />
       <Field label={t("{Counter_plural} shown")}><CheckList name="counter_ids" options={counterOpts} checked={d ? bound.get(d.id) ?? [] : []} empty={t("Add {counter_plural} first.")} /></Field>
+      <Field label="Voice languages" help={t("None ticked: every {person} language that is on.")}>
+        <CheckList name="voice_languages" options={Object.entries(LANGS).map(([id, label]) => ({ id, label }))} checked={d?.voice_languages ?? []} />
+      </Field>
     </>
   );
   return (
+    <>
     <Panel title={t("{Counter_type.display_plural}")} meta={meta(ctx)} bodyClassName=""
       actions={<RecordSheet title={t("Add {counter_type.display}")} triggerLabel={t("Add {counter_type.display}")} triggerClass="qd-btn qd-btn--primary qd-btn--sm" locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
       <p className="border-b border-line px-4 py-3 text-table text-ink-2">Open <span className="figures">/tv</span> on the TV. It shows a 6-digit code; enter it with Pair below.</p>
@@ -270,6 +283,9 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
             <Td className="text-ink-2">{d.privacy === "masked_names" ? "Masked names" : t("{Token} numbers only")}</Td>
             <Td className="text-right">
               <div className="flex justify-end gap-2">
+                <DisplayPreview id={d.id} name={d.name} paired={Boolean(d.paired_at)} lastHeartbeat={d.last_heartbeat_at}
+                  counters={(bound.get(d.id) ?? []).map((c) => counterName.get(c)).filter(Boolean).join(", ")} layout={layoutWord(d.layout)}
+                  privacy={d.privacy === "masked_names" ? "Masked names" : t("{Token} numbers only")} languages={`${voiceWords(d)} · ${d.voice_repeat}×`} />
                 <PairDisplay id={d.id} paired={Boolean(d.paired_at)} name={d.name} />
                 <RecordSheet title={d.name} triggerLabel="Edit" id={d.id} locationId={loc.id} save={save} remove={remove}>{fields(d)}</RecordSheet>
               </div>
@@ -278,6 +294,11 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
         ))}
       </Table>
     </Panel>
+    <Panel title="Voice recordings" meta="Your own clips replace the built-in voice" bodyClassName="">
+      <VoiceClips counters={counters.map((c) => ({ id: c.id, name: c.name }))} labels={{ language: LANGS, keys: clipKeys }}
+        clips={clips.map((c) => ({ id: c.id, language: c.language, clip_key: c.clip_key, url: `${base}/storage/v1/object/public/voice/${c.storage_path}` }))} />
+    </Panel>
+    </>
   );
 }
 

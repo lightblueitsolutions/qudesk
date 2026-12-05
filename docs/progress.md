@@ -107,3 +107,19 @@ Checks are covered by `supabase/tests/arrival.test.ts` and `lib/derivations/esti
 
 **Result.** Checks covered by `supabase/tests/onward.test.ts` (14 tests); earlier phases' DB tests still pass (150 in all). Decisions D-0058 to D-0064.
 
+## Phase 7: Displays and voice
+
+**Plan**
+
+| Slice | Delivers | Acceptance check |
+| --- | --- | --- |
+| Database | Full TV feed (calls, next five, per-counter columns, pipeline boards, masked names opt-in, voice calls of the last 20 s with sequence numbers), public "changed" ping per TV, display preview, test voice, voice clip records and Storage policies, display health read, offline alert job (pg_cron) | Unpairing blanks the TV at its next read; offline alert once after 5 minutes |
+| Voice | Clip keys and playlists per language (verb-last order for Malayalam), repeat count, queued playback, no-replay cursor | English then Malayalam with no overlap when two calls arrive together; no missed call replayed |
+| TV page | Three layouts plus the pipeline board, pipeline strip with hideable first column, new-call outline for 6 s, "Reconnecting…", sound unlock, clock from the server time | Recovers within 30 s (re-read every 3 s while offline, on the network event, and on the ping) |
+| Health | Health chip on every bound counter's top bar; Settings preview with heartbeat, Test voice, voice languages per TV, the organisation's own recordings | Chip says "TV offline 5 min" |
+| Clips and app | "Voice clips" workflow (Piper, uploads to Storage, review sample artifact); Android TV wrapper and "TV app" workflow | |
+
+**Result.** Checks covered by `supabase/tests/displays.test.ts` (10 tests), `lib/tv/voice.test.ts` and `lib/derivations/display.test.ts`; all 160 database tests pass. The live sound check needs a TV on the preview with clips uploaded; the clip job runs after merge. Decisions D-0065 to D-0073.
+
+**Owner next:** the native Malayalam speaker listens to the review sample from the "Voice clips" run; the APK signing key (secrets `TV_KEYSTORE_BASE64`, `TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS`, `TV_KEY_PASSWORD`) for a signed APK.
+

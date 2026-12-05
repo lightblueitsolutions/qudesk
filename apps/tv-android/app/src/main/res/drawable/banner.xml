@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 320 x 180 launcher banner: a plain dark tile with a light bar, no artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#0B111A" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#F2C14E" android:pathData="M40,80h240v20h-240z" />
+</vector>

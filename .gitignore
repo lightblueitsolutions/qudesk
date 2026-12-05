@@ -51,3 +51,11 @@ supabase/.temp
 /test-results/
 /playwright-report/
 /tests/e2e/.auth/
+
+# Android TV wrapper build output and signing keys
+/apps/tv-android/.gradle/
+/apps/tv-android/build/
+/apps/tv-android/app/build/
+/apps/tv-android/local.properties
+*.jks
+*.keystore

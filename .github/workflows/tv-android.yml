@@ -1,0 +1,46 @@
+name: TV app
+
+# Builds the Android TV wrapper APK (06 §8). Signed only when the owner's key is in the
+# repository secrets; otherwise a debug build for testing.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["apps/tv-android/**", ".github/workflows/tv-android.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/tv-android/**", ".github/workflows/tv-android.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_KEY: ${{ secrets.TV_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Debug APK
+        run: gradle -p apps/tv-android assembleDebug --no-daemon -PtvUrl="${{ vars.TV_URL || 'https://qudesk.vercel.app/tv' }}"
+      - name: Signed release APK
+        if: ${{ env.HAS_KEY == 'true' }}
+        env:
+          TV_KEYSTORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
+          TV_KEY_ALIAS: ${{ secrets.TV_KEY_ALIAS }}
+          TV_KEY_PASSWORD: ${{ secrets.TV_KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.TV_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/tv.jks"
+          TV_KEYSTORE_PATH="$RUNNER_TEMP/tv.jks" gradle -p apps/tv-android assembleRelease --no-daemon -PtvUrl="${{ vars.TV_URL || 'https://qudesk.vercel.app/tv' }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qudesk-tv-apk
+          path: apps/tv-android/app/build/outputs/apk/**/*.apk

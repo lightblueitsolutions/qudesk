@@ -1,0 +1,39 @@
+/* TV display (ux-spec 10.9, template G): always dark, 16:9, vw-based sizes, no cursor. */
+@layer components {
+  .qd-tvs { position: fixed; inset: 0; display: flex; flex-direction: column; background: #0B111A; color: #FFFFFF; cursor: none; overflow: hidden; font-family: var(--font-sans); user-select: none; }
+  .qd-tvs__head { height: 3.75vw; min-height: 48px; display: flex; align-items: center; gap: 1.5vw; padding: 0 1.5vw; background: #0E1622; border-bottom: 1px solid #1F2A38; }
+  .qd-tvs__place { flex: 1; line-height: 1.25; font-weight: 600; font-size: 2vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qd-tvs__clock { font-family: var(--font-sans); font-weight: 500; font-size: 1.9vw; color: #C7D1DD; font-variant-numeric: tabular-nums; }
+  .qd-tvs__offline { font-size: 1.2vw; color: #C8372D; }
+  .qd-tvs__body { flex: 1; min-height: 0; display: flex; }
+  .qd-tvs__now { width: 56%; padding: 28px; display: flex; flex-direction: column; justify-content: center; gap: 1vw; }
+  .qd-tvs__now--full { width: 100%; flex-direction: row; justify-content: space-around; align-items: center; }
+  .qd-tvs__label { font-size: 1.4vw; color: #8C9BAE; text-transform: none; letter-spacing: normal; font-weight: 400; }
+  .qd-tvs__token { font-family: var(--font-sans); font-weight: 600; font-size: clamp(96px, 14vw, 190px); line-height: 1; letter-spacing: -0.05em; align-self: flex-start; padding: 0 0.6vw; margin-left: -0.6vw; outline: 2px solid transparent; outline-offset: 0.6vw; border-radius: 4px; font-variant-numeric: tabular-nums; }
+  .qd-tvs__token--new { outline-color: #F2C14E; }
+  .qd-tvs__dest { font-weight: 600; font-size: 3vw; color: #F2C14E; letter-spacing: normal; }
+  .qd-tvs__masked { font-size: 1.6vw; color: #C7D1DD; }
+  .qd-tvs__next { width: 44%; border-left: 1px solid #1F2A38; padding: 28px; display: flex; flex-direction: column; }
+  .qd-tvs__row { height: 3vw; min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 1vw; border-bottom: 1px solid #1F2A38; }
+  .qd-tvs__row-token { font-family: var(--font-sans); font-weight: 600; font-size: 2.8vw; font-variant-numeric: tabular-nums; }
+  .qd-tvs__row-dest { font-weight: 500; font-size: 1.6vw; color: #C7D1DD; text-align: right; }
+  .qd-tvs__cols { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .qd-tvs__col { border-left: 1px solid #1F2A38; padding: 1.5vw; display: flex; flex-direction: column; gap: 0.8vw; min-width: 0; }
+  .qd-tvs__col:first-child { border-left: 0; }
+  .qd-tvs__col-name { font-weight: 600; font-size: 1.8vw; color: #F2C14E; }
+  .qd-tvs__col-token { font-family: var(--font-sans); font-weight: 600; font-size: 6vw; line-height: 1; font-variant-numeric: tabular-nums; }
+  .qd-tvs__strip { border-top: 1px solid #1F2A38; padding: 0.8vw 1.5vw; display: flex; flex-direction: column; gap: 0.4vw; }
+  .qd-tvs__pipe { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.6vw 1.4vw; }
+  .qd-tvs__stage { font-size: 1.2vw; color: #8C9BAE; }
+  .qd-tvs__ptok { font-family: var(--font-sans); font-size: 1.8vw; color: #FFFFFF; font-variant-numeric: tabular-nums; }
+  .qd-tvs__ptok--ready { color: #F2C14E; }
+  .qd-tvs__board { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .qd-tvs__board-col { border-left: 1px solid #1F2A38; padding: 1.5vw; display: flex; flex-direction: column; gap: 0.8vw; align-content: start; }
+  .qd-tvs__board-col:first-child { border-left: 0; }
+  .qd-tvs__board-tokens { display: flex; flex-wrap: wrap; gap: 0.8vw 1.6vw; }
+  .qd-tvs__board-tokens .qd-tvs__ptok { font-size: 3vw; }
+  .qd-tvs__unlock { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgb(11 17 26 / 0.72); font-size: 2vw; cursor: pointer; }
+  .qd-tvs__centre { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5vw; text-align: center; padding: 3vw; }
+  .qd-tvs__code { font-family: var(--font-sans); font-weight: 600; font-size: 9vw; letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
+  .qd-tvs__muted { font-size: 1.6vw; color: #8C9BAE; max-width: 60vw; }
+}
