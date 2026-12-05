@@ -21,8 +21,10 @@ export function OrganisationForm({ org, formatLocked, canEdit, labels }: { org: 
   return (
     <form action={(f) => { action(f); setCid(crypto.randomUUID()); }} className="grid grid-cols-1 gap-4 tablet:grid-cols-2">
       <input type="hidden" name="cid" value={cid} />
+<h3 className="text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">Identity</h3>
       <Field label={t("{Organisation} name")}><TextInput name="name" defaultValue={org.name} required maxLength={120} disabled={!canEdit} /></Field>
       <Field label={t("{Organisation} ID")} help="Assigned by the platform; it never changes."><TextInput defaultValue={org.org_number} disabled className="figures" /></Field>
+<h3 className="border-t border-line pt-4 text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">{t("What you call a {location}")}</h3>
       <Field label="Word for a branch" help="Shown everywhere: menus, roles, exports and messages."><TextInput name="location_word" defaultValue={org.location_word} required maxLength={30} disabled={!canEdit} /></Field>
       <Field label="Plural"><TextInput name="location_word_plural" defaultValue={org.location_word_plural} required maxLength={30} disabled={!canEdit} /></Field>
       <Field label="ID format" help={formatLocked ? "Locked because one exists already." : undefined}>
@@ -33,6 +35,7 @@ export function OrganisationForm({ org, formatLocked, canEdit, labels }: { org: 
         </select>
       </Field>
       <Field label="Digits (numbers format)"><TextInput name="location_id_width" type="number" min={2} max={6} defaultValue={org.location_id_width} disabled={!canEdit || formatLocked} /></Field>
+<h3 className="border-t border-line pt-4 text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">Regional defaults</h3>
       <Field label="Country"><TextInput name="default_country" defaultValue={org.default_country} pattern="[A-Z]{2}" maxLength={2} disabled={!canEdit} /></Field>
       <Field label="Phone country code"><TextInput name="default_country_code" defaultValue={org.default_country_code} pattern="\+[1-9][0-9]{0,3}" disabled={!canEdit} className="figures" /></Field>
       <Field label="Time zone">
@@ -53,7 +56,7 @@ export function OrganisationForm({ org, formatLocked, canEdit, labels }: { org: 
       </Field>
       <Field label="Brand colour (optional)" help="A hex colour: a hash sign and six digits or letters A to F."><TextInput name="theme_colour" defaultValue={org.theme_colour ?? ""} pattern="#[0-9a-fA-F]{6}" disabled={!canEdit} className="figures" /></Field>
       {canEdit ? (
-        <div className="flex items-center gap-3 tablet:col-span-2">
+        <div className="flex items-center gap-3 border-t border-line pt-4 tablet:col-span-2">
           <button type="submit" className="qd-btn qd-btn--primary" disabled={pending}>Save</button>
           <FormStatus state={state} />
         </div>

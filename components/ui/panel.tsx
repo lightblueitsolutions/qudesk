@@ -28,7 +28,7 @@ export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "ok" 
     bad: "bg-bad-bg text-bad",
     info: "bg-info-bg text-info",
   } as const;
-  return <span className={`inline-flex h-5.5 items-center rounded-full px-2 text-caption font-semibold ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex h-5.5 shrink-0 items-center whitespace-nowrap rounded-full px-2 text-caption font-semibold ${tones[tone]}`}>{children}</span>;
 }
 
 export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode }) {
@@ -36,17 +36,18 @@ export function Table({ head, children, empty }: { head: ReactNode[]; children: 
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-table">
         <thead>
-          <tr className="border-b border-line text-left text-caption text-ink-3">
-            {head.map((h, i) => <th key={i} className="h-9 px-3 font-semibold">{h}</th>)}
+          <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">
+            {head.map((h, i) => <th key={i} className="h-10 whitespace-nowrap px-3 font-semibold first:pl-4 last:pr-4">{h}</th>)}
           </tr>
         </thead>
         <tbody>{children}</tbody>
       </table>
-      {empty ? <div className="p-6 text-center text-table text-ink-3">{empty}</div> : null}
+      {empty ? <div className="px-4 py-8 text-center text-table text-ink-3">{empty}</div> : null}
     </div>
   );
 }
 
-export function Td({ children, mono = false, className = "" }: { children?: ReactNode; mono?: boolean; className?: string }) {
-  return <td className={`h-11 border-b border-line px-3 ${mono ? "figures text-ink-2" : ""} ${className}`}>{children}</td>;
+/** A table cell. `nowrap` keeps short values (numbers, badges, buttons) on one line. */
+export function Td({ children, mono = false, nowrap = false, className = "" }: { children?: ReactNode; mono?: boolean; nowrap?: boolean; className?: string }) {
+  return <td className={`h-11.5 border-b border-line px-3 py-2 first:pl-4 last:pr-4 ${mono ? "figures text-ink-2" : ""} ${mono || nowrap ? "whitespace-nowrap" : ""} ${className}`}>{children}</td>;
 }

@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { listLocations, listRoles, listUsers } from "@/lib/server/queries";
-import { Badge, Panel, Table, Td } from "@/components/ui/panel";
+import { Badge, Table, Td } from "@/components/ui/panel";
+import { Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { StaffSheet } from "./staff-sheet";
 import { setAssignmentsAction } from "@/app/actions/setup";
 import { counterStaff, listCounters, listHalls, userHalls } from "@/lib/server/setup-queries";
@@ -34,23 +35,28 @@ export async function StaffSection({ ctx, page, q }: { ctx: ShellContext; page: 
   const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.clock.timeZone }).format(new Date(iso)) : "Never");
 
   return (
-    <Panel
+    <SettingsPage
       title="Staff"
-      meta={`${ctx.currentLocation?.name ?? ctx.organisation.name} · every change is audited`}
-      actions={can("users.create") ? <StaffSheet {...common} user={null} title={t("Add {user}")} triggerLabel={t("Add {user}")} triggerClass="qd-btn qd-btn--primary qd-btn--sm" /> : null}
-      bodyClassName=""
+      description={t("Everyone who signs in: their role, the {location_plural} they work at and the {counter_plural} they may use.")}
+      scope={`${ctx.currentLocation?.name ?? ctx.organisation.name} · every change is audited`}
+      actions={can("users.create") ? <StaffSheet {...common} user={null} title={t("Add {user}")} triggerLabel={t("Add {user}")} triggerClass="qd-btn qd-btn--primary" /> : null}
     >
-      <form className="flex gap-2 border-b border-line p-3" role="search">
-        <input name="q" defaultValue={q} placeholder="Search by name or username" className="qd-input max-w-80" aria-label="Search" />
+      <SettingsCard flush>
+      <form className="flex flex-wrap gap-2 border-b border-line px-4 py-3" role="search">
+        <input name="q" defaultValue={q} placeholder="Search by name or username" className="qd-input min-w-0 flex-1 tablet:max-w-80" aria-label="Search" />
         <button className="qd-btn qd-btn--secondary" type="submit">Search</button>
       </form>
-      <Table head={["Name", "Employee ID", "Role", t("{Location_plural}"), t("{Counter_plural}"), "Status", "Last sign-in", ""]} empty={rows.length ? undefined : "No one matches."}>
+      <Table head={["Name", "Role", t("{Counter_plural}"), "Status", "Last sign-in", ""]} empty={rows.length ? undefined : "No one matches."}>
         {rows.map((u) => (
           <tr key={u.id}>
-            <Td><span className="font-semibold">{u.full_name}</span><span className="block text-caption text-ink-3">{u.username}</span></Td>
-            <Td mono>{u.employee_id ?? "—"}</Td>
-            <Td>{roleName.get(u.role_id) ?? "—"}</Td>
-            <Td mono>{(userLocs.get(u.id) ?? []).map((id) => locCode.get(id)).filter(Boolean).join(", ") || (roles.find((r) => r.id === u.role_id)?.tier === 1 ? "All" : "—")}</Td>
+            <Td>
+              <Primary sub={<>{u.username}{u.employee_id ? <> · <span className="figures">{u.employee_id}</span></> : null}</>}>{u.full_name}</Primary>
+            </Td>
+            <Td>
+              <Primary sub={<>{t("{Location_plural}")}: <span className="figures">{(userLocs.get(u.id) ?? []).map((id) => locCode.get(id)).filter(Boolean).join(", ") || (roles.find((r) => r.id === u.role_id)?.tier === 1 ? "All" : "—")}</span></>}>
+                <span className="font-normal">{roleName.get(u.role_id) ?? "—"}</span>
+              </Primary>
+            </Td>
             <Td>
               {loc && (userLocs.get(u.id) ?? []).includes(loc.id) && can("users.edit") ? (
                 <RecordSheet
@@ -74,20 +80,21 @@ export async function StaffSection({ ctx, page, q }: { ctx: ShellContext; page: 
                 </RecordSheet>
               ) : <span className="text-ink-3">{countersOf(u.id).map((c) => c.name).join(", ") || "—"}</span>}
             </Td>
-            <Td><Badge tone={STATUS_TONE[u.status as keyof typeof STATUS_TONE] ?? "neutral"}>{u.status[0]!.toUpperCase() + u.status.slice(1)}</Badge></Td>
-            <Td className="text-ink-2">{fmt(u.last_sign_in_at)}</Td>
-            <Td className="text-right">
+            <Td nowrap><Badge tone={STATUS_TONE[u.status as keyof typeof STATUS_TONE] ?? "neutral"}>{u.status[0]!.toUpperCase() + u.status.slice(1)}</Badge></Td>
+            <Td nowrap className="text-ink-2">{fmt(u.last_sign_in_at)}</Td>
+            <Td><RowActions>
               <StaffSheet {...common} user={{ ...u, location_ids: userLocs.get(u.id) ?? [] }} title={u.full_name} triggerLabel={can("users.edit") ? "Edit" : "View"} triggerClass="qd-btn qd-btn--ghost qd-btn--sm" />
-            </Td>
+            </RowActions></Td>
           </tr>
         ))}
       </Table>
       {page > 1 || more ? (
-        <div className="flex justify-end gap-2 p-3">
+        <div className="flex justify-end gap-2 px-4 py-3">
           {page > 1 ? <Link className="qd-btn qd-btn--secondary qd-btn--sm" href={`?page=${page - 1}&q=${encodeURIComponent(q)}`}>Previous</Link> : null}
           {more ? <Link className="qd-btn qd-btn--secondary qd-btn--sm" href={`?page=${page + 1}&q=${encodeURIComponent(q)}`}>Next</Link> : null}
         </div>
       ) : null}
-    </Panel>
+      </SettingsCard>
+    </SettingsPage>
   );
 }

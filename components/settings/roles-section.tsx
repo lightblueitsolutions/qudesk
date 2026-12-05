@@ -3,7 +3,9 @@ import { formatText } from "@/lib/labels/format";
 import { PERMISSIONS } from "@/lib/permissions/catalogue";
 import { listRoles, rolePermissions } from "@/lib/server/queries";
 import { supabaseServer } from "@/lib/supabase/server";
-import { Panel, Table, Td } from "@/components/ui/panel";
+import { Table, Td } from "@/components/ui/panel";
+import { createT } from "@/lib/labels/format";
+import { Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { RoleSheet, type PermissionGroup } from "./role-sheet";
 
 /** Settings, Roles (ux-spec §10.15): Role · Based on template · Users · Changed. */
@@ -29,20 +31,21 @@ export async function RolesSection({ ctx }: { ctx: ShellContext }) {
   const fmt = (iso: string) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: ctx.clock.timeZone }).format(new Date(iso));
 
   return (
-    <Panel
+    <SettingsPage
       title="Roles"
-      meta={`${ctx.organisation.name} · every change is audited`}
-      actions={can("roles.manage") ? <RoleSheet role={null} groups={groups} canEdit title="Add role" triggerLabel="Add role" triggerClass="qd-btn qd-btn--primary qd-btn--sm" /> : null}
-      bodyClassName=""
+      description={createT(ctx.labels)("What each kind of {user} may see and do. Give each person one role in Staff.")}
+      scope={`${ctx.organisation.name} · every change is audited`}
+      actions={can("roles.manage") ? <RoleSheet role={null} groups={groups} canEdit title="Add role" triggerLabel="Add role" triggerClass="qd-btn qd-btn--primary" /> : null}
     >
-      <Table head={["Role", "Based on template", "Users", "Changed", ""]}>
+      <SettingsCard flush>
+      <Table head={["Role", "Based on", "People", "Changed", ""]}>
         {roles.map((r) => (
           <tr key={r.id}>
-            <Td><span className="font-semibold">{name(r.name)}</span>{r.description ? <span className="block text-caption text-ink-3">{name(r.description)}</span> : null}</Td>
-            <Td className="text-ink-2">{r.tier === 1 ? "Super admin" : r.template_key ? "Yes" : "Custom"}</Td>
+            <Td><Primary sub={r.description ? name(r.description) : undefined}>{name(r.name)}</Primary></Td>
+            <Td nowrap className="text-ink-2">{r.tier === 1 ? "Super admin" : r.template_key ? "Template" : "Custom"}</Td>
             <Td mono>{counts.get(r.id) ?? 0}</Td>
-            <Td className="text-ink-2">{fmt(r.updated_at)}</Td>
-            <Td className="text-right">
+            <Td nowrap className="text-ink-2">{fmt(r.updated_at)}</Td>
+            <Td><RowActions>
               <RoleSheet
                 role={{ id: r.id, name: name(r.name), rawName: r.name, description: name(r.description), rawDescription: r.description, tier: r.tier, permissions: perms.get(r.id) ?? [] }}
                 groups={groups}
@@ -51,10 +54,11 @@ export async function RolesSection({ ctx }: { ctx: ShellContext }) {
                 triggerLabel={can("roles.manage") && r.tier !== 1 ? "Edit" : "View"}
                 triggerClass="qd-btn qd-btn--ghost qd-btn--sm"
               />
-            </Td>
+            </RowActions></Td>
           </tr>
         ))}
       </Table>
-    </Panel>
+      </SettingsCard>
+    </SettingsPage>
   );
 }

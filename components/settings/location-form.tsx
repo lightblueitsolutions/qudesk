@@ -32,19 +32,21 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
     <form action={(f) => { action(f); setCid(crypto.randomUUID()); }} className="grid grid-cols-1 gap-4 tablet:grid-cols-2">
       <input type="hidden" name="cid" value={cid} />
       {loc.id ? <input type="hidden" name="id" value={loc.id} /> : null}
+<h3 className="text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">Details</h3>
       <Field label="Name"><TextInput name="name" defaultValue={loc.name} required maxLength={120} disabled={d} /></Field>
       <Field label={idLabel} help={loc.id ? "IDs do not change." : "Leave empty to use the next free number."}>
         <TextInput name="location_code" defaultValue={loc.location_code} disabled={!!loc.id || d} className="figures uppercase" maxLength={10} />
       </Field>
       <Field label="Day starts at (hour)" help={t("{Visit_plural} before this hour count towards the previous day.")}><TextInput name="day_start_hour" type="number" min={0} max={12} defaultValue={loc.day_start_hour ?? 4} disabled={d} /></Field>
       <Field label={t("First {token} number each day")}><TextInput name="token_start" type="number" min={1} max={9999} defaultValue={loc.token_start ?? 1} disabled={d} /></Field>
+<h3 className="border-t border-line pt-4 text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">Address</h3>
       <Field label="Address line 1"><TextInput name="address_line1" defaultValue={loc.address_line1 ?? ""} disabled={d} /></Field>
       <Field label="Address line 2"><TextInput name="address_line2" defaultValue={loc.address_line2 ?? ""} disabled={d} /></Field>
       <Field label="City"><TextInput name="city" defaultValue={loc.city ?? ""} disabled={d} /></Field>
       <Field label="State or region"><TextInput name="region" defaultValue={loc.region ?? ""} disabled={d} /></Field>
       <Field label="Postal code"><TextInput name="postal_code" defaultValue={loc.postal_code ?? ""} disabled={d} /></Field>
       <Field label="Address country"><TextInput name="address_country" defaultValue={loc.address_country ?? "IN"} pattern="[A-Z]{2}" maxLength={2} disabled={d} /></Field>
-      <h3 className="pt-2 text-h3 font-semibold tablet:col-span-2">{t("Regional (empty uses the {organisation}'s value)")}</h3>
+      <h3 className="border-t border-line pt-4 text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">{t("Regional · empty uses the {organisation}'s value")}</h3>
       <Field label="Time zone">
         <select name="time_zone" defaultValue={loc.time_zone ?? ""} className="qd-select" disabled={r}>
           <option value="">{orgDefault}</option>
@@ -67,7 +69,7 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
       <Field label="Country"><TextInput name="country" defaultValue={loc.country ?? ""} pattern="[A-Z]{2}" maxLength={2} disabled={r} /></Field>
       <Field label="Phone country code"><TextInput name="country_code" defaultValue={loc.country_code ?? ""} pattern="\+[1-9][0-9]{0,3}" disabled={r} className="figures" /></Field>
       {canDetails || canRegional ? (
-        <div className="flex items-center gap-3 tablet:col-span-2">
+        <div className="flex items-center gap-3 border-t border-line pt-4 tablet:col-span-2">
           <button type="submit" className="qd-btn qd-btn--primary" disabled={pending}>Save</button>
           <FormStatus state={state} />
         </div>

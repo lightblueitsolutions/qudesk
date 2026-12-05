@@ -7,7 +7,8 @@ import {
 } from "@/lib/server/setup-queries";
 import { supabaseServer } from "@/lib/supabase/server";
 import { Field, TextInput } from "@/components/ui/field";
-import { Badge, Panel, Table, Td } from "@/components/ui/panel";
+import { Badge, Table, Td } from "@/components/ui/panel";
+import { EmptyNote, OptionalCard, Primary, RowActions, SettingsCard, SettingsPage, Steps } from "./layout";
 import { CheckList, Select, Toggle } from "./fields";
 import { CopyLink, PairDisplay } from "./setup-client";
 import { DisplayPreview, VoiceClips, VoiceTest } from "./display-tools";
@@ -21,12 +22,14 @@ import { RecordSheet } from "./record-sheet";
 
 const COUNTER_TYPES = ["front_desk", "service", "touchpoint", "pipeline"] as const;
 const typeWord = (t: T, type: string) => t.word(`counter_type.${type}` as Parameters<T["word"]>[0]);
-const meta = (ctx: ShellContext) => `${ctx.currentLocation?.name ?? ctx.organisation.name} · every change is audited`;
+const scopeNote = (ctx: ShellContext) => `${ctx.currentLocation?.name ?? ctx.organisation.name} · every change is audited`;
+const orgNote = (ctx: ShellContext) => `${ctx.organisation.name} · every change is audited`;
+const ADD = "qd-btn qd-btn--primary";
 const can = (ctx: ShellContext, k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
 
 function NoLocation({ ctx }: { ctx: ShellContext }) {
   const t = createT(ctx.labels);
-  return <Panel><p className="text-body text-ink-2">{t("Choose a {location} in the top bar first.")}</p></Panel>;
+  return <SettingsCard><EmptyNote>{t("Choose a {location} in the top bar first.")}</EmptyNote></SettingsCard>;
 }
 
 // ---------------------------------------------------------------- halls
@@ -46,26 +49,28 @@ export async function HallsSection({ ctx }: { ctx: ShellContext }) {
     </>
   );
   return (
-    <Panel title={t("{Hall_plural}")} meta={meta(ctx)} bodyClassName=""
-      actions={<RecordSheet title={t("Add {hall}")} triggerLabel={t("Add {hall}")} triggerClass="qd-btn qd-btn--primary qd-btn--sm" locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
-      <Table head={["Name", "Seats", t("{Counter_plural}"), "TVs", ""]}>
+    <SettingsPage title={t("{Hall_plural}")} description={t("Where {person_plural} sit and wait. Each {counter} calls into one {hall}.")} scope={scopeNote(ctx)}
+      actions={<RecordSheet title={t("Add {hall}")} triggerLabel={t("Add {hall}")} triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
+      <SettingsCard flush>
+      <Table head={["Name", "Seats", t("{Counter_plural}"), "TVs", ""]} empty={halls.length ? undefined : t("No {hall_plural} yet.")}>
         {halls.map((h) => {
           const cs = counters.filter((c) => c.default_hall_id === h.id);
           const tvs = displays.rows.filter((d) => (displays.counters.get(d.id) ?? []).some((cid) => cs.some((c) => c.id === cid)));
           return (
             <tr key={h.id}>
-              <Td className="font-semibold">{hallName(h)}{h.is_default ? <span className="ml-2"><Badge>Default</Badge></span> : null}</Td>
+              <Td><span className="flex items-center gap-2"><Primary>{hallName(h)}</Primary>{h.is_default ? <Badge>Default</Badge> : null}</span></Td>
               <Td mono>{h.seats}</Td>
-              <Td>{cs.map((c) => c.name).join(", ") || "—"}</Td>
-              <Td>{tvs.map((d) => d.name).join(", ") || "—"}</Td>
-              <Td className="text-right">
+              <Td className="text-ink-2">{cs.map((c) => c.name).join(", ") || "—"}</Td>
+              <Td className="text-ink-2">{tvs.map((d) => d.name).join(", ") || "—"}</Td>
+              <Td><RowActions>
                 <RecordSheet title={hallName(h)} triggerLabel="Edit" id={h.id} locationId={loc.id} save={save} remove={h.is_default ? undefined : remove}>{fields(h)}</RecordSheet>
-              </Td>
+              </RowActions></Td>
             </tr>
           );
         })}
       </Table>
-    </Panel>
+      </SettingsCard>
+    </SettingsPage>
   );
 }
 
@@ -101,26 +106,28 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
     </>
   );
   return (
-    <Panel title={t("{Counter_plural}")} meta={meta(ctx)} bodyClassName=""
-      actions={<RecordSheet title={t("Add {counter}")} triggerLabel={t("Add {counter}")} triggerClass="qd-btn qd-btn--primary qd-btn--sm" locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
-      <Table head={["Name", "Type", t("{Hall}"), "Who may work here", "Who calls", t("{Counter_type.display}"), ""]} empty={counters.length ? undefined : t("No {counter_plural} yet.")}>
+    <SettingsPage title={t("{Counter_plural}")} description={t("The desks and stops at this {location}: who works at each and which TV shows it.")} scope={scopeNote(ctx)}
+      actions={<RecordSheet title={t("Add {counter}")} triggerLabel={t("Add {counter}")} triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
+      <SettingsCard flush>
+      <Table head={["Name", t("{Hall}"), "Who may work here", t("{Counter_type.display}"), ""]} empty={counters.length ? undefined : t("No {counter_plural} yet.")}>
         {counters.map((c) => {
           const people = staff.get(c.id) ?? [];
           const tv = displays.rows.find((d) => (displays.counters.get(d.id) ?? []).includes(c.id));
           return (
             <tr key={c.id}>
-              <Td><span className="font-semibold">{c.name}</span><span className="figures ml-2 text-caption text-ink-3">#{c.number}</span></Td>
-              <Td>{typeWord(t, c.type)}</Td>
-              <Td>{hallOpts.find((h) => h.id === c.default_hall_id)?.label ?? "—"}</Td>
+              <Td>
+                <Primary sub={<>{typeWord(t, c.type)} · <span className="figures">#{c.number}</span>{c.type === "service" ? <> · {t("Calls: {who}", { who: CALL_BY[c.call_by as keyof typeof CALL_BY] })}</> : null}</>}>{c.name}</Primary>
+              </Td>
+              <Td className="text-ink-2">{hallOpts.find((h) => h.id === c.default_hall_id)?.label ?? "—"}</Td>
               <Td className="text-ink-2">{people.length ? people.map((u) => userName.get(u)).filter(Boolean).join(", ") : "Everyone"}</Td>
-              <Td>{c.type === "service" ? CALL_BY[c.call_by as keyof typeof CALL_BY] : "—"}</Td>
-              <Td>{tv?.name ?? "—"}</Td>
-              <Td className="text-right"><RecordSheet title={c.name} triggerLabel="Edit" id={c.id} locationId={loc.id} save={save} remove={remove}>{fields(c)}</RecordSheet></Td>
+              <Td className="text-ink-2">{tv?.name ?? "—"}</Td>
+              <Td><RowActions><RecordSheet title={c.name} triggerLabel="Edit" id={c.id} locationId={loc.id} save={save} remove={remove}>{fields(c)}</RecordSheet></RowActions></Td>
             </tr>
           );
         })}
       </Table>
-    </Panel>
+      </SettingsCard>
+    </SettingsPage>
   );
 }
 
@@ -163,21 +170,31 @@ export async function PipelinesSection({ ctx }: { ctx: ShellContext }) {
     );
   };
   return (
-    <Panel title={t("{Counter_type.pipeline_plural}")} meta={meta(ctx)} bodyClassName=""
-      actions={<RecordSheet title={t("Add {counter_type.pipeline}")} triggerLabel={t("Add {counter_type.pipeline}")} triggerClass="qd-btn qd-btn--primary qd-btn--sm" locationId={loc.id} save={savePipelineAction}>{fields()}</RecordSheet>}>
-      <Table head={["Name", "Stages", t("Entry {counter_plural}"), "Capacity", "Version", ""]} empty={rows.length ? undefined : t("No {counter_type.pipeline_plural} yet.")}>
+    <SettingsPage title={t("{Counter_type.pipeline_plural}")} description={t("Jobs that move through 2 to 5 named stages until {ready}.")} scope={scopeNote(ctx)}
+      actions={<RecordSheet title={t("Add {counter_type.pipeline}")} triggerLabel={t("Add {counter_type.pipeline}")} triggerClass={ADD} locationId={loc.id} save={savePipelineAction}>{fields()}</RecordSheet>}>
+      <SettingsCard flush>
+      <Table head={["Name", "Stages", t("Entry {counter_plural}"), "Capacity", ""]} empty={rows.length ? undefined : t("No {counter_type.pipeline_plural} yet.")}>
         {rows.map((p) => (
           <tr key={p.id}>
-            <Td className="font-semibold">{p.name}</Td>
-            <Td className="text-ink-2">{stages.filter((s) => s.pipeline_id === p.id).map((s) => s.name).join(" → ")}</Td>
-            <Td>{(entry.get(p.id) ?? []).map((c) => counterName.get(c)).filter(Boolean).join(", ") || "—"}</Td>
+            <Td><Primary sub={<span className="figures">Version {p.current_version}</span>}>{p.name}</Primary></Td>
+            <Td>
+              <span className="flex flex-wrap items-center gap-1">
+                {stages.filter((s) => s.pipeline_id === p.id).map((s, i) => (
+                  <span key={s.position} className="inline-flex items-center gap-1 text-small">
+                    {i > 0 ? <span aria-hidden className="text-ink-4">→</span> : null}
+                    <span className="whitespace-nowrap rounded-control bg-sunken px-2 py-0.5 text-ink-2">{s.name}</span>
+                  </span>
+                ))}
+              </span>
+            </Td>
+            <Td className="text-ink-2">{(entry.get(p.id) ?? []).map((c) => counterName.get(c)).filter(Boolean).join(", ") || "—"}</Td>
             <Td mono>{p.capacity ?? "—"}</Td>
-            <Td mono>v{p.current_version}</Td>
-            <Td className="text-right"><RecordSheet title={p.name} triggerLabel="Edit" id={p.id} locationId={loc.id} save={savePipelineAction} remove={deletePipelineAction}>{fields(p)}</RecordSheet></Td>
+            <Td><RowActions><RecordSheet title={p.name} triggerLabel="Edit" id={p.id} locationId={loc.id} save={savePipelineAction} remove={deletePipelineAction}>{fields(p)}</RecordSheet></RowActions></Td>
           </tr>
         ))}
       </Table>
-    </Panel>
+      </SettingsCard>
+    </SettingsPage>
   );
 }
 
@@ -207,21 +224,23 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
     </>
   );
   return (
-    <Panel title={t("{Provider_plural}")} meta={`${ctx.organisation.name} · every change is audited`} bodyClassName=""
-      actions={<RecordSheet title={t("Add {provider}")} triggerLabel={t("Add {provider}")} triggerClass="qd-btn qd-btn--primary qd-btn--sm" save={save}>{fields()}</RecordSheet>}>
-      <Table head={["Name", "Target (min)", "Prefix", t("{Location_plural}"), t("Linked {user}"), ""]} empty={rows.length ? undefined : t("No {provider_plural} yet.")}>
+    <SettingsPage title={t("{Provider_plural}")} description={t("The people {person_plural} come to see, with a target {service_time} for each.")} scope={orgNote(ctx)}
+      actions={<RecordSheet title={t("Add {provider}")} triggerLabel={t("Add {provider}")} triggerClass={ADD} save={save}>{fields()}</RecordSheet>}>
+      <SettingsCard flush>
+      <Table head={["Name", "Target", "Prefix", t("{Location_plural}"), t("Linked {user}"), ""]} empty={rows.length ? undefined : t("No {provider_plural} yet.")}>
         {rows.map((p) => (
           <tr key={p.id}>
-            <Td className="font-semibold">{p.name}</Td>
-            <Td mono>{p.target_minutes}</Td>
+            <Td><Primary>{p.name}</Primary></Td>
+            <Td mono>{p.target_minutes} min</Td>
             <Td mono>{p.display_prefix ?? "—"}</Td>
-            <Td mono>{(provLocs.get(p.id) ?? []).map((l) => locCode.get(l)).filter(Boolean).join(", ")}</Td>
-            <Td>{userOpts.find((u) => u.id === p.user_id)?.label ?? "—"}</Td>
-            <Td className="text-right"><RecordSheet title={p.name} triggerLabel="Edit" id={p.id} save={save} remove={remove}>{fields(p)}</RecordSheet></Td>
+            <Td mono>{(provLocs.get(p.id) ?? []).map((l) => locCode.get(l)).filter(Boolean).join(", ") || "—"}</Td>
+            <Td className="text-ink-2">{userOpts.find((u) => u.id === p.user_id)?.label ?? "—"}</Td>
+            <Td><RowActions><RecordSheet title={p.name} triggerLabel="Edit" id={p.id} save={save} remove={remove}>{fields(p)}</RecordSheet></RowActions></Td>
           </tr>
         ))}
       </Table>
-    </Panel>
+      </SettingsCard>
+    </SettingsPage>
   );
 }
 
@@ -279,39 +298,39 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
       </Field>
     </>
   );
+  const shown = (d: (typeof rows)[number]) => (bound.get(d.id) ?? []).map((c) => counterName.get(c)).filter(Boolean).join(", ");
+  const privacyWord = (d: (typeof rows)[number]) => (d.privacy === "masked_names" ? "Masked names" : t("{Token} numbers only"));
   return (
-    <>
-    <Panel title={t("{Counter_type.display_plural}")} meta={meta(ctx)} bodyClassName=""
-      actions={<RecordSheet title={t("Add {counter_type.display}")} triggerLabel={t("Add {counter_type.display}")} triggerClass="qd-btn qd-btn--primary qd-btn--sm" locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
-      <p className="border-b border-line px-4 py-3 text-table text-ink-2">Open <span className="figures">/tv</span> on the TV. It shows a 6-digit code; enter it with Pair below.</p>
-      <Table head={["Name", "Status", t("{Counter_plural}"), "Layout", "Privacy", ""]} empty={rows.length ? undefined : t("No {counter_type.display_plural} yet.")}>
-        {rows.map((d) => (
-          <tr key={d.id}>
-            <Td className="font-semibold">{d.name}</Td>
-            <Td>{status(d, checkedAt)}</Td>
-            <Td>{(bound.get(d.id) ?? []).map((c) => counterName.get(c)).filter(Boolean).join(", ") || "—"}</Td>
-            <Td className="text-ink-2">{layoutWord(d.layout)}</Td>
-            <Td className="text-ink-2">{d.privacy === "masked_names" ? "Masked names" : t("{Token} numbers only")}</Td>
-            <Td className="text-right">
-              <div className="flex justify-end gap-2">
-                <DisplayPreview id={d.id} name={d.name} paired={Boolean(d.paired_at)} lastHeartbeat={d.last_heartbeat_at}
-                  counters={(bound.get(d.id) ?? []).map((c) => counterName.get(c)).filter(Boolean).join(", ")} layout={layoutWord(d.layout)}
-                  privacy={d.privacy === "masked_names" ? "Masked names" : t("{Token} numbers only")} languages={`${voiceWords(d)} · ${d.voice_repeat}×`} />
-                <VoiceTest id={d.id} paired={Boolean(d.paired_at)} languages={d.voice_languages?.length ? d.voice_languages : visitorLangs}
-                  counter={firstCounter(d.id)} clips={tenantClips} />
-                <PairDisplay id={d.id} paired={Boolean(d.paired_at)} name={d.name} />
-                <RecordSheet title={d.name} triggerLabel="Edit" id={d.id} locationId={loc.id} save={save} remove={remove}>{fields(d)}</RecordSheet>
-              </div>
-            </Td>
-          </tr>
-        ))}
-      </Table>
-    </Panel>
-    <Panel title="Voice recordings" meta="Your own clips replace the built-in voice" bodyClassName="">
-      <VoiceClips counters={counters.map((c) => ({ id: c.id, name: c.name }))} labels={{ language: LANGS, keys: clipKeys }}
-        clips={clips.map((c) => ({ id: c.id, language: c.language, clip_key: c.clip_key, url: `${base}/storage/v1/object/public/voice/${c.storage_path}` }))} />
-    </Panel>
-    </>
+    <SettingsPage title={t("{Counter_type.display_plural}")}
+      description={t("The TVs in your {hall_plural}: what each one shows and says when a {token} is called.")} scope={scopeNote(ctx)}
+      actions={<RecordSheet title={t("Add {counter_type.display}")} triggerLabel={t("Add {counter_type.display}")} triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
+      <SettingsCard flush>
+        <Steps steps={[<>On the TV, open <span className="figures font-semibold text-ink">/tv</span></>, "It shows a 6-digit code", "Press Pair below and type the code"]} />
+        <Table head={["Name", "Status", t("{Counter_plural}"), ""]} empty={rows.length ? undefined : t("No {counter_type.display_plural} yet.")}>
+          {rows.map((d) => (
+            <tr key={d.id}>
+              <Td><Primary sub={`${layoutWord(d.layout)} · ${privacyWord(d)}`}>{d.name}</Primary></Td>
+              <Td nowrap>{status(d, checkedAt)}</Td>
+              <Td className="text-ink-2">{shown(d) || "—"}</Td>
+              <Td>
+                <RowActions>
+                  <DisplayPreview id={d.id} name={d.name} paired={Boolean(d.paired_at)} lastHeartbeat={d.last_heartbeat_at}
+                    counters={shown(d)} layout={layoutWord(d.layout)} privacy={privacyWord(d)} languages={`${voiceWords(d)} · ${d.voice_repeat}×`} />
+                  <VoiceTest id={d.id} paired={Boolean(d.paired_at)} languages={d.voice_languages?.length ? d.voice_languages : visitorLangs}
+                    counter={firstCounter(d.id)} clips={tenantClips} />
+                  <PairDisplay id={d.id} paired={Boolean(d.paired_at)} name={d.name} />
+                  <RecordSheet title={d.name} triggerLabel="Edit" id={d.id} locationId={loc.id} save={save} remove={remove}>{fields(d)}</RecordSheet>
+                </RowActions>
+              </Td>
+            </tr>
+          ))}
+        </Table>
+      </SettingsCard>
+      <OptionalCard title="Voice recordings" description={clips.length ? `${clips.length} of your own clips in use` : "TVs use the built-in voice. Upload your own clips only if you want a different voice."} flush>
+        <VoiceClips counters={counters.map((c) => ({ id: c.id, name: c.name }))} labels={{ language: LANGS, keys: clipKeys }}
+          clips={clips.map((c) => ({ id: c.id, language: c.language, clip_key: c.clip_key, url: `${base}/storage/v1/object/public/voice/${c.storage_path}` }))} />
+      </OptionalCard>
+    </SettingsPage>
   );
 }
 
@@ -333,24 +352,25 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
     </>
   );
   return (
-    <Panel title={t("{Booking} links")} meta={meta(ctx)} bodyClassName=""
-      actions={<RecordSheet title="Add link" triggerLabel="Add link" triggerClass="qd-btn qd-btn--primary qd-btn--sm" locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
-      <Table head={["Label", "Scope", "Link", "On/off", t("{Booking_plural} this month"), ""]} empty={links.length ? undefined : "No links yet."}>
+    <SettingsPage title={t("{Booking} links")} description={t("Public links {person_plural} use to book a {token} themselves. Share them on your website or social pages.")} scope={scopeNote(ctx)}
+      actions={<RecordSheet title="Add link" triggerLabel="Add link" triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
+      <SettingsCard flush>
+      <Table head={["Label", "Link", "Status", t("{Booking_plural} this month"), ""]} empty={links.length ? undefined : "No links yet."}>
         {links.map((l) => {
           const path = `/b/${ctx.organisation.slug}/${l.code}`;
           return (
             <tr key={l.id}>
-              <Td className="font-semibold">{l.label}</Td>
-              <Td>{here.find((p) => p.id === l.provider_id)?.label ?? t("The whole {location}")}</Td>
+              <Td><Primary sub={here.find((p) => p.id === l.provider_id)?.label ?? t("The whole {location}")}>{l.label}</Primary></Td>
               <Td mono><CopyLink path={path} /></Td>
-              <Td><Badge tone={l.active ? "ok" : "neutral"}>{l.active ? "On" : "Off"}</Badge></Td>
+              <Td nowrap><Badge tone={l.active ? "ok" : "neutral"}>{l.active ? "On" : "Off"}</Badge></Td>
               <Td mono>—</Td>
-              <Td className="text-right"><RecordSheet title={l.label} triggerLabel="Edit" id={l.id} locationId={loc.id} save={save} remove={remove}>{fields(l)}</RecordSheet></Td>
+              <Td><RowActions><RecordSheet title={l.label} triggerLabel="Edit" id={l.id} locationId={loc.id} save={save} remove={remove}>{fields(l)}</RecordSheet></RowActions></Td>
             </tr>
           );
         })}
       </Table>
-    </Panel>
+      </SettingsCard>
+    </SettingsPage>
   );
 }
 
@@ -371,18 +391,19 @@ export async function TagsSection({ ctx }: { ctx: ShellContext }) {
     </>
   );
   return (
-    <Panel title={t("{Tag_plural}")} meta={`${ctx.organisation.name} · every change is audited`} bodyClassName=""
-      actions={can(ctx, "tags.manage") ? <RecordSheet title={t("Add {tag}")} triggerLabel={t("Add {tag}")} triggerClass="qd-btn qd-btn--primary qd-btn--sm" save={save}>{fields()}</RecordSheet> : null}>
-      <Table head={["", "Name", "Used today", ""]} empty={tags.length ? undefined : t("No {tag_plural} yet.")}>
+    <SettingsPage title={t("{Tag_plural}")} description={t("Short internal notes staff can put on a {visit}. They never show on a TV, a print or a message.")} scope={orgNote(ctx)}
+      actions={can(ctx, "tags.manage") ? <RecordSheet title={t("Add {tag}")} triggerLabel={t("Add {tag}")} triggerClass={ADD} save={save}>{fields()}</RecordSheet> : null}>
+      <SettingsCard flush>
+      <Table head={["Name", "Used today", ""]} empty={tags.length ? undefined : t("No {tag_plural} yet.")}>
         {tags.map((g) => (
           <tr key={g.id}>
-            <Td className="w-8"><span className={`block size-2 rounded-xs ${SWATCH[g.colour] ?? "bg-tag-grey"}`} aria-hidden /></Td>
-            <Td className="font-semibold">{g.name}</Td>
+            <Td><span className="flex items-center gap-2.5"><span className={`block size-3 shrink-0 rounded-xs ${SWATCH[g.colour] ?? "bg-tag-grey"}`} aria-hidden /><Primary>{g.name}</Primary></span></Td>
             <Td mono>—</Td>
-            <Td className="text-right"><RecordSheet title={g.name} triggerLabel="Edit" id={g.id} save={save} remove={remove}>{fields(g)}</RecordSheet></Td>
+            <Td><RowActions><RecordSheet title={g.name} triggerLabel="Edit" id={g.id} save={save} remove={remove}>{fields(g)}</RecordSheet></RowActions></Td>
           </tr>
         ))}
       </Table>
-    </Panel>
+      </SettingsCard>
+    </SettingsPage>
   );
 }

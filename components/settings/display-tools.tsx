@@ -76,10 +76,11 @@ export function VoiceClips({ clips, counters, labels }: {
 }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [clip, setClip] = useState(counters[0] ? `counter/${counters[0].id}` : "phrase/token_number");
   const keyLabel = (k: string) => labels.keys.find((x) => x.id === k)?.label ?? (k.startsWith("n/") ? `Number ${k.slice(2)}` : k);
   return (
-    <div className="flex flex-col gap-4 p-4">
-      <form className="flex flex-wrap items-end gap-3" onSubmit={async (e) => {
+    <div className="flex flex-col">
+      <form className="grid grid-cols-1 gap-4 p-4 tablet:grid-cols-2" onSubmit={async (e) => {
         e.preventDefault();
         const form = e.currentTarget;
         const fd = new FormData(form);
@@ -94,43 +95,67 @@ export function VoiceClips({ clips, counters, labels }: {
         setMsg(r.ok ? "Saved. TVs use it from their next read." : r.error);
         if (r.ok) form.reset();
       }}>
+        <label className="qd-field"><span className="qd-label">What the clip says</span>
+          <select name="clip_key" className="qd-select" value={clip} onChange={(e) => setClip(e.target.value)}>
+            {counters.length ? (
+              <optgroup label="Names">
+                {counters.map((c) => <option key={c.id} value={`counter/${c.id}`}>{c.name}</option>)}
+              </optgroup>
+            ) : null}
+            <optgroup label="Words">
+              {labels.keys.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+              <option value="number">A number…</option>
+            </optgroup>
+          </select>
+        </label>
         <label className="qd-field"><span className="qd-label">Language</span>
-          <select name="language" className="qd-input" defaultValue="en">
+          <select name="language" className="qd-select" defaultValue="en">
             {Object.entries(labels.language).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
-        <label className="qd-field"><span className="qd-label">Clip</span>
-          <select name="clip_key" className="qd-input" defaultValue={counters[0] ? `counter/${counters[0].id}` : "phrase/token_number"}>
-            {counters.map((c) => <option key={c.id} value={`counter/${c.id}`}>{c.name}</option>)}
-            {labels.keys.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
-            <option value="number">A number…</option>
-          </select>
+        {clip === "number" ? (
+          <label className="qd-field"><span className="qd-label">Number</span>
+            <input name="number" inputMode="numeric" className="qd-input figures w-28" maxLength={3} placeholder="0–999" />
+          </label>
+        ) : null}
+        <label className="qd-field tablet:col-span-2"><span className="qd-label">Recording</span>
+          <input name="file" type="file" accept="audio/*" required
+            className="block w-full text-table text-ink-2 file:mr-3 file:h-9 file:cursor-pointer file:rounded-control file:border file:border-solid file:border-line-control file:bg-surface file:px-3 file:text-small file:font-semibold file:text-ink hover:file:bg-hover" />
+          <span className="qd-help">A short MP3 or WAV of one person saying just these words.</span>
         </label>
-        <label className="qd-field"><span className="qd-label">Number</span><input name="number" inputMode="numeric" className="qd-input figures w-20" maxLength={3} /></label>
-        <label className="qd-field"><span className="qd-label">Recording</span><input name="file" type="file" accept="audio/*" required className="qd-input" /></label>
-        <button type="submit" className="qd-btn qd-btn--primary" disabled={busy}>Upload</button>
+        <div className="flex flex-wrap items-center gap-3 tablet:col-span-2">
+          <button type="submit" className="qd-btn qd-btn--primary" disabled={busy}>Upload clip</button>
+          {msg ? <p className="text-table text-ink-2" role="status">{msg}</p> : null}
+        </div>
       </form>
-      {msg ? <p className="text-body text-ink-2" role="status">{msg}</p> : null}
-      <table className="w-full border-collapse text-table">
-        <thead><tr className="border-b border-line bg-sunken text-left text-caption text-ink-3"><th className="h-9 px-3 font-medium">Clip</th><th className="px-3 font-medium">Language</th><th className="px-3 font-medium">Listen</th><th /></tr></thead>
-        <tbody>
-          {clips.length === 0 ? <tr><td colSpan={4} className="px-3 py-4 text-ink-3">No recordings yet. TVs use the built-in voice.</td></tr> : clips.map((c) => (
-            <tr key={c.id} className="h-11 border-b border-line last:border-0">
-              <td className="px-3">{c.clip_key.startsWith("counter/") ? counters.find((x) => `counter/${x.id}` === c.clip_key)?.name ?? "—" : keyLabel(c.clip_key)}</td>
-              <td className="px-3">{labels.language[c.language] ?? c.language}</td>
-              <td className="px-3"><audio controls preload="none" src={c.url} className="h-8" /></td>
-              <td className="px-3 text-right">
-                <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" disabled={busy} onClick={async () => {
-                  setBusy(true);
-                  const r = await deleteClipAction(c.id);
-                  setBusy(false);
-                  setMsg(r.ok ? "Removed. TVs go back to the built-in clip." : r.error);
-                }}>Remove</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="border-t border-line">
+        {clips.length === 0 ? (
+          <p className="px-4 py-6 text-center text-table text-ink-3">No recordings yet. TVs use the built-in voice.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-table">
+              <thead><tr className="border-b border-line bg-sunken text-left text-caption text-ink-3"><th className="h-10 pl-4 pr-3 font-semibold">Clip</th><th className="px-3 font-semibold">Language</th><th className="px-3 font-semibold">Listen</th><th className="pr-4" /></tr></thead>
+              <tbody>
+                {clips.map((c) => (
+                  <tr key={c.id} className="h-11.5 border-b border-line last:border-0">
+                    <td className="pl-4 pr-3 font-semibold">{c.clip_key.startsWith("counter/") ? counters.find((x) => `counter/${x.id}` === c.clip_key)?.name ?? "—" : keyLabel(c.clip_key)}</td>
+                    <td className="px-3 text-ink-2">{labels.language[c.language] ?? c.language}</td>
+                    <td className="px-3"><audio controls preload="none" src={c.url} className="h-8" /></td>
+                    <td className="pr-4 text-right">
+                      <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" disabled={busy} onClick={async () => {
+                        setBusy(true);
+                        const r = await deleteClipAction(c.id);
+                        setBusy(false);
+                        setMsg(r.ok ? "Removed. TVs go back to the built-in clip." : r.error);
+                      }}>Remove</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

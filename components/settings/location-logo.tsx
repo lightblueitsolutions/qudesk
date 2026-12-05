@@ -32,7 +32,7 @@ export function LocationLogo({ locationId, url, canEdit, hint }: { locationId: s
             if (r.ok) form.reset();
           }}>
             <label className="qd-field"><span className="qd-label">Logo file</span>
-              <input name="file" type="file" accept="image/png,image/jpeg,image/webp" required className="qd-input" />
+              <input name="file" type="file" accept="image/png,image/jpeg,image/webp" required className="block w-full text-table text-ink-2 file:mr-3 file:h-9 file:cursor-pointer file:rounded-control file:border file:border-solid file:border-line-control file:bg-surface file:px-3 file:text-small file:font-semibold file:text-ink hover:file:bg-hover" />
             </label>
             <button type="submit" className="qd-btn qd-btn--primary" disabled={busy}>Upload</button>
             {url ? (
