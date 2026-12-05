@@ -2,6 +2,7 @@
  * Function exposure and policy audit (07 §6): anon can run only the gated sign-in
  * helpers; no policy calls a function per row; every function pins search_path.
  */
+import { readFileSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 import { closeDb, db } from "./helpers";
 
@@ -74,5 +75,14 @@ describe("policy audit", () => {
       select table_name, privilege_type from information_schema.role_table_grants
       where table_schema = 'public' and grantee in ('anon', 'authenticated') and privilege_type <> 'SELECT'`);
     expect(r.rows).toEqual([]);
+  });
+
+  it("every public function is in the security review", async () => {
+    const review = readFileSync("docs/security-review.md", "utf8");
+    const r = await (await db()).query(`
+      select distinct p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prokind = 'f' order by 1`);
+    const missing = r.rows.map((x) => x.proname as string).filter((n) => !review.includes(`| \`${n}\` |`));
+    expect(missing).toEqual([]);
   });
 });

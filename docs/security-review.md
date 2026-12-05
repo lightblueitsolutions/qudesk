@@ -1,7 +1,204 @@
 # Security review
 
-A review of every public database function and route, completed in phase 10. Each phase adds its functions here as they are built.
+Phase 10 review of every public database function and every server route. Rows are made from the migrations, and each row was then read by hand. `exposure.test.ts` fails if a public function is missing from this file, so each new function must be reviewed before it can merge.
 
-| Function or route | Who may call it | Checks | Reviewed |
+## How access is enforced
+
+These controls apply to every row below. Each one is proved by a database test that runs on every pull request.
+
+| Control | How | Proved by |
+| --- | --- | --- |
+| Tenant isolation | Every tenant table has `entity_id`, row-level security, a read policy built on `(select private.current_entity_id())`, and an `(entity_id, …)` index. No table grants insert, update or delete to `anon` or `authenticated`. | `isolation.test.ts` (every public table, two organisations, each role) |
+| Writes only through checked functions | Every write is a `security definer` function with `set search_path = ''`. It calls `private.require_permission` (an active member whose role holds the key) or `require_product_admin` before any read or write. | `users-roles.test.ts`, the permission cases in each feature test |
+| Location scope | A function that takes a location, counter or record id checks that it belongs to the caller's organisation and assigned locations (`require_location`, `require_counters_at`, `record_location`). Otherwise it refuses with `location_forbidden` or `not_found`. | the "other organisation" cases in each feature test |
+| What anon can run | `anon` can execute only the 23 functions listed below as "anon + signed in". All but `qr_open` also need the server RPC secret. That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
+| Private helpers | Nothing in schema `private` can be run by `anon`. `authenticated` can run only the six policy helpers. | `exposure.test.ts` |
+| Job functions | Only `service_role` can run the provisioning job functions, and only after the route's job secret check. pg_cron jobs run inside the database. | `exposure.test.ts` |
+| Idempotency | Every write takes a client event id. A repeated call returns the first result and writes nothing again. | `receipt` cases in feature tests |
+| Append-only log | `events` and `audit_logs` refuse update and delete through triggers, for the table owner too. Undo is a reversal event. | `audit.test.ts` |
+| Audit chain | Audit rows are hash-chained per organisation. A nightly job checks the chain. | `audit.test.ts` |
+| No identity in logs | Audit diffs, realtime messages, TV feeds, prints (except the name on a collection slip) and exports carry ids, token numbers and the last 4 phone digits at most. | `displays.test.ts`, `privacy.test.ts`, `reports.test.ts`, words and logging guards |
+| Policies | No bare `auth.uid()` or `auth.jwt()` and no per-row function call in a policy. | `check:migrations` guard |
+| Secrets | No secret in git. The secret scan runs on every pull request. Messaging keys are encrypted with `MESSAGING_KEYS_SECRET` and never returned to a browser. | Secret scan job, `messaging.test.ts` |
+
+## Server routes
+
+| Route | Who may call it | Checks |
+| --- | --- | --- |
+| `GET /api/version` | Anyone | Returns the build commit only. No session, no data. |
+| `POST /api/jobs/provision` | pg_cron or the app | `CRON_SECRET` bearer. Creates auth accounts for invited users with no password. |
+| `POST /api/jobs/outbox` | pg_cron or the app | `CRON_SECRET` bearer, or a database kick token checked by `job_kick_ok`. Sends due messages through the organisation's own connection. Uses the server RPC secret, never the service key. |
+| `GET /api/privacy/access/[id]` | Signed in | `data_request_access`: `privacy.manage` and same organisation, audited. |
+| `GET /api/reports/export` | Signed in | `report_run` plus `report_export_logged`: `reports.export`, audited. The CSV has no names or phones, and formula injection is blocked. |
+| `GET /api/tv` | A paired TV | Device secret from the TV's cookie, checked by `display_feed` and `display_heartbeat`. Token numbers only. |
+| `/tv`, `/b/...`, `/q/...` pages | Anyone | Pairing, the public booking link (rate limited, phone code, Turnstile when keys exist) and the QR redirect. Each calls only the anon functions listed below, with the server secret. |
+| Signed-in pages and server actions | Signed in | Each action validates with Zod, then calls one function below as the user. The service key is never on a user request path. |
+
+## Public database functions
+
+| Function | Who may call it | Checks | Migration |
 | --- | --- | --- | --- |
-| `GET /api/version` | Anyone | Returns the build commit only; no session, no data | Phase 0 |
+| `advance_order` | signed in | permission `orders.advance`; location in scope; idempotent (client event id) | touchpoints pipelines checkout |
+| `answer_prompt` | signed in | member; location in scope; records the answer to an advisory prompt (never blocks); idempotent (client event id); event | calling |
+| `app_shell_context` | signed in | acts only on the caller (`auth.uid()`) | organisations users roles |
+| `audit_search` | signed in | permission `audit.view`; audited | profile and audit search |
+| `auth_device_trusted` | anon + signed in | server RPC secret | auth support |
+| `auth_login_lookup` | anon + signed in | server RPC secret; rate limited | auth support |
+| `auth_login_result` | anon + signed in | server RPC secret; audited | auth support |
+| `auth_otp_can_try` | anon + signed in | server RPC secret | auth support |
+| `auth_otp_request` | anon + signed in | server RPC secret; rate limited | auth support |
+| `auth_otp_result` | anon + signed in | server RPC secret; audited | auth support |
+| `auth_signed_out` | signed in | audited | auth support |
+| `auth_trust_device` | anon + signed in | server RPC secret | auth support |
+| `auth_username_available` | anon + signed in | server RPC secret; rate limited | auth support |
+| `book` | signed in | permission `bookings.create`, `has bookings.no_mobile`; idempotent (client event id); audited; event | register and booking |
+| `booking_day` | signed in | permission `bookings.create`, `has bookings.view`; location in scope | register and booking |
+| `bookings_for_day` | signed in | permission `bookings.view`, `has contacts.view`; location in scope | bookings screen and register |
+| `bracket_inputs` | signed in | member; location in scope; read-only forecast inputs | register and booking |
+| `call_again` | signed in | `require_caller`: assigned to the counter and holds its call permission, as provider or operator per `counters.call_by`; idempotent (client event id) | calling |
+| `call_list` | signed in | permission `bookings.view`; location in scope | register and booking |
+| `call_next` | signed in | `require_caller` (as above); idempotent (client event id) | calling |
+| `call_token` | signed in | permission `calls.manage`, `has calls.out_of_order`; idempotent (client event id); event | calling |
+| `cancel_booking` | signed in | permission `bookings.cancel`; location in scope; idempotent (client event id); audited; event | register and booking |
+| `cancel_shift` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited; event | register and booking |
+| `check_in` | signed in | permission `visits.create`; location in scope; idempotent (client event id); audited | visits and tokens |
+| `checkout` | signed in | permission `visits.checkout`; idempotent (client event id); audited | touchpoints pipelines checkout |
+| `collect_order` | signed in | permission `orders.advance`; location in scope; idempotent (client event id) | touchpoints pipelines checkout |
+| `copy_last_week` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shifts |
+| `correct_event` | signed in | permission `events.correct`; location in scope; idempotent (client event id); audited | visits and tokens |
+| `counter_view` | signed in | permission `calls.manage`, `has calls.out_of_order`, `has contacts.view`; location in scope | touchpoints pipelines checkout |
+| `create_location` | signed in | permission `locations.manage`; idempotent (client event id); audited | organisations users roles |
+| `create_order` | signed in | permission `orders.create`; idempotent (client event id); audited | touchpoints pipelines checkout |
+| `create_user` | signed in | permission `users.create`, `has users.landing_page`; idempotent (client event id); audited | organisations users roles |
+| `data_request_access` | signed in | permission `privacy.manage`; audited | privacy |
+| `data_request_close` | signed in | permission `privacy.manage`; idempotent (client event id); audited | privacy |
+| `data_request_open` | signed in | permission `privacy.manage`; idempotent (client event id); audited | privacy |
+| `data_request_remove` | signed in | permission `privacy.manage`; idempotent (client event id) | privacy |
+| `data_requests_list` | signed in | permission `privacy.manage` | privacy |
+| `decline_switch` | signed in | permission `visits.create`; location in scope; idempotent (client event id); audited; event | visits and tokens |
+| `delete_booking_link` | signed in | permission `booking_links.manage`; idempotent (client event id); audited | branch structure |
+| `delete_counter` | signed in | permission `counters.manage`; idempotent (client event id); audited | branch structure |
+| `delete_display` | signed in | permission `displays.manage`; idempotent (client event id); audited | branch structure |
+| `delete_hall` | signed in | permission `halls.manage`; idempotent (client event id); audited | branch structure |
+| `delete_messaging_connection` | signed in | permission `messaging.manage`; idempotent (client event id); audited | messaging |
+| `delete_pipeline` | signed in | permission `pipelines.manage`; idempotent (client event id); audited | branch structure |
+| `delete_provider` | signed in | permission `providers.manage`; location in scope; idempotent (client event id); audited | branch structure |
+| `delete_role` | signed in | permission `roles.manage`; can grant only own permissions; idempotent (client event id); audited | organisations users roles |
+| `delete_shift_pattern` | signed in | permission `shifts.manage`; idempotent (client event id); audited | shifts |
+| `delete_tag` | signed in | permission `tags.manage`; idempotent (client event id); audited | branch structure |
+| `delete_voice_clip` | signed in | permission `displays.manage`; idempotent (client event id); audited | displays voice |
+| `desk_contact_lookup` | signed in | permission `bookings.create`, `has visits.create`, `has visits.walk_in`; location in scope | register and booking |
+| `direct_token` | signed in | permission `direct_tokens.create`; idempotent (client event id); audited | calling |
+| `display_feed` | anon + signed in | server RPC secret; TV device secret | displays voice |
+| `display_health` | signed in | member; location in scope; read-only TV status | displays voice |
+| `display_heartbeat` | anon + signed in | server RPC secret; TV device secret | report facts |
+| `display_pair_confirm` | signed in | permission `displays.manage`; rate limited; idempotent (client event id); audited | branch structure |
+| `display_pair_start` | anon + signed in | server RPC secret; rate limited | branch structure |
+| `display_preview` | signed in | permission `displays.manage`; location in scope | displays voice |
+| `display_test_voice` | signed in | permission `displays.manage`; idempotent (client event id) | displays voice |
+| `display_unpair` | signed in | permission `displays.manage`; idempotent (client event id); audited | branch structure |
+| `find_token` | signed in | permission `visits.view`; location in scope | visits and tokens |
+| `find_visits` | signed in | permission `visits.view`, `has contacts.view`; location in scope | touchpoints pipelines checkout |
+| `force_password_reset` | signed in | permission `users.edit`; may manage that user; idempotent (client event id); audited | organisations users roles |
+| `front_desk_lists` | signed in | permission `visits.view`, `has contacts.view`; location in scope | touchpoints pipelines checkout |
+| `front_desk_view` | signed in | permission `visits.view`, `has contacts.view`; location in scope | visits and tokens |
+| `hall_desk_view` | signed in | permission `calls.manage`, `has contacts.view`; location in scope | calling |
+| `issue_otc_token` | signed in | permission `orders.otc_token`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event | touchpoints pipelines checkout |
+| `job_kick_ok` | anon + signed in | server RPC secret | messaging |
+| `job_provisioning_done` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check | auth support |
+| `job_provisioning_pending` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check | auth support |
+| `link_confirm` | anon + signed in | server RPC secret; rate limited; idempotent (client event id); audited | booking links public |
+| `link_day` | anon + signed in | server RPC secret; rate limited | booking links public |
+| `link_meta` | anon + signed in | server RPC secret; rate limited | booking links public |
+| `link_request_code` | anon + signed in | server RPC secret; rate limited | booking links public |
+| `link_verify_code` | anon + signed in | server RPC secret; rate limited | booking links public |
+| `live_view` | signed in | permission `live.view`; location in scope | reports |
+| `log_refusal` | signed in | permission `bookings.create`; location in scope; idempotent (client event id); event | report facts |
+| `mark_call_reached` | signed in | permission `bookings.view`; location in scope; idempotent (client event id); audited | register and booking |
+| `mark_notifications_read` | signed in | member; only the caller's own notifications | labels settings notifications |
+| `mark_returning` | signed in | permission `returning.create`; location in scope; idempotent (client event id) | calling |
+| `merge_persons` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event | bookings screen and register |
+| `message_operators` | signed in | `require_caller`, and the `provider.can_message_operators` setting; idempotent (client event id); event | calling |
+| `messaging_keys` | anon + signed in | server RPC secret | messaging |
+| `messaging_test_result` | anon + signed in | server RPC secret; audited | messaging |
+| `move_back_and_call_next` | signed in | `require_caller` (as above); idempotent (client event id) | calling |
+| `move_booking` | signed in | permission `bookings.edit`; location in scope; idempotent (client event id); audited; event | register and booking |
+| `my_counters` | signed in | location in scope | branch structure |
+| `my_halls` | signed in | permission `calls.manage`; location in scope | calling |
+| `my_workspaces` | signed in | permission `calls.manage`, `has counters.manage`; location in scope | touchpoints pipelines checkout |
+| `offline_check_in` | signed in | permission `visits.walk_in`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event | offline desk |
+| `offline_review_done` | signed in | permission `caps.override`, `has live.view`; location in scope; idempotent (client event id); audited | offline desk |
+| `offline_review_list` | signed in | permission `live.view`, `has visits.walk_in`; location in scope | offline desk |
+| `outbox_done` | anon + signed in | server RPC secret | messaging |
+| `outbox_due_count` | anon + signed in | server RPC secret | messaging |
+| `outbox_log` | signed in | permission `messaging.manage` | messaging |
+| `outbox_take` | anon + signed in | server RPC secret | messaging |
+| `overrun_check` | signed in | member; location in scope; read-only advisory figure | visits and tokens |
+| `password_changed` | signed in | audited | organisations users roles |
+| `pipeline_view` | signed in | permission `contacts.view`; location in scope | touchpoints pipelines checkout |
+| `platform_create_organisation` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
+| `platform_organisations` | signed in | product admin (tier 0) | organisations users roles |
+| `platform_set_organisation_status` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
+| `platform_support_view` | signed in | product admin (tier 0); audited | organisations users roles |
+| `platform_upsert_plan` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
+| `print_slip` | signed in | permission `orders.advance`; location in scope | touchpoints pipelines checkout |
+| `print_token` | signed in | permission `visits.view`, `has visits.reprint`; location in scope; audited | visits and tokens |
+| `qr_open` | anon + signed in | 8-character code; returns only an https destination; counts scans | visits and tokens |
+| `register_contact` | signed in | permission `contacts.view`, `has contacts.manage` | bookings screen and register |
+| `register_search` | signed in | permission `contacts.view`, `has contacts.phone_full` | bookings screen and register |
+| `rename_person` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event | bookings screen and register |
+| `report_export_logged` | signed in | permission `reports.export`; idempotent (client event id); audited | reports |
+| `report_run` | signed in | `report_params`: `reports.view`; locations limited to the caller's; `reports.compare_locations` for more than one | reports |
+| `reserve_tokens` | signed in | permission `visits.walk_in`; location in scope | offline desk |
+| `reset_label` | signed in | permission `labels.manage`; location in scope; idempotent (client event id); audited | labels settings notifications |
+| `reset_setting` | signed in | the setting's own permission; scope in the organisation and caller's locations; idempotent (client event id); audited | labels settings notifications |
+| `save_booking_link` | signed in | permission `booking_links.manage`; location in scope; idempotent (client event id); audited | branch structure |
+| `save_counter` | signed in | permission `counters.manage`; location in scope; idempotent (client event id); audited | branch structure |
+| `save_display` | signed in | permission `displays.manage`; location in scope; idempotent (client event id); audited | branch structure |
+| `save_hall` | signed in | permission `halls.manage`; location in scope; idempotent (client event id); audited | branch structure |
+| `save_message_template` | signed in | permission `templates.manage`; location in scope; idempotent (client event id); audited | messaging |
+| `save_messaging_checklist` | signed in | permission `messaging.manage`; idempotent (client event id) | messaging |
+| `save_messaging_connection` | signed in | permission `messaging.manage`; idempotent (client event id); audited | messaging |
+| `save_pipeline` | signed in | permission `pipelines.manage`; location in scope; idempotent (client event id); audited | branch structure |
+| `save_provider` | signed in | permission `providers.manage`; location in scope; idempotent (client event id); audited | branch structure |
+| `save_role` | signed in | permission `roles.manage`; can grant only own permissions; idempotent (client event id); audited | organisations users roles |
+| `save_shift` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | register and booking |
+| `save_shift_pattern` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shifts |
+| `save_tag` | signed in | permission `tags.manage`; idempotent (client event id); audited | tag colours |
+| `save_voice_clip` | signed in | permission `displays.manage`; idempotent (client event id); audited | displays voice |
+| `search_bookings` | signed in | permission `bookings.view`, `has contacts.view`; location in scope | register and booking |
+| `set_closed_date` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shifts |
+| `set_headcount` | signed in | permission `visits.create`; location in scope; idempotent (client event id); audited; event | visits and tokens |
+| `set_label` | signed in | permission `labels.manage`; location in scope; idempotent (client event id); audited | labels settings notifications |
+| `set_my_preferences` | signed in | member; only the caller's own row | organisations users roles |
+| `set_setting` | signed in | the setting's own permission from the registry; level allowed; scope in the organisation and caller's locations; value validated; message switches need a connection; idempotent (client event id); audited | messaging |
+| `set_tag` | signed in | permission `tags.assign`; idempotent (client event id); event | touchpoints pipelines checkout |
+| `set_user_assignments` | signed in | permission `users.edit`; location in scope; may manage that user; idempotent (client event id); audited | branch structure |
+| `set_user_status` | signed in | permission `users.deactivate`; may manage that user; idempotent (client event id); audited | organisations users roles |
+| `shift_dates` | signed in | permission `bookings.create`, `has bookings.view`; location in scope | bookings screen and register |
+| `tap` | signed in | permission `touches.create`; idempotent (client event id); event | touchpoints pipelines checkout |
+| `today_summary` | signed in | permission `reports.view`; location in scope | reports |
+| `token_view` | signed in | permission `visits.view`; location in scope | visits and tokens |
+| `touchpoint_view` | signed in | permission `contacts.view`; location in scope | touchpoints pipelines checkout |
+| `transfer` | signed in | permission `transfers.create`; location in scope; idempotent (client event id); audited; event | calling |
+| `transfer_guard` | signed in | permission `transfers.create`; location in scope | calling |
+| `undo_event` | signed in | member; location in scope; only the caller's own action, within 60 seconds; writes a reversal event; idempotent (client event id); audited | visits and tokens |
+| `update_location` | signed in | permission `locations.manage`, `has settings.location_regional.manage`; location in scope; idempotent (client event id); audited | organisations users roles |
+| `update_my_profile` | signed in | member; only the caller's own row; audited | profile and audit search |
+| `update_organisation` | signed in | permission `settings.manage`; idempotent (client event id); audited | organisations users roles |
+| `update_user` | signed in | permission `users.edit`, `has users.landing_page`; may manage that user; idempotent (client event id); audited | organisations users roles |
+| `upload_shifts` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shifts |
+| `visit_trail` | signed in | permission `visits.view`; location in scope | touchpoints pipelines checkout |
+| `walk_in` | signed in | permission `visits.walk_in`, `has bookings.no_mobile`, `has caps.override`; location in scope; idempotent (client event id); audited; event | visits and tokens |
+
+## Findings and what remains
+
+| # | Finding | Status |
+| --- | --- | --- |
+| 1 | `main` branch protection needs a pull request, but the three CI checks are not yet required status checks. | Owner step: add "Lint, types, unit tests, guards, build", "Secret scan" and "Database tests" as required checks. |
+| 2 | The Vercel team is on Hobby, which is for non-commercial use only. | Owner step: move to Pro before the first paying tenant. |
+| 3 | Sign-in codes go through Supabase's default mailer, which reaches only team members at about 2 an hour. | Owner step: a sending domain (Resend), plus a Supabase token with `auth_config_write` so `configure-auth.yml` can apply it. |
+| 4 | The booking link runs without Turnstile until keys exist. Rate limits and the phone code still apply. | Owner step: Turnstile keys. |
+| 5 | The "Voice clips" workflow cannot read the project's server key with the current scoped token. | Owner step: a token with secrets read, or a repo secret holding the server key. |
+| 6 | The demo seed writes the organisation (through a seed product admin that exists only inside one transaction) and its history directly, as the database owner. | Accepted (D-0096). It is a hand-run or seed-change workflow with repo secrets. It never runs on a user path. |
+| 7 | One database serves the build and the demo (the owner declined a staging project). | Owner step before go-live: a production project with point-in-time recovery. |
