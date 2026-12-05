@@ -30,6 +30,9 @@ export async function proxy(request: NextRequest) {
     "font-src 'self'",
     `connect-src 'self' ${supabase} ${supabaseWs}`.trim(),
     "frame-src 'self' https://challenges.cloudflare.com",
+    // The front desk's offline service worker (06 §5), served from this origin only.
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -55,7 +58,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/((?!_next/static|_next/image|brand/|favicon.ico).*)",
+      source: "/((?!_next/static|_next/image|brand/|favicon.ico|sw.js|manifest.webmanifest).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },
