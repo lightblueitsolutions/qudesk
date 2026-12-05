@@ -8,6 +8,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   location_forbidden: "You do not have access to that {location}.",
   scope_forbidden: "You do not have access to that record.",
   not_found: "That record no longer exists.",
+  open_visit: "This {person} has an open {visit}. Check them out first, then remove the record.",
   invalid_setting: "That value is not allowed here.",
   setting_level_not_allowed: "This setting cannot be changed at this level.",
   needs_connection: "This needs an SMS or WhatsApp connection. Set it up in Settings, Messaging, then turn this on.",
