@@ -28,7 +28,7 @@ describe("workspace items", () => {
       { kind: "counter", id: "r", name: "Reception", type: "front_desk", provider_name: null, count: 2 },
     ], t);
     expect(items.map((i) => i.id)).toEqual(["r", "h", "d2", "d10", "t"]);
-    expect(items[1]).toMatchObject({ label: "Hall desk · Lounge", href: "/w/hall/h", code: "HD", icon: "users" });
+    expect(items[1]).toMatchObject({ label: "Lounge", sub: "Queue operator desk", href: "/w/hall/h", code: "LO", icon: "users" });
     expect(items[2]).toMatchObject({ label: "Desk 2 · Leena", code: "D2" });
     expect(items[3]!.label).toBe("Desk 10");
   });

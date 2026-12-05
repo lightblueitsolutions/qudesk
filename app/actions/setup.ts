@@ -37,7 +37,7 @@ interface RecordSpec {
 }
 
 const SPECS = {
-  hall: { save: "save_hall", remove: "delete_hall", idArg: "p_hall_id", byLocation: true, path: "/settings/halls", fields: { name: "text", seats: "int" } },
+  hall: { save: "save_hall", remove: "delete_hall", idArg: "p_hall_id", byLocation: true, path: "/settings/halls", fields: { name: "text", seats: "int", operator_ids: "uuids" } },
   counter: {
     save: "save_counter", remove: "delete_counter", idArg: "p_counter_id", byLocation: true, path: "/settings/counters",
     fields: { name: "text", number: "int", type: { kind: "enum", options: ["front_desk", "service", "touchpoint", "pipeline"] }, default_hall_id: "uuid", call_by: { kind: "enum", options: ["provider", "operator", "both"] }, user_ids: "uuids" },
