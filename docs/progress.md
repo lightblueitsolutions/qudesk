@@ -164,3 +164,9 @@ Checks are covered by `supabase/tests/arrival.test.ts` and `lib/derivations/esti
 | Demo tenants, load test, security review, runbook, end-to-end tests | See the notes below as each lands | |
 
 **Privacy and offline result.** `supabase/tests/privacy.test.ts` (6 tests) and `supabase/tests/offline.test.ts` (4 tests); `lib/offline/queue.test.ts`. Decisions D-0091 to D-0095.
+
+### Demo organisations
+
+`scripts/seed-demo.ts` (workflow "Seed demo": runs when the seed changes on main, or by hand) makes "QuDesk Demo" exactly as 09 §1 lists it, plus "Demo Branch Bank" with its own words. A database test (`demo-seed.test.ts`) runs the same script and checks the setup and the history medians (Arjun 10 min, Leena 13 min). Decision D-0096.
+
+To sign in as `demo`, the repo needs the secrets `DEMO_ADMIN_PASSWORD` and `DEMO_ADMIN_EMAIL` (the super admin's second step sends a 6-digit code to that address). `DEMO_STAFF_PASSWORD` is optional and gives every other demo user a password for end-to-end tests.

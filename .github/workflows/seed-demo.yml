@@ -1,0 +1,55 @@
+name: Seed demo
+
+# Creates the demo organisation (docs/spec/09 §1) and the second synthetic organisation
+# on the Supabase project, through scripts/seed-demo.ts. Runs when the seed changes on
+# main (after Migrate database, which shares its concurrency group) and by hand. Safe to re-run:
+# an organisation whose slug exists is skipped. Optional repo secrets (never in git):
+# DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD, DEMO_STAFF_PASSWORD.
+on:
+  push:
+    branches: [main]
+    paths: ["scripts/seed-demo.ts", ".github/workflows/seed-demo.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: migrate
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    name: Seed demo organisations
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Find the pooler
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null
+          pw=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""))')
+          for host in aws-0-ap-south-1 aws-1-ap-south-1; do
+            url="postgresql://postgres.${SUPABASE_PROJECT_REF}:${pw}@${host}.pooler.supabase.com:5432/postgres"
+            if psql "$url" -Atc "select 1" >/dev/null 2>&1; then
+              echo "::add-mask::$url"
+              echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+              echo "Connected via $host"
+              exit 0
+            fi
+          done
+          echo "Could not reach the session pooler"; exit 1
+      - name: Seed
+        env:
+          DEMO_ADMIN_EMAIL: ${{ secrets.DEMO_ADMIN_EMAIL }}
+          DEMO_ADMIN_PASSWORD: ${{ secrets.DEMO_ADMIN_PASSWORD }}
+          DEMO_STAFF_PASSWORD: ${{ secrets.DEMO_STAFF_PASSWORD }}
+        run: npx tsx scripts/seed-demo.ts
