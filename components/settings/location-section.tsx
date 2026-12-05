@@ -5,6 +5,8 @@ import { getOrganisation, listLocations, storedSettings } from "@/lib/server/que
 import { Panel, Table, Td } from "@/components/ui/panel";
 import { AddLocation } from "./add-location";
 import { LocationForm } from "./location-form";
+import { LocationLogo } from "./location-logo";
+import { logoUrl } from "@/lib/tv/brand";
 import { OrganisationForm } from "./organisation-form";
 import { SettingRow } from "./setting-row";
 
@@ -37,6 +39,13 @@ export async function LocationSection({ ctx }: { ctx: ShellContext }) {
       {loc ? (
         <Panel title={t("This {location}: {name}", { name: loc.name })} meta="Every change is audited">
           <LocationForm labels={ctx.labels} loc={loc} canDetails={can("locations.manage")} canRegional={can("settings.location_regional.manage")} idLabel={idLabel} />
+        </Panel>
+      ) : null}
+
+      {loc ? (
+        <Panel title={t("Logo for {name}", { name: loc.name })} meta={t("Shown on this {location}'s {counter_type.display_plural}")}>
+          <LocationLogo locationId={loc.id} url={logoUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", loc.logo_path)} canEdit={can("locations.manage")}
+            hint={t("Each {location} can have its own logo. PNG, JPEG or WebP up to 500 KB; a wide logo on a transparent background reads best.")} />
         </Panel>
       ) : null}
 

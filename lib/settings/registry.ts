@@ -144,6 +144,8 @@ export const SETTINGS: readonly SettingDef[] = [
   { key: "user.landing_page", ref: "owner:D-0011", title: "Default landing page", type: { kind: "text", maxLength: 200 }, default: "by_role", levels: ["user"], permission: "users.landing_page" },
   { key: "regional.country", ref: "owner:D-0014", title: "Country", type: { kind: "text", maxLength: 2 }, default: "IN", levels: ["organisation", "location"], permission: "settings.location_regional.manage" },
   { key: "regional.country_code", ref: "owner:D-0014", title: "Country code", type: { kind: "text", maxLength: 5 }, default: "+91", levels: ["organisation", "location"], permission: "settings.location_regional.manage" },
+  { key: "location.logo", ref: "owner:D-0102", title: "Logo for this location's TVs", type: { kind: "json" }, default: null, levels: ["location"], storedOn: "locations.logo_path", permission: "locations.manage" },
+  { key: "display.announcement", ref: "owner:D-0102", title: "TV announcement line", type: { kind: "text", maxLength: 140 }, default: null, levels: ["display"], storedOn: "displays.announcement", permission: "displays.manage" },
 ];
 
 export const SETTINGS_BY_KEY: ReadonlyMap<string, SettingDef> = new Map(SETTINGS.map((s) => [s.key, s]));
