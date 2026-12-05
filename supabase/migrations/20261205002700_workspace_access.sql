@@ -1,4 +1,4 @@
--- Workspace access matches the sidebar (D-0100).
+-- Workspace access matches the sidebar (D-0101).
 --
 -- my_workspaces (sidebar) lets a super admin or a counters.manage user open every counter,
 -- and a provider open the service counter they have a shift at today. my_counters (used by

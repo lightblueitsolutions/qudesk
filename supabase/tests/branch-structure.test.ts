@@ -63,7 +63,7 @@ describe("counters", () => {
     expect(ids).toContain(mine.id);
     expect(ids).not.toContain(theirs.id);
     expect(list.rows.find((r) => r.id === mine.id)?.assigned).toBe(true);
-    // A super admin opens every counter the sidebar lists, including ones assigned to others (D-0100).
+    // A super admin opens every counter the sidebar lists, including ones assigned to others (D-0101).
     const adminList = await as(org.adminId, (c) => c.query(`select id, assigned from public.my_counters($1)`, [org.locationId]));
     const adminIds = adminList.rows.map((r) => r.id);
     expect(adminIds).toEqual(expect.arrayContaining([mine.id, theirs.id]));

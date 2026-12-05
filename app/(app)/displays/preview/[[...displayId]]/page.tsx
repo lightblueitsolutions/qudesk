@@ -23,7 +23,7 @@ const LANGS: Record<string, string> = { en: "English", ml: "Malayalam" };
 /**
  * Display preview inside the shell (ux-spec 10.8, routes `/displays/preview` and
  * `/displays/preview/{displayId}`): the chosen TV as the device renders it, plus its status.
- * With no id, the first display at the location is shown (D-0100).
+ * With no id, the first display at the location is shown (D-0101).
  */
 export default async function DisplayPreviewPage({ params }: PageProps<"/displays/preview/[[...displayId]]">) {
   const { displayId } = await params;

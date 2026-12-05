@@ -24,7 +24,7 @@ async function trustThisBrowser(email: string): Promise<string> {
 }
 
 /**
- * Every link in a super admin's menu opens a real page (D-0100): sidebar entries, every
+ * Every link in a super admin's menu opens a real page (D-0101): sidebar entries, every
  * workspace (front desk, hall desk, service, touchpoint, pipeline), every settings section
  * and every report. A 404 anywhere fails the build.
  */
