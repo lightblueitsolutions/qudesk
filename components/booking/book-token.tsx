@@ -10,13 +10,14 @@ import {
 import { overrunCheckAction, walkInAction, walkInSetupAction, type OverrunCheck, type TokenView, type WalkInSetup } from "@/app/actions/arrival";
 import { OverrunDialog } from "@/components/arrival/front-desk";
 import { TokenScreen } from "@/components/arrival/token-screen";
-import { computeBracketFill, quieterSuggestion, type BracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";
+import { computeBracketFill, type BracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";
+import { blockBracketCandidates, blockFill } from "@/lib/derivations/shift-block";
 import { createT, type Labels } from "@/lib/labels/format";
 import { fillTemplate, PROVIDED_TEMPLATES, waMeLink } from "@/lib/messaging/templates";
 import { formatBusinessDate, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { Modal } from "@/components/ui/modal";
 import { CountdownConfirm } from "./countdown-confirm";
-import { BracketWhy, bracketRange, BAND_CLASS } from "./bracket-why";
+import { BAND_CLASS } from "./bracket-why";
 import { MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
 
 export interface BookTokenProps {
@@ -37,6 +38,8 @@ export interface BookTokenProps {
 }
 
 type Mode = "walk_in" | "book";
+/** Default same-day buffer (05 #34); the server applies the tenant's value and the desk retries later brackets. */
+const SAME_DAY_BUFFER = 30;
 const SOFT_REASONS = ["Comes regularly", "Came back as asked", "Urgent", "Manager approved"];
 
 /** Book token (ux-spec 10.2, 03 §2) with Walk-in (03 §5.2) on top: numbered steps, all visible, then read-back. */
@@ -112,10 +115,8 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   const [setup, setSetup] = useState<WalkInSetup | null>(null);
   const [walkShiftId, setWalkShiftId] = useState<string | null>(null);
 
-  // Step 4: bracket
+  // The chosen shift's expected fill (advisory) and the bracket the engine stores (D-0118).
   const [inputs, setInputs] = useState<BracketInputs | null>(null);
-  const [bracket, setBracket] = useState<string | null>(null);
-  const [offered, setOffered] = useState<{ offered: string; taken: boolean } | null>(null);
   const [reason, setReason] = useState("");
 
   // Confirm
@@ -139,7 +140,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
     void walkInSetupAction(p.locationId).then((r) => (r.ok ? setSetup(r.data) : setError(r.error)));
   }, [walk, p.canWalkIn, p.locationId]);
 
-  function chooseShift(id: string | null) { setInputs(null); setBracket(null); setOffered(null); setReason(""); setShiftId(id); }
+  function chooseShift(id: string | null) { setInputs(null); setReason(""); setShiftId(id); }
   useEffect(() => {
     if (!shiftId) return;
     void bracketInputsAction(shiftId).then((r) => (r.ok ? setInputs(r.data) : setError(r.error)));
@@ -147,15 +148,11 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   function switchMode(next: Mode) { if (next === mode) return; setMode(next); setReason(""); setError(null); }
 
   const fills = useMemo<BracketFill[]>(() => (inputs ? computeBracketFill(inputs) : []), [inputs]);
-  const chosenFill = fills.find((f) => f.start === bracket) ?? null;
-  const suggestion = bracket ? quieterSuggestion(fills, bracket) : null;
-  // The offer is logged once, the first time it is shown for this booking (03 §3.3).
-  function chooseBracket(start: string) {
-    setBracket(start);
-    if (offered) { if (start === offered.offered) setOffered({ ...offered, taken: true }); return; }
-    const s = quieterSuggestion(fills, start);
-    if (s) setOffered({ offered: s.start, taken: false });
-  }
+  const block = blockFill(fills);
+  const candidates = useMemo(() => (inputs ? blockBracketCandidates(fills, {
+    isToday: !!inputs.isToday, now: inputs.now ?? new Date().toISOString(), bufferMinutes: SAME_DAY_BUFFER,
+  }) : []), [fills, inputs]);
+  const tooLate = !!inputs && candidates.length === 0;
 
   const shift = shifts?.find((s) => s.shift_id === shiftId) ?? null;
   const overCap = !!shift && shift.prebook_cap !== null && shift.booked >= shift.prebook_cap;
@@ -170,8 +167,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   const step3 = walk
     ? step2 && !!walkShift && !(walkOver && walkShift.walkin_block === "hard") && reasonOk
     : step2 && !!shift && !(overCap && shift.prebook_block === "hard");
-  const step4 = step3 && !!bracket && reasonOk;
-  const ready = walk ? step3 : step4;
+  const ready = walk ? step3 : step3 && !tooLate && candidates.length > 0 && reasonOk;
 
   const personFields = {
     personId: !noMobile && m.person?.kind === "existing" ? m.person.id : undefined,
@@ -187,12 +183,17 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
       const r = await overrunCheckAction(walkShift.shift_id);
       if (r.ok && r.data.over) { setOverrun({ check: r.data, shiftId: walkShift.shift_id }); setPending(false); return; }
       await issueWalkIn(walkShift.shift_id);
-    } else if (shift && bracket) {
-      const r = await bookAction({
-        cid, locationId: p.locationId, shiftId: shift.shift_id, bracketStart: bracket, noMobile, ...personFields,
-        overrideReason: needsReason ? reason.trim() : undefined, consent: !noMobile, quieter: offered ?? undefined,
-      });
-      if (r.ok) setDone(r.data); else setError(r.error);
+    } else if (shift) {
+      // The desk books the block; the earliest bracket the server accepts is stored (D-0118).
+      for (const bracketStart of candidates) {
+        const r = await bookAction({
+          cid, locationId: p.locationId, shiftId: shift.shift_id, bracketStart, noMobile, ...personFields,
+          overrideReason: needsReason ? reason.trim() : undefined, consent: !noMobile,
+        });
+        if (r.ok) { setDone(r.data); break; }
+        if (r.code !== "same_day_too_soon") { setError(r.error); break; }
+        if (bracketStart === candidates[candidates.length - 1]) setError(r.error);
+      }
     }
     setPending(false);
   }
@@ -242,7 +243,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
             </button>
             <button type="button" className="qd-opt" aria-pressed={!walk} onClick={() => switchMode("book")} data-testid="mode-book">
               <span className="flex items-center gap-1.5 font-semibold"><Plus size={16} aria-hidden /> {t("Book {token}")}</span>
-              <span className="qd-opt__sub">{t("Pick a date and {bracket}")}</span>
+              <span className="qd-opt__sub">{t("Pick a date and {shift}")}</span>
             </button>
           </div>
         ) : null}
@@ -299,7 +300,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
           </Step>
         ) : (
           <>
-            <Step n={3} done={step3} locked={!step2} title={t("Date and {provider}")}>
+            <Step n={3} done={ready} locked={!step2} title={t("Date, {provider} and {shift}")}>
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap gap-1.5">
                   {dates.map((d) => (
@@ -320,47 +321,24 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                       return (
                         <button key={s.shift_id} type="button" className="qd-opt" disabled={hard} aria-pressed={s.shift_id === shiftId}
                           onClick={() => chooseShift(s.shift_id)} data-testid="book-provider">
-                          <span>{s.provider_name}</span>
-                          <span className="qd-opt__sub figures">{time(s.starts_at)}–{time(s.ends_at)} · {hard ? "Limit reached" : left}</span>
+                          <span>{s.provider_name} <span className="figures">· {time(s.starts_at)}–{time(s.ends_at)}</span></span>
+                          <span className="qd-opt__sub figures">{hard ? "Limit reached" : left}</span>
                         </button>
                       );
                     })}
                   </div>
                 )}
-              </div>
-            </Step>
-
-            <Step n={4} done={step4} locked={!step3} title={t("{Bracket}")}>
-              <div className="flex flex-col gap-3">
-                {inputs === null ? <span className="text-caption text-ink-3">{shift ? "Loading…" : ""}</span> : fills.length === 0 ? (
-                  <span className="text-body text-ink-3">{t("This {shift} has ended.")}</span>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {fills.map((f) => (
-                      <button key={f.start} type="button" className="qd-opt qd-opt--bracket" aria-pressed={f.start === bracket}
-                        onClick={() => chooseBracket(f.start)}
-                        data-testid="book-bracket">
-                        <span className="figures">{time(f.start)}</span>
-                        <span className="qd-opt__sub figures">{Number.isFinite(f.fill) ? `${f.percent}% expected` : "full"}</span>
-                        <span className={`qd-opt__band ${BAND_CLASS[f.band]}`} aria-hidden />
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {chosenFill && inputs ? (
-                  <BracketWhy t={t} fill={chosenFill} inputs={inputs} time={time}>
-                    {suggestion ? (
-                      <span className="flex flex-wrap items-center gap-2">
-                        <strong>
-                          {bracketRange(chosenFill, time)} is full. {bracketRange(suggestion, time)} is quiet. Offer it?
-                        </strong>
-                        <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm"
-                          onClick={() => { setBracket(suggestion.start); setOffered({ offered: suggestion.start, taken: true }); }}>
-                          Use {bracketRange(suggestion, time)}
-                        </button>
-                      </span>
-                    ) : null}
-                  </BracketWhy>
+                {shift && inputs === null ? <span className="text-caption text-ink-3">Loading…</span> : null}
+                {shift && tooLate ? (
+                  <span className="text-body text-ink-3" data-testid="block-too-late">
+                    {t("Too late to book this {shift} today.")}{" "}
+                    {p.canWalkIn ? <button type="button" className="text-ink underline" onClick={() => switchMode("walk_in")}>{t("Issue a {walk_in} {token} instead")}</button> : null}
+                  </span>
+                ) : shift && block ? (
+                  <span className="flex items-center gap-2 text-body text-ink-2" data-testid="block-fill">
+                    <span className={`inline-block h-2.5 w-6 rounded-full ${BAND_CLASS[block.band]}`} aria-hidden />
+                    {Number.isFinite(block.fill) ? t("About {n}% full expected for the rest of this {shift}.", { n: block.percent }) : t("This {shift} looks full. You can still book.")}
+                  </span>
                 ) : null}
                 {needsReason ? <ReasonBox t={t} canOverride={p.canOverride} reason={reason} setReason={setReason} verb="book" /> : null}
               </div>
@@ -369,7 +347,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
         )}
 
         {ready ? (
-          <Step n={walk ? 4 : 5} done={false} locked={false} title="Read back">
+          <Step n={4} done={false} locked={false} title="Read back">
             <ReadBack
               t={t}
               rows={walk && walkShift ? [
@@ -377,13 +355,12 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                 [t("{Person}"), personName || "—", false],
                 [t("{Provider}"), walkShift.provider_name, false],
                 ["When", t("Now, today's {queue}"), false],
-              ] : shift && bracket ? [
+              ] : shift ? [
                 ["Mobile", noMobile ? "None" : m.mobile ?? "", true],
                 [t("{Person}"), personName || "—", false],
                 ["Date", day === p.today ? `Today, ${formatBusinessDate(day)}` : formatBusinessDate(day, true), false],
                 [t("{Provider}"), shift.provider_name, false],
                 [t("{Shift}"), `${time(shift.starts_at)}–${time(shift.ends_at)}`, true],
-                [t("{Bracket}"), chosenFill ? bracketRange(chosenFill, time) : time(bracket), true],
               ] : []}
               consent={noMobile ? null : t(
                 "Your name and mobile are kept by {org} for {booking_plural} and {visit} updates, shared across its {location_plural}. Reply STOP or ask at the {counter_type.front_desk} to stop messages.",
@@ -503,7 +480,7 @@ function Confirmed({ t, booked, props, phone, personName, time, onClose }: {
           <dt className="text-ink-3">{t("{Person}")}</dt>
           <dd className="font-medium">{personName || "—"}{masked ? <span className="figures text-ink-3"> · {masked}</span> : null}</dd>
           <dt className="text-ink-3">When</dt>
-          <dd className="figures font-medium">{formatBusinessDate(booked.business_date)}, {time(booked.bracket_start)}</dd>
+          <dd className="figures font-medium">{formatBusinessDate(booked.business_date)}, from {time(booked.bracket_start)}</dd>
           <dt className="text-ink-3">{t("{Provider}")}</dt>
           <dd className="font-medium">{booked.provider_name}</dd>
         </dl>

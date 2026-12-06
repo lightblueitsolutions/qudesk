@@ -10,67 +10,38 @@ import {
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";
 import { SideSheet } from "@/components/ui/side-sheet";
-import { computeBracketFill, type BracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";
+import { computeBracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";
+import { blockBracketCandidates, blockFill } from "@/lib/derivations/shift-block";
 import { createT, type Labels } from "@/lib/labels/format";
 import type { DayBooking } from "@/lib/server/booking-queries";
 import { formatBusinessDate, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
-import { BAND_CLASS, BracketWhy } from "./bracket-why";
+import { BAND_CLASS } from "./bracket-why";
 
 type Clock = { timeZone: string; timeFormat: TimeFormat };
 
-/** Bracket grid (ux-spec 6.29): one row per provider on shift, one cell per 30-minute bracket. */
+/** Shift grid (owner change D-0118, replaces the 30-minute bracket grid): one row per provider's shift, its limit and expected fill. */
 export function BracketGrid({ labels, shifts, timeZone, timeFormat }: Clock & {
   labels: Labels; shifts: (DayShift & { inputs: BracketInputs | null })[];
 }) {
   const t = useMemo(() => createT(labels), [labels]);
   const time = (iso: string) => formatTimeOf(iso, timeZone, timeFormat);
-  const rows = useMemo(() => shifts.map((s) => ({ s, fills: s.inputs ? computeBracketFill(s.inputs) : [] })), [shifts]);
-  const [sel, setSel] = useState<{ shift: string; start: string } | null>(null);
+  const rows = useMemo(() => shifts.map((s) => ({ s, block: s.inputs ? blockFill(computeBracketFill(s.inputs)) : null })), [shifts]);
   if (shifts.length === 0) return <p className="text-body text-ink-3">{t("No {provider} has a {shift} on this date.")}</p>;
-  const chosen = sel ? rows.find((r) => r.s.shift_id === sel.shift) : null;
-  const chosenFill = chosen?.fills.find((f) => f.start === sel?.start) ?? null;
   return (
-    <div className="flex flex-col gap-3">
-      <div className="overflow-x-auto">
-        <table className="border-collapse text-table" data-testid="bracket-grid">
-          <tbody>
-            {rows.map(({ s, fills }) => {
-              const left = s.prebook_cap === null ? `${s.booked} booked` : `${Math.max(0, s.prebook_cap - s.booked)} of ${s.prebook_cap} left`;
-              return (
-                <tr key={s.shift_id} className="border-b border-line last:border-0">
-                  <th scope="row" className="sticky left-0 z-10 w-38 bg-surface px-2 py-1 text-left align-top font-normal">
-                    <span className="block truncate font-medium">{s.provider_name}</span>
-                    <span className="block text-caption text-ink-3 figures">{time(s.starts_at)}–{time(s.ends_at)} · {left}</span>
-                  </th>
-                  {fills.map((f) => {
-                    const on = sel?.shift === s.shift_id && sel.start === f.start;
-                    return (
-                      <td key={f.start} className="p-0.5">
-                        <button
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => setSel({ shift: s.shift_id, start: f.start })}
-                          className={`relative flex h-13 w-18 flex-col items-center justify-center overflow-hidden rounded-xs border border-line hover:bg-sunken ${on ? "bg-brand-subtle" : ""}`}
-                          title={time(f.start)}
-                        >
-                          <span className="figures text-caption text-ink-3">{time(f.start)}</span>
-                          <span className="figures font-semibold">{Number.isFinite(f.fill) ? `${f.percent}%` : "full"}</span>
-                          <span className={`absolute inset-x-0 bottom-0 h-1 ${BAND_CLASS[f.band]}`} aria-hidden />
-                        </button>
-                      </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {chosen && chosenFill && chosen.s.inputs ? (
-        <BracketWhy t={t} fill={chosenFill} inputs={chosen.s.inputs} time={time} who={chosen.s.provider_name} />
-      ) : (
-        <p className="text-caption text-ink-3">{t("Select a {bracket} to see why it is that full.")}</p>
-      )}
+    <div className="flex flex-wrap gap-2" data-testid="bracket-grid">
+      {rows.map(({ s, block }) => {
+        const left = s.prebook_cap === null ? `${s.booked} booked` : `${s.booked} booked · ${Math.max(0, s.prebook_cap - s.booked)} of ${s.prebook_cap} left`;
+        return (
+          <div key={s.shift_id} className="relative flex min-w-56 flex-col gap-0.5 overflow-hidden rounded-sm border border-line px-3 py-2">
+            <span className="font-medium">{s.provider_name} <span className="figures text-ink-3">· {time(s.starts_at)}–{time(s.ends_at)}</span></span>
+            <span className="figures text-caption text-ink-3">{left}{s.prebook_cap !== null ? ` · ${s.prebook_block} limit` : ""}</span>
+            <span className="figures text-caption text-ink-2">
+              {block ? (Number.isFinite(block.fill) ? t("About {n}% full expected", { n: block.percent }) : "Looks full") : t("This {shift} has ended.")}
+            </span>
+            {block ? <span className={`absolute inset-x-0 bottom-0 h-1 ${BAND_CLASS[block.band]}`} aria-hidden /> : null}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -130,12 +101,11 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  // Move: date, provider, bracket.
+  // Move: date and the provider's shift; the stored bracket is chosen for the desk (D-0118).
   const [day, setDay] = useState(today);
   const [shifts, setShifts] = useState<DayShift[] | null>(null);
   const [shiftId, setShiftId] = useState("");
-  const [fills, setFills] = useState<BracketFill[]>([]);
-  const [bracket, setBracket] = useState("");
+  const [candidates, setCandidates] = useState<string[] | null>(null);
   const [override, setOverride] = useState("");
   useEffect(() => {
     if (mode !== "move") return;
@@ -146,7 +116,10 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
   useEffect(() => {
     if (!shiftId) return;
     let alive = true;
-    void bracketInputsAction(shiftId).then((r) => { if (alive) setFills(r.ok ? computeBracketFill(r.data) : []); });
+    void bracketInputsAction(shiftId).then((r) => {
+      if (!alive) return;
+      setCandidates(r.ok ? blockBracketCandidates(computeBracketFill(r.data), { isToday: !!r.data.isToday, now: r.data.now ?? new Date().toISOString(), bufferMinutes: 30 }) : []);
+    });
     return () => { alive = false; };
   }, [shiftId]);
   const shift = shifts?.find((s) => s.shift_id === shiftId);
@@ -175,8 +148,15 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
     <>
       <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setMode("view")}>Back</button>
       <button type="button" className="qd-btn qd-btn--primary"
-        disabled={pending || !shift || !bracket || (overCap && (shift.prebook_block === "hard" || !canOverride || override.trim().length < 3))}
-        onClick={() => run(() => moveBookingAction(booking.id, { shiftId, bracketStart: bracket, overrideReason: overCap ? override : undefined }, cid))}>
+        disabled={pending || !shift || !candidates?.length || (overCap && (shift.prebook_block === "hard" || !canOverride || override.trim().length < 3))}
+        onClick={() => run(async () => {
+          let last: { ok: boolean; error?: string; code?: string } = { ok: false };
+          for (const bracketStart of candidates ?? []) {
+            last = await moveBookingAction(booking.id, { shiftId, bracketStart, overrideReason: overCap ? override : undefined }, cid);
+            if (last.ok || last.code !== "same_day_too_soon") break;
+          }
+          return last;
+        })}>
         Move
       </button>
     </>
@@ -203,11 +183,11 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
           <div className="flex flex-col gap-3">
             <label className="qd-field">
               <span className="qd-label">New date</span>
-              <input type="date" min={today} value={day} onChange={(e) => { setDay(e.target.value); setShifts(null); setShiftId(""); setFills([]); setBracket(""); }} className="qd-input w-44" />
+              <input type="date" min={today} value={day} onChange={(e) => { setDay(e.target.value); setShifts(null); setShiftId(""); setCandidates(null); }} className="qd-input w-44" />
             </label>
             <label className="qd-field">
               <span className="qd-label">{t("{Provider}")}</span>
-              <select className="qd-select" value={shiftId} onChange={(e) => { setShiftId(e.target.value); setFills([]); setBracket(""); }}>
+              <select className="qd-select" value={shiftId} onChange={(e) => { setShiftId(e.target.value); setCandidates(null); }}>
                 <option value="">{shifts === null ? "Loading…" : shifts.length ? "Choose" : t("No {shift} on this date")}</option>
                 {(shifts ?? []).map((s) => {
                   const hard = s.prebook_cap !== null && s.booked >= s.prebook_cap && s.prebook_block === "hard";
@@ -215,13 +195,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
                 })}
               </select>
             </label>
-            <label className="qd-field">
-              <span className="qd-label">{t("{Bracket}")}</span>
-              <select className="qd-select" value={bracket} onChange={(e) => setBracket(e.target.value)} disabled={!fills.length}>
-                <option value="">Choose</option>
-                {fills.map((f) => <option key={f.start} value={f.start}>{time(f.start)} · {Number.isFinite(f.fill) ? `${f.percent}%` : "full"}</option>)}
-              </select>
-            </label>
+            {shiftId && candidates !== null && candidates.length === 0 ? <p className="text-body text-ink-3">{t("Too late to book this {shift} today.")}</p> : null}
             {overCap && shift?.prebook_block === "soft" ? (
               canOverride ? (
                 <label className="qd-field">
