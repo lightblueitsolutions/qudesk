@@ -26,6 +26,8 @@ export function isPublicPath(pathname: string): boolean {
     pathname.startsWith("/api/version") ||
     pathname.startsWith("/api/jobs/") ||
     pathname.startsWith("/tv") ||
+    // The TV page's only door to the database; a TV has no session, only its device secret (D-0114).
+    pathname === "/api/tv" ||
     pathname.startsWith("/b/") ||
     pathname.startsWith("/q/") ||
     pathname === "/suspended"
