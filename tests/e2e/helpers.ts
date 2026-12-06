@@ -1,4 +1,6 @@
+import { randomBytes } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
+import { Client } from "pg";
 import { E2E } from "./env";
 
 /** Signs in with username and password. Accounts that need a second step read the code from the local mailbox. */
@@ -33,4 +35,23 @@ export async function latestCode(email: string, since: number): Promise<string> 
     await new Promise((res) => setTimeout(res, 500));
   }
   throw new Error(`no code mailed to ${email}`);
+}
+
+/**
+ * The local stack cannot mail the second-factor code (D-0099), so this test trusts its own
+ * browser for the demo super admin first, exactly as a passed code would (auth_trust_device).
+ */
+export async function trustThisBrowser(email: string): Promise<string> {
+  const device = randomBytes(32).toString("base64url");
+  const c = new Client({ connectionString: E2E.dbUrl });
+  await c.connect();
+  try {
+    await c.query(
+      `insert into private.trusted_devices (user_id, device_hash, expires_at)
+       select id, encode(extensions.digest($2::text, 'sha256'), 'hex'), now() + interval '1 hour' from public.users where email = $1`,
+      [email, device]);
+  } finally {
+    await c.end();
+  }
+  return device;
 }

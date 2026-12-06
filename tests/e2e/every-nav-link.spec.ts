@@ -1,27 +1,6 @@
-import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { Client } from "pg";
 import { E2E } from "./env";
-import { signIn } from "./helpers";
-
-/**
- * The local stack cannot mail the second-factor code (D-0099), so this test trusts its own
- * browser for the demo super admin first, exactly as a passed code would (auth_trust_device).
- */
-async function trustThisBrowser(email: string): Promise<string> {
-  const device = randomBytes(32).toString("base64url");
-  const c = new Client({ connectionString: E2E.dbUrl });
-  await c.connect();
-  try {
-    await c.query(
-      `insert into private.trusted_devices (user_id, device_hash, expires_at)
-       select id, encode(extensions.digest($2::text, 'sha256'), 'hex'), now() + interval '1 hour' from public.users where email = $1`,
-      [email, device]);
-  } finally {
-    await c.end();
-  }
-  return device;
-}
+import { signIn, trustThisBrowser } from "./helpers";
 
 /**
  * Every link in a super admin's menu opens a real page (D-0101): sidebar entries, every

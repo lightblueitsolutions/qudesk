@@ -85,6 +85,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `delete_provider` | signed in | permission `providers.manage`; location in scope; idempotent (client event id); audited | branch structure |
 | `delete_role` | signed in | permission `roles.manage`; can grant only own permissions; idempotent (client event id); audited | organisations users roles |
 | `delete_shift_pattern` | signed in | permission `shifts.manage`; idempotent (client event id); audited | shifts |
+| `delete_shift_time` | signed in | permission `shifts.manage`; record location in scope; idempotent (client event id); audited | shift_times |
 | `delete_tag` | signed in | permission `tags.manage`; idempotent (client event id); audited | branch structure |
 | `delete_voice_clip` | signed in | permission `displays.manage`; idempotent (client event id); audited | displays voice |
 | `desk_contact_lookup` | signed in | permission `bookings.create`, `has visits.create`, `has visits.walk_in`; location in scope | register and booking |
@@ -166,6 +167,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `save_role` | signed in | permission `roles.manage`; can grant only own permissions; an all-{location} role only by someone who sees every {location}; idempotent (client event id); audited | roles scope and landing |
 | `save_shift` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | register and booking |
 | `save_shift_pattern` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shifts |
+| `save_shift_time` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shift_times |
 | `save_tag` | signed in | permission `tags.manage`; idempotent (client event id); audited | tag colours |
 | `save_voice_clip` | signed in | permission `displays.manage`; idempotent (client event id); audited | displays voice |
 | `search_bookings` | signed in | permission `bookings.view`, `has contacts.view`; location in scope | register and booking |

@@ -80,6 +80,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   date_closed: "The {location} is closed that day.",
   overlaps_counter: "Another {shift} on this {counter} overlaps.",
   overlaps_provider: "This {provider} already has a {shift} at that time.",
+  shift_time_exists: "This {location} already has a {shift} time with that start and end.",
+  too_many_shift_times: "A {location} can have up to 24 {shift} times.",
   invalid_value: "That value is not valid.",
   invalid_range: "Choose a start and end date no more than a year apart, the end on or after the start.",
   file_too_large: "The file is over 800 KB. Trim the recording and try again.",
