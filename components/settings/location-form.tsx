@@ -39,8 +39,8 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
       <Field label="Name in local language" help={t("Optional. For example the Malayalam name. Can print on the {token} under the English name.")}>
         <TextInput name="local_name" defaultValue={loc.local_name ?? ""} maxLength={120} disabled={d} lang="ml" />
       </Field>
-      <Field label={idLabel} help={loc.id ? "IDs do not change." : "Leave empty to use the next free number."}>
-        <TextInput name="location_code" defaultValue={loc.location_code} disabled={!!loc.id || d} className="figures uppercase" maxLength={10} />
+      <Field label={idLabel} help={loc.id ? t("Must match the {organisation}'s ID format and differ from every other {location}.") : "Leave empty to use the next free number."}>
+        <TextInput name="location_code" defaultValue={loc.location_code} disabled={d} className="figures uppercase" maxLength={10} />
       </Field>
       <Field label="Day starts at (hour)" help={t("{Visit_plural} before this hour count towards the previous day.")}><TextInput name="day_start_hour" type="number" min={0} max={12} defaultValue={loc.day_start_hour ?? 4} disabled={d} /></Field>
       <Field label={t("First {token} number each day")}><TextInput name="token_start" type="number" min={1} max={9999} defaultValue={loc.token_start ?? 1} disabled={d} /></Field>

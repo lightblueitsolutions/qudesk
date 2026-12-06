@@ -37,7 +37,7 @@ Do not add other services without a decision-log row. Every extra service is ano
 
 - Every organisation gets a platform-generated 10-digit Organisation ID, chosen at random (cryptographic source) from 1000000001 to 9999999999 and unique (retry on collision). It is stored as text, never changes, and is shown in Settings, Organisation, About and on platform pages.
 - The internal concept is always `location`. Each organisation picks its own display word (Location by default; Branch, Store, Site, Centre, Unit or any typed word). Every screen, export, error and message uses that word, including role names ("Branch manager").
-- Each location has a short Location ID in an organisation-chosen format: numeric (2 to 6 digits, zero-padded), letters (2 to 8, upper case) or alphanumeric (2 to 10, upper case). The format locks after the first location exists. Location IDs are unique within the organisation. Auto-generation within the format is optional.
+- Each location has a short Location ID in an organisation-chosen format: numeric (2 to 6 digits, zero-padded), letters (2 to 8, upper case) or alphanumeric (2 to 10, upper case). The format and digits stay editable after locations exist: existing Location IDs move to the new format (numbers are re-padded) and the change is refused when one cannot fit or two would collide; each location's own ID is editable under the same checks (D-0127). Location IDs are unique within the organisation. Auto-generation within the format is optional.
 - Public URLs use the organisation's slug, never an internal ID.
 
 ### 3.2 Sign-in

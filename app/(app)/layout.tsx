@@ -1,4 +1,5 @@
 import { Sidebar } from "@/components/shell/sidebar";
+import { SettingsLive } from "@/components/shell/settings-live";
 import { redirect } from "next/navigation";
 import { loadShell } from "@/lib/context/shell";
 import { createT, formatText } from "@/lib/labels/format";
@@ -47,6 +48,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         initialCollapsed={ctx.navCollapsed}
       />
       {children}
+      <SettingsLive entityId={ctx.organisation.id} />
     </div>
   );
 }

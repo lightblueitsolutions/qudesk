@@ -14,7 +14,7 @@ export interface OrgValues {
 }
 
 /** Organisation identity and regional defaults (07 §3.1; LBIT Part D). */
-export function OrganisationForm({ org, formatLocked, canEdit, labels }: { org: OrgValues; formatLocked: boolean; canEdit: boolean; labels: Labels }) {
+export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: OrgValues; hasLocations: boolean; canEdit: boolean; labels: Labels }) {
   const t = createT(labels);
   const [state, action, pending] = useActionState(saveOrganisationAction, {} as ActionState);
   const [cid, setCid] = useState(() => crypto.randomUUID());
@@ -27,14 +27,14 @@ export function OrganisationForm({ org, formatLocked, canEdit, labels }: { org: 
 <h3 className="border-t border-line pt-4 text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">{t("What you call a {location}")}</h3>
       <Field label="Word for a branch" help="Shown everywhere: menus, roles, exports and messages."><TextInput name="location_word" defaultValue={org.location_word} required maxLength={30} disabled={!canEdit} /></Field>
       <Field label="Plural"><TextInput name="location_word_plural" defaultValue={org.location_word_plural} required maxLength={30} disabled={!canEdit} /></Field>
-      <Field label="ID format" help={formatLocked ? "Locked because one exists already." : undefined}>
-        <select name="location_id_format" defaultValue={org.location_id_format} className="qd-select" disabled={!canEdit || formatLocked}>
+      <Field label="ID format" help={hasLocations ? t("Existing {location} IDs move to the new format; numbers are re-padded.") : undefined}>
+        <select name="location_id_format" defaultValue={org.location_id_format} className="qd-select" disabled={!canEdit}>
           <option value="numeric">Numbers (zero-padded)</option>
           <option value="letters">Letters</option>
           <option value="alphanumeric">Letters and numbers</option>
         </select>
       </Field>
-      <Field label="Digits (numbers format)"><TextInput name="location_id_width" type="number" min={2} max={6} defaultValue={org.location_id_width} disabled={!canEdit || formatLocked} /></Field>
+      <Field label="Digits (numbers format)"><TextInput name="location_id_width" type="number" min={2} max={6} defaultValue={org.location_id_width} disabled={!canEdit} /></Field>
 <h3 className="border-t border-line pt-4 text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">Regional defaults</h3>
       <Field label="Country"><TextInput name="default_country" defaultValue={org.default_country} pattern="[A-Z]{2}" maxLength={2} disabled={!canEdit} /></Field>
       <Field label="Phone country code"><TextInput name="default_country_code" defaultValue={org.default_country_code} pattern="\+[1-9][0-9]{0,3}" disabled={!canEdit} className="figures" /></Field>

@@ -7,6 +7,7 @@ import { useEffect } from "react";
 export function useSafetyRefresh(ms = 15_000) {
   const router = useRouter();
   useEffect(() => {
+    if (ms <= 0) return; // 0 = no timed re-read (the shell's settings listener)
     const tick = () => { if (document.visibilityState === "visible") router.refresh(); };
     const h = setInterval(tick, ms);
     document.addEventListener("visibilitychange", tick);
