@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App icon: the QuDesk mark (public/brand/qudesk-icon.svg). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:fillColor="#4F46E5" android:pathData="M15,0H49A15,15 0 0 1 64,15V49A15,15 0 0 1 49,64H15A15,15 0 0 1 0,49V15A15,15 0 0 1 15,0Z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M20 16 H44 A5 5 0 0 1 44 26 H20 A5 5 0 0 0 20 36 H44 A5 5 0 0 1 44 46 H31" />
+    <path android:fillColor="#FFFFFF" android:pathData="M15,46A5,5 0 1 0 25,46A5,5 0 1 0 15,46Z" />
+</vector>
