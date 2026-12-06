@@ -9,6 +9,9 @@ import { formatText, GENERIC_LABELS } from "@/lib/labels/format";
 import { messageFor } from "@/lib/server/errors";
 import { kickOutbox } from "@/lib/jobs/auth";
 import { rpc } from "@/lib/server/rpc";
+import { supabaseServer } from "@/lib/supabase/server";
+import { referenceFixedPart, type ReferenceFormat } from "@/lib/derivations/check-in-search";
+import type { DeskBooking, DeskProvider } from "@/components/arrival/front-desk";
 
 /**
  * Arrival actions (03 §5, 08 phase 4). Each validates with Zod and calls one database
@@ -160,6 +163,36 @@ export async function walkInSetupAction(locationId: string): Promise<Result<Walk
         shift_id: x.shift_id, provider_name: x.provider_name, on_now: x.on_now, waiting: x.waiting,
         walkin_cap: x.walkin_cap, walkin_block: x.walkin_block, walkins: Number(x.walkins),
       })),
+    },
+  };
+}
+
+export interface CheckInSetup {
+  business_date: string; auto_print: boolean;
+  /** Today's fixed reference start, e.g. "BK-1206-": shown fixed so the desk types only the rest (D-0120). */
+  reference_fixed: string;
+  booked: DeskBooking[];
+  /** Providers on shift now: offered when a booked provider is not on shift (03 §5.1). */
+  providers: DeskProvider[];
+}
+/** What the Check in screen needs (D-0120): today's bookings not yet checked in at this location. */
+export async function checkInSetupAction(locationId: string): Promise<Result<CheckInSetup>> {
+  if (!uuid.safeParse(locationId).success) return fail("not_found");
+  const [r, fmt] = await Promise.all([
+    rpc<{ business_date: string; auto_print: unknown; booked: DeskBooking[]; providers: DeskProvider[] }>("front_desk_view", { p_location_id: locationId, p_counter_id: null }),
+    (async () => {
+      const db = await supabaseServer();
+      const { data } = await db.from("settings").select("value").eq("level", "organisation").eq("key", "booking.reference_format").maybeSingle();
+      return (data?.value ?? null) as ReferenceFormat | null;
+    })(),
+  ]);
+  if (!r.ok) return fail(r.code);
+  return {
+    ok: true,
+    data: {
+      business_date: r.data.business_date, auto_print: r.data.auto_print !== false,
+      reference_fixed: referenceFixedPart(fmt, r.data.business_date),
+      booked: r.data.booked, providers: r.data.providers.filter((x) => x.on_now),
     },
   };
 }
