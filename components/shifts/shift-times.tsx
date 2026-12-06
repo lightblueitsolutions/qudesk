@@ -8,7 +8,7 @@ import { createT, type Labels } from "@/lib/labels/format";
 import type { Slot } from "@/lib/shifts/board";
 
 /**
- * Shift times editor (D-0120): the location's named time blocks with the default limits a
+ * Shift times editor (D-0121): the location's named time blocks with the default limits a
  * shift made on each starts with. Each limit is a number (blank = no limit) and hard
  * (refuses past it) or soft (warns, and the desk gives a reason to go past it).
  */

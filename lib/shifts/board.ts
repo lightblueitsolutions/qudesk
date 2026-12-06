@@ -1,5 +1,5 @@
 /**
- * The Shifts board (D-0119, D-0120): pure helpers shared by the page and its client. The
+ * The Shifts board (D-0120, D-0121): pure helpers shared by the page and its client. The
  * board's rows are the location's shift times: the ones the tenant named for the location,
  * plus any other time a shift on screen uses. With none named, the times the location
  * already uses (patterns, recent shifts) stand in. Columns are days.

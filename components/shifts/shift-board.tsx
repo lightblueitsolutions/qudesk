@@ -9,7 +9,7 @@ import type { ShiftBoardData } from "@/lib/server/shift-board";
 import { ShiftTimesButton } from "./shift-times";
 
 /**
- * The Shifts board (D-0119). Rows are the location's shift times, columns are days. A
+ * The Shifts board (D-0120). Rows are the location's shift times, columns are days. A
  * {provider} is dragged (mouse or touch) or picked and placed (tap or keyboard) onto a
  * slot; the change shows as pending until Confirm saves every change through the same
  * checked database functions as Settings and the sheet upload.

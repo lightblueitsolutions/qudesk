@@ -8,7 +8,7 @@ import { messageFor } from "@/lib/server/errors";
 import { rpc } from "@/lib/server/rpc";
 
 /**
- * Confirms the changes made on the Shifts board (D-0119). Each change goes through the same
+ * Confirms the changes made on the Shifts board (D-0120). Each change goes through the same
  * checked database functions as Settings, Shifts and the sheet upload: `save_shift` (which
  * checks `shifts.manage`, the location, overlaps and closed dates, and audits) and
  * `cancel_shift` (reason required). One change failing does not undo the others; the board
@@ -69,7 +69,7 @@ export async function applyShiftPlanAction(input: unknown): Promise<PlanResult> 
   return { ok: failed === 0, results };
 }
 
-// ---------------------------------------------------------------- shift times (D-0120)
+// ---------------------------------------------------------------- shift times (D-0121)
 
 const ShiftTime = z.object({
   locationId: z.uuid(), id: z.uuid().nullable(), cid: z.uuid(), name: z.string().max(40), start: time, end: time,

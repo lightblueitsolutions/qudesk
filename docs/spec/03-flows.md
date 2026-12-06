@@ -19,13 +19,13 @@ A tenant sets up in this order. Everything the front desk touches daily hangs of
 5. **Users**: one role each, assigned branches, and counter assignments. A user assigned to several counters picks today's counter after sign-in.
 6. **Providers**: name, target service minutes, branches. Link a user account if they will use the provider screen.
 7. **Shifts**: provider x date x start to end x service counter, with pre-book cap, walk-in cap and online cap (each hard or soft) and an overrun limit (Default 15 min). Shifts are created four ways:
-   - on the Shifts board (left menu): drag a provider onto one of the location's shift times, or tap the provider then the time, and Confirm (owner change, D-0119);
+   - on the Shifts board (left menu): drag a provider onto one of the location's shift times, or tap the provider then the time, and Confirm (owner change, D-0120);
    - by hand;
    - by "Copy last week";
    - by uploading a weekly sheet (.xlsx or .csv).
 
    The upload checks the whole file first. If any row is wrong, nothing is saved and each bad row is listed with its reason. Columns: `date, start, end, counter, provider, prebook_cap, prebook_block (hard/soft), walkin_cap, walkin_block, online_cap, overrun_minutes, hall (optional)`.
-7a. **Shift times** (owner change, D-0120): each location has named time blocks, usually 3 to 4 hours (for example Morning 9:00 to 1:00, Evening 5:00 to 8:00). Each carries default pre-book, walk-in and online limits, each hard or soft. They are the rows of the Shifts board; a shift made on one copies its start, end and limits, so changing a shift time never changes a shift already made.
+7a. **Shift times** (owner change, D-0121): each location has named time blocks, usually 3 to 4 hours (for example Morning 9:00 to 1:00, Evening 5:00 to 8:00). Each carries default pre-book, walk-in and online limits, each hard or soft. They are the rows of the Shifts board; a shift made on one copies its start, end and limits, so changing a shift time never changes a shift already made.
 8. **Shift patterns**: a weekly template per provider (for example Saturday 40 pre-book and 20 walk-in; Monday 15 and 10), which generates shifts up to 12 weeks ahead. Any single date can still be edited. Closed dates per branch are skipped.
 9. **Displays**: pair a TV (section 12) and bind it to counters.
 10. **Messaging** (optional): connect SMS or WhatsApp API in Settings, Messaging (section 14).
