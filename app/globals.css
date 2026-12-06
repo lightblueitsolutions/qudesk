@@ -203,6 +203,12 @@
     width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center;
     border: 1px solid var(--border-strong); font: 600 12px/1 var(--font-display); color: var(--text-muted);
   }
+  /* Mobile number with a fixed country code (D-0117): one control, the code is not editable. */
+  .qd-mobile { display: flex; align-items: stretch; height: var(--control-md); border-radius: var(--radius-sm); border: var(--border-hairline) solid var(--border-control); background: var(--surface); }
+  .qd-mobile:focus-within { outline: var(--focus-ring-width) solid var(--focus-ring); border-color: var(--focus-ring); }
+  .qd-mobile__cc { display: grid; place-items: center; padding: 0 var(--space-3); border-right: var(--border-hairline) solid var(--border-control); background: var(--surface-sunken, var(--surface-hover)); color: var(--text-muted); font: 600 14px/20px var(--font-sans); border-radius: var(--radius-sm) 0 0 var(--radius-sm); user-select: none; }
+  .qd-mobile__num { flex: 1; min-width: 0; border: 0; background: transparent; padding: 0 var(--space-3); color: var(--text); font: 400 14px/20px var(--font-sans); outline: none; }
+  .qd-mobile__num:focus, .qd-mobile__num:focus-visible { outline: none; box-shadow: none; }
   .qd-step[data-done="true"] .qd-step__n { background: var(--tenant-brand); border-color: var(--tenant-brand); color: var(--text-on-brand); }
   .qd-modal {
     margin: auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg);

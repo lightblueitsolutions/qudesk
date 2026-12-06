@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 /**
- * Shifts (D-0116): the location's week (or one day) as a board of shift times by day. A
+ * Shifts (D-0119): the location's week (or one day) as a board of shift times by day. A
  * manager drags a provider onto a time and confirms; the weekly sheet upload and Copy last
  * week sit in the header. Limits, patterns and closed dates stay in Settings, Shifts.
  */

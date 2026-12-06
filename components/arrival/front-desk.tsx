@@ -6,8 +6,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   checkInAction, declineSwitchAction, overrunCheckAction, walkInAction, type OverrunCheck, type TokenView,
 } from "@/app/actions/arrival";
-import { lookupMobileAction, startNoMobileAction, type LookupPerson } from "@/app/actions/booking";
+import { startNoMobileAction } from "@/app/actions/booking";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
+import { MobileInput, PersonPicker, useMobilePerson } from "@/components/booking/mobile-person";
 import { LiveStrip, VisitSheet, type DeskLists } from "@/components/onward/desk-extras";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";
@@ -386,7 +387,7 @@ function SwitchDialog({ t, booking, providers, time, onPick, onLeaving, onClose 
   );
 }
 
-function OverrunDialog({ t, check, shiftId, time, onAnswer, onClose }: {
+export function OverrunDialog({ t, check, shiftId, time, onAnswer, onClose }: {
   t: ReturnType<typeof createT>; check: OverrunCheck; shiftId: string; time: (iso: string) => string;
   onAnswer: (shiftId: string, answer: string) => void; onClose: () => void;
 }) {
@@ -418,36 +419,19 @@ function WalkInDialog(p: Props & {
 }) {
   const { t } = p;
   const [cid] = useState(() => crypto.randomUUID());
-  const [cc, setCc] = useState(p.countryCode);
-  const [num, setNum] = useState("");
+  const m = useMobilePerson(p.locationId, p.countryCode);
   const [noMobile, setNoMobile] = useState(false);
   const [countdown, setCountdown] = useState(false);
-  const [persons, setPersons] = useState<LookupPerson[] | null>(null);
-  const [personId, setPersonId] = useState<string | "new" | null>(null);
   const [name, setName] = useState("");
   const [shiftId, setShiftId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const mobile = `${cc.trim()}${digits(num)}`;
-  const mobileValid = /^\+[1-9][0-9]{6,14}$/.test(mobile) && digits(num).length >= 6;
-
-  useEffect(() => {
-    if (!mobileValid || noMobile) return;
-    let alive = true;
-    const h = setTimeout(async () => {
-      const r = await lookupMobileAction(p.locationId, mobile);
-      if (!alive) return;
-      if (r.ok) { setPersons(r.data.persons); setPersonId(r.data.persons.length === 1 ? r.data.persons[0]!.id : r.data.persons.length ? null : "new"); }
-      else setError(r.error);
-    }, 350);
-    return () => { alive = false; clearTimeout(h); };
-  }, [mobile, mobileValid, noMobile, p.locationId]);
 
   const shift = p.providers.find((x) => x.shift_id === shiftId);
   const over = !!shift && shift.walkin_cap !== null && shift.walkins >= shift.walkin_cap;
   const needsReason = over && shift?.walkin_block === "soft";
-  const personOk = noMobile || (mobileValid && persons !== null && (personId === "new" ? name.trim().length > 0 : !!personId));
+  const personOk = noMobile || m.personOk;
   const ready = personOk && !!shift && !(over && shift.walkin_block === "hard") && (!needsReason || (p.canOverride && reason.trim().length >= 3));
 
   async function issue() {
@@ -456,8 +440,9 @@ function WalkInDialog(p: Props & {
     setError(null);
     const err = await p.issue({
       cid, locationId: p.locationId, shiftId: shift.shift_id, noMobile, consent: !noMobile,
-      personId: !noMobile && personId && personId !== "new" ? personId : undefined,
-      phone: noMobile ? undefined : mobile, name: noMobile || personId === "new" ? name.trim() || undefined : undefined,
+      personId: !noMobile && m.person?.kind === "existing" ? m.person.id : undefined,
+      phone: noMobile ? undefined : m.mobile ?? undefined,
+      name: noMobile ? name.trim() || undefined : m.person?.kind === "new" ? m.name.trim() || undefined : undefined,
       overrideReason: needsReason ? reason.trim() : undefined,
     });
     setPending(false);
@@ -479,35 +464,18 @@ function WalkInDialog(p: Props & {
             <p className="text-body text-ink-2">Without a mobile number. <button type="button" className="text-caption text-ink-3 underline" onClick={() => setNoMobile(false)}>Use a number</button></p>
           ) : (
             <>
-              <span className="flex gap-2">
-                <input value={cc} onChange={(e) => { setCc(e.target.value); setPersons(null); setPersonId(null); }} className="qd-input figures w-20" aria-label="Country code" />
-                <input value={num} onChange={(e) => { setNum(e.target.value); setPersons(null); setPersonId(null); }} className="qd-input figures flex-1" inputMode="tel" aria-label="Mobile number" autoFocus maxLength={15} data-testid="walkin-mobile" />
-              </span>
+              <MobileInput m={m} testId="walkin-mobile" />
               {p.canNoMobile ? <button type="button" className="self-start text-caption text-ink-3 underline" onClick={() => setCountdown(true)}>Without mobile number</button> : null}
             </>
           )}
         </section>
         <section className="flex flex-col gap-2">
           <h3 className="text-body font-semibold">{t("{Person}")}</h3>
-          {noMobile ? null : (
-            <div className="flex flex-wrap gap-1.5">
-              {(persons ?? []).map((x) => (
-                <button key={x.id} type="button" className="qd-opt" aria-pressed={personId === x.id} onClick={() => setPersonId(x.id)}>
-                  <span>{x.name}</span>
-                </button>
-              ))}
-              {persons !== null ? (
-                <button type="button" className="qd-opt" aria-pressed={personId === "new"} onClick={() => setPersonId("new")}>
-                  <span>{t("+ Add {person}")}</span><span className="qd-opt__sub">name only</span>
-                </button>
-              ) : null}
-            </div>
-          )}
-          {noMobile || personId === "new" ? (
-            <label className="qd-field"><span className="qd-label">{noMobile ? "Name (optional)" : "Name"}</span>
+          {noMobile ? (
+            <label className="qd-field"><span className="qd-label">Name (optional)</span>
               <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className="qd-input" data-testid="walkin-name" />
             </label>
-          ) : null}
+          ) : <PersonPicker m={m} t={t} nameTestId="walkin-name" />}
         </section>
         <section className="flex flex-col gap-2">
           <h3 className="text-body font-semibold">{t("{Provider}")}</h3>

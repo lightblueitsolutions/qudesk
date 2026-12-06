@@ -1,18 +1,24 @@
 "use client";
 
-import { MessageCircle, Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Footprints, MessageCircle, Plus } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  bookAction, bookingDayAction, bracketInputsAction, lookupMobileAction, shiftDatesAction, startNoMobileAction,
-  type Booked, type DayShift, type LookupPerson,
+  bookAction, bookingDayAction, bracketInputsAction, shiftDatesAction, startNoMobileAction,
+  type Booked, type DayShift,
 } from "@/app/actions/booking";
-import { computeBracketFill, quieterSuggestion, type BracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";
+import { overrunCheckAction, walkInAction, walkInSetupAction, type OverrunCheck, type TokenView, type WalkInSetup } from "@/app/actions/arrival";
+import { OverrunDialog } from "@/components/arrival/front-desk";
+import { TokenScreen } from "@/components/arrival/token-screen";
+import { computeBracketFill, type BracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";
+import { blockBracketCandidates, blockFill } from "@/lib/derivations/shift-block";
 import { createT, type Labels } from "@/lib/labels/format";
 import { fillTemplate, PROVIDED_TEMPLATES, waMeLink } from "@/lib/messaging/templates";
 import { formatBusinessDate, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { Modal } from "@/components/ui/modal";
 import { CountdownConfirm } from "./countdown-confirm";
-import { BracketWhy, bracketRange, BAND_CLASS } from "./bracket-why";
+import { BAND_CLASS } from "./bracket-why";
+import { MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
 
 export interface BookTokenProps {
   labels: Labels;
@@ -25,20 +31,25 @@ export interface BookTokenProps {
   today: string;
   canNoMobile: boolean;
   canOverride: boolean;
-  /** "top": the 32 px top-bar button with the B shortcut; "inline": a plain primary button. */
+  /** May issue walk-in tokens (visits.walk_in): shows the Walk-in button and choice (D-0117). */
+  canWalkIn?: boolean;
+  /** "top": the 32 px top-bar buttons with the B shortcut; "inline": a plain primary button. */
   variant?: "top" | "inline";
 }
 
+type Mode = "walk_in" | "book";
+/** Default same-day buffer (05 #34); the server applies the tenant's value and the desk retries later brackets. */
+const SAME_DAY_BUFFER = 30;
 const SOFT_REASONS = ["Comes regularly", "Came back as asked", "Urgent", "Manager approved"];
 
-/** Book token (ux-spec 10.2, 03 §2): numbered steps, all visible, then read-back and the reference. */
+/** Book token (ux-spec 10.2, 03 §2) with Walk-in (03 §5.2) on top: numbered steps, all visible, then read-back. */
 export function BookToken(props: BookTokenProps) {
-  const { labels, variant = "top" } = props;
+  const { labels, variant = "top", canWalkIn = false } = props;
   const t = useMemo(() => createT(labels), [labels]);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<Mode | null>(null);
   const [session, setSession] = useState(0);
 
-  const openDialog = useCallback(() => { setSession((n) => n + 1); setOpen(true); }, []);
+  const openDialog = useCallback((m: Mode) => { setSession((n) => n + 1); setOpen(m); }, []);
   useEffect(() => {
     if (variant !== "top") return;
     const onKey = (e: KeyboardEvent) => {
@@ -47,19 +58,26 @@ export function BookToken(props: BookTokenProps) {
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
       if (document.querySelector("dialog[open]")) return;
       e.preventDefault();
-      openDialog();
+      openDialog("book");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [variant, openDialog]);
 
   const label = t("Book {token}");
+  const small = variant === "top" ? " qd-btn--sm" : "";
   return (
     <>
+      {canWalkIn ? (
+        <button type="button" className={`qd-btn qd-btn--secondary${small}`} onClick={() => openDialog("walk_in")} data-testid="walk-in-token">
+          <Footprints size={16} aria-hidden />
+          <span className={variant === "top" ? "hidden tablet:inline" : undefined}>{t("{Walk_in} {token}")}</span>
+        </button>
+      ) : null}
       <button
         type="button"
-        className={variant === "top" ? "qd-btn qd-btn--primary qd-btn--sm" : "qd-btn qd-btn--primary"}
-        onClick={openDialog}
+        className={`qd-btn qd-btn--primary${small}`}
+        onClick={() => openDialog("book")}
         aria-keyshortcuts={variant === "top" ? "B" : undefined}
         data-testid="book-token"
         title={variant === "top" ? `${label} (B)` : undefined}
@@ -67,69 +85,46 @@ export function BookToken(props: BookTokenProps) {
         <Plus size={16} aria-hidden />
         <span className={variant === "top" ? "hidden tablet:inline" : undefined}>{label}</span>
       </button>
-      {open ? <BookTokenDialog key={session} {...props} t={t} onClose={() => setOpen(false)} /> : null}
+      {open ? <BookTokenDialog key={session} {...props} canWalkIn={canWalkIn} initialMode={open} t={t} onClose={() => setOpen(null)} /> : null}
     </>
   );
 }
 
 type T = ReturnType<typeof createT>;
-type PersonChoice = { kind: "existing"; id: string } | { kind: "new" } | null;
 
-function BookTokenDialog(p: BookTokenProps & { t: T; onClose: () => void }) {
+function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose: () => void }) {
   const { t } = p;
   const time = (iso: string) => formatTimeOf(iso, p.timeZone, p.timeFormat);
   const [cid] = useState(() => crypto.randomUUID());
+  const [mode, setMode] = useState<Mode>(p.initialMode);
+  const walk = mode === "walk_in";
 
-  // Step 1: mobile
-  const [cc, setCc] = useState(p.countryCode);
-  const [num, setNum] = useState("");
+  // Steps 1 and 2: mobile, then the person under it (or a new name), open as soon as the number is complete.
+  const m = useMobilePerson(p.locationId, p.countryCode);
   const [noMobile, setNoMobile] = useState(false);
   const [countdown, setCountdown] = useState(false);
-  const mobile = `${cc.trim()}${num.replace(/\D/g, "")}`;
-  const mobileValid = /^\+[1-9][0-9]{6,14}$/.test(mobile) && num.replace(/\D/g, "").length >= 6;
-  const [persons, setPersons] = useState<LookupPerson[] | null>(null);
-  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [noMobileName, setNoMobileName] = useState("");
 
-  // Step 2: person
-  const [person, setPerson] = useState<PersonChoice>(null);
-  const [newName, setNewName] = useState("");
-
-  // Step 3: date and provider
+  // Step 3 (book): date and provider
   const [dates, setDates] = useState<string[]>([p.today]);
   const [day, setDay] = useState(p.today);
   const [shifts, setShifts] = useState<DayShift[] | null>(null);
   const [shiftId, setShiftId] = useState<string | null>(null);
 
-  // Step 4: bracket
+  // Step 3 (walk-in): providers on shift now
+  const [setup, setSetup] = useState<WalkInSetup | null>(null);
+  const [walkShiftId, setWalkShiftId] = useState<string | null>(null);
+
+  // The chosen shift's expected fill (advisory) and the bracket the engine stores (D-0118).
   const [inputs, setInputs] = useState<BracketInputs | null>(null);
-  const [bracket, setBracket] = useState<string | null>(null);
-  const [offered, setOffered] = useState<{ offered: string; taken: boolean } | null>(null);
   const [reason, setReason] = useState("");
 
   // Confirm
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState<Booked | null>(null);
-
-  const lookupSeq = useRef(0);
-  const runLookup = useCallback(async () => {
-    if (!mobileValid) return;
-    const seq = ++lookupSeq.current;
-    const r = await lookupMobileAction(p.locationId, mobile);
-    if (seq !== lookupSeq.current) return;
-    if (r.ok) {
-      setPersons(r.data.persons);
-      setLookupError(null);
-      setPerson(r.data.persons.length === 1 ? { kind: "existing", id: r.data.persons[0]!.id } : r.data.persons.length === 0 ? { kind: "new" } : null);
-    } else setLookupError(r.error);
-  }, [mobile, mobileValid, p.locationId]);
-
-  const mobileChanged = () => { setPersons(null); setPerson(null); };
-  useEffect(() => {
-    if (!mobileValid || noMobile) return;
-    const h = setTimeout(runLookup, 350);
-    return () => clearTimeout(h);
-  }, [mobile, mobileValid, noMobile, runLookup]);
+  const [token, setToken] = useState<TokenView | null>(null);
+  const [overrun, setOverrun] = useState<{ check: OverrunCheck; shiftId: string } | null>(null);
 
   useEffect(() => {
     void shiftDatesAction(p.locationId, p.today).then((r) => { if (r.ok) setDates([p.today, ...r.data]); });
@@ -140,228 +135,233 @@ function BookTokenDialog(p: BookTokenProps & { t: T; onClose: () => void }) {
     void bookingDayAction(p.locationId, day).then((r) => (r.ok ? setShifts(r.data) : setError(r.error)));
   }, [p.locationId, day]);
 
-  function chooseShift(id: string | null) { setInputs(null); setBracket(null); setOffered(null); setReason(""); setShiftId(id); }
+  useEffect(() => {
+    if (!walk || !p.canWalkIn) return;
+    void walkInSetupAction(p.locationId).then((r) => (r.ok ? setSetup(r.data) : setError(r.error)));
+  }, [walk, p.canWalkIn, p.locationId]);
+
+  function chooseShift(id: string | null) { setInputs(null); setReason(""); setShiftId(id); }
   useEffect(() => {
     if (!shiftId) return;
     void bracketInputsAction(shiftId).then((r) => (r.ok ? setInputs(r.data) : setError(r.error)));
   }, [shiftId]);
+  function switchMode(next: Mode) { if (next === mode) return; setMode(next); setReason(""); setError(null); }
 
   const fills = useMemo<BracketFill[]>(() => (inputs ? computeBracketFill(inputs) : []), [inputs]);
-  const chosenFill = fills.find((f) => f.start === bracket) ?? null;
-  const suggestion = bracket ? quieterSuggestion(fills, bracket) : null;
-  // The offer is logged once, the first time it is shown for this booking (03 §3.3).
-  function chooseBracket(start: string) {
-    setBracket(start);
-    if (offered) { if (start === offered.offered) setOffered({ ...offered, taken: true }); return; }
-    const s = quieterSuggestion(fills, start);
-    if (s) setOffered({ offered: s.start, taken: false });
-  }
+  const block = blockFill(fills);
+  const candidates = useMemo(() => (inputs ? blockBracketCandidates(fills, {
+    isToday: !!inputs.isToday, now: inputs.now ?? new Date().toISOString(), bufferMinutes: SAME_DAY_BUFFER,
+  }) : []), [fills, inputs]);
+  const tooLate = !!inputs && candidates.length === 0;
 
   const shift = shifts?.find((s) => s.shift_id === shiftId) ?? null;
   const overCap = !!shift && shift.prebook_cap !== null && shift.booked >= shift.prebook_cap;
-  const needsReason = overCap && shift?.prebook_block === "soft";
-  const personName = noMobile ? newName.trim() : person?.kind === "existing" ? persons?.find((x) => x.id === person.id)?.name ?? "" : newName.trim();
+  const walkShift = setup?.providers.find((x) => x.shift_id === walkShiftId) ?? null;
+  const walkOver = !!walkShift && walkShift.walkin_cap !== null && walkShift.walkins >= walkShift.walkin_cap;
+  const needsReason = walk ? walkOver && walkShift?.walkin_block === "soft" : overCap && shift?.prebook_block === "soft";
+  const reasonOk = !needsReason || (p.canOverride && reason.trim().length >= 3);
+  const personName = noMobile ? noMobileName.trim() : m.personName;
 
-  const step1 = noMobile || (mobileValid && persons !== null);
-  const step2 = step1 && (noMobile || person?.kind === "existing" || (person?.kind === "new" && newName.trim().length > 0));
-  const step3 = step2 && !!shift && !(overCap && shift.prebook_block === "hard");
-  const step4 = step3 && !!bracket && (!needsReason || (p.canOverride && reason.trim().length >= 3));
+  const step1 = noMobile || !!m.mobile;
+  const step2 = noMobile || m.personOk;
+  const step3 = walk
+    ? step2 && !!walkShift && !(walkOver && walkShift.walkin_block === "hard") && reasonOk
+    : step2 && !!shift && !(overCap && shift.prebook_block === "hard");
+  const ready = walk ? step3 : step3 && !tooLate && candidates.length > 0 && reasonOk;
+
+  const personFields = {
+    personId: !noMobile && m.person?.kind === "existing" ? m.person.id : undefined,
+    phone: noMobile ? undefined : m.mobile ?? undefined,
+    name: noMobile ? noMobileName.trim() || undefined : m.person?.kind === "new" ? m.name.trim() || undefined : undefined,
+  };
 
   async function confirm() {
-    if (!step4 || !shift || !bracket) return;
+    if (!ready) return;
     setPending(true);
     setError(null);
-    const r = await bookAction({
-      cid, locationId: p.locationId, shiftId: shift.shift_id, bracketStart: bracket, noMobile,
-      personId: !noMobile && person?.kind === "existing" ? person.id : undefined,
-      phone: noMobile ? undefined : mobile,
-      name: noMobile || person?.kind === "new" ? newName.trim() || undefined : undefined,
-      overrideReason: needsReason ? reason.trim() : undefined,
-      consent: !noMobile,
-      quieter: offered ?? undefined,
-    });
+    if (walk && walkShift) {
+      const r = await overrunCheckAction(walkShift.shift_id);
+      if (r.ok && r.data.over) { setOverrun({ check: r.data, shiftId: walkShift.shift_id }); setPending(false); return; }
+      await issueWalkIn(walkShift.shift_id);
+    } else if (shift) {
+      // The desk books the block; the earliest bracket the server accepts is stored (D-0118).
+      for (const bracketStart of candidates) {
+        const r = await bookAction({
+          cid, locationId: p.locationId, shiftId: shift.shift_id, bracketStart, noMobile, ...personFields,
+          overrideReason: needsReason ? reason.trim() : undefined, consent: !noMobile,
+        });
+        if (r.ok) { setDone(r.data); break; }
+        if (r.code !== "same_day_too_soon") { setError(r.error); break; }
+        if (bracketStart === candidates[candidates.length - 1]) setError(r.error);
+      }
+    }
     setPending(false);
-    if (r.ok) setDone(r.data);
-    else setError(r.error);
   }
 
-  if (done) return <Confirmed t={t} booked={done} props={p} phone={noMobile ? null : mobile} personName={personName} time={time} onClose={p.onClose} />;
+  async function issueWalkIn(chosenShift: string, prompt?: object) {
+    setPending(true);
+    const r = await walkInAction({
+      cid, locationId: p.locationId, shiftId: chosenShift, outsideDesk: true, noMobile, consent: !noMobile, ...personFields,
+      overrideReason: needsReason ? reason.trim() : undefined, prompt: prompt as never,
+    });
+    setPending(false);
+    if (r.ok) setToken(r.data); else setError(r.error);
+  }
+
+  if (done) return <Confirmed t={t} booked={done} props={p} phone={noMobile ? null : m.mobile} personName={personName} time={time} onClose={p.onClose} />;
+  if (token) return <TokenScreen t={t} labels={p.labels} token={token} autoPrint={setup?.auto_print ?? true} onDone={p.onClose} onHeadcount={() => {}} />;
+
+  const noShifts = (
+    <span className="text-body text-ink-3" data-testid="no-shifts">
+      {walk ? t("No {provider} is on {shift} now.") : t("No {provider} has a {shift} on this date.")}{" "}
+      <Link href="/settings/shifts" className="text-ink underline" onClick={p.onClose}>{t("Add {shift_plural} in Settings")}</Link>
+    </span>
+  );
 
   return (
     <Modal
       open
       onClose={p.onClose}
       size="lg"
-      title={t("Book {token}")}
+      title={walk ? t("{Walk_in} {token}") : t("Book {token}")}
       helper="Read the details back before you confirm."
       footer={
         <>
           <button type="button" className="qd-btn qd-btn--secondary" onClick={p.onClose}>Cancel</button>
-          <button type="button" className="qd-btn qd-btn--primary" disabled={!step4 || pending} onClick={confirm} data-testid="confirm-booking">
-            {t("Confirm {booking}")}
+          <button type="button" className="qd-btn qd-btn--primary" disabled={!ready || pending} onClick={confirm} data-testid={walk ? "issue-token" : "confirm-booking"}>
+            {walk ? t("Issue {token}") : t("Confirm {booking}")}
           </button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
+        {p.canWalkIn ? (
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Kind">
+            <button type="button" className="qd-opt" aria-pressed={walk} onClick={() => switchMode("walk_in")} data-testid="mode-walk-in">
+              <span className="flex items-center gap-1.5 font-semibold"><Footprints size={16} aria-hidden /> {t("{Walk_in} {token}")}</span>
+              <span className="qd-opt__sub">{t("{Token} now, today's {queue}")}</span>
+            </button>
+            <button type="button" className="qd-opt" aria-pressed={!walk} onClick={() => switchMode("book")} data-testid="mode-book">
+              <span className="flex items-center gap-1.5 font-semibold"><Plus size={16} aria-hidden /> {t("Book {token}")}</span>
+              <span className="qd-opt__sub">{t("Pick a date and {shift}")}</span>
+            </button>
+          </div>
+        ) : null}
+
         <Step n={1} done={step1} locked={false} title="Mobile number">
           {noMobile ? (
             <p className="text-body text-ink-2">
-              {t("{Booking} without a mobile number. It is flagged.")}{" "}
+              {walk ? "Without a mobile number. It is flagged." : t("{Booking} without a mobile number. It is flagged.")}{" "}
               <button type="button" className="underline text-caption text-ink-3" onClick={() => setNoMobile(false)}>Use a number</button>
             </p>
           ) : (
             <div className="flex flex-col gap-2">
-              <span className="flex gap-2">
-                <input value={cc} onChange={(e) => { setCc(e.target.value); mobileChanged(); }} className="qd-input figures w-20" aria-label="Country code" />
-                <input
-                  value={num}
-                  onChange={(e) => { setNum(e.target.value); mobileChanged(); }}
-                  onKeyDown={(e) => { if (e.key === "Enter") void runLookup(); }}
-                  className="qd-input figures flex-1"
-                  inputMode="tel"
-                  aria-label="Mobile number"
-                  autoFocus
-                  maxLength={15}
-                  data-testid="book-mobile"
-                />
-              </span>
-              {lookupError ? <span className="text-caption text-bad">{lookupError}</span> : null}
+              <MobileInput m={m} testId="book-mobile" />
               {p.canNoMobile ? (
                 <button type="button" className="self-start text-caption text-ink-3 underline" onClick={() => setCountdown(true)}>
-                  Book without mobile number
+                  Without mobile number
                 </button>
               ) : null}
             </div>
           )}
         </Step>
 
-        <Step n={2} done={step2} locked={!step1} title={t("{Person} under this number")}>
+        <Step n={2} done={step2} locked={!step1} title={noMobile ? t("{Person}") : t("{Person} under this number")}>
           {noMobile ? (
             <label className="qd-field">
               <span className="qd-label">Name (optional)</span>
-              <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} className="qd-input" />
+              <input value={noMobileName} onChange={(e) => setNoMobileName(e.target.value)} maxLength={80} className="qd-input" data-testid="book-name" />
             </label>
           ) : (
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap gap-1.5">
-                {(persons ?? []).map((x) => (
-                  <button key={x.id} type="button" className="qd-opt" aria-pressed={person?.kind === "existing" && person.id === x.id}
-                    onClick={() => setPerson({ kind: "existing", id: x.id })}>
-                    <span>{x.name}</span>
-                    <span className="qd-opt__sub">{x.last_date ? `last ${formatBusinessDate(x.last_date)}${x.last_provider ? ` · ${x.last_provider}` : ""}` : t("No {visit_plural} yet")}</span>
-                  </button>
-                ))}
-                <button type="button" className="qd-opt" aria-pressed={person?.kind === "new"} onClick={() => setPerson({ kind: "new" })}>
-                  <span>{t("+ Add {person}")}</span>
-                  <span className="qd-opt__sub">name only</span>
-                </button>
-              </div>
-              {person?.kind === "new" ? (
-                <label className="qd-field">
-                  <span className="qd-label">Name</span>
-                  <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} className="qd-input" autoFocus data-testid="book-name" />
-                </label>
-              ) : null}
-            </div>
+            <PersonPicker m={m} t={t} nameTestId="book-name" />
           )}
         </Step>
 
-        <Step n={3} done={step3} locked={!step2} title={t("Date and {provider}")}>
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap gap-1.5">
-              {dates.map((d) => (
-                <button key={d} type="button" className="qd-opt" aria-pressed={d === day} onClick={() => chooseDay(d)}>
-                  <span>{d === p.today ? "Today" : formatBusinessDate(d)}</span>
-                </button>
-              ))}
-              <label className="qd-opt">
-                <span>Pick date</span>
-                <input type="date" min={p.today} value={day} onChange={(e) => e.target.value && chooseDay(e.target.value)} className="qd-opt__sub bg-transparent" aria-label="Pick date" />
-              </label>
+        {walk ? (
+          <Step n={3} done={step3} locked={!step2} title={t("{Provider} on {shift} now")}>
+            <div className="flex flex-col gap-3">
+              {setup === null ? <span className="text-caption text-ink-3">Loading…</span> : setup.providers.length === 0 ? noShifts : (
+                <div className="flex flex-wrap gap-1.5">
+                  {setup.providers.map((x) => {
+                    const hard = x.walkin_cap !== null && x.walkins >= x.walkin_cap && x.walkin_block === "hard";
+                    const left = x.walkin_cap === null ? `${x.waiting} waiting` : `${Math.max(0, x.walkin_cap - x.walkins)} of ${x.walkin_cap} left · ${x.waiting} waiting`;
+                    return (
+                      <button key={x.shift_id} type="button" className="qd-opt" disabled={hard} aria-pressed={x.shift_id === walkShiftId}
+                        onClick={() => { setWalkShiftId(x.shift_id); setReason(""); }} data-testid="walkin-provider">
+                        <span>{x.provider_name}</span>
+                        <span className="qd-opt__sub figures">{hard ? "Limit reached" : left}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {needsReason ? <ReasonBox t={t} canOverride={p.canOverride} reason={reason} setReason={setReason} verb="issue" /> : null}
             </div>
-            {shifts === null ? <span className="text-caption text-ink-3">Loading…</span> : shifts.length === 0 ? (
-              <span className="text-body text-ink-3">{t("No {provider} has a {shift} on this date.")}</span>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {shifts.map((s) => {
-                  const hard = s.prebook_cap !== null && s.booked >= s.prebook_cap && s.prebook_block === "hard";
-                  const left = s.prebook_cap === null ? `${s.booked} booked` : `${Math.max(0, s.prebook_cap - s.booked)} of ${s.prebook_cap} left`;
-                  return (
-                    <button key={s.shift_id} type="button" className="qd-opt" disabled={hard} aria-pressed={s.shift_id === shiftId}
-                      onClick={() => chooseShift(s.shift_id)} data-testid="book-provider">
-                      <span>{s.provider_name}</span>
-                      <span className="qd-opt__sub figures">{time(s.starts_at)}–{time(s.ends_at)} · {hard ? "Limit reached" : left}</span>
+          </Step>
+        ) : (
+          <>
+            <Step n={3} done={ready} locked={!step2} title={t("Date, {provider} and {shift}")}>
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {dates.map((d) => (
+                    <button key={d} type="button" className="qd-opt" aria-pressed={d === day} onClick={() => chooseDay(d)}>
+                      <span>{d === p.today ? "Today" : formatBusinessDate(d)}</span>
                     </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </Step>
-
-        <Step n={4} done={step4} locked={!step3} title={t("{Bracket}")}>
-          <div className="flex flex-col gap-3">
-            {inputs === null ? <span className="text-caption text-ink-3">{shift ? "Loading…" : ""}</span> : fills.length === 0 ? (
-              <span className="text-body text-ink-3">{t("This {shift} has ended.")}</span>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {fills.map((f) => (
-                  <button key={f.start} type="button" className="qd-opt qd-opt--bracket" aria-pressed={f.start === bracket}
-                    onClick={() => chooseBracket(f.start)}
-                    data-testid="book-bracket">
-                    <span className="figures">{time(f.start)}</span>
-                    <span className="qd-opt__sub figures">{Number.isFinite(f.fill) ? `${f.percent}% expected` : "full"}</span>
-                    <span className={`qd-opt__band ${BAND_CLASS[f.band]}`} aria-hidden />
-                  </button>
-                ))}
-              </div>
-            )}
-            {chosenFill && inputs ? (
-              <BracketWhy t={t} fill={chosenFill} inputs={inputs} time={time}>
-                {suggestion ? (
-                  <span className="flex flex-wrap items-center gap-2">
-                    <strong>
-                      {bracketRange(chosenFill, time)} is full. {bracketRange(suggestion, time)} is quiet. Offer it?
-                    </strong>
-                    <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm"
-                      onClick={() => { setBracket(suggestion.start); setOffered({ offered: suggestion.start, taken: true }); }}>
-                      Use {bracketRange(suggestion, time)}
-                    </button>
+                  ))}
+                  <label className="qd-opt">
+                    <span>Pick date</span>
+                    <input type="date" min={p.today} value={day} onChange={(e) => e.target.value && chooseDay(e.target.value)} className="qd-opt__sub bg-transparent" aria-label="Pick date" />
+                  </label>
+                </div>
+                {shifts === null ? <span className="text-caption text-ink-3">Loading…</span> : shifts.length === 0 ? noShifts : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {shifts.map((s) => {
+                      const hard = s.prebook_cap !== null && s.booked >= s.prebook_cap && s.prebook_block === "hard";
+                      const left = s.prebook_cap === null ? `${s.booked} booked` : `${Math.max(0, s.prebook_cap - s.booked)} of ${s.prebook_cap} left`;
+                      return (
+                        <button key={s.shift_id} type="button" className="qd-opt" disabled={hard} aria-pressed={s.shift_id === shiftId}
+                          onClick={() => chooseShift(s.shift_id)} data-testid="book-provider">
+                          <span>{s.provider_name} <span className="figures">· {time(s.starts_at)}–{time(s.ends_at)}</span></span>
+                          <span className="qd-opt__sub figures">{hard ? "Limit reached" : left}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {shift && inputs === null ? <span className="text-caption text-ink-3">Loading…</span> : null}
+                {shift && tooLate ? (
+                  <span className="text-body text-ink-3" data-testid="block-too-late">
+                    {t("Too late to book this {shift} today.")}{" "}
+                    {p.canWalkIn ? <button type="button" className="text-ink underline" onClick={() => switchMode("walk_in")}>{t("Issue a {walk_in} {token} instead")}</button> : null}
+                  </span>
+                ) : shift && block ? (
+                  <span className="flex items-center gap-2 text-body text-ink-2" data-testid="block-fill">
+                    <span className={`inline-block h-2.5 w-6 rounded-full ${BAND_CLASS[block.band]}`} aria-hidden />
+                    {Number.isFinite(block.fill) ? t("About {n}% full expected for the rest of this {shift}.", { n: block.percent }) : t("This {shift} looks full. You can still book.")}
                   </span>
                 ) : null}
-              </BracketWhy>
-            ) : null}
-            {needsReason ? (
-              p.canOverride ? (
-                <div className="flex flex-col gap-2 rounded-md border border-warn bg-warn-bg p-3" data-testid="soft-cap">
-                  <span className="text-body">{t("This {shift} is over its limit. Give a reason to book anyway.")}</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SOFT_REASONS.map((r) => (
-                      <button key={r} type="button" className="qd-opt" aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
-                    ))}
-                  </div>
-                  <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} className="qd-input" aria-label="Reason" placeholder="Reason" />
-                </div>
-              ) : (
-                <span className="text-body text-bad">{t("This {shift} is over its limit. Ask someone who may override limits.")}</span>
-              )
-            ) : null}
-          </div>
-        </Step>
+                {needsReason ? <ReasonBox t={t} canOverride={p.canOverride} reason={reason} setReason={setReason} verb="book" /> : null}
+              </div>
+            </Step>
+          </>
+        )}
 
-        {step4 && shift && bracket ? (
-          <Step n={5} done={false} locked={false} title="Read back">
+        {ready ? (
+          <Step n={4} done={false} locked={false} title="Read back">
             <ReadBack
               t={t}
-              rows={[
-                ["Mobile", noMobile ? "None" : mobile, true],
+              rows={walk && walkShift ? [
+                ["Mobile", noMobile ? "None" : m.mobile ?? "", true],
+                [t("{Person}"), personName || "—", false],
+                [t("{Provider}"), walkShift.provider_name, false],
+                ["When", t("Now, today's {queue}"), false],
+              ] : shift ? [
+                ["Mobile", noMobile ? "None" : m.mobile ?? "", true],
                 [t("{Person}"), personName || "—", false],
                 ["Date", day === p.today ? `Today, ${formatBusinessDate(day)}` : formatBusinessDate(day, true), false],
                 [t("{Provider}"), shift.provider_name, false],
                 [t("{Shift}"), `${time(shift.starts_at)}–${time(shift.ends_at)}`, true],
-                [t("{Bracket}"), chosenFill ? bracketRange(chosenFill, time) : time(bracket), true],
-              ]}
+              ] : []}
               consent={noMobile ? null : t(
                 "Your name and mobile are kept by {org} for {booking_plural} and {visit} updates, shared across its {location_plural}. Reply STOP or ask at the {counter_type.front_desk} to stop messages.",
                 { org: p.organisationName },
@@ -373,15 +373,38 @@ function BookTokenDialog(p: BookTokenProps & { t: T; onClose: () => void }) {
       </div>
       {countdown ? <CountdownConfirm
         open
-        title="Book without mobile number"
+        title="Without mobile number"
         action="Continue"
         start={async () => { const r = await startNoMobileAction(); return r.ok ? r.data.seconds : null; }}
         onCancel={() => setCountdown(false)}
-        onConfirm={() => { setCountdown(false); setNoMobile(true); setPerson(null); }}
+        onConfirm={() => { setCountdown(false); setNoMobile(true); }}
       >
         {t("Without a mobile number this {person} gets no updates and cannot be found again. Ask once more for a number.")}
       </CountdownConfirm> : null}
+      {overrun ? (
+        <OverrunDialog t={t} check={overrun.check} shiftId={overrun.shiftId} time={time} onClose={() => setOverrun(null)}
+          onAnswer={(chosen, answer) => {
+            const offeredIds = (overrun.check.alternatives ?? []).map((a) => a.shift_id);
+            setOverrun(null);
+            void issueWalkIn(chosen, { prompt: "overrun", offered: offeredIds, answer });
+          }} />
+      ) : null}
     </Modal>
+  );
+}
+
+function ReasonBox({ t, canOverride, reason, setReason, verb }: { t: T; canOverride: boolean; reason: string; setReason: (s: string) => void; verb: "book" | "issue" }) {
+  if (!canOverride) return <span className="text-body text-bad">{t("This {shift} is over its limit. Ask someone who may override limits.")}</span>;
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-warn bg-warn-bg p-3" data-testid="soft-cap">
+      <span className="text-body">{verb === "book" ? t("This {shift} is over its limit. Give a reason to book anyway.") : t("This {shift} is over its limit. Give a reason to issue anyway.")}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {SOFT_REASONS.map((r) => (
+          <button key={r} type="button" className="qd-opt" aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
+        ))}
+      </div>
+      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} className="qd-input" aria-label="Reason" placeholder="Reason" />
+    </div>
   );
 }
 
@@ -457,7 +480,7 @@ function Confirmed({ t, booked, props, phone, personName, time, onClose }: {
           <dt className="text-ink-3">{t("{Person}")}</dt>
           <dd className="font-medium">{personName || "—"}{masked ? <span className="figures text-ink-3"> · {masked}</span> : null}</dd>
           <dt className="text-ink-3">When</dt>
-          <dd className="figures font-medium">{formatBusinessDate(booked.business_date)}, {time(booked.bracket_start)}</dd>
+          <dd className="figures font-medium">{formatBusinessDate(booked.business_date)}, from {time(booked.bracket_start)}</dd>
           <dt className="text-ink-3">{t("{Provider}")}</dt>
           <dd className="font-medium">{booked.provider_name}</dd>
         </dl>
