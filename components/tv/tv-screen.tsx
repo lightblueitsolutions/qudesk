@@ -204,10 +204,13 @@ export function TvScreen() {
     return () => { window.clearTimeout(first); window.clearInterval(beat); window.clearInterval(clock); window.removeEventListener("online", online); };
   }, [refresh]);
 
+  // An interval, not a timeout re-armed on every render: the 1-second clock re-renders the
+  // page, which cleared such a timeout before it fired, so an unpaired TV never saw its
+  // pairing and a paired one read only on realtime pings (D-0115).
   useEffect(() => {
-    const t = window.setTimeout(() => void refresh(), offline ? RETRY_MS : POLL_MS);
-    return () => window.clearTimeout(t);
-  });
+    const t = window.setInterval(() => void refresh(), offline ? RETRY_MS : POLL_MS);
+    return () => window.clearInterval(t);
+  }, [offline, refresh]);
 
   // A newer deployment is live: reload once the board is quiet (D-0100). Checked every second.
   useEffect(() => {
