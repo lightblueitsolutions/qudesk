@@ -215,6 +215,21 @@ describe("prints and privacy", () => {
     expect(JSON.stringify(view.rows[0].r)).not.toMatch(/9800005001/);
   });
 
+  it("the token print carries the location's phone, and the audit row does not (D-0125)", async () => {
+    const r = await asCommit(org.adminId, (c) => c.query(`select public.update_location($1, $2, $3) r`, [cid(), org.locationId, { phone: "+914712345678" }]));
+    expect(r.rows[0].r.ok).toBe(true);
+    const c = await db();
+    const audit = await c.query(`select diff::text d from public.audit_logs where entity_id = $1 and action = 'locations.updated' order by created_at desc limit 1`, [org.entityId]);
+    expect(audit.rows[0].d).not.toMatch(/4712345678/);
+    expect(audit.rows[0].d).toMatch(/phone_changed/);
+    const t = (await c.query(`select id from public.visits where location_id = $1 order by created_at desc limit 1`, [org.locationId])).rows[0].id;
+    const p = await call<Record<string, unknown>>(desk, "print_token", [t, false]);
+    expect(p.location_phone).toBe("+914712345678");
+    expect(p).toHaveProperty("time_zone");
+    expect(p).toHaveProperty("booked_from");
+    await expect(asCommit(org.adminId, (cl) => cl.query(`select public.update_location($1, $2, $3)`, [cid(), org.locationId, { phone: "12345" }]))).rejects.toThrow(/invalid_phone/);
+  });
+
   it("the QR link counts scans and returns only https links", async () => {
     const c = await db();
     await c.query(`insert into public.settings (entity_id, level, scope_id, key, value) values ($1, 'location', $2, 'print.qr_enabled', 'true'), ($1, 'location', $2, 'print.qr_destination', '"https://example.test/review"')`, [org.entityId, org.locationId]);

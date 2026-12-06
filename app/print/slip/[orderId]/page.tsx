@@ -4,7 +4,10 @@ import { notFound, redirect } from "next/navigation";
 import { PrintFit } from "@/components/print/print-fit";
 import { loadShell } from "@/lib/context/shell";
 import { formatDuration } from "@/lib/derivations/calling";
+import { headers } from "next/headers";
 import { createT } from "@/lib/labels/format";
+import { phoneText } from "@/lib/print/phone-text";
+import { qrSvg } from "@/lib/print/qr";
 import { rpc } from "@/lib/server/rpc";
 import { formatTimeOf } from "@/lib/time/clock";
 
@@ -12,7 +15,7 @@ export const metadata: Metadata = { title: "Print" };
 
 interface SlipData {
   token: string; person_name: string | null; pipeline_name: string; opened_at: string; started_at: string | null; ready_at: string | null;
-  stage_seconds: number | null; shows_durations: boolean; instructions: string | null; organisation_name: string; location_name: string; time_zone: string;
+  stage_seconds: number | null; shows_durations: boolean; instructions: string | null; organisation_name: string; location_name: string; location_phone: string | null; time_zone: string | null; qr_code: string | null;
 }
 
 /**
@@ -28,7 +31,10 @@ export default async function PrintSlipPage({ params }: PageProps<"/print/slip/[
   const r = await rpc<SlipData>("print_slip", { p_order_id: orderId });
   if (!r.ok) notFound();
   const d = r.data;
-  const time = (iso: string) => formatTimeOf(iso, d.time_zone, ctx.clock.timeFormat);
+  const tz = d.time_zone ?? ctx.currentLocation?.timeZone ?? ctx.clock.timeZone;
+  const time = (iso: string) => formatTimeOf(iso, tz, ctx.clock.timeFormat);
+  const host = (await headers()).get("host");
+  const qr = d.qr_code && host ? qrSvg(`https://${host}/q/${d.qr_code}`) : null;
   return (
     <main className="qd-printpage">
       <PrintFit />
@@ -43,7 +49,10 @@ export default async function PrintSlipPage({ params }: PageProps<"/print/slip/[
       <div className="meta">Received {time(d.opened_at)}</div>
       {d.ready_at ? <div className="meta">Ready {time(d.ready_at)}</div> : null}
       {d.shows_durations && d.stage_seconds != null ? <div className="meta">Took {formatDuration(d.stage_seconds)}</div> : null}
-      {d.instructions ? <div className="foot">{d.instructions}</div> : null}
+      {d.location_phone ? <div className="phone">{phoneText(d.location_phone)}</div> : null}
+      {qr || d.instructions ? <hr className="rule" /> : null}
+      {qr ? <div className="qr" dangerouslySetInnerHTML={{ __html: qr }} /> : null}
+      {d.instructions ? <div className="foot pre">{d.instructions}</div> : null}
     </main>
   );
 }

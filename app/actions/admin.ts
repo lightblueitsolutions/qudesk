@@ -8,6 +8,7 @@ import { kickJob } from "@/lib/jobs/auth";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
 import { withNeeds } from "@/lib/permissions/groups";
+import { TEXT_MAX, TOKEN_SWITCHES } from "@/lib/print/token-fields";
 
 /**
  * Server actions for the phase 1 admin screens. Each validates with Zod, then calls one
@@ -172,6 +173,35 @@ export async function saveSettingAction(_: ActionState, f: FormData): Promise<Ac
   return r.ok ? done() : failed(r.code);
 }
 
+/**
+ * Printing card (D-0125): the token template, the wait line and the location QR, saved as
+ * the four location settings they already are (05 #59, #60, #66, #67), one checked
+ * set_setting call each. `cid_0`..`cid_3` keep each write idempotent.
+ */
+export async function savePrintingAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const locationId = uuid.safeParse(f.get("location_id"));
+  if (!locationId.success) return failed("invalid_setting");
+  const template: Record<string, unknown> = { header: str(f, "header").slice(0, TEXT_MAX), footer: str(f, "footer").slice(0, TEXT_MAX) };
+  for (const k of TOKEN_SWITCHES) template[k] = f.get(k) === "on";
+  const qrOn = f.get("qr_enabled") === "on";
+  const link = str(f, "qr_destination");
+  if (link && !/^https:\/\/[^\s]{3,490}$/.test(link)) return failed("invalid_setting", "qr_destination");
+  if (qrOn && !link) return failed("invalid_setting", "qr_destination");
+  const values: [string, unknown][] = [
+    ["print.token_template", template], ["print.token_shows_wait", f.get("shows_wait") === "on"],
+    ["print.qr_destination", link], ["print.qr_enabled", qrOn],
+  ];
+  for (const [i, [key, value]] of values.entries()) {
+    const cid = uuid.safeParse(f.get(`cid_${i}`));
+    const r = await rpc("set_setting", {
+      p_client_event_id: cid.success ? cid.data : randomUUID(), p_level: "location", p_scope_id: locationId.data, p_key: key, p_value: value,
+    });
+    if (!r.ok) return failed(r.code, key);
+  }
+  revalidatePath("/settings", "layout");
+  return done();
+}
+
 export async function resetSettingAction(_: ActionState, f: FormData): Promise<ActionState> {
   const level = str(f, "level");
   const r = await rpc("reset_setting", {
@@ -206,6 +236,7 @@ const LOCATION_KEYS = ["name", "location_code", "day_start_hour", "token_start",
 export async function saveLocationAction(_: ActionState, f: FormData): Promise<ActionState> {
   const id = str(f, "id");
   const p: Record<string, unknown> = pick(f, LOCATION_KEYS);
+  if (f.has("phone")) p.phone = phoneOf(f) || null;
   for (const k of ["day_start_hour", "token_start"]) if (typeof p[k] === "string") p[k] = p[k] === "" ? undefined : Number(p[k]);
   if (id) {
     delete p.location_code;

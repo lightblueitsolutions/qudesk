@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { saveLocationAction, type ActionState } from "@/app/actions/admin";
 import { Field, TextInput } from "@/components/ui/field";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { FormStatus } from "@/components/ui/form-status";
 import { createT, type Labels } from "@/lib/labels/format";
 import { DATE_FORMATS, TIME_ZONES } from "@/lib/time/zones";
@@ -11,14 +12,15 @@ export interface LocationValues {
   id?: string; location_code?: string; name?: string; day_start_hour?: number; token_start?: number;
   address_line1?: string | null; address_line2?: string | null; city?: string | null; region?: string | null; postal_code?: string | null;
   address_country?: string; country?: string | null; country_code?: string | null; time_zone?: string | null; time_format?: string | null; date_format?: string | null;
+  phone?: string | null;
 }
 
 /**
  * A location's details, address and regional overrides (LBIT D4: empty = inherit the
  * organisation's value). Fields the user may not change are disabled.
  */
-export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, labels }: {
-  labels: Labels;
+export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, labels, countryCode }: {
+  labels: Labels; countryCode?: string;
   loc: LocationValues; canDetails: boolean; canRegional: boolean; idLabel: string; onSaved?: () => void;
 }) {
   const [state, action, pending] = useActionState(saveLocationAction, {} as ActionState);
@@ -39,6 +41,9 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
       </Field>
       <Field label="Day starts at (hour)" help={t("{Visit_plural} before this hour count towards the previous day.")}><TextInput name="day_start_hour" type="number" min={0} max={12} defaultValue={loc.day_start_hour ?? 4} disabled={d} /></Field>
       <Field label={t("First {token} number each day")}><TextInput name="token_start" type="number" min={1} max={9999} defaultValue={loc.token_start ?? 1} disabled={d} /></Field>
+      {loc.id ? <Field label="Phone number" help={t("Printed on every {token} and slip, so {person_plural} can call this {location}.")}>
+        {d ? <TextInput defaultValue={loc.phone ?? ""} disabled className="figures" /> : <PhoneInput defaultValue={loc.phone} defaultCode={countryCode ?? "+91"} />}
+      </Field> : null}
 <h3 className="border-t border-line pt-4 text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">Address</h3>
       <Field label="Address line 1"><TextInput name="address_line1" defaultValue={loc.address_line1 ?? ""} disabled={d} /></Field>
       <Field label="Address line 2"><TextInput name="address_line2" defaultValue={loc.address_line2 ?? ""} disabled={d} /></Field>
