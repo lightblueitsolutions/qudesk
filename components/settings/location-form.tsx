@@ -12,7 +12,7 @@ export interface LocationValues {
   id?: string; location_code?: string; name?: string; day_start_hour?: number; token_start?: number;
   address_line1?: string | null; address_line2?: string | null; city?: string | null; region?: string | null; postal_code?: string | null;
   address_country?: string; country?: string | null; country_code?: string | null; time_zone?: string | null; time_format?: string | null; date_format?: string | null;
-  phone?: string | null;
+  phone?: string | null; local_name?: string | null;
 }
 
 /**
@@ -36,6 +36,9 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
       {loc.id ? <input type="hidden" name="id" value={loc.id} /> : null}
 <h3 className="text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">Details</h3>
       <Field label="Name"><TextInput name="name" defaultValue={loc.name} required maxLength={120} disabled={d} /></Field>
+      <Field label="Name in local language" help={t("Optional. For example the Malayalam name. Can print on the {token} under the English name.")}>
+        <TextInput name="local_name" defaultValue={loc.local_name ?? ""} maxLength={120} disabled={d} lang="ml" />
+      </Field>
       <Field label={idLabel} help={loc.id ? "IDs do not change." : "Leave empty to use the next free number."}>
         <TextInput name="location_code" defaultValue={loc.location_code} disabled={!!loc.id || d} className="figures uppercase" maxLength={10} />
       </Field>

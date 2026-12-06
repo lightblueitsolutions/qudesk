@@ -3,7 +3,41 @@
 -- typed by staff (never a visitor's), stored in E.164.
 
 alter table public.locations
-  add column phone text check (phone ~ '^\+[1-9][0-9]{6,14}$');
+  add column phone text check (phone ~ '^\+[1-9][0-9]{6,14}$'),
+  -- The location's name in a local language (for example Malayalam), for the receipt head.
+  add column local_name text check (char_length(btrim(local_name)) between 1 and 120);
+
+-- The organisation's own logo (entities.logo_path, unused until now) for the receipt head:
+-- same "brand" bucket and path rule as location logos (D-0102). Public by unguessable URL.
+alter table public.entities
+  add constraint entities_logo_path_format check (logo_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.(png|jpg|webp)$') not valid;
+
+-- Records the organisation's uploaded logo, or removes it when p_storage_path is null.
+-- Returns the replaced file's path so the server action can delete it from Storage.
+create or replace function public.save_organisation_logo(p_client_event_id uuid, p_storage_path text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_entity uuid := private.require_permission('settings.manage'); v_prior jsonb; v_old text;
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'save_organisation_logo');
+  if v_prior is not null then return v_prior; end if;
+  if p_storage_path is not null and (p_storage_path !~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.(png|jpg|webp)$'
+      or split_part(p_storage_path, '/', 1) <> v_entity::text) then
+    perform private.fail('invalid_value');
+  end if;
+  select logo_path into v_old from public.entities where id = v_entity for update;
+  update public.entities set logo_path = p_storage_path where id = v_entity;
+  perform private.audit(v_entity, case when p_storage_path is null then 'organisations.logo_removed' else 'organisations.logo_changed' end,
+    'entity', v_entity::text, '{}'::jsonb);
+  return private.receipt_put(v_entity, p_client_event_id, 'save_organisation_logo',
+    jsonb_build_object('ok', true, 'replaced_path', case when v_old is distinct from p_storage_path then v_old end));
+end;
+$$;
+revoke all on function public.save_organisation_logo(uuid, text) from public, anon;
+grant execute on function public.save_organisation_logo(uuid, text) to authenticated;
 
 -- update_location gains `phone` (locations.manage). The audit row records that the
 -- number changed, not the number itself (audit rows hold no phones, non-negotiable 12).
@@ -17,7 +51,7 @@ declare
   v_entity uuid := private.require_location(p_location_id);
   v_prior jsonb;
   v_regional boolean := p ?| array['country', 'country_code', 'time_zone', 'time_format', 'date_format'];
-  v_other boolean := p ?| array['name', 'day_start_hour', 'token_start', 'address_line1', 'address_line2', 'city', 'region', 'postal_code', 'address_country', 'phone'];
+  v_other boolean := p ?| array['name', 'day_start_hour', 'token_start', 'address_line1', 'address_line2', 'city', 'region', 'postal_code', 'address_country', 'phone', 'local_name'];
   v_phone text;
 begin
   v_prior := private.receipt_get(v_entity, p_client_event_id, 'update_location');
@@ -43,7 +77,8 @@ begin
     region = case when p ? 'region' then nullif(p ->> 'region', '') else region end,
     postal_code = case when p ? 'postal_code' then nullif(p ->> 'postal_code', '') else postal_code end,
     address_country = coalesce(nullif(p ->> 'address_country', ''), address_country),
-    phone = case when p ? 'phone' then v_phone else phone end
+    phone = case when p ? 'phone' then v_phone else phone end,
+    local_name = case when p ? 'local_name' then nullif(btrim(p ->> 'local_name'), '') else local_name end
   where id = p_location_id and entity_id = v_entity;
   perform private.audit(v_entity, 'locations.updated', 'location', p_location_id::text,
     (p - 'phone') || case when p ? 'phone' then jsonb_build_object('phone_changed', true) else '{}'::jsonb end, p_location_id);
@@ -72,6 +107,23 @@ end;
 $$;
 revoke all on function private.print_qr_code(uuid, uuid) from public;
 
+-- Everything a receipt head may show (D-0126); the location's token template decides which
+-- lines print. The location's own details only: never visitor data.
+create or replace function private.print_head(p_location uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'organisation_name', e.name, 'organisation_logo', e.logo_path, 'location_logo', l.logo_path,
+    'location_name', l.name, 'local_name', l.local_name, 'address_line1', l.address_line1, 'address_line2', l.address_line2,
+    'city', l.city, 'region', l.region, 'postal_code', l.postal_code, 'country', l.address_country, 'phone', l.phone)
+  from public.locations l join public.entities e on e.id = l.entity_id where l.id = p_location
+$$;
+revoke all on function private.print_head(uuid) from public;
+
 -- Token print: adds the booked shift's start and end, the location's contact number and time
 -- zone. Still never a visitor's name or phone (non-negotiable 12).
 create or replace function public.print_token(p_visit_id uuid, p_reprint boolean default false)
@@ -92,7 +144,7 @@ begin
   v_view := private.token_view(p_visit_id) - 'wa_phone' - 'template' - 'person_name';
   select jsonb_build_object(
     'booked_from', s.starts_at, 'booked_to', s.ends_at, 'booked_date', b.business_date,
-    'location_phone', l.phone, 'time_zone', private.location_tz(v.location_id))
+    'location_phone', l.phone, 'time_zone', private.location_tz(v.location_id), 'head', private.print_head(v.location_id))
   into v_extra
   from public.locations l
   left join public.bookings b on b.id = v.booking_id
@@ -130,6 +182,8 @@ begin
     'location_name', (select name from public.locations where id = o.location_id),
     'location_phone', (select phone from public.locations where id = o.location_id),
     'time_zone', private.location_tz(o.location_id),
+    'head', private.print_head(o.location_id),
+    'fields', private.setting_value(v_entity, 'print.token_template', o.location_id),
     'qr_code', private.print_qr_code(v_entity, o.location_id));
 end;
 $$;

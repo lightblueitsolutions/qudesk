@@ -107,3 +107,32 @@ export async function removeLocationLogoAction(locationId: string): Promise<Resu
   revalidatePath("/settings", "layout");
   return { ok: true, data: { ok: true } };
 }
+
+/** Uploads the organisation's own logo (receipt head, D-0126), replacing the old file. */
+export async function uploadOrganisationLogoAction(f: FormData): Promise<Result<{ path: string }>> {
+  const shell = await loadShell();
+  if (shell.kind !== "tenant") return fail("forbidden");
+  const file = f.get("file");
+  if (!(file instanceof File) || file.size === 0) return fail("invalid_value");
+  if (file.size > LOGO_MAX_BYTES) return fail("logo_too_large");
+  const ext = LOGO_TYPES[file.type];
+  if (!ext) return fail("invalid_logo_type");
+  const path = `${shell.ctx.organisation.id}/${crypto.randomUUID()}.${ext}`;
+  const db = await supabaseServer();
+  const up = await db.storage.from("brand").upload(path, file, { contentType: file.type, upsert: false, cacheControl: "31536000" });
+  if (up.error) return fail("upload_failed");
+  const r = await rpc<{ replaced_path: string | null }>("save_organisation_logo", { p_client_event_id: crypto.randomUUID(), p_storage_path: path });
+  if (!r.ok) { await db.storage.from("brand").remove([path]); return fail(r.code); }
+  if (r.data.replaced_path) await db.storage.from("brand").remove([r.data.replaced_path]);
+  revalidatePath("/settings", "layout");
+  return { ok: true, data: { path } };
+}
+
+/** Removes the organisation's logo. */
+export async function removeOrganisationLogoAction(): Promise<Result<{ ok: true }>> {
+  const r = await rpc<{ replaced_path: string | null }>("save_organisation_logo", { p_client_event_id: crypto.randomUUID(), p_storage_path: null });
+  if (!r.ok) return fail(r.code);
+  if (r.data.replaced_path) await (await supabaseServer()).storage.from("brand").remove([r.data.replaced_path]);
+  revalidatePath("/settings", "layout");
+  return { ok: true, data: { ok: true } };
+}

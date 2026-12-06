@@ -3,11 +3,11 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { PrintFit } from "@/components/print/print-fit";
+import { ReceiptHead } from "@/components/print/receipt-head";
 import { loadShell } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
-import { phoneText } from "@/lib/print/phone-text";
 import { qrSvg } from "@/lib/print/qr";
-import { tokenFieldsOf } from "@/lib/print/token-fields";
+import { tokenFieldsOf, type HeadData } from "@/lib/print/token-fields";
 import { rpc } from "@/lib/server/rpc";
 import { formatBusinessDate, formatTimeOf } from "@/lib/time/clock";
 
@@ -17,14 +17,14 @@ interface PrintData {
   token: string; provider_name: string | null; counter_name: string | null; hall_name: string | null; checked_in_at: string; business_date: string;
   ahead: number; estimate: { low: number; high: number } | null; organisation_name: string; location_name: string; location_phone: string | null;
   booked_date: string | null; booked_from: string | null; booked_to: string | null; time_zone: string | null;
-  fields: unknown; shows_wait: boolean; qr_code: string | null;
+  fields: unknown; shows_wait: boolean; qr_code: string | null; head: HeadData | null;
 }
 
 /**
- * The 80 mm queue token (03 §13, owner layout D-0125): the token number first and largest,
- * then who and where (provider in full, counter, waiting area), then the times (booked for,
- * checked in, approximate wait), then the location and its contact number, and the tenant's
- * own text and QR at the bottom. Never a visitor's name or phone (non-negotiable 12).
+ * The 80 mm queue token (03 §13, owner layout D-0125 and D-0126): the receipt head (logo,
+ * location name in English and the local language, ticked address parts, phone), then the
+ * token number, largest; then who and where (provider in full, counter, waiting area), then
+ * the times (booked for, checked in, approximate wait), and the tenant's QR and text last. Never a visitor's name or phone (non-negotiable 12).
  */
 export default async function PrintTokenPage({ params, searchParams }: PageProps<"/print/token/[visitId]">) {
   const shell = await loadShell();
@@ -53,6 +53,7 @@ export default async function PrintTokenPage({ params, searchParams }: PageProps
   return (
     <main className="qd-printpage">
       <PrintFit />
+      <ReceiptHead head={d.head} fields={f} />
       {f.header ? <div className="meta pre">{f.header}</div> : null}
       <div className="label">{t("{Token}")}</div>
       <div className="num">{d.token}</div>
@@ -65,10 +66,6 @@ export default async function PrintTokenPage({ params, searchParams }: PageProps
           <dl className="kv">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         </>
       ) : null}
-      <hr className="rule" />
-      {f.organisation ? <div className="biz">{d.organisation_name}</div> : null}
-      <div className="meta">{d.location_name}</div>
-      {d.location_phone ? <div className="phone">{phoneText(d.location_phone)}</div> : null}
       {qr || f.footer ? <hr className="rule" /> : null}
       {qr ? <div className="qr" dangerouslySetInnerHTML={{ __html: qr }} /> : null}
       {f.footer ? <div className="foot pre">{f.footer}</div> : null}

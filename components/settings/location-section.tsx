@@ -54,15 +54,22 @@ export async function LocationSection({ ctx }: { ctx: ShellContext }) {
         </SettingsCard>
       ) : null}
 
+      {org && can("settings.manage") ? (
+        <SettingsCard title={t("{Organisation} logo")} description={t("Optional. Can print at the top of {token_plural} at any {location}")}>
+          <LocationLogo locationId={null} url={logoUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", org.logo_path)} canEdit={can("settings.manage")}
+            hint="PNG, JPEG or WebP up to 500 KB. A simple dark logo on white prints best on thermal paper." savedText="Saved." removedText="Removed." />
+        </SettingsCard>
+      ) : null}
+
       {loc ? (
-        <SettingsCard title="Logo" description={t("Shown on this {location}'s {counter_type.display_plural}")}>
+        <SettingsCard title="Logo" description={t("Shown on this {location}'s {counter_type.display_plural}, and can print at the top of its {token_plural}")}>
           <LocationLogo locationId={loc.id} url={logoUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", loc.logo_path)} canEdit={can("locations.manage")}
             hint={t("Each {location} can have its own logo. PNG, JPEG or WebP up to 500 KB; a wide logo on a transparent background reads best.")} />
         </SettingsCard>
       ) : null}
 
       {loc ? (
-        <SettingsCard title="Printing" description={t("What the 80 mm {token} shows, your own text, and a QR code at the bottom")}>
+        <SettingsCard title="Printing" description={t("What the 80 mm {token} shows: the top of the receipt, the lines, your own text and a QR code at the bottom")}>
           <PrintingForm labels={ctx.labels} locationId={loc.id} canEdit={can("templates.manage")}
             fields={tokenFieldsOf(effective("print.token_template"))} showsWait={effective("print.token_shows_wait") !== false}
             qrEnabled={effective("print.qr_enabled") === true} qrDestination={String(effective("print.qr_destination") ?? "")} />

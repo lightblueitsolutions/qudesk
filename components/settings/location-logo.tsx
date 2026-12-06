@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { removeLocationLogoAction, uploadLocationLogoAction } from "@/app/actions/displays";
+import { removeLocationLogoAction, removeOrganisationLogoAction, uploadLocationLogoAction, uploadOrganisationLogoAction } from "@/app/actions/displays";
 
 /**
  * A location's logo for its TVs (D-0102). Each location may have its own. PNG, JPEG or
  * WebP up to 500 KB; a wide logo on a transparent background reads best on the dark TV.
  */
-export function LocationLogo({ locationId, url, canEdit, hint }: { locationId: string; url: string | null; canEdit: boolean; hint: string }) {
+export function LocationLogo({ locationId, url, canEdit, hint, savedText = "Saved. TVs show it from their next read.", removedText = "Removed. TVs show the name only." }: {
+  /** null: the organisation's own logo (receipt head, D-0126). */
+  locationId: string | null; url: string | null; canEdit: boolean; hint: string; savedText?: string; removedText?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   return (
@@ -24,11 +27,11 @@ export function LocationLogo({ locationId, url, canEdit, hint }: { locationId: s
             e.preventDefault();
             const form = e.currentTarget;
             const fd = new FormData(form);
-            fd.set("location_id", locationId);
+            if (locationId) fd.set("location_id", locationId);
             setBusy(true);
-            const r = await uploadLocationLogoAction(fd);
+            const r = locationId ? await uploadLocationLogoAction(fd) : await uploadOrganisationLogoAction(fd);
             setBusy(false);
-            setMsg(r.ok ? "Saved. TVs show it from their next read." : r.error);
+            setMsg(r.ok ? savedText : r.error);
             if (r.ok) form.reset();
           }}>
             <label className="qd-field"><span className="qd-label">Logo file</span>
@@ -38,9 +41,9 @@ export function LocationLogo({ locationId, url, canEdit, hint }: { locationId: s
             {url ? (
               <button type="button" className="qd-btn qd-btn--ghost" disabled={busy} onClick={async () => {
                 setBusy(true);
-                const r = await removeLocationLogoAction(locationId);
+                const r = locationId ? await removeLocationLogoAction(locationId) : await removeOrganisationLogoAction();
                 setBusy(false);
-                setMsg(r.ok ? "Removed. TVs show the name only." : r.error);
+                setMsg(r.ok ? removedText : r.error);
               }}>Remove</button>
             ) : null}
           </form>

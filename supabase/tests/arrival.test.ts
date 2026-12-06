@@ -216,7 +216,7 @@ describe("prints and privacy", () => {
   });
 
   it("the token print carries the location's phone, and the audit row does not (D-0125)", async () => {
-    const r = await asCommit(org.adminId, (c) => c.query(`select public.update_location($1, $2, $3) r`, [cid(), org.locationId, { phone: "+914712345678" }]));
+    const r = await asCommit(org.adminId, (c) => c.query(`select public.update_location($1, $2, $3) r`, [cid(), org.locationId, { phone: "+914712345678", local_name: "സിറ്റി" }]));
     expect(r.rows[0].r.ok).toBe(true);
     const c = await db();
     const audit = await c.query(`select diff::text d from public.audit_logs where entity_id = $1 and action = 'locations.updated' order by created_at desc limit 1`, [org.entityId]);
@@ -227,6 +227,14 @@ describe("prints and privacy", () => {
     expect(p.location_phone).toBe("+914712345678");
     expect(p).toHaveProperty("time_zone");
     expect(p).toHaveProperty("booked_from");
+    const head = p.head as Record<string, unknown>;
+    expect(head.phone).toBe("+914712345678");
+    expect(head.local_name).toBe("സിറ്റി");
+    expect(head).toHaveProperty("organisation_logo");
+    await expect(asCommit(org.adminId, (cl) => cl.query(`select public.save_organisation_logo($1, $2)`, [cid(), "not-a-path"]))).rejects.toThrow(/invalid_value/);
+    const logo = `${org.entityId}/${cid()}.png`;
+    await asCommit(org.adminId, (cl) => cl.query(`select public.save_organisation_logo($1, $2)`, [cid(), logo]));
+    expect(((await call<Record<string, unknown>>(desk, "print_token", [t, false])).head as Record<string, unknown>).organisation_logo).toBe(logo);
     await expect(asCommit(org.adminId, (cl) => cl.query(`select public.update_location($1, $2, $3)`, [cid(), org.locationId, { phone: "12345" }]))).rejects.toThrow(/invalid_phone/);
   });
 

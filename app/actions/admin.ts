@@ -231,7 +231,7 @@ export async function saveOrganisationAction(_: ActionState, f: FormData): Promi
 }
 
 const LOCATION_KEYS = ["name", "location_code", "day_start_hour", "token_start", "address_line1", "address_line2", "city", "region",
-  "postal_code", "address_country", "country", "country_code", "time_zone", "time_format", "date_format"];
+  "postal_code", "address_country", "local_name", "country", "country_code", "time_zone", "time_format", "date_format"];
 
 export async function saveLocationAction(_: ActionState, f: FormData): Promise<ActionState> {
   const id = str(f, "id");
