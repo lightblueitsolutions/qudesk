@@ -58,6 +58,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.head_ref }}
+          # Full history: the skip check below compares against the commit that last published
+          # the APK. In a one-commit clone that commit is always HEAD, so it always skipped.
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: qudesk-tv-apk
