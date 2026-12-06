@@ -1,6 +1,7 @@
 import "@/app/styles/print.css";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { PrintFit } from "@/components/print/print-fit";
 import { loadShell } from "@/lib/context/shell";
 import { formatDuration } from "@/lib/derivations/calling";
 import { createT } from "@/lib/labels/format";
@@ -30,6 +31,7 @@ export default async function PrintSlipPage({ params }: PageProps<"/print/slip/[
   const time = (iso: string) => formatTimeOf(iso, d.time_zone, ctx.clock.timeFormat);
   return (
     <main className="qd-printpage">
+      <PrintFit />
       <div className="biz">{d.organisation_name}</div>
       <div className="meta">{d.location_name}</div>
       <hr className="rule" />
