@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/panel";
 import { createT, type Labels } from "@/lib/labels/format";
 import { printInFrame, tokenPrintUrl } from "@/lib/print/print-frame";
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { CheckIn } from "./check-in";
 import { TokenScreen } from "./token-screen";
 import { UndoBar, type UndoItem } from "./undo-bar";
 import { useSafetyRefresh } from "./use-refresh";
@@ -173,6 +174,9 @@ export function FrontDesk(p: Props) {
               <input value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} placeholder="Search reference, mobile or name"
                 className="qd-input w-full pl-8" aria-label="Search" data-desk-search="" autoFocus />
             </span>
+            {p.canCheckIn ? (
+              <CheckIn variant="desk" labels={p.labels} locationId={p.locationId} counterId={p.counterId} countryCode={p.countryCode} timeZone={p.timeZone} timeFormat={p.timeFormat} />
+            ) : null}
             {p.canWalkIn ? (
               <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setWalkIn(true)} aria-keyshortcuts="W">
                 <Footprints size={16} aria-hidden /> {t("{Walk_in}")}
@@ -365,7 +369,7 @@ export function FrontDesk(p: Props) {
   );
 }
 
-function SwitchDialog({ t, booking, providers, time, onPick, onLeaving, onClose }: {
+export function SwitchDialog({ t, booking, providers, time, onPick, onLeaving, onClose }: {
   t: ReturnType<typeof createT>; booking: DeskBooking; providers: DeskProvider[]; time: (iso: string) => string;
   onPick: (shiftId: string) => void; onLeaving: () => void; onClose: () => void;
 }) {

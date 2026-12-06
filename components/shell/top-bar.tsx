@@ -1,5 +1,6 @@
 import type { ShellContext } from "@/lib/context/types";
 import { readClock, zonedParts } from "@/lib/time/clock";
+import { CheckIn } from "@/components/arrival/check-in";
 import { BookToken } from "@/components/booking/book-token";
 import { Clock } from "./clock";
 import { LiveStatus } from "./live-status";
@@ -29,6 +30,9 @@ export function TopBar({ ctx, crumb, title, actions }: TopBarProps) {
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {actions}
+        {loc && can("visits.create") ? (
+          <CheckIn labels={ctx.labels} locationId={loc.id} countryCode={ctx.organisation.countryCode} timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat} />
+        ) : null}
         {loc && can("bookings.create") ? (
           <BookToken
             labels={ctx.labels}
