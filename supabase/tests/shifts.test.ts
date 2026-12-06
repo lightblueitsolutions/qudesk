@@ -1,6 +1,6 @@
 /** Shifts (08 phase 2 checks): overlap rules, all-or-nothing upload, copy last week, patterns, closed dates. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asCommit, cid, closeDb, db, errorOf, makeOrg, type Org } from "./helpers";
+import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, type Org } from "./helpers";
 
 let org: Org;
 let desk1: string;
@@ -127,5 +127,34 @@ describe("patterns and closed dates", () => {
     await call(org.adminId, "set_closed_date", [cid(), org.locationId, iso(closed), false, ""]);
     const n = (await c.query(`select count(*)::int n from public.shifts where pattern_id = $1 and status = 'active'`, [p.id])).rows[0].n;
     expect(n).toBe(12);
+  });
+});
+
+describe("shift times (D-0117)", () => {
+  const save = (user: string, id: string | null, p: Record<string, unknown>) =>
+    call<{ id: string }>(user, "save_shift_time", [cid(), org.locationId, id, p]);
+
+  it("saves named time blocks with default limits, one per start and end", async () => {
+    const m = await save(org.adminId, null, { name: "Morning", start: "09:00", end: "13:00", prebook_cap: "40", prebook_block: "hard", walkin_cap: "", walkin_block: "soft" });
+    const c = await db();
+    const row = (await c.query(`select name, start_time::text s, end_time::text e, prebook_cap, prebook_block, walkin_cap, walkin_block, online_cap from public.shift_times where id = $1`, [m.id])).rows[0];
+    expect(row).toEqual({ name: "Morning", s: "09:00:00", e: "13:00:00", prebook_cap: 40, prebook_block: "hard", walkin_cap: null, walkin_block: "soft", online_cap: null });
+    expect(await errorOf(save(org.adminId, null, { name: "Again", start: "9:00", end: "1:00 pm" }))).toBe("shift_time_exists");
+    expect(await errorOf(save(org.adminId, null, { name: "Back", start: "14:00", end: "13:00" }))).toBe("end_before_start");
+    expect(await errorOf(save(org.adminId, null, { name: "Odd", start: "14:00", end: "18:00", walkin_cap: "abc" }))).toBe("invalid_cap");
+    // Editing keeps the row; deleting hides it and frees its time.
+    await save(org.adminId, m.id, { name: "Early", start: "08:00", end: "12:00" });
+    expect((await c.query(`select name from public.shift_times where id = $1`, [m.id])).rows[0].name).toBe("Early");
+    await call(org.adminId, "delete_shift_time", [cid(), m.id]);
+    expect((await save(org.adminId, null, { name: "Early", start: "08:00", end: "12:00" })).id).not.toBe(m.id);
+    const audit = (await c.query(`select count(*)::int n from public.audit_logs where entity_id = $1 and action like 'shift_times.%'`, [org.entityId])).rows[0].n;
+    expect(audit).toBeGreaterThanOrEqual(4);
+  });
+
+  it("needs shifts.manage and stays inside the organisation", async () => {
+    const other = await makeOrg("shift-times-other");
+    expect(await errorOf(call(other.adminId, "save_shift_time", [cid(), org.locationId, null, { start: "10:00", end: "12:00" }]))).not.toBe("no error");
+    const r = await as(other.adminId, (c) => c.query(`select count(*)::int n from public.shift_times where location_id = $1`, [org.locationId]));
+    expect(r.rows[0].n).toBe(0);
   });
 });

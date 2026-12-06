@@ -7,7 +7,7 @@ import type { T } from "@/lib/labels/format";
 export type NavIcon =
   | "globe" | "home" | "layers" | "activity" | "calendar" | "book-user" | "chart-column" | "tv"
   | "settings" | "user" | "building" | "rocket" | "receipt" | "gauge" | "shield"
-  | "monitor" | "users" | "circle-check" | "arrow-right-to-line" | "columns-3";
+  | "monitor" | "users" | "circle-check" | "arrow-right-to-line" | "columns-3" | "calendar-clock";
 
 export interface NavLink {
   kind: "link";
@@ -43,6 +43,7 @@ export function buildTenantMenu({ t, can, locationCount, isSuperAdmin, hasWorksp
   const locationItems: NavLink[] = [];
   if (can("live.view")) locationItems.push({ kind: "link", id: "live", label: "Live view", href: "/live", icon: "activity", segment: "live" });
   if (can("bookings.view")) locationItems.push({ kind: "link", id: "bookings", label: t("{Booking_plural}"), href: "/bookings", icon: "calendar", segment: "bookings" });
+  if (can("shifts.view") || can("shifts.manage")) locationItems.push({ kind: "link", id: "shifts", label: t("{Shift_plural}"), href: "/shifts", icon: "calendar-clock", segment: "shifts" });
   if (can("contacts.view")) locationItems.push({ kind: "link", id: "register", label: t("{Person_plural}"), href: "/register", icon: "book-user", segment: "register" });
   if (can("reports.view")) locationItems.push({ kind: "link", id: "reports", label: "Reports", href: "/reports/onward", icon: "chart-column", segment: "reports" });
   if (can("displays.manage")) locationItems.push({ kind: "link", id: "displays", label: t("{Counter_type.display} preview"), href: "/displays/preview", icon: "tv", segment: "displays" });

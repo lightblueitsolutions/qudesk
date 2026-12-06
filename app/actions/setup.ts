@@ -107,6 +107,7 @@ export async function saveRecordAction(kind: RecordKind, _: ActionState, f: Form
   const r = await rpc(spec.save, args);
   if (!r.ok) return failed(r.code);
   revalidatePath(spec.path);
+  if (spec.path === "/settings/shifts") revalidatePath("/shifts");
   return { ok: true, at: Date.now() };
 }
 
@@ -198,6 +199,7 @@ export async function uploadShiftsAction(_: UploadState, f: FormData): Promise<U
     return { ok: false, at: Date.now(), error: messageFor("upload_rejected"), problems: (r.data.errors ?? []).map((e) => ({ ...e, row: e.row + 1 })) };
   }
   revalidatePath("/settings/shifts");
+  revalidatePath("/shifts");
   return { ok: true, at: Date.now(), saved: r.data.saved };
 }
 
@@ -209,6 +211,7 @@ export async function copyLastWeekAction(_: CopyState, f: FormData): Promise<Cop
   const r = await rpc<{ copied: number; skipped: number }>("copy_last_week", { p_client_event_id: cidOf(f), p_location_id: str(f, "location_id"), p_week_start: week.data });
   if (!r.ok) return failed(r.code);
   revalidatePath("/settings/shifts");
+  revalidatePath("/shifts");
   return { ok: true, at: Date.now(), ...r.data };
 }
 
@@ -221,6 +224,7 @@ export async function setClosedDateAction(_: ActionState, f: FormData): Promise<
   });
   if (!r.ok) return failed(r.code);
   revalidatePath("/settings/shifts");
+  revalidatePath("/shifts");
   return { ok: true, at: Date.now() };
 }
 
