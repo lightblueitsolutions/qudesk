@@ -1,6 +1,6 @@
 /* TV display (ux-spec 10.9, template G): always dark, 16:9, vw-based sizes, no cursor. */
 @layer components {
-  .qd-tvs { position: fixed; inset: 0; display: flex; flex-direction: column; background: #0B111A; color: #FFFFFF; cursor: none; overflow: hidden; font-family: var(--font-sans); user-select: none; }
+  .qd-tvs { position: fixed; inset: 0; display: flex; flex-direction: column; background: #0B111A; color: #FFFFFF; cursor: none; overflow: hidden; font-family: var(--font-sans); line-height: 1.25; user-select: none; }
   .qd-tvs__head { height: 3.75vw; min-height: 48px; display: flex; align-items: center; gap: 1.5vw; padding: 0 1.5vw; background: #0E1622; border-bottom: 1px solid #1F2A38; }
   .qd-tvs__place { flex: 1; line-height: 1.25; font-weight: 600; font-size: 2vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .qd-tvs__clock { font-family: var(--font-sans); font-weight: 500; font-size: 1.9vw; color: #C7D1DD; font-variant-numeric: tabular-nums; }
@@ -34,8 +34,8 @@
   .qd-tvs__board-tokens .qd-tvs__ptok { font-size: 3vw; }
   .qd-tvs__unlock { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgb(11 17 26 / 0.72); font-size: 2vw; cursor: pointer; }
   .qd-tvs__centre { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5vw; text-align: center; padding: 3vw; }
-  .qd-tvs__code { font-family: var(--font-sans); font-weight: 600; font-size: 9vw; letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
-  .qd-tvs__muted { font-size: 1.6vw; color: #8C9BAE; max-width: 60vw; }
+  .qd-tvs__code { margin: 1vw 0; font-family: var(--font-sans); font-weight: 600; font-size: 9vw; line-height: 1; letter-spacing: 0.2em; padding-left: 0.2em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .qd-tvs__muted { margin: 0; font-size: 1.6vw; line-height: 1.35; color: #8C9BAE; max-width: 60vw; }
 
   /* D-0102: brand header (location logo + organisation name + location), two counters side
      by side, the call announcement and the announcement line. */
