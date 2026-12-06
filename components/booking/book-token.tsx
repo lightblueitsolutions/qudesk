@@ -18,7 +18,7 @@ import { formatBusinessDate, formatTimeOf, type TimeFormat } from "@/lib/time/cl
 import { Modal } from "@/components/ui/modal";
 import { CountdownConfirm } from "./countdown-confirm";
 import { BAND_CLASS } from "./bracket-why";
-import { MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
+import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
 
 export interface BookTokenProps {
   labels: Labels;
@@ -114,6 +114,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   // Step 3 (walk-in): providers on shift now
   const [setup, setSetup] = useState<WalkInSetup | null>(null);
   const [walkShiftId, setWalkShiftId] = useState<string | null>(null);
+  const [headcount, setHeadcount] = useState(1);
 
   // The chosen shift's expected fill (advisory) and the bracket the engine stores (D-0118).
   const [inputs, setInputs] = useState<BracketInputs | null>(null);
@@ -201,7 +202,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   async function issueWalkIn(chosenShift: string, prompt?: object) {
     setPending(true);
     const r = await walkInAction({
-      cid, locationId: p.locationId, shiftId: chosenShift, outsideDesk: true, noMobile, consent: !noMobile, ...personFields,
+      cid, locationId: p.locationId, shiftId: chosenShift, outsideDesk: true, headcount, noMobile, consent: !noMobile, ...personFields,
       overrideReason: needsReason ? reason.trim() : undefined, prompt: prompt as never,
     });
     setPending(false);
@@ -275,6 +276,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
           ) : (
             <PersonPicker m={m} t={t} nameTestId="book-name" />
           )}
+          {walk ? <HeadcountField t={t} value={headcount} onChange={setHeadcount} /> : null}
         </Step>
 
         {walk ? (
@@ -355,6 +357,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                 [t("{Person}"), personName || "—", false],
                 [t("{Provider}"), walkShift.provider_name, false],
                 ["When", t("Now, today's {queue}"), false],
+                ["People", String(headcount), true],
               ] : shift ? [
                 ["Mobile", noMobile ? "None" : m.mobile ?? "", true],
                 [t("{Person}"), personName || "—", false],
