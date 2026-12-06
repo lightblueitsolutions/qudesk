@@ -33,6 +33,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   invalid_location_code: "That ID does not match the organisation's {location} ID format.",
   location_code_taken: "Another {location} already uses that ID.",
   location_id_format_locked: "The {location} ID format is locked once a {location} exists.",
+  location_codes_dont_fit: "An existing {location} ID does not fit that format. Change that {location}'s ID first, then the format.",
   invalid_time_zone: "Choose a time zone from the list.",
   invalid_slug: "Use 1 to 40 lowercase letters, digits or -.",
   slug_taken: "That address is taken.",

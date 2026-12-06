@@ -18,8 +18,11 @@ import { TEXT_MAX, TOKEN_SWITCHES } from "@/lib/print/token-fields";
 
 export interface ActionState { ok?: boolean; error?: string; field?: string; at?: number; id?: string }
 
+// A settings change reaches the whole shell at once: sidebar, header, menus and buttons
+// all read from the root layout, so the root layout is revalidated, not just the page.
+// Other open screens re-read on the organisation's `settings.changed` broadcast.
 const done = (path?: string): ActionState => {
-  if (path) revalidatePath(path);
+  if (path) revalidatePath("/", "layout");
   return { ok: true, at: Date.now() };
 };
 const failed = (code: string, field?: string) => failWith(code, field);
@@ -239,7 +242,7 @@ export async function saveLocationAction(_: ActionState, f: FormData): Promise<A
   if (f.has("phone")) p.phone = phoneOf(f) || null;
   for (const k of ["day_start_hour", "token_start"]) if (typeof p[k] === "string") p[k] = p[k] === "" ? undefined : Number(p[k]);
   if (id) {
-    delete p.location_code;
+    if (typeof p.location_code === "string") p.location_code = p.location_code.trim().toUpperCase() || undefined;
     const r = await rpc("update_location", { p_client_event_id: cidOf(f), p_location_id: id, p });
     return r.ok ? done("/settings/location") : failed(r.code);
   }

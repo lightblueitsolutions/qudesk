@@ -44,7 +44,7 @@ export async function LocationSection({ ctx }: { ctx: ShellContext }) {
       scope="Every change is audited">
       {org && can("settings.manage") ? (
         <SettingsCard title={t.word("organisation")} description={t("Identity and regional defaults for every {location}")}>
-          <OrganisationForm labels={ctx.labels} org={org} formatLocked={locations.length > 0} canEdit={can("settings.manage")} />
+          <OrganisationForm labels={ctx.labels} org={org} hasLocations={locations.length > 0} canEdit={can("settings.manage")} />
         </SettingsCard>
       ) : null}
 
