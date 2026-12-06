@@ -10,6 +10,8 @@ import { LocationLogo } from "./location-logo";
 import { logoUrl } from "@/lib/tv/brand";
 import { OrganisationForm } from "./organisation-form";
 import { SettingRow } from "./setting-row";
+import { PrintingForm } from "./printing-form";
+import { tokenFieldsOf } from "@/lib/print/token-fields";
 
 // Values stored on the organisation and location records (forms above) are not repeated
 // as generic controls; record-backed registry rows carry storedOn (D-0027).
@@ -23,11 +25,16 @@ export async function LocationSection({ ctx }: { ctx: ShellContext }) {
   const idLabel = t("{Location} ID");
 
   // Messages and the one-time code live on the Messaging page.
-  const forms = SETTINGS.filter((s) => !s.fixed && !s.storedOn && !s.key.startsWith("messages.") && s.key !== "booking_links.require_code"
+  const forms = SETTINGS.filter((s) => !s.fixed && !s.storedOn && !s.key.startsWith("messages.") && s.key !== "booking_links.require_code" && !PRINTING_CARD.has(s.key)
     && (s.levels.includes("organisation") || s.levels.includes("location")));
   const groups = new Map<string, typeof forms>();
   for (const s of forms) groups.set(s.key.split(".")[0]!, [...(groups.get(s.key.split(".")[0]!) ?? []), s]);
   const valueOf = (key: string, level: string, scope: string | null) => stored.find((v) => v.key === key && v.level === level && (v.scope_id ?? null) === scope);
+
+  const effective = (key: string): unknown => {
+    const def = SETTINGS.find((s) => s.key === key);
+    return (loc ? valueOf(key, "location", loc.id)?.value : undefined) ?? valueOf(key, "organisation", null)?.value ?? def?.default;
+  };
 
   const groupTitle = (g: string) => (GROUP_TITLES[g] ? t(GROUP_TITLES[g]) : g.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
 
@@ -43,14 +50,29 @@ export async function LocationSection({ ctx }: { ctx: ShellContext }) {
 
       {loc ? (
         <SettingsCard title={t("This {location}: {name}", { name: loc.name })} description="Name, address and the hour the day starts">
-          <LocationForm labels={ctx.labels} loc={loc} canDetails={can("locations.manage")} canRegional={can("settings.location_regional.manage")} idLabel={idLabel} />
+          <LocationForm labels={ctx.labels} loc={loc} canDetails={can("locations.manage")} canRegional={can("settings.location_regional.manage")} idLabel={idLabel} countryCode={ctx.organisation.countryCode} />
+        </SettingsCard>
+      ) : null}
+
+      {org && can("settings.manage") ? (
+        <SettingsCard title={t("{Organisation} logo")} description={t("Optional. Can print at the top of {token_plural} at any {location}")}>
+          <LocationLogo locationId={null} url={logoUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", org.logo_path)} canEdit={can("settings.manage")}
+            hint="PNG, JPEG or WebP up to 500 KB. A simple dark logo on white prints best on thermal paper." savedText="Saved." removedText="Removed." />
         </SettingsCard>
       ) : null}
 
       {loc ? (
-        <SettingsCard title="Logo" description={t("Shown on this {location}'s {counter_type.display_plural}")}>
+        <SettingsCard title="Logo" description={t("Shown on this {location}'s {counter_type.display_plural}, and can print at the top of its {token_plural}")}>
           <LocationLogo locationId={loc.id} url={logoUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", loc.logo_path)} canEdit={can("locations.manage")}
             hint={t("Each {location} can have its own logo. PNG, JPEG or WebP up to 500 KB; a wide logo on a transparent background reads best.")} />
+        </SettingsCard>
+      ) : null}
+
+      {loc ? (
+        <SettingsCard title="Printing" description={t("What the 80 mm {token} shows: the top of the receipt, the lines, your own text and a QR code at the bottom")}>
+          <PrintingForm labels={ctx.labels} locationId={loc.id} canEdit={can("templates.manage")}
+            fields={tokenFieldsOf(effective("print.token_template"))} showsWait={effective("print.token_shows_wait") !== false}
+            qrEnabled={effective("print.qr_enabled") === true} qrDestination={String(effective("print.qr_destination") ?? "")} />
         </SettingsCard>
       ) : null}
 
@@ -106,6 +128,9 @@ export async function LocationSection({ ctx }: { ctx: ShellContext }) {
     </SettingsPage>
   );
 }
+
+/** Settings edited on the Printing card instead of as generic rows. */
+const PRINTING_CARD = new Set(["print.token_template", "print.token_shows_wait", "print.qr_enabled", "print.qr_destination"]);
 
 /** Readable titles for the registry's key prefixes; tenant nouns go through the label helper. */
 const GROUP_TITLES: Record<string, string> = {

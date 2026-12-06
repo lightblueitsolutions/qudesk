@@ -15,6 +15,7 @@ export interface LocationRow {
   time_format: string | null; date_format: string | null; day_start_hour: number; token_start: number;
   address_line1: string | null; address_line2: string | null; city: string | null; region: string | null; postal_code: string | null; address_country: string;
   logo_path: string | null;
+  phone: string | null; local_name: string | null;
 }
 
 export const listRoles = cache(async (): Promise<RoleRow[]> => {
@@ -48,18 +49,18 @@ export async function listUsers(page: number, q: string, roleId?: string): Promi
 
 export const listLocations = cache(async (): Promise<LocationRow[]> => {
   const db = await supabaseServer();
-  const { data } = await db.from("locations").select("id, location_code, name, country, country_code, time_zone, time_format, date_format, day_start_hour, token_start, address_line1, address_line2, city, region, postal_code, address_country, logo_path")
+  const { data } = await db.from("locations").select("id, location_code, name, country, country_code, time_zone, time_format, date_format, day_start_hour, token_start, address_line1, address_line2, city, region, postal_code, address_country, logo_path, phone, local_name")
     .is("deleted_at", null).order("location_code").limit(500);
   return (data ?? []) as LocationRow[];
 });
 
 export const getOrganisation = cache(async () => {
   const db = await supabaseServer();
-  const { data } = await db.from("entities").select("id, org_number, slug, name, location_word, location_word_plural, location_id_format, location_id_width, default_country, default_country_code, default_time_zone, default_time_format, default_date_format, theme_colour").single();
+  const { data } = await db.from("entities").select("id, org_number, slug, name, location_word, location_word_plural, location_id_format, location_id_width, default_country, default_country_code, default_time_zone, default_time_format, default_date_format, theme_colour, logo_path").single();
   return data as {
     id: string; org_number: string; slug: string; name: string; location_word: string; location_word_plural: string;
     location_id_format: string; location_id_width: number; default_country: string; default_country_code: string;
-    default_time_zone: string; default_time_format: string; default_date_format: string; theme_colour: string | null;
+    default_time_zone: string; default_time_format: string; default_date_format: string; theme_colour: string | null; logo_path: string | null;
   } | null;
 });
 

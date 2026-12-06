@@ -10,7 +10,8 @@ export function PrintFit() {
     fit();
     void document.fonts?.ready.then(fit);
     window.addEventListener("beforeprint", fit);
-    return () => window.removeEventListener("beforeprint", fit);
+    window.addEventListener("load", fit);
+    return () => { window.removeEventListener("beforeprint", fit); window.removeEventListener("load", fit); };
   }, []);
   return null;
 }
