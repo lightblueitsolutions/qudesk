@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { logoUrl, pageAt, pairPages } from "@/lib/tv/brand";
-import { nowCallingLine } from "@/lib/tv/phrases";
+import { tvLine } from "@/lib/tv/phrases";
 import { clipUrl, playlist, takeCalls, VoiceQueue, type TenantClip, type VoiceCall } from "@/lib/tv/voice";
 import { tvMayReload } from "@/lib/version/update";
 import { useNewVersion } from "@/components/shell/use-new-version";
@@ -301,7 +301,10 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
   // The two-up layout and the pipeline board show each new call as a full-screen announcement;
   // the calls layouts already show the call large and outline it (ux-spec 10.9).
   const overlay = fresh && (f.layout === "columns_per_counter" || f.layout === "pipeline_board") ? fresh : null;
-  const nowLine = nowCallingLine(f.voice.languages);
+  const langs = f.voice.languages;
+  const nowLine = tvLine("now_calling", langs);
+  const nextLine = tvLine("next", langs);
+  const recallLine = tvLine("recall", langs);
   return (
     <main className="qd-tvs" data-testid="tv">
       <header className="qd-tvs__head qd-tvs__head--brand">
@@ -309,11 +312,11 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
           // eslint-disable-next-line @next/next/no-img-element -- the location's public logo, shown as uploaded
           <img src={logo} alt="" className="qd-tvs__logo" data-testid="tv-logo" />
         ) : null}
+        {/* Only the location's name: the organisation's name stays off the TV (D-0116). */}
         <span className="qd-tvs__brand">
-          <span className="qd-tvs__brand-name">{f.organisation_name}</span>
-          <span className="qd-tvs__brand-place">{f.location_name}</span>
+          <span className="qd-tvs__brand-name" data-testid="tv-place">{f.location_name}</span>
         </span>
-        {offline ? <span className="qd-tvs__offline" role="status">Reconnecting…</span> : null}
+        {offline ? <span className="qd-tvs__offline" role="status">{tvLine("reconnecting", langs)}</span> : null}
         <span className="qd-tvs__clock">{formatTimeOf(new Date(now), f.time_zone, f.time_format)}</span>
       </header>
 
@@ -342,7 +345,7 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
           ))}
         </div>
       ) : f.layout === "columns_per_counter" ? (
-        <SideBySide columns={f.columns} nowLine={nowLine} returning={returning} fresh={fresh} elapsed={local} />
+        <SideBySide columns={f.columns} nowLine={nowLine} nextLine={nextLine} recallLine={recallLine} returning={returning} fresh={fresh} elapsed={local} />
       ) : f.layout === "calls_only" ? (
         <div className="qd-tvs__body">
           <section className="qd-tvs__now qd-tvs__now--full">
@@ -352,7 +355,7 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
                 <span className={`qd-tvs__token${i === 0 && flash ? " qd-tvs__token--new" : ""}`}>{c.token}</span>
                 {c.masked ? <span className="qd-tvs__masked">{c.masked}</span> : null}
                 <span className="qd-tvs__dest">{c.counter_name}</span>
-                {c.recall > 0 ? <span className="qd-tvs__label">Recall {c.recall}</span> : null}
+                {c.recall > 0 ? <span className="qd-tvs__label">{recallLine} {c.recall}</span> : null}
               </div>
             ))}
             {f.calling.length === 0 ? <span className="qd-tvs__label">{nowLine}: —</span> : null}
@@ -365,10 +368,10 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
             <span className={`qd-tvs__token${flash ? " qd-tvs__token--new" : ""}`} data-testid="tv-token">{head?.token ?? "—"}</span>
             {head?.masked ? <span className="qd-tvs__masked">{head.masked}</span> : null}
             {head ? <span className="qd-tvs__dest">{head.counter_name}</span> : null}
-            {head && head.recall > 0 ? <span className="qd-tvs__label">Recall {head.recall}</span> : null}
+            {head && head.recall > 0 ? <span className="qd-tvs__label">{recallLine} {head.recall}</span> : null}
           </section>
           <section className="qd-tvs__next">
-            <span className="qd-tvs__label">Next</span>
+            <span className="qd-tvs__label">{nextLine}</span>
             {f.next.slice(0, 5).map((n) => (
               <div key={`${n.token}-${n.counter_id}`} className="qd-tvs__row">
                 <span className="qd-tvs__row-token">{n.token}{n.masked ? <span className="qd-tvs__masked"> {n.masked}</span> : null}</span>
@@ -406,7 +409,7 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
         </div>
       ) : null}
 
-      {!soundOn ? <button type="button" className="qd-tvs__unlock" onClick={onUnlock}>Tap once to turn on sound</button> : null}
+      {!soundOn ? <button type="button" className="qd-tvs__unlock" onClick={onUnlock}>{tvLine("tap_for_sound", langs)}</button> : null}
     </main>
   );
 }
@@ -416,8 +419,8 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
  * served and the next four. With more than two counters it pages through them in pairs;
  * a page with a fresh call is held while the call is announced.
  */
-function SideBySide({ columns, nowLine, returning, fresh, elapsed }: {
-  columns: Column[]; nowLine: string; returning: string; fresh: Announce | null; elapsed: number;
+function SideBySide({ columns, nowLine, nextLine, recallLine, returning, fresh, elapsed }: {
+  columns: Column[]; nowLine: string; nextLine: string; recallLine: string; returning: string; fresh: Announce | null; elapsed: number;
 }) {
   const pages = pairPages(columns);
   const pinned = fresh ? pages.findIndex((p) => p.some((c) => c.counter_id === fresh.counter_id)) : null;
@@ -436,9 +439,9 @@ function SideBySide({ columns, nowLine, returning, fresh, elapsed }: {
             </div>
             <span className="qd-tvs__label">{nowLine}</span>
             <span className={`qd-tvs__half-token${isNew ? " qd-tvs__token--new" : ""}`}>{c.current?.token ?? "—"}</span>
-            {c.current && c.current.recall > 0 ? <span className="qd-tvs__label">Recall {c.current.recall}</span> : null}
+            {c.current && c.current.recall > 0 ? <span className="qd-tvs__label">{recallLine} {c.current.recall}</span> : null}
             {c.current?.masked ? <span className="qd-tvs__masked">{c.current.masked}</span> : null}
-            <span className="qd-tvs__label qd-tvs__half-next">Next</span>
+            <span className="qd-tvs__label qd-tvs__half-next">{nextLine}</span>
             <ol className="qd-tvs__half-list">
               {c.next.slice(0, 4).map((n) => (
                 <li key={n.token} className="qd-tvs__half-row">
