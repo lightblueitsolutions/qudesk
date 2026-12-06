@@ -27,7 +27,7 @@ export function PageFrame({ ctx, crumb, title, actions, children }: PageFramePro
         <div className="flex min-h-full flex-col gap-4">
           {children}
           <footer className="mt-auto flex justify-between gap-4 text-caption text-ink-4">
-            <span>{ctx.currentLocation ? `${ctx.currentLocation.name} · ${ctx.currentLocation.code}` : ctx.organisation.name}</span>
+            <span>{ctx.currentLocation ? `${ctx.currentLocation.shortName} · ${ctx.currentLocation.code}` : ""}</span>
             <span>
               Updated <span className="figures">{updated.time}{updated.period ? ` ${updated.period}` : ""}</span>
             </span>

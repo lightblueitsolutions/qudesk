@@ -12,10 +12,11 @@ import { formatCell } from "@/lib/reports/catalogue";
 import { messageFor } from "@/lib/server/errors";
 import { todaySummary } from "@/lib/server/report-queries";
 import { formatTimeOf } from "@/lib/time/clock";
+import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   const ctx = await getShellContext();
-  return { title: `Today · ${ctx.organisation.name}` };
+  return { title: `Today${placeSuffix(ctx)}` };
 }
 
 /** Plain words for the discipline flag kinds (report 2). */

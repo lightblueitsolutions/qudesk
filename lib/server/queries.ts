@@ -15,7 +15,7 @@ export interface LocationRow {
   time_format: string | null; date_format: string | null; day_start_hour: number; token_start: number;
   address_line1: string | null; address_line2: string | null; city: string | null; region: string | null; postal_code: string | null; address_country: string;
   logo_path: string | null;
-  phone: string | null; local_name: string | null;
+  phone: string | null; local_name: string | null; short_name: string | null;
 }
 
 export const listRoles = cache(async (): Promise<RoleRow[]> => {
@@ -49,7 +49,7 @@ export async function listUsers(page: number, q: string, roleId?: string): Promi
 
 export const listLocations = cache(async (): Promise<LocationRow[]> => {
   const db = await supabaseServer();
-  const { data } = await db.from("locations").select("id, location_code, name, country, country_code, time_zone, time_format, date_format, day_start_hour, token_start, address_line1, address_line2, city, region, postal_code, address_country, logo_path, phone, local_name")
+  const { data } = await db.from("locations").select("id, location_code, name, country, country_code, time_zone, time_format, date_format, day_start_hour, token_start, address_line1, address_line2, city, region, postal_code, address_country, logo_path, phone, local_name, short_name")
     .is("deleted_at", null).order("location_code").limit(500);
   return (data ?? []) as LocationRow[];
 });

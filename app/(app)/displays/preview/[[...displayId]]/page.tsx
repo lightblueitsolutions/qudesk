@@ -7,11 +7,12 @@ import { DisplayFrame, TestVoiceButton } from "@/components/tv/display-frame";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { listCounters, listDisplays } from "@/lib/server/setup-queries";
+import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
-  return { title: `${t("{Counter_type.display} preview")} · ${ctx.organisation.name}` };
+  return { title: `${t("{Counter_type.display} preview")}${placeSuffix(ctx)}` };
 }
 
 const LAYOUTS: Record<string, string> = {

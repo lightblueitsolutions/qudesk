@@ -15,10 +15,11 @@ import { Forbidden } from "@/components/shell/forbidden";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { canSee, settingsSections } from "@/lib/nav/settings";
+import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   const ctx = await getShellContext();
-  return { title: `Settings · ${ctx.organisation.name}` };
+  return { title: `Settings${placeSuffix(ctx)}` };
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -72,7 +73,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   }
 
   return (
-    <PageFrame ctx={ctx} crumb={`Settings · ${current.organisationLevel ? ctx.organisation.name : ctx.currentLocation?.name ?? ""}`} title={current.label}>
+    <PageFrame ctx={ctx} crumb={current.organisationLevel || !ctx.currentLocation ? "Settings" : `Settings · ${ctx.currentLocation.shortName}`} title={current.label}>
       <div className="grid grid-cols-1 gap-4 desktop:grid-cols-[var(--subnav)_minmax(0,1fr)] desktop:gap-6">
         <SettingsSubNav sections={visible} active={section} organisationWord={t.word("organisation")} />
         <div className="min-w-0">{body}</div>

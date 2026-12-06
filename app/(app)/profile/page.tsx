@@ -22,7 +22,7 @@ export default async function ProfilePage() {
     : need.record === "counter" ? t("Your {counter} workspace") : need.record === "hall" ? t("Your {hall} desk")
     : landingOptions(t, { counters: [], halls: [] }).find((o) => o.path === landing)?.label ?? landing;
   return (
-    <PageFrame ctx={ctx} crumb={ctx.organisation.name} title="My profile">
+    <PageFrame ctx={ctx} crumb="" title="My profile">
       <div className="grid grid-cols-1 gap-4 narrow:grid-cols-12">
         <Panel title="My profile" meta="Shown at the bottom of the menu" className="narrow:col-span-8">
           {me ? (

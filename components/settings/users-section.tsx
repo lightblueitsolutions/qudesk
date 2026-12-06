@@ -69,7 +69,7 @@ export async function UsersSection({ ctx, page, q, role }: { ctx: ShellContext; 
     <SettingsPage
       title={t("{User_plural}")}
       description={t("Everyone who signs in: their role, the {location_plural} they work at, the page they start on and the {counter_plural} they may use.")}
-      scope={`${loc?.name ?? ctx.organisation.name} · every change is audited`}
+      scope={loc ? `${loc.name} · every change is audited` : "Every change is audited"}
       actions={
         <>
           {can("roles.view") || can("roles.manage") ? <Link href="/settings/roles" className="qd-btn qd-btn--secondary">Roles</Link> : null}

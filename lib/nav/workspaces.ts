@@ -64,12 +64,11 @@ export function workspaceCodes(names: { name: string; suffix?: "E" | "S" }[]): s
 
 export function buildWorkspaces(rows: WorkspaceRow[], t: T): WorkspaceItem[] {
   const sorted = [...rows].sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type) || natural(a.name ?? "", b.name ?? ""));
-  const firstName = (n: string | null) => (n ?? "").trim().split(/\s+/)[0] ?? "";
   const labels = sorted.map((r) =>
     r.kind === "hall"
       ? { label: r.name ?? t.word("hall"), sub: t("{Queue_operator} desk") }
       : r.type === "service" && r.provider_name
-        ? { label: `${r.name} · ${firstName(r.provider_name)}`, sub: t.word("counter_type.service") }
+        ? { label: `${r.name} · ${r.provider_name.trim()}`, sub: t.word("counter_type.service") }
         : { label: r.name ?? "", sub: t.word(`counter_type.${r.type}` as Parameters<T["word"]>[0]) },
   );
   const codes = workspaceCodes(sorted.map((r) => ({ name: r.name ?? (r.kind === "hall" ? t.word("hall") : "") })));

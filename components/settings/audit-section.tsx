@@ -24,7 +24,7 @@ export async function AuditSection({ ctx, filters, page }: { ctx: ShellContext; 
   return (
     <SettingsPage title="Audit log"
       description={t("Every change any {user} made, who made it and when. Entries can never be edited or removed.")}
-      scope={`${ctx.organisation.name} · append-only, hash-chained`}>
+      scope="Append-only, hash-chained">
       <SettingsCard flush>
       <form className="grid grid-cols-2 items-end gap-3 border-b border-line px-4 py-3 tablet:grid-cols-3 desktop:grid-cols-[10.5rem_10.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" role="search">
         <label className="qd-field"><span className="qd-label">From</span><input type="date" name="from" defaultValue={filters.from?.slice(0, 10)} className="qd-input" /></label>

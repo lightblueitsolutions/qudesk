@@ -9,7 +9,7 @@ import { DEFAULT_CLOCK, type DateFormat, type TimeFormat } from "@/lib/time/cloc
 import type { ShellContext, ShellLocation, Theme } from "./types";
 
 interface DbLocation {
-  id: string; code: string; name: string; time_zone: string; time_format: TimeFormat; date_format: DateFormat;
+  id: string; code: string; name: string; short_name: string | null; time_zone: string; time_format: TimeFormat; date_format: DateFormat;
   country: string; country_code: string; day_start_hour: number;
 }
 
@@ -34,7 +34,7 @@ export type ShellResult =
   | { kind: "product_admin"; fullName: string; username: string; labels: ShellContext["labels"] }
   | { kind: "tenant"; ctx: ShellContext; mustSetPassword: boolean; landingPage: string | null };
 
-const toLocation = (l: DbLocation): ShellLocation => ({ id: l.id, code: l.code, name: l.name, timeZone: l.time_zone });
+const toLocation = (l: DbLocation): ShellLocation => ({ id: l.id, code: l.code, name: l.name, shortName: l.short_name?.trim() || l.name, timeZone: l.time_zone });
 
 function labelsFrom(db: Record<string, [string, string]> | null | undefined, locationWord?: [string, string]) {
   const layer: LabelOverrides = {};
@@ -75,7 +75,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
       user: {
         id: s.user.id,
         fullName: s.user.full_name,
-        firstName: s.user.full_name.split(/\s+/)[0] ?? s.user.full_name,
+        firstName: s.user.full_name.trim(),
         employeeId: s.user.employee_id,
         roleName: s.user.role_name ?? "",
         avatarUrl: null,
@@ -104,7 +104,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
 
 /** Synthetic shell for a local preview with no Supabase configured. */
 function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
-  const location = { id: "00000000-0000-0000-0000-000000000001", code: "01", name: "Location A", timeZone: "Asia/Kolkata" };
+  const location = { id: "00000000-0000-0000-0000-000000000001", code: "01", name: "Location A", shortName: "Location A", timeZone: "Asia/Kolkata" };
   return {
     kind: "tenant",
     mustSetPassword: false,

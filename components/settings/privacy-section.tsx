@@ -23,7 +23,7 @@ export async function PrivacySection({ ctx, page }: { ctx: ShellContext; page: n
   return (
     <SettingsPage title="Privacy"
       description={t("When a {person} asks to see, correct or remove what you hold about them, log it here. Each request is due within 30 days.")}
-      scope={`${ctx.organisation.name} · every step is audited`}>
+      scope="Every step is audited">
       <SettingsCard title="Log a new request" description="Search is by mobile number">
         <OpenRequestForm countryCode={ctx.organisation.countryCode} />
         <p className="mt-4 border-t border-line pt-3 text-caption text-ink-3">

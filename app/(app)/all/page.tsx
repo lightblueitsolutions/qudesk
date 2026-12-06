@@ -7,10 +7,11 @@ import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { formatCell } from "@/lib/reports/catalogue";
 import { todaySummary, type TodaySummary } from "@/lib/server/report-queries";
+import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   const ctx = await getShellContext();
-  return { title: `${createT(ctx.labels)("All {location_plural}")} · ${ctx.organisation.name}` };
+  return { title: `${createT(ctx.labels)("All {location_plural}")}${placeSuffix(ctx)}` };
 }
 
 /**
@@ -22,7 +23,7 @@ export default async function AllLocationsPage() {
   const t = createT(ctx.labels);
   const title = t("All {location_plural}");
   if (!ctx.user.isSuperAdmin && ctx.locations.length < 2) {
-    return <PageFrame ctx={ctx} crumb={ctx.organisation.name} title={title}><Forbidden ctx={ctx} /></PageFrame>;
+    return <PageFrame ctx={ctx} crumb="" title={title}><Forbidden ctx={ctx} /></PageFrame>;
   }
   const canReports = ctx.user.isSuperAdmin || ctx.permissions.has("reports.view");
   const today = new Map<string, TodaySummary>();
@@ -31,7 +32,7 @@ export default async function AllLocationsPage() {
     for (const [id, r] of all) if (r.ok) today.set(id, r.data);
   }
   return (
-    <PageFrame ctx={ctx} crumb={`${ctx.organisation.name} · ${ctx.locations.length} ${t.word("location", ctx.locations.length !== 1)}`} title={title}>
+    <PageFrame ctx={ctx} crumb={`${ctx.locations.length} ${t.word("location", ctx.locations.length !== 1)}`} title={title}>
       <Panel title={t("{Location_plural} today")} bodyClassName="">
         <Table head={[t("{Location} ID"), "Name", "Time zone", ...(canReports ? [t("{Visit_plural}"), "Waiting", "Median wait", "Walked out", t("{Capture}")] : []), ""]}>
           {ctx.locations.map((l) => {

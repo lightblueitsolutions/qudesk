@@ -86,7 +86,7 @@ export async function MessagingSection({ ctx }: { ctx: ShellContext }) {
   return (
     <SettingsPage title="Messaging"
       description={t("How {person_plural} hear from you. wa.me taps and prints always work for free; automatic SMS or WhatsApp needs your own connection.")}
-      scope={`${ctx.organisation.name} · every change is audited`}>
+      scope="Every change is audited">
       {manage ? (["sms", "whatsapp"] as const).map((ch) => {
         const c = conn(ch);
         const name = ch === "sms" ? "SMS" : "WhatsApp";

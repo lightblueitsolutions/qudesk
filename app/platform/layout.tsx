@@ -14,7 +14,7 @@ export default async function PlatformLayout({ children }: LayoutProps<"/platfor
         entries={buildProductAdminMenu()}
         homeHref="/platform/organisations"
         subtitle="Platform console"
-        profile={{ firstName: admin.fullName.split(/\s+/)[0] ?? admin.fullName, secondLine: admin.username, secondLineIsId: false, avatarUrl: null, initials }}
+        profile={{ firstName: admin.fullName.trim(), secondLine: admin.username, secondLineIsId: false, avatarUrl: null, initials }}
         initialCollapsed={collapsed}
       />
       {children}

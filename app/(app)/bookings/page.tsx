@@ -9,10 +9,11 @@ import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { bookingsScreen } from "@/lib/server/booking-queries";
 import { formatBusinessDate, zonedParts } from "@/lib/time/clock";
+import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   const ctx = await getShellContext();
-  return { title: `${createT(ctx.labels)("{Booking_plural}")} · ${ctx.organisation.name}` };
+  return { title: `${createT(ctx.labels)("{Booking_plural}")}${placeSuffix(ctx)}` };
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";

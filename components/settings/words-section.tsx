@@ -23,7 +23,7 @@ export async function WordsSection({ ctx, scope, q }: { ctx: ShellContext; scope
     <SettingsPage
       title="Words"
       description="Rename the words every screen, TV, print and message uses, so QuDesk speaks your language. Changes save when you leave the field."
-      scope={loc ? t("{Location}: {name} · overrides the {organisation}'s words here only", { name: loc.name }) : `${ctx.organisation.name} · every screen uses these words`}
+      scope={loc ? t("{Location}: {name} · overrides the {organisation}'s words here only", { name: loc.name }) : "Every screen uses these words"}
     >
       <SettingsCard flush>
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">

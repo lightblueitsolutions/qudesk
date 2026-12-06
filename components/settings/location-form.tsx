@@ -12,7 +12,7 @@ export interface LocationValues {
   id?: string; location_code?: string; name?: string; day_start_hour?: number; token_start?: number;
   address_line1?: string | null; address_line2?: string | null; city?: string | null; region?: string | null; postal_code?: string | null;
   address_country?: string; country?: string | null; country_code?: string | null; time_zone?: string | null; time_format?: string | null; date_format?: string | null;
-  phone?: string | null; local_name?: string | null;
+  phone?: string | null; local_name?: string | null; short_name?: string | null;
 }
 
 /**
@@ -39,6 +39,9 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
       <Field label="Name in local language" help={t("Optional. For example the Malayalam name. Can print on the {token} under the English name.")}>
         <TextInput name="local_name" defaultValue={loc.local_name ?? ""} maxLength={120} disabled={d} lang="ml" />
       </Field>
+      {loc.id ? <Field label="Short name" help={t("Optional, up to 24 letters. Shown wherever the {location} appears in short form: the menu, the top bar and page titles. Empty uses the full name.")}>
+        <TextInput name="short_name" defaultValue={loc.short_name ?? ""} maxLength={24} disabled={d} />
+      </Field> : null}
       <Field label={idLabel} help={loc.id ? t("Must match the {organisation}'s ID format and differ from every other {location}.") : "Leave empty to use the next free number."}>
         <TextInput name="location_code" defaultValue={loc.location_code} disabled={d} className="figures uppercase" maxLength={10} />
       </Field>

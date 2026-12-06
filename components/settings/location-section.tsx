@@ -78,7 +78,7 @@ export async function LocationSection({ ctx }: { ctx: ShellContext }) {
 
       <SettingsCard
         title={t("All {location_plural}")}
-        description={`${locations.length} in ${ctx.organisation.name}`}
+        description={`${locations.length} ${t.word("location", locations.length !== 1)}`}
         actions={ctx.user.isSuperAdmin ? <AddLocation labels={ctx.labels} label={t("Add {location}")} idLabel={idLabel} countryDefault={ctx.organisation.country} /> : null}
         flush
       >
