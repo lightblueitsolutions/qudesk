@@ -1,7 +1,7 @@
 /**
  * The few fixed TV phrases in each visitor language (ux-spec 10.9: "Now calling" in each
  * visitor language, separated by " · "). The TV shows them in the display's languages, the
- * same list it speaks in (D-0116). Malayalam text awaits the native speaker's review listed
+ * same list it speaks in (D-0117). Malayalam text awaits the native speaker's review listed
  * for the owner (instructions §7).
  */
 export const TV_PHRASES = {

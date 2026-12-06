@@ -312,7 +312,7 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
           // eslint-disable-next-line @next/next/no-img-element -- the location's public logo, shown as uploaded
           <img src={logo} alt="" className="qd-tvs__logo" data-testid="tv-logo" />
         ) : null}
-        {/* Only the location's name: the organisation's name stays off the TV (D-0116). */}
+        {/* Only the location's name: the organisation's name stays off the TV (D-0117). */}
         <span className="qd-tvs__brand">
           <span className="qd-tvs__brand-name" data-testid="tv-place">{f.location_name}</span>
         </span>

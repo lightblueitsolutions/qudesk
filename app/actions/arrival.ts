@@ -73,6 +73,8 @@ const walkInInput = z.object({
   personId: uuid.optional(), phone: z.string().regex(/^\+[1-9][0-9]{6,14}$/).optional(), name: z.string().trim().max(80).optional(),
   noMobile: z.boolean().default(false), overrideReason: z.string().trim().max(200).optional(), consent: z.boolean().default(false),
   headcount: z.number().int().min(1).max(50).default(1), prompt,
+  /** Issued from Book token in the top bar, not at a front desk: no source counter (D-0117). */
+  outsideDesk: z.boolean().default(false),
 });
 export async function walkInAction(input: z.input<typeof walkInInput>): Promise<Result<TokenView>> {
   const v = walkInInput.safeParse(input);
@@ -91,7 +93,7 @@ export async function walkInAction(input: z.input<typeof walkInInput>): Promise<
     p: {
       shift_id: i.shiftId, person_id: i.noMobile ? null : i.personId ?? null, phone: i.noMobile ? null : i.phone ?? null,
       name: i.name || null, no_mobile: i.noMobile, override_reason: i.overrideReason || null, consent: i.consent,
-      headcount: i.headcount, source_counter_id: await sourceCounter(i.locationId, i.counterId), prompt: i.prompt ?? null,
+      headcount: i.headcount, source_counter_id: i.outsideDesk ? null : await sourceCounter(i.locationId, i.counterId), prompt: i.prompt ?? null,
     },
   });
   if (r.ok) {
@@ -138,4 +140,26 @@ export async function tokenViewAction(visitId: string): Promise<Result<TokenView
 export async function findTokenAction(locationId: string, q: string): Promise<Result<TokenView | null>> {
   if (!uuid.safeParse(locationId).success) return fail("not_found");
   return call("find_token", { p_location_id: locationId, p_q: q.slice(0, 12) });
+}
+
+export interface WalkInSetup {
+  auto_print: boolean;
+  /** Providers on shift now (03 §5.2), with walk-in places left. */
+  providers: { shift_id: string; provider_name: string; on_now: boolean; waiting: number; walkin_cap: number | null; walkin_block: "hard" | "soft"; walkins: number }[];
+}
+/** What the walk-in part of Book token needs (D-0117): who is on shift now at this location. */
+export async function walkInSetupAction(locationId: string): Promise<Result<WalkInSetup>> {
+  if (!uuid.safeParse(locationId).success) return fail("not_found");
+  const r = await rpc<WalkInSetup>("front_desk_view", { p_location_id: locationId, p_counter_id: null });
+  if (!r.ok) return fail(r.code);
+  return {
+    ok: true,
+    data: {
+      auto_print: r.data.auto_print !== false,
+      providers: r.data.providers.filter((x) => x.on_now).map((x) => ({
+        shift_id: x.shift_id, provider_name: x.provider_name, on_now: x.on_now, waiting: x.waiting,
+        walkin_cap: x.walkin_cap, walkin_block: x.walkin_block, walkins: Number(x.walkins),
+      })),
+    },
+  };
 }

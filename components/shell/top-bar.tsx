@@ -41,6 +41,7 @@ export function TopBar({ ctx, crumb, title, actions }: TopBarProps) {
             today={today}
             canNoMobile={can("bookings.no_mobile")}
             canOverride={can("caps.override")}
+            canWalkIn={can("visits.walk_in")}
           />
         ) : null}
         {loc ? <LocationPicker current={loc} locations={ctx.locations} label={ctx.labels.location.singular} /> : null}
