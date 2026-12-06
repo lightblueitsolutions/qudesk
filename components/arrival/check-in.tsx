@@ -1,11 +1,12 @@
 "use client";
 
-import { LogIn, Minus, Plus, Search } from "lucide-react";
+import { LogIn, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   checkInAction, checkInSetupAction, declineSwitchAction, overrunCheckAction, type CheckInSetup, type OverrunCheck, type TokenView,
 } from "@/app/actions/arrival";
+import { HeadcountField } from "@/components/booking/mobile-person";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";
 import { matchesBooking, type CheckInMode } from "@/lib/derivations/check-in-search";
@@ -31,7 +32,7 @@ type Flow =
   | null;
 
 /**
- * Check in (03 §5.1, D-0119): one button that opens today's bookings at this location.
+ * Check in (03 §5.1, D-0120): one button that opens today's bookings at this location.
  * Pick one from the list or find it by mobile, name or reference (the fixed start of
  * today's reference is already filled in), set how many people came, then Check in.
  */
@@ -196,17 +197,8 @@ function CheckInDialog(p: CheckInProps & { t: T; onClose: () => void; onIssued: 
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-sunken px-3.5 py-2.5">
-          <span className="text-body">{t("People with this {person}")} <span className="text-caption text-ink-3">(including them)</span></span>
-          <div className="flex items-center gap-3">
-            <button type="button" className="qd-btn qd-btn--secondary size-10 p-0" style={{ padding: 0 }} aria-label="One fewer" onClick={() => setHeadcount((h) => Math.max(1, h - 1))} disabled={headcount <= 1}>
-              <Minus size={16} aria-hidden />
-            </button>
-            <span className="figures w-8 text-center text-h3 font-semibold" aria-live="polite" data-testid="check-in-headcount">{headcount}</span>
-            <button type="button" className="qd-btn qd-btn--secondary size-10 p-0" style={{ padding: 0 }} aria-label="One more" onClick={() => setHeadcount((h) => Math.min(50, h + 1))} disabled={headcount >= 50}>
-              <Plus size={16} aria-hidden />
-            </button>
-          </div>
+        <div className="rounded-md border border-line bg-sunken px-3.5 py-2.5">
+          <HeadcountField t={t} value={headcount} onChange={setHeadcount} />
         </div>
       </div>
     </Modal>

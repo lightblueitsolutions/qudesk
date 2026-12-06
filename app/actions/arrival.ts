@@ -169,13 +169,13 @@ export async function walkInSetupAction(locationId: string): Promise<Result<Walk
 
 export interface CheckInSetup {
   business_date: string; auto_print: boolean;
-  /** Today's fixed reference start, e.g. "BK-1206-": shown fixed so the desk types only the rest (D-0119). */
+  /** Today's fixed reference start, e.g. "BK-1206-": shown fixed so the desk types only the rest (D-0120). */
   reference_fixed: string;
   booked: DeskBooking[];
   /** Providers on shift now: offered when a booked provider is not on shift (03 §5.1). */
   providers: DeskProvider[];
 }
-/** What the Check in screen needs (D-0119): today's bookings not yet checked in at this location. */
+/** What the Check in screen needs (D-0120): today's bookings not yet checked in at this location. */
 export async function checkInSetupAction(locationId: string): Promise<Result<CheckInSetup>> {
   if (!uuid.safeParse(locationId).success) return fail("not_found");
   const [r, fmt] = await Promise.all([

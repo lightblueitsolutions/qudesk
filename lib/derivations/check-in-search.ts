@@ -1,5 +1,5 @@
 /**
- * Searching today's bookings on the Check in screen (D-0119). Pure, so the same rules
+ * Searching today's bookings on the Check in screen (D-0120). Pure, so the same rules
  * are unit-tested. Three ways in: mobile (country code fixed), name, or reference with
  * the fixed part of today's reference pre-filled, so the desk types only the number.
  */

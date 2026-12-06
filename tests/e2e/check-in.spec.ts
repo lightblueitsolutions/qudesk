@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
 /**
- * Flow 03 §5.1 from the top bar (D-0119): Check in lists today's bookings at the location,
+ * Flow 03 §5.1 from the top bar (D-0120): Check in lists today's bookings at the location,
  * finds one by mobile, name or reference (the fixed start of today's reference is shown, not
  * typed), takes the number of people, and issues the token.
  */
@@ -22,8 +22,8 @@ test("check in a booking from the top bar", async ({ page }) => {
   const ref = (await rows.first().locator("span").first().innerText()).trim();
   await page.getByTestId("check-in-search").fill(ref.split("-").pop()!);
   await expect(rows.first()).toContainText(ref);
-  await page.getByRole("button", { name: "One more" }).click();
-  await expect(page.getByTestId("check-in-headcount")).toHaveText("2");
+  await page.getByTestId("headcount").getByRole("button", { name: "One more" }).click();
+  await expect(page.getByTestId("headcount-value")).toHaveText("2");
   await page.getByTestId("check-in-confirm").click();
 
   const tokenNumber = page.getByTestId("token-number");

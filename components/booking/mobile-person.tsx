@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { lookupMobileAction, type LookupPerson } from "@/app/actions/booking";
 import type { createT } from "@/lib/labels/format";
 import { formatBusinessDate } from "@/lib/time/clock";
@@ -17,32 +17,33 @@ export type PersonChoice = { kind: "existing"; id: string } | { kind: "new" } | 
 export function useMobilePerson(locationId: string, countryCode: string) {
   const [national, setNationalRaw] = useState("");
   const [found, setFound] = useState<{ for: string; persons: LookupPerson[]; error: string | null } | null>(null);
-  const [person, setPerson] = useState<PersonChoice>(null);
+  // The desk's own pick for one number; until it picks, the default follows the lookup (D-0119).
+  const [pick, setPick] = useState<{ for: string; choice: PersonChoice } | null>(null);
   const [name, setName] = useState("");
-  const picked = useRef(false);
   const mobile = toE164(national, countryCode);
   const result = found && found.for === mobile ? found : null;
   const persons = result ? result.persons : null;
   const lookupError = result?.error ?? null;
   const looking = !!mobile && !result;
+  const fallback: PersonChoice = persons === null ? null
+    : persons.length === 0 ? { kind: "new" }
+    : persons.length === 1 ? { kind: "existing", id: persons[0]!.id } : null;
+  const person: PersonChoice = pick && pick.for === mobile ? pick.choice : fallback;
 
-  const setNational = (v: string) => {
-    setNationalRaw(nationalDigits(v, countryCode));
-    setPerson(null); picked.current = false;
-  };
-  const choose = (c: PersonChoice) => { picked.current = true; setPerson(c); };
+  const setNational = (v: string) => setNationalRaw(nationalDigits(v, countryCode));
+  const choose = (c: PersonChoice) => { if (mobile) setPick({ for: mobile, choice: c }); };
 
   useEffect(() => {
     if (!mobile) return;
     let alive = true;
     const h = setTimeout(async () => {
-      const r = await lookupMobileAction(locationId, mobile);
-      if (!alive) return;
-      const list = r.ok ? r.data.persons : [];
-      setFound({ for: mobile, persons: list, error: r.ok ? null : r.error });
-      if (picked.current) return;
-      setPerson(list.length === 1 ? { kind: "existing", id: list[0]!.id } : list.length === 0 ? { kind: "new" } : null);
-    }, 250);
+      try {
+        const r = await lookupMobileAction(locationId, mobile);
+        if (alive) setFound({ for: mobile, persons: r.ok ? r.data.persons ?? [] : [], error: r.ok ? null : r.error });
+      } catch {
+        if (alive) setFound({ for: mobile, persons: [], error: "Could not look up this number. You can still add a name." });
+      }
+    }, 150);
     return () => { alive = false; clearTimeout(h); };
   }, [mobile, locationId]);
 
@@ -76,33 +77,59 @@ export function MobileInput({ m, testId, autoFocus = true }: { m: MobilePerson; 
   );
 }
 
-/** Visitors already under this number, and adding a new one by name, inline. */
+/**
+ * Every visitor already under this number across the organisation, to pick from, and
+ * "+ Add" always beside them for another name under the same number. A number with
+ * nobody under it opens the name box at once (D-0119).
+ */
 export function PersonPicker({ m, t, nameTestId }: { m: MobilePerson; t: T; nameTestId: string }) {
   if (!m.mobile) return <span className="text-caption text-ink-3">{t("Type the mobile number to see the {person_plural} under it.")}</span>;
+  const list = m.persons ?? [];
+  const adding = m.person?.kind === "new";
   return (
     <div className="flex flex-col gap-2">
+      {m.persons !== null && list.length === 0 ? (
+        <span className="text-caption text-ink-3" data-testid="no-person">{t("No {person} under this number yet. Type the name to add one.")}</span>
+      ) : null}
+      {list.length > 1 ? <span className="text-caption text-ink-3">{t("{n} {person_plural} under this number. Pick one, or add another.", { n: list.length })}</span> : null}
       <div className="flex flex-wrap gap-1.5">
-        {(m.persons ?? []).map((x) => (
+        {list.map((x) => (
           <button key={x.id} type="button" className="qd-opt" aria-pressed={m.person?.kind === "existing" && m.person.id === x.id}
             onClick={() => m.choose({ kind: "existing", id: x.id })} data-testid="pick-person">
             <span>{x.name ?? "—"}</span>
             <span className="qd-opt__sub">{x.last_date ? `last ${formatBusinessDate(x.last_date)}${x.last_provider ? ` · ${x.last_provider}` : ""}` : t("No {visit_plural} yet")}</span>
           </button>
         ))}
-        {m.persons && m.persons.length > 0 ? (
-          <button type="button" className="qd-opt" aria-pressed={m.person?.kind === "new"} onClick={() => m.choose({ kind: "new" })} data-testid="add-person">
-            <span>{t("+ Add {person}")}</span>
-            <span className="qd-opt__sub">name only</span>
-          </button>
-        ) : null}
+        <button type="button" className="qd-opt" aria-pressed={adding} onClick={() => m.choose({ kind: "new" })} data-testid="add-person">
+          <span>{t("+ Add {person}")}</span>
+          <span className="qd-opt__sub">{list.length ? "another name, same number" : "name only"}</span>
+        </button>
       </div>
-      {m.person?.kind === "new" || (m.persons === null && m.person === null) ? (
+      {adding || m.looking ? (
         <label className="qd-field">
-          <span className="qd-label">{m.persons && m.persons.length > 0 ? t("New {person}'s name") : "Name"}</span>
-          <input value={m.name} onChange={(e) => { m.setName(e.target.value); if (m.person === null) m.choose({ kind: "new" }); }}
-            maxLength={80} className="qd-input" autoFocus={m.persons !== null && m.persons.length > 0} data-testid={nameTestId} />
+          <span className="qd-label">{list.length > 0 ? t("New {person}'s name") : "Name"}</span>
+          <input value={m.name} onChange={(e) => { m.setName(e.target.value); if (!adding) m.choose({ kind: "new" }); }}
+            maxLength={80} className="qd-input" autoFocus data-testid={nameTestId} />
         </label>
       ) : null}
+    </div>
+  );
+}
+
+/** Total people for one token: the visitor and anyone with them (headcount on the visit, 03 §5.4; D-0119). */
+export function HeadcountField({ t, value, onChange }: { t: T; value: number; onChange: (n: number) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3" data-testid="headcount">
+      <span className="text-body">{t("Total people, this {person} and anyone with them")}</span>
+      <span className="flex items-center gap-2">
+        <button type="button" className="qd-btn qd-btn--secondary h-9 w-9 justify-center px-0" aria-label="One fewer" onClick={() => onChange(Math.max(1, value - 1))} disabled={value <= 1}>
+          <span aria-hidden className="text-h3 leading-none">−</span>
+        </button>
+        <span className="figures w-8 text-center text-h3 font-semibold" aria-live="polite" data-testid="headcount-value">{value}</span>
+        <button type="button" className="qd-btn qd-btn--secondary h-9 w-9 justify-center px-0" aria-label="One more" onClick={() => onChange(Math.min(50, value + 1))} disabled={value >= 50}>
+          <span aria-hidden className="text-h3 leading-none">+</span>
+        </button>
+      </span>
     </div>
   );
 }

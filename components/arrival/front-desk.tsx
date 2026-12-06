@@ -8,7 +8,7 @@ import {
 } from "@/app/actions/arrival";
 import { startNoMobileAction } from "@/app/actions/booking";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
-import { MobileInput, PersonPicker, useMobilePerson } from "@/components/booking/mobile-person";
+import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "@/components/booking/mobile-person";
 import { LiveStrip, VisitSheet, type DeskLists } from "@/components/onward/desk-extras";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";
@@ -419,7 +419,7 @@ export function OverrunDialog({ t, check, shiftId, time, onAnswer, onClose }: {
 
 function WalkInDialog(p: Props & {
   t: ReturnType<typeof createT>; providers: DeskProvider[]; time: (iso: string) => string; onClose: () => void;
-  issue: (input: { cid: string; locationId: string; shiftId: string; personId?: string; phone?: string; name?: string; noMobile: boolean; overrideReason?: string; consent: boolean }) => Promise<string | null>;
+  issue: (input: { cid: string; locationId: string; shiftId: string; personId?: string; phone?: string; name?: string; noMobile: boolean; overrideReason?: string; consent: boolean; headcount: number }) => Promise<string | null>;
 }) {
   const { t } = p;
   const [cid] = useState(() => crypto.randomUUID());
@@ -431,6 +431,7 @@ function WalkInDialog(p: Props & {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [headcount, setHeadcount] = useState(1);
 
   const shift = p.providers.find((x) => x.shift_id === shiftId);
   const over = !!shift && shift.walkin_cap !== null && shift.walkins >= shift.walkin_cap;
@@ -443,7 +444,7 @@ function WalkInDialog(p: Props & {
     setPending(true);
     setError(null);
     const err = await p.issue({
-      cid, locationId: p.locationId, shiftId: shift.shift_id, noMobile, consent: !noMobile,
+      cid, locationId: p.locationId, shiftId: shift.shift_id, noMobile, consent: !noMobile, headcount,
       personId: !noMobile && m.person?.kind === "existing" ? m.person.id : undefined,
       phone: noMobile ? undefined : m.mobile ?? undefined,
       name: noMobile ? name.trim() || undefined : m.person?.kind === "new" ? m.name.trim() || undefined : undefined,
@@ -480,6 +481,7 @@ function WalkInDialog(p: Props & {
               <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className="qd-input" data-testid="walkin-name" />
             </label>
           ) : <PersonPicker m={m} t={t} nameTestId="walkin-name" />}
+          <HeadcountField t={t} value={headcount} onChange={setHeadcount} />
         </section>
         <section className="flex flex-col gap-2">
           <h3 className="text-body font-semibold">{t("{Provider}")}</h3>
