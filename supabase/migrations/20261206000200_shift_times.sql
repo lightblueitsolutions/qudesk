@@ -1,4 +1,4 @@
--- Shift times per location (owner decision, D-0121). A location's named shift times, such as
+-- Shift times per location (owner decision, D-0123). A location's named shift times, such as
 -- "Morning 9:00 to 1:00", are the default rows of the Shifts board: a manager drags a
 -- provider onto one. Each carries default limits (pre-book, walk-in, online; each hard or
 -- soft) that a shift made on it starts with. They are templates only: a shift copies the

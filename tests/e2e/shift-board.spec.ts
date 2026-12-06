@@ -3,7 +3,7 @@ import { E2E } from "./env";
 import { signIn, trustThisBrowser } from "./helpers";
 
 /**
- * Shifts board (D-0120, D-0121): a manager saves a shift time, places a provider on it with
+ * Shifts board (D-0122, D-0123): a manager saves a shift time, places a provider on it with
  * the keyboard alone (pick, place, Confirm), then removes the shift with a reason. A week far
  * ahead is used, so no generated pattern shift is in the way.
  */

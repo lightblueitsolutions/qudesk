@@ -19,7 +19,7 @@ export interface ShiftBoardData {
   closed: string[];
 }
 
-/** The location's named shift times (D-0121), earliest first. */
+/** The location's named shift times (D-0123), earliest first. */
 export type ShiftTimeRow = { id: string; name: string; start_time: string; end_time: string } & SlotCaps;
 export async function listShiftTimes(locationId: string): Promise<ShiftTimeRow[]> {
   const db = await supabaseServer();
@@ -36,7 +36,7 @@ const hhmmIn = (tz: string) => {
 };
 
 /**
- * One read for the Shifts board (D-0120): the days shown, the shift times the location
+ * One read for the Shifts board (D-0122): the days shown, the shift times the location
  * uses (patterns plus the last four weeks), who may work here, the service counters and
  * how many live bookings each shift holds (a shift with bookings is not dragged).
  */

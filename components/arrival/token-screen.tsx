@@ -63,11 +63,11 @@ export function TokenScreen({ t, labels, token, autoPrint, onDone, onHeadcount }
         <span className="text-body text-ink-2">{where}</span>
         <div className="flex items-center gap-3">
           <span className="text-body">{t("People with this {person}")}</span>
-          <button type="button" className="qd-btn qd-btn--secondary size-9 p-0" aria-label="One fewer" onClick={() => change(headcount - 1)} disabled={headcount <= 1}>
+          <button type="button" className="qd-btn qd-btn--secondary size-9 p-0" style={{ padding: 0 }} aria-label="One fewer" onClick={() => change(headcount - 1)} disabled={headcount <= 1}>
             <Minus size={16} aria-hidden />
           </button>
           <span className="figures w-8 text-h3 font-semibold" aria-live="polite">{headcount}</span>
-          <button type="button" className="qd-btn qd-btn--secondary size-9 p-0" aria-label="One more" onClick={() => change(headcount + 1)} disabled={headcount >= 50}>
+          <button type="button" className="qd-btn qd-btn--secondary size-9 p-0" style={{ padding: 0 }} aria-label="One more" onClick={() => change(headcount + 1)} disabled={headcount >= 50}>
             <Plus size={16} aria-hidden />
           </button>
         </div>

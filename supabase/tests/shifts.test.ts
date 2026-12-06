@@ -130,7 +130,7 @@ describe("patterns and closed dates", () => {
   });
 });
 
-describe("shift times (D-0121)", () => {
+describe("shift times (D-0123)", () => {
   const save = (user: string, id: string | null, p: Record<string, unknown>) =>
     call<{ id: string }>(user, "save_shift_time", [cid(), org.locationId, id, p]);
 
