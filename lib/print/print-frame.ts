@@ -1,3 +1,5 @@
+import { fitPrintPage } from "@/lib/print/fit-page";
+
 /**
  * Prints an 80 mm print page silently through Chrome kiosk printing (03 §13): the page is
  * loaded in a hidden frame and printed from there, so the counter screen stays put.
@@ -11,8 +13,13 @@ export function printInFrame(url: string, html?: string) {
   f.setAttribute("aria-hidden", "true");
   if (html !== undefined) f.srcdoc = html;
   else f.src = url;
-  f.onload = () => {
+  f.onload = async () => {
     try {
+      const doc = f.contentDocument;
+      if (doc) {
+        await doc.fonts?.ready;
+        fitPrintPage(doc);
+      }
       f.contentWindow?.focus();
       f.contentWindow?.print();
     } finally {

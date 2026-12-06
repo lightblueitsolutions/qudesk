@@ -2,6 +2,7 @@ import "@/app/styles/print.css";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { PrintFit } from "@/components/print/print-fit";
 import { loadShell } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { qrSvg } from "@/lib/print/qr";
@@ -45,6 +46,7 @@ export default async function PrintTokenPage({ params, searchParams }: PageProps
   const where = [f.provider ? d.provider_name : null, f.counter ? d.counter_name : null, f.hall ? d.hall_name ?? t("{Hall}") : null].filter(Boolean).join(" · ");
   return (
     <main className="qd-printpage">
+      <PrintFit />
       {f.organisation ? <div className="biz">{d.organisation_name}</div> : null}
       <div className="meta">{d.location_name}</div>
       {f.header ? <div className="meta">{f.header}</div> : null}

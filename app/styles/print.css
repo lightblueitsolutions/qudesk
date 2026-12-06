@@ -1,5 +1,8 @@
 /* 80 mm thermal prints (03 §13): 72 mm printable width, black on white, no external assets. */
-@page { size: 80mm auto; margin: 0; }
+/* Fallback before the slip is measured (lib/print/fit-page.ts sets the exact height):
+   "80mm auto" is invalid CSS and Chrome would print on A4, so two lengths are given. */
+@page { size: 80mm 200mm; margin: 0; }
+@media print { html:has(.qd-printpage), body:has(.qd-printpage) { margin: 0; padding: 0; background: #fff; } }
 .qd-printpage { width: 72mm; margin: 0 auto; padding: 3mm 0; color: #000; background: #fff; font-family: var(--font-sans), system-ui, sans-serif; text-align: center; }
 .qd-printpage * { color: #000 !important; }
 .qd-printpage .biz { font-weight: 700; font-size: 4mm; line-height: 1.3; }
