@@ -9,7 +9,7 @@ test("walk-in at reception, called at the advisor's desk", async ({ browser }) =
   const mobile = `9000${String(Date.now()).slice(-6)}`;
   const desk = await (await browser.newContext()).newPage();
   await signIn(desk, "demo-reception");
-  await desk.getByRole("button", { name: "Walk-in" }).click();
+  await desk.getByRole("button", { name: "Walk-in", exact: true }).click();
   await desk.getByTestId("walkin-mobile").fill(mobile);
   await expect(desk.getByTestId("walkin-name")).toBeVisible();
   await desk.getByTestId("walkin-name").fill("Meera Test");
