@@ -30,7 +30,7 @@ export interface BookTokenProps {
   today: string;
   canNoMobile: boolean;
   canOverride: boolean;
-  /** May issue walk-in tokens (visits.walk_in): shows the Walk-in button and choice (D-0116). */
+  /** May issue walk-in tokens (visits.walk_in): shows the Walk-in button and choice (D-0117). */
   canWalkIn?: boolean;
   /** "top": the 32 px top-bar buttons with the B shortcut; "inline": a plain primary button. */
   variant?: "top" | "inline";

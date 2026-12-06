@@ -73,7 +73,7 @@ const walkInInput = z.object({
   personId: uuid.optional(), phone: z.string().regex(/^\+[1-9][0-9]{6,14}$/).optional(), name: z.string().trim().max(80).optional(),
   noMobile: z.boolean().default(false), overrideReason: z.string().trim().max(200).optional(), consent: z.boolean().default(false),
   headcount: z.number().int().min(1).max(50).default(1), prompt,
-  /** Issued from Book token in the top bar, not at a front desk: no source counter (D-0116). */
+  /** Issued from Book token in the top bar, not at a front desk: no source counter (D-0117). */
   outsideDesk: z.boolean().default(false),
 });
 export async function walkInAction(input: z.input<typeof walkInInput>): Promise<Result<TokenView>> {
@@ -147,7 +147,7 @@ export interface WalkInSetup {
   /** Providers on shift now (03 §5.2), with walk-in places left. */
   providers: { shift_id: string; provider_name: string; on_now: boolean; waiting: number; walkin_cap: number | null; walkin_block: "hard" | "soft"; walkins: number }[];
 }
-/** What the walk-in part of Book token needs (D-0116): who is on shift now at this location. */
+/** What the walk-in part of Book token needs (D-0117): who is on shift now at this location. */
 export async function walkInSetupAction(locationId: string): Promise<Result<WalkInSetup>> {
   if (!uuid.safeParse(locationId).success) return fail("not_found");
   const r = await rpc<WalkInSetup>("front_desk_view", { p_location_id: locationId, p_counter_id: null });

@@ -1,5 +1,5 @@
 /**
- * Mobile numbers at the desk (D-0013, D-0116): the country code is fixed and shown
+ * Mobile numbers at the desk (D-0013, D-0117): the country code is fixed and shown
  * apart from the number; the desk types only the national number. The stored form
  * stays E.164 (`+` country code + national number).
  */

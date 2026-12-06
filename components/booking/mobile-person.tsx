@@ -10,7 +10,7 @@ type T = ReturnType<typeof createT>;
 export type PersonChoice = { kind: "existing"; id: string } | { kind: "new" } | null;
 
 /**
- * The mobile-first start of booking and walk-in (03 §2, §5.2; D-0116): a fixed country
+ * The mobile-first start of booking and walk-in (03 §2, §5.2; D-0117): a fixed country
  * code, the national number, and an automatic lookup once the number is complete.
  * Choosing a visitor or typing a new name is open the moment the number is complete.
  */

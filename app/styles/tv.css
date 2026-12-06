@@ -42,7 +42,7 @@
   .qd-tvs__head--brand { height: 5.6vw; min-height: 64px; }
   .qd-tvs__logo { height: 3.8vw; min-height: 40px; max-width: 16vw; object-fit: contain; border-radius: 4px; }
   .qd-tvs__brand { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.15; }
-  .qd-tvs__brand-name { font-weight: 600; font-size: 2.2vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qd-tvs__brand-name { font-weight: 600; font-size: 2.6vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .qd-tvs__brand-place { font-size: 1.3vw; color: #8C9BAE; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .qd-tvs__duo { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
   .qd-tvs__half { border-left: 1px solid #1F2A38; padding: 2vw 3vw; display: flex; flex-direction: column; gap: 0.6vw; min-width: 0; }
