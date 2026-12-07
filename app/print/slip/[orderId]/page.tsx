@@ -1,4 +1,5 @@
 import "@/app/styles/print.css";
+import "@/app/styles/receipt.css";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { PrintFit } from "@/components/print/print-fit";
@@ -37,7 +38,7 @@ export default async function PrintSlipPage({ params }: PageProps<"/print/slip/[
   const host = (await headers()).get("host");
   const qr = d.qr_code && host ? qrSvg(`https://${host}/q/${d.qr_code}`) : null;
   return (
-    <main className="qd-printpage">
+    <main className="qd-printpage qd-receipt">
       <PrintFit />
       <ReceiptHead head={d.head} fields={tokenFieldsOf(d.fields)} />
       <hr className="rule" />

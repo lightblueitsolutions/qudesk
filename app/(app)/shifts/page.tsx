@@ -11,10 +11,11 @@ import { shiftBoard } from "@/lib/server/shift-board";
 import { addDays, mondayOf } from "@/lib/shifts/board";
 import { SHEET_COLUMNS } from "@/lib/shifts/sheet";
 import { zonedParts } from "@/lib/time/clock";
+import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   const ctx = await getShellContext();
-  return { title: `${createT(ctx.labels)("{Shift_plural}")} · ${ctx.organisation.name}` };
+  return { title: `${createT(ctx.labels)("{Shift_plural}")}${placeSuffix(ctx)}` };
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";

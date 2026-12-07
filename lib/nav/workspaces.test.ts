@@ -29,7 +29,13 @@ describe("workspace items", () => {
     ], t);
     expect(items.map((i) => i.id)).toEqual(["r", "h", "d2", "d10", "t"]);
     expect(items[1]).toMatchObject({ label: "Lounge", sub: "Queue operator desk", href: "/w/hall/h", code: "LO", icon: "users" });
-    expect(items[2]).toMatchObject({ label: "Desk 2 · Leena", code: "D2" });
+    expect(items[2]).toMatchObject({ label: "Desk 2 · Leena K", code: "D2" });
     expect(items[3]!.label).toBe("Desk 10");
+  });
+
+  it("shows the provider's full name, never cut at a space or a dot (D-0129)", () => {
+    const t = createT(GENERIC_LABELS);
+    const [item] = buildWorkspaces([{ kind: "counter", id: "d1", name: "Desk 1", type: "service", provider_name: " Dr. A Kumar ", count: 0 }], t);
+    expect(item!.label).toBe("Desk 1 · Dr. A Kumar");
   });
 });

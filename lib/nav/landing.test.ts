@@ -58,7 +58,7 @@ describe("landing rules", () => {
 });
 
 describe("the database applies the same lists", () => {
-  const sql = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261205003000_roles_scope_and_landing.sql"), "utf8");
+  const sql = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261207000100_settings_revamp_landing.sql"), "utf8");
   it("for reports", () => {
     for (const r of REPORTS) expect(sql, r.id).toContain(`'${r.id}'`);
   });

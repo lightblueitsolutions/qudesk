@@ -67,7 +67,7 @@ export async function saveConnectionAction(_: ActionState, f: FormData): Promise
   const ctx = await getShellContext();
   const adapter = adapterFor(provider, keys, sender);
   const r = adapter
-    ? await adapter.send({ to: to.data, text: `QuDesk test from ${ctx.organisation.name}`, templateId, variables: [], language: "en" })
+    ? await adapter.send({ to: to.data, text: "QuDesk test message", templateId, variables: [], language: "en" })
     : { ok: false as const, error: "no_adapter", retry: false };
   await supabaseAnon().rpc("messaging_test_result", {
     p_secret: serverRpcSecret(), p_entity: ctx.organisation.id, p_channel: ch.data, p_ok: r.ok, p_error: r.ok ? null : r.error,

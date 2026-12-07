@@ -13,10 +13,11 @@ import { liveView } from "@/lib/server/report-queries";
 import { rpc } from "@/lib/server/rpc";
 import { ReviewButton } from "@/components/reports/offline-review";
 import { formatTimeOf } from "@/lib/time/clock";
+import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   const ctx = await getShellContext();
-  return { title: `Live view · ${ctx.organisation.name}` };
+  return { title: `Live view${placeSuffix(ctx)}` };
 }
 
 /** Event kinds in plain words for the log; unknown kinds show their key. */

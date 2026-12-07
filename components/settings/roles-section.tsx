@@ -8,6 +8,7 @@ import { ROLE_TEMPLATES } from "@/lib/permissions/templates";
 import { listRoles, rolePermissions, seesAllLocations, usersByRole, type RoleRow } from "@/lib/server/queries";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
+import { PeopleTabs } from "./people-tabs";
 import { RoleEditor, type EditorGroup, type EditorRole } from "./role-editor";
 
 const ALL_KEYS = PERMISSIONS.map((p) => p.key);
@@ -50,7 +51,7 @@ export async function RolesSection({ ctx, view }: {
       <SettingsPage
         title={existing ? name(existing.name) : "New role"}
         description={t("Pick what this role may see and do. Every {user} on the role gets the change on their next page.")}
-        scope={`${ctx.organisation.name} · every change is audited`}
+        scope="Every change is audited"
       >
         <RoleEditor
           role={role} groups={editorGroups(t, ctx)} labels={ctx.labels}
@@ -67,9 +68,10 @@ export async function RolesSection({ ctx, view }: {
     <SettingsPage
       title="Roles"
       description={t("What each kind of {user} may see and do, and where. Every {user} holds one role; their {location_plural} and {counter_plural} are set on their profile in {User_plural}.")}
-      scope={`${ctx.organisation.name} · every change is audited`}
+      scope="Every change is audited"
       actions={can("roles.manage") ? <Link href="/settings/roles?role=new" className="qd-btn qd-btn--primary"><Plus size={16} aria-hidden /> New role</Link> : null}
     >
+      {can("users.view") ? <PeopleTabs active="roles" usersLabel={t("{User_plural}")} /> : null}
       <form method="get" action="/settings/roles">
         <SettingsCard
           flush
@@ -168,7 +170,7 @@ function RoleCompare({ t, ctx, roles, keysOf, diff }: { t: T; ctx: ShellContext;
     <SettingsPage
       title="Compare roles"
       description={`${nDiff} of ${ALL_KEYS.length} permissions differ between these roles.`}
-      scope={ctx.organisation.name}
+      scope=""
       actions={<Link href="/settings/roles" className="qd-btn qd-btn--secondary">All roles</Link>}
     >
       <SettingsCard

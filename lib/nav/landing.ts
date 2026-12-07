@@ -8,7 +8,7 @@
 import { GENERIC_LABELS, createT, type T } from "@/lib/labels/format";
 import type { LabelKey } from "@/lib/labels/generic-pack";
 import { REPORTS } from "@/lib/reports/catalogue";
-import { settingsSections } from "./settings";
+import { MOVED_SECTIONS, settingsSections } from "./settings";
 
 /** What a landing page needs. `any` is a list of permissions, one of which must be held. */
 export interface LandingNeed {
@@ -37,7 +37,7 @@ export function landingNeed(path: string): LandingNeed | null {
   if (m) return REPORTS.some((r) => r.id === m![1]) ? { any: ["reports.view"] } : null;
   m = /^\/settings\/([a-z-]+)$/.exec(path);
   if (m) {
-    const s = SETTINGS.find((x) => x.id === m![1]);
+    const s = SETTINGS.find((x) => x.id === (MOVED_SECTIONS[m![1]!] ?? m![1]));
     return s ? { any: Array.isArray(s.permission) ? s.permission : [s.permission] } : null;
   }
   if (new RegExp(`^/w/hall/${UUID}$`).test(path)) return { any: ["calls.manage"], record: "hall" };

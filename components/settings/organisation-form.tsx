@@ -1,11 +1,14 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { saveOrganisationAction, type ActionState } from "@/app/actions/admin";
 import { Field, TextInput } from "@/components/ui/field";
-import { FormStatus } from "@/components/ui/form-status";
 import { createT, type Labels } from "@/lib/labels/format";
-import { DATE_FORMATS, TIME_ZONES } from "@/lib/time/zones";
+import { DATE_FORMATS, zoneOptions } from "@/lib/time/zones";
+import { BRAND_HEX, DEFAULT_BRAND_HEX } from "@/lib/theme/brand-colour";
+import { idExamples } from "@/lib/settings/location-id";
+import { FormRow, SettingsCard } from "./layout";
+import { SaveBar, useDirty } from "./save-bar";
 
 export interface OrgValues {
   name: string; org_number: string; location_word: string; location_word_plural: string; location_id_format: string;
@@ -13,54 +16,119 @@ export interface OrgValues {
   default_time_format: string; default_date_format: string; theme_colour: string | null;
 }
 
-/** Organisation identity and regional defaults (07 §3.1; LBIT Part D). */
+
+/**
+ * Settings, {Organisation} details (07 §3.1; revamp D-0130): one form in cards, saved with one
+ * bar. Only the platform's 10-digit ID is fixed (it sits in the header above); everything else
+ * is editable and shows everywhere as soon as it is saved (D-0127, D-0128).
+ */
 export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: OrgValues; hasLocations: boolean; canEdit: boolean; labels: Labels }) {
   const t = createT(labels);
   const [state, action, pending] = useActionState(saveOrganisationAction, {} as ActionState);
   const [cid, setCid] = useState(() => crypto.randomUUID());
+  const ref = useRef<HTMLFormElement>(null);
+  const { dirty, discard } = useDirty(ref, state.at);
+  // Live examples follow the form, including after Discard.
+  const [v, setV] = useState({ word: org.location_word, plural: org.location_word_plural, format: org.location_id_format, width: org.location_id_width, colour: org.theme_colour ?? "" });
+  const read = () => {
+    const f = ref.current;
+    if (!f) return;
+    const g = (n: string) => String(new FormData(f).get(n) ?? "");
+    setV({ word: g("location_word"), plural: g("location_word_plural"), format: g("location_id_format"), width: Number(g("location_id_width")) || 2, colour: g("theme_colour") });
+  };
+  const d = !canEdit;
+  const colourOk = BRAND_HEX.test(v.colour);
+  const setColour = (c: string) => {
+    const input = ref.current?.elements.namedItem("theme_colour") as HTMLInputElement | null;
+    if (!input) return;
+    input.value = c;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
   return (
-    <form action={(f) => { action(f); setCid(crypto.randomUUID()); }} className="grid grid-cols-1 gap-4 tablet:grid-cols-2">
+    <form ref={ref} action={(f) => { action(f); setCid(crypto.randomUUID()); }} onChange={read} onInput={read} className="flex flex-col gap-4">
       <input type="hidden" name="cid" value={cid} />
-<h3 className="text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">Identity</h3>
-      <Field label={t("{Organisation} name")}><TextInput name="name" defaultValue={org.name} required maxLength={120} disabled={!canEdit} /></Field>
-      <Field label={t("{Organisation} ID")} help="Assigned by the platform; it never changes."><TextInput defaultValue={org.org_number} disabled className="figures" /></Field>
-<h3 className="border-t border-line pt-4 text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">{t("What you call a {location}")}</h3>
-      <Field label="Word for a branch" help="Shown everywhere: menus, roles, exports and messages."><TextInput name="location_word" defaultValue={org.location_word} required maxLength={30} disabled={!canEdit} /></Field>
-      <Field label="Plural"><TextInput name="location_word_plural" defaultValue={org.location_word_plural} required maxLength={30} disabled={!canEdit} /></Field>
-      <Field label="ID format" help={hasLocations ? t("Existing {location} IDs move to the new format; numbers are re-padded.") : undefined}>
-        <select name="location_id_format" defaultValue={org.location_id_format} className="qd-select" disabled={!canEdit}>
-          <option value="numeric">Numbers (zero-padded)</option>
-          <option value="letters">Letters</option>
-          <option value="alphanumeric">Letters and numbers</option>
-        </select>
-      </Field>
-      <Field label="Digits (numbers format)"><TextInput name="location_id_width" type="number" min={2} max={6} defaultValue={org.location_id_width} disabled={!canEdit} /></Field>
-<h3 className="border-t border-line pt-4 text-caption font-semibold uppercase tracking-wide text-ink-3 tablet:col-span-2">Regional defaults</h3>
-      <Field label="Country"><TextInput name="default_country" defaultValue={org.default_country} pattern="[A-Z]{2}" maxLength={2} disabled={!canEdit} /></Field>
-      <Field label="Phone country code"><TextInput name="default_country_code" defaultValue={org.default_country_code} pattern="\+[1-9][0-9]{0,3}" disabled={!canEdit} className="figures" /></Field>
-      <Field label="Time zone">
-        <select name="default_time_zone" defaultValue={org.default_time_zone} className="qd-select" disabled={!canEdit}>
-          {TIME_ZONES.map((z) => <option key={z} value={z}>{z}</option>)}
-        </select>
-      </Field>
-      <Field label="Clock">
-        <select name="default_time_format" defaultValue={org.default_time_format} className="qd-select" disabled={!canEdit}>
-          <option value="12h">12-hour</option>
-          <option value="24h">24-hour</option>
-        </select>
-      </Field>
-      <Field label="Date format">
-        <select name="default_date_format" defaultValue={org.default_date_format} className="qd-select" disabled={!canEdit}>
-          {DATE_FORMATS.map((d) => <option key={d} value={d}>{d}</option>)}
-        </select>
-      </Field>
-      <Field label="Brand colour (optional)" help="A hex colour: a hash sign and six digits or letters A to F."><TextInput name="theme_colour" defaultValue={org.theme_colour ?? ""} pattern="#[0-9a-fA-F]{6}" disabled={!canEdit} className="figures" /></Field>
-      {canEdit ? (
-        <div className="flex items-center gap-3 border-t border-line pt-4 tablet:col-span-2">
-          <button type="submit" className="qd-btn qd-btn--primary" disabled={pending}>Save</button>
-          <FormStatus state={state} />
+
+      <SettingsCard title="Name and colour" description={t("How your {organisation} appears to your team")} flush>
+        <FormRow label={t("{Organisation} name")} help="Shown in the top bar's selector and on reports.">
+          <TextInput name="name" defaultValue={org.name} required maxLength={120} disabled={d} aria-label={t("{Organisation} name")} />
+        </FormRow>
+        <FormRow label="Brand colour" help="Optional. Tints buttons and highlights. Leave empty for the QuDesk colour.">
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="color" aria-label="Pick a colour" value={colourOk ? v.colour : DEFAULT_BRAND_HEX.toLowerCase()} disabled={d}
+              onChange={(e) => setColour(e.target.value)} className="h-10 w-12 cursor-pointer rounded-control border border-line bg-surface p-1" />
+            <TextInput name="theme_colour" defaultValue={org.theme_colour ?? ""} pattern="#[0-9a-fA-F]{6}" placeholder={DEFAULT_BRAND_HEX} disabled={d}
+              className="figures w-32! uppercase" aria-label="Brand colour" />
+            {v.colour ? <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => setColour("")} disabled={d}>Use the QuDesk colour</button> : null}
+            {colourOk ? <span className="inline-flex h-8 items-center rounded-control px-3 text-small font-semibold text-white" style={{ background: v.colour }}>Example button</span> : null}
+          </div>
+        </FormRow>
+      </SettingsCard>
+
+      <SettingsCard title={t("What you call a {location}")} description="Your word appears in every menu, role name, export and message" flush>
+        <FormRow label="Word for one" help="For example Branch, Office or Centre.">
+          <TextInput name="location_word" defaultValue={org.location_word} required maxLength={30} disabled={d} aria-label="Word for one" />
+        </FormRow>
+        <FormRow label="Word for many">
+          <TextInput name="location_word_plural" defaultValue={org.location_word_plural} required maxLength={30} disabled={d} aria-label="Word for many" />
+        </FormRow>
+        <Example>
+          <Chip>Add {v.word || "…"}</Chip><Chip>All {v.plural || "…"}</Chip><Chip>{v.word || "…"} ID</Chip><Chip>{v.word || "…"} manager</Chip>
+        </Example>
+      </SettingsCard>
+
+      <SettingsCard title={t("{Location} IDs")} description={t("The short code each {location} carries on screens, prints and exports")} flush>
+        <FormRow label="Format" help={hasLocations ? t("Changing it moves existing {location} IDs to the new format; numbers are re-padded.") : undefined}>
+          <select name="location_id_format" defaultValue={org.location_id_format} className="qd-select" disabled={d} aria-label="Format">
+            <option value="numeric">Numbers (zero-padded, one after another)</option>
+            <option value="letters">Letters</option>
+            <option value="alphanumeric">Letters and numbers</option>
+          </select>
+        </FormRow>
+        <FormRow label="Digits" help="For the numbers format, 2 to 6.">
+          <TextInput name="location_id_width" type="number" min={2} max={6} defaultValue={org.location_id_width} disabled={d} className="w-24!" aria-label="Digits" />
+        </FormRow>
+        <Example><span className="figures text-ink">{idExamples(v.format, v.width)}</span></Example>
+      </SettingsCard>
+
+      <SettingsCard title="Regional defaults" description={t("Every {location} uses these unless it sets its own")} flush>
+        <div className="grid grid-cols-1 gap-4 p-4 tablet:grid-cols-2 desktop:grid-cols-3">
+          <Field label="Country" help="Two letters, for example IN.">
+            <TextInput name="default_country" defaultValue={org.default_country} pattern="[A-Z]{2}" maxLength={2} disabled={d} className="uppercase" />
+          </Field>
+          <Field label="Phone country code"><TextInput name="default_country_code" defaultValue={org.default_country_code} pattern="\+[1-9][0-9]{0,3}" disabled={d} className="figures" /></Field>
+          <Field label="Time zone">
+            <select name="default_time_zone" defaultValue={org.default_time_zone} className="qd-select" disabled={d}>
+              {zoneOptions(org.default_time_zone).map((z) => <option key={z} value={z}>{z}</option>)}
+            </select>
+          </Field>
+          <Field label="Clock">
+            <select name="default_time_format" defaultValue={org.default_time_format} className="qd-select" disabled={d}>
+              <option value="12h">12-hour (2:30 pm)</option>
+              <option value="24h">24-hour (14:30)</option>
+            </select>
+          </Field>
+          <Field label="Date format">
+            <select name="default_date_format" defaultValue={org.default_date_format} className="qd-select" disabled={d}>
+              {DATE_FORMATS.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          </Field>
         </div>
-      ) : null}
+      </SettingsCard>
+
+      {canEdit ? <SaveBar dirty={dirty} pending={pending} state={state} onDiscard={discard} /> : null}
     </form>
   );
+}
+
+function Example({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-line bg-sunken px-4 py-3 text-small text-ink-3">
+      <span className="font-semibold uppercase tracking-wide text-caption">Example</span>{children}
+    </div>
+  );
+}
+
+function Chip({ children }: { children: React.ReactNode }) {
+  return <span className="inline-flex h-7 items-center rounded-full border border-line bg-surface px-3 text-small text-ink">{children}</span>;
 }

@@ -74,3 +74,20 @@ describe("settings", () => {
     });
   });
 });
+
+describe("location short name (D-0129)", () => {
+  const shellLocation = async () => {
+    const r = await as(org.adminId, (c) => c.query(`select public.app_shell_context($1) as s`, [second]));
+    return (r.rows[0].s.locations as { id: string; short_name: string | null }[]).find((l) => l.id === second)!;
+  };
+  it("saves, trims, clears and reaches the shell; locations.manage only; at most 24 characters", async () => {
+    expect((await shellLocation()).short_name).toBeNull();
+    await as(org.adminId, (c) => c.query(`select public.update_location($1, $2, $3)`, [cid(), second, { short_name: "  Second  " }]), { commit: true });
+    expect((await shellLocation()).short_name).toBe("Second");
+    const desk = await makeUser(org, "front_desk");
+    expect(await errorOf(as(desk, (c) => c.query(`select public.update_location($1, $2, $3)`, [cid(), org.locationId, { short_name: "X" }])))).toBe("forbidden");
+    await expect(as(org.adminId, (c) => c.query(`select public.update_location($1, $2, $3)`, [cid(), second, { short_name: "x".repeat(25) }]))).rejects.toThrow();
+    await as(org.adminId, (c) => c.query(`select public.update_location($1, $2, $3)`, [cid(), second, { short_name: "" }]), { commit: true });
+    expect((await shellLocation()).short_name).toBeNull();
+  });
+});

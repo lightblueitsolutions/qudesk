@@ -15,12 +15,13 @@ import { TouchpointScreen, type TouchpointView } from "@/components/onward/touch
 import { PipelineScreen, type PipelineView } from "@/components/onward/pipeline-screen";
 import type { DeskLists } from "@/components/onward/desk-extras";
 import { HealthChips, type DisplayHealthRow } from "@/components/tv/health-chip";
+import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata({ params }: PageProps<"/w/[counterId]">): Promise<Metadata> {
   const { counterId } = await params;
   const ctx = await getShellContext();
   const c = ctx.currentLocation ? (await myCounters(ctx.currentLocation.id)).find((x) => x.id === counterId) : undefined;
-  return { title: `${c?.name ?? "Workspace"} · ${ctx.organisation.name}` };
+  return { title: `${c?.name ?? "Workspace"}${placeSuffix(ctx)}` };
 }
 
 /**
@@ -70,7 +71,8 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
       can("orders.create") ? rpc<PipelineView>("pipeline_view", { p_counter_id: counter.id }) : Promise.resolve(null),
     ]);
     const sendTo = pipes?.ok ? pipes.data.entry_for.map((p) => ({ id: p.id, name: p.name })) : [];
-    const first = view.ok ? view.data.shift?.provider_name.trim().split(/\s+/)[0] : undefined;
+    // The provider's full name ("Dr. A Kumar" stays whole): never cut at a space or a dot.
+    const first = view.ok ? view.data.shift?.provider_name.trim() : undefined;
     return (
       <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.service}")}`} title={first ? `${counter.name} · ${first}` : counter.name}>
         {view.ok ? (

@@ -22,8 +22,9 @@ import { RecordSheet } from "./record-sheet";
 
 const COUNTER_TYPES = ["front_desk", "service", "touchpoint", "pipeline"] as const;
 const typeWord = (t: T, type: string) => t.word(`counter_type.${type}` as Parameters<T["word"]>[0]);
-const scopeNote = (ctx: ShellContext) => `${ctx.currentLocation?.name ?? ctx.organisation.name} · every change is audited`;
-const orgNote = (ctx: ShellContext) => `${ctx.organisation.name} · every change is audited`;
+const scopeNote = (ctx: ShellContext) => (ctx.currentLocation ? `${ctx.currentLocation.name} · every change is audited` : "Every change is audited");
+// D-0129: the organisation name shows only in the top-bar selector.
+const ORG_NOTE = "Every change is audited";
 const ADD = "qd-btn qd-btn--primary";
 const can = (ctx: ShellContext, k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
 
@@ -235,7 +236,7 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
     </>
   );
   return (
-    <SettingsPage title={t("{Provider_plural}")} description={t("The people {person_plural} come to see, with a target {service_time} for each.")} scope={orgNote(ctx)}
+    <SettingsPage title={t("{Provider_plural}")} description={t("The people {person_plural} come to see, with a target {service_time} for each.")} scope={ORG_NOTE}
       actions={<RecordSheet title={t("Add {provider}")} triggerLabel={t("Add {provider}")} triggerClass={ADD} save={save}>{fields()}</RecordSheet>}>
       <SettingsCard flush>
       <Table head={["Name", "Target", "Prefix", t("{Location_plural}"), t("Linked {user}"), ""]} empty={rows.length ? undefined : t("No {provider_plural} yet.")}>
@@ -402,7 +403,7 @@ export async function TagsSection({ ctx }: { ctx: ShellContext }) {
     </>
   );
   return (
-    <SettingsPage title={t("{Tag_plural}")} description={t("Short internal notes staff can put on a {visit}. They never show on a TV, a print or a message.")} scope={orgNote(ctx)}
+    <SettingsPage title={t("{Tag_plural}")} description={t("Short internal notes staff can put on a {visit}. They never show on a TV, a print or a message.")} scope={ORG_NOTE}
       actions={can(ctx, "tags.manage") ? <RecordSheet title={t("Add {tag}")} triggerLabel={t("Add {tag}")} triggerClass={ADD} save={save}>{fields()}</RecordSheet> : null}>
       <SettingsCard flush>
       <Table head={["Name", "Used today", ""]} empty={tags.length ? undefined : t("No {tag_plural} yet.")}>

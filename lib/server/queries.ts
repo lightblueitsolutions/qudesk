@@ -15,7 +15,7 @@ export interface LocationRow {
   time_format: string | null; date_format: string | null; day_start_hour: number; token_start: number;
   address_line1: string | null; address_line2: string | null; city: string | null; region: string | null; postal_code: string | null; address_country: string;
   logo_path: string | null;
-  phone: string | null; local_name: string | null;
+  phone: string | null; local_name: string | null; short_name: string | null;
 }
 
 export const listRoles = cache(async (): Promise<RoleRow[]> => {
@@ -32,11 +32,26 @@ export async function rolePermissions(): Promise<Map<string, string[]>> {
   return m;
 }
 
-export async function listUsers(page: number, q: string, roleId?: string): Promise<{ rows: UserRow[]; more: boolean; locations: Map<string, string[]> }> {
+export interface UserFilter { roleId?: string; status?: string; locationId?: string }
+
+export async function listUsers(page: number, q: string, filter: UserFilter = {}): Promise<{ rows: UserRow[]; more: boolean; locations: Map<string, string[]> }> {
   const db = await supabaseServer();
   let query = db.from("users").select("id, username, full_name, email, phone, employee_id, role_id, status, landing_page, last_sign_in_at")
     .order("full_name").range((page - 1) * 50, page * 50);
-  if (roleId) query = query.eq("role_id", roleId);
+  if (filter.roleId) query = query.eq("role_id", filter.roleId);
+  if (filter.status) query = query.eq("status", filter.status);
+  if (filter.locationId) {
+    // Works at the location: assigned to it, or holds a role that covers every location.
+    const [{ data: at }, { data: everywhere }] = await Promise.all([
+      db.from("user_locations").select("user_id").eq("location_id", filter.locationId).limit(5000),
+      db.from("roles").select("id").or("tier.eq.1,location_scope.eq.all").is("deleted_at", null).limit(200),
+    ]);
+    const roles = ((everywhere ?? []) as { id: string }[]).map((r) => r.id);
+    const { data: wide } = roles.length ? await db.from("users").select("id").in("role_id", roles).limit(5000) : { data: [] };
+    const ids = [...new Set([...((at ?? []) as { user_id: string }[]).map((r) => r.user_id), ...((wide ?? []) as { id: string }[]).map((r) => r.id)])];
+    if (!ids.length) return { rows: [], more: false, locations: new Map() };
+    query = query.in("id", ids);
+  }
   if (q) query = query.or(`full_name.ilike.%${q.replace(/[%,()]/g, "")}%,username.ilike.%${q.replace(/[%,()]/g, "")}%`);
   const { data } = await query;
   const rows = (data ?? []) as UserRow[];
@@ -47,9 +62,18 @@ export async function listUsers(page: number, q: string, roleId?: string): Promi
   return { rows: rows.slice(0, 50), more: rows.length > 50, locations };
 }
 
+/** How many users the organisation has in each status, for the status tabs on Settings, {User_plural}. */
+export async function userStatusCounts(): Promise<Record<string, number>> {
+  const db = await supabaseServer();
+  const { data } = await db.from("users").select("status").limit(10000);
+  const out: Record<string, number> = {};
+  for (const r of (data ?? []) as { status: string }[]) out[r.status] = (out[r.status] ?? 0) + 1;
+  return out;
+}
+
 export const listLocations = cache(async (): Promise<LocationRow[]> => {
   const db = await supabaseServer();
-  const { data } = await db.from("locations").select("id, location_code, name, country, country_code, time_zone, time_format, date_format, day_start_hour, token_start, address_line1, address_line2, city, region, postal_code, address_country, logo_path, phone, local_name")
+  const { data } = await db.from("locations").select("id, location_code, name, country, country_code, time_zone, time_format, date_format, day_start_hour, token_start, address_line1, address_line2, city, region, postal_code, address_country, logo_path, phone, local_name, short_name")
     .is("deleted_at", null).order("location_code").limit(500);
   return (data ?? []) as LocationRow[];
 });

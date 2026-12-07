@@ -12,12 +12,18 @@ export interface ShellLocation {
   id: string;
   code: string;
   name: string;
+  /** The location's short name for compact places (D-0129); the full name when none is set. */
+  shortName: string;
   timeZone: string;
 }
+
+/** " · <short name>" for page titles, or nothing with no current location (D-0129: no organisation name). */
+export const placeSuffix = (ctx: { currentLocation: ShellLocation | null }) => (ctx.currentLocation ? ` · ${ctx.currentLocation.shortName}` : "");
 
 export interface ShellUser {
   id: string;
   fullName: string;
+  /** The name the sidebar shows: the user's full name, never cut at a space or a dot. */
   firstName: string;
   employeeId: string | null;
   roleName: string;

@@ -12,11 +12,12 @@ import { columnsFor, REPORTS, reportById, rowsFor, type Row } from "@/lib/report
 import { parseFilters, toQuery, toRunParams } from "@/lib/reports/params";
 import { messageFor } from "@/lib/server/errors";
 import { reportProviders, runReport } from "@/lib/server/report-queries";
+import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata({ params }: PageProps<"/reports/[report]">): Promise<Metadata> {
   const ctx = await getShellContext();
   const def = reportById((await params).report);
-  return { title: `${def ? createT(ctx.labels)(def.title) : "Reports"} · ${ctx.organisation.name}` };
+  return { title: `${def ? createT(ctx.labels)(def.title) : "Reports"}${placeSuffix(ctx)}` };
 }
 
 /** Reports (ux-spec 10.14, template E): the 16 reports, filters, table, chart, export. */

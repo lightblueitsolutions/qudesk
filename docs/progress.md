@@ -180,3 +180,20 @@ To sign in as `demo`, the repo needs the secrets `DEMO_ADMIN_PASSWORD` and `DEMO
 ### End-to-end tests
 
 `tests/e2e/` (Playwright) runs in the "End-to-end tests" CI job against the local Supabase stack (D-0099). Run it locally with `supabase start`, a build with the local stack's keys on port 3100, then `npm run test:e2e`. The specs that pass: sign-in, walk-in → call, offline check-in replay, and the relabelled organisation. While writing them, a role name on the sidebar showed an unresolved placeholder; that is fixed in the same pull request.
+
+## Settings revamp (owner request, 2026-12-07)
+
+Owner: "settings ux need a major revamp. organisation details main. then user master. location master." Builds on D-0126 to D-0129 (receipt head ticks, live settings, short name, organisation name only in the top selector, full provider names on prints). No new settings keys: every control below is an existing registry key or record column.
+
+| Slice | Delivers |
+| --- | --- |
+| Navigation | Settings sub-nav grouped under headings (Organisation, This {location}, People, {Person_plural} and messages, Records) instead of 15 numbered rows; narrower column so tables fit at 1366 px. `/settings/location` keeps working (redirects). |
+| Organisation | Its own section. Identity header with logo, name and the 10-digit ID as a locked, greyed chip with Copy. Cards: Name and brand colour (swatch preview), Logo, What you call a {location} (word + plural with a live example), {Location} IDs (format + digits with a live example), Regional defaults. One sticky save bar: Save is disabled until something changes, shows "Unsaved changes", Discard, then "Saved" (buttons reflect the saved state at once). |
+| {Location} master | `/settings/locations`: every {location} in a searchable table (ID, name with short and local names, city, phone, time zone, day start). Open one for its page with tabs: Details (names, short name, ID, phone, day start, first {token}, logo), Address (split fields: lines 1 and 2, city, state, postal code, country), Printing (receipt-head and body ticks beside a live 80 mm preview, so the tenant sees what prints), Regional. Same save bar. |
+| Day rules | The registry rules that sat at the bottom of the old {Location} page move to their own section with an Organisation / this {location} switch, so the {location} page stays short. |
+| {User_plural} | Status tabs with counts (All, Active, Invited, Suspended, Deactivated), {location} filter, initials avatar, row opens the sheet, no horizontal scroll at 1366 px; {User_plural} and Roles share a tab header. |
+| Print | Provider names print whole ("Dr. A Kumar" is not cut at the first space), from D-0129. |
+
+**Next candidates for the same treatment:** {Counter_plural} + {Hall_plural} + {Counter_type.pipeline_plural} as one "{Location} setup" page with a visual map of the floor; Displays (pairing and health in one list); Words (search with a live preview of a screen); Messaging (connection status first, templates second).
+
+**Result (D-0130).** Built as planned. Try it: Settings → General → {Organisation}, {Location_plural} (open one, then Printing), Day rules; People → {User_plural}. Screenshots: project files `settings-revamp/`. Unit tests in `lib/settings/revamp.test.ts`; landing-page SQL kept in step by `lib/nav/landing.test.ts`.

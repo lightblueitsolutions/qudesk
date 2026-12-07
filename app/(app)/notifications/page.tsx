@@ -15,7 +15,7 @@ export default async function NotificationsPage() {
   const items = await listNotifications(1);
   const fmt = (iso: string) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.clock.timeZone }).format(new Date(iso));
   return (
-    <PageFrame ctx={ctx} crumb={ctx.organisation.name} title="Notifications">
+    <PageFrame ctx={ctx} crumb="" title="Notifications">
       <Panel
         title="Notifications"
         meta="Kept for 90 days"

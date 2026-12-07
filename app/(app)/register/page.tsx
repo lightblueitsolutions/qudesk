@@ -6,10 +6,11 @@ import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { registerSearch } from "@/lib/server/booking-queries";
+import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   const ctx = await getShellContext();
-  return { title: `${createT(ctx.labels)("{Person_plural}")} · ${ctx.organisation.name}` };
+  return { title: `${createT(ctx.labels)("{Person_plural}")}${placeSuffix(ctx)}` };
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
