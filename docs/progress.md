@@ -195,3 +195,5 @@ Owner: "settings ux need a major revamp. organisation details main. then user ma
 | Print | Provider names print whole ("Dr. A Kumar" is not cut at the first space), from D-0129. |
 
 **Next candidates for the same treatment:** {Counter_plural} + {Hall_plural} + {Counter_type.pipeline_plural} as one "{Location} setup" page with a visual map of the floor; Displays (pairing and health in one list); Words (search with a live preview of a screen); Messaging (connection status first, templates second).
+
+**Result (D-0130).** Built as planned. Try it: Settings → General → {Organisation}, {Location_plural} (open one, then Printing), Day rules; People → {User_plural}. Screenshots: project files `settings-revamp/`. Unit tests in `lib/settings/revamp.test.ts`; landing-page SQL kept in step by `lib/nav/landing.test.ts`.

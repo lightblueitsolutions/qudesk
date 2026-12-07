@@ -32,11 +32,26 @@ export async function rolePermissions(): Promise<Map<string, string[]>> {
   return m;
 }
 
-export async function listUsers(page: number, q: string, roleId?: string): Promise<{ rows: UserRow[]; more: boolean; locations: Map<string, string[]> }> {
+export interface UserFilter { roleId?: string; status?: string; locationId?: string }
+
+export async function listUsers(page: number, q: string, filter: UserFilter = {}): Promise<{ rows: UserRow[]; more: boolean; locations: Map<string, string[]> }> {
   const db = await supabaseServer();
   let query = db.from("users").select("id, username, full_name, email, phone, employee_id, role_id, status, landing_page, last_sign_in_at")
     .order("full_name").range((page - 1) * 50, page * 50);
-  if (roleId) query = query.eq("role_id", roleId);
+  if (filter.roleId) query = query.eq("role_id", filter.roleId);
+  if (filter.status) query = query.eq("status", filter.status);
+  if (filter.locationId) {
+    // Works at the location: assigned to it, or holds a role that covers every location.
+    const [{ data: at }, { data: everywhere }] = await Promise.all([
+      db.from("user_locations").select("user_id").eq("location_id", filter.locationId).limit(5000),
+      db.from("roles").select("id").or("tier.eq.1,location_scope.eq.all").is("deleted_at", null).limit(200),
+    ]);
+    const roles = ((everywhere ?? []) as { id: string }[]).map((r) => r.id);
+    const { data: wide } = roles.length ? await db.from("users").select("id").in("role_id", roles).limit(5000) : { data: [] };
+    const ids = [...new Set([...((at ?? []) as { user_id: string }[]).map((r) => r.user_id), ...((wide ?? []) as { id: string }[]).map((r) => r.id)])];
+    if (!ids.length) return { rows: [], more: false, locations: new Map() };
+    query = query.in("id", ids);
+  }
   if (q) query = query.or(`full_name.ilike.%${q.replace(/[%,()]/g, "")}%,username.ilike.%${q.replace(/[%,()]/g, "")}%`);
   const { data } = await query;
   const rows = (data ?? []) as UserRow[];
@@ -45,6 +60,15 @@ export async function listUsers(page: number, q: string, roleId?: string): Promi
   const locations = new Map<string, string[]>();
   for (const r of (ul ?? []) as { user_id: string; location_id: string }[]) locations.set(r.user_id, [...(locations.get(r.user_id) ?? []), r.location_id]);
   return { rows: rows.slice(0, 50), more: rows.length > 50, locations };
+}
+
+/** How many users the organisation has in each status, for the status tabs on Settings, {User_plural}. */
+export async function userStatusCounts(): Promise<Record<string, number>> {
+  const db = await supabaseServer();
+  const { data } = await db.from("users").select("status").limit(10000);
+  const out: Record<string, number> = {};
+  for (const r of (data ?? []) as { status: string }[]) out[r.status] = (out[r.status] ?? 0) + 1;
+  return out;
 }
 
 export const listLocations = cache(async (): Promise<LocationRow[]> => {

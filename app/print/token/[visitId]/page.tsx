@@ -1,4 +1,5 @@
 import "@/app/styles/print.css";
+import "@/app/styles/receipt.css";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -51,7 +52,7 @@ export default async function PrintTokenPage({ params, searchParams }: PageProps
   if (f.ahead) rows.push(["Ahead of you", String(d.ahead)]);
 
   return (
-    <main className="qd-printpage">
+    <main className="qd-printpage qd-receipt">
       <PrintFit />
       <ReceiptHead head={d.head} fields={f} />
       {f.header ? <div className="meta pre">{f.header}</div> : null}

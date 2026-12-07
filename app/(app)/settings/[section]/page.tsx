@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AuditSection } from "@/components/settings/audit-section";
-import { LocationSection } from "@/components/settings/location-section";
+import { LocationsSection } from "@/components/settings/locations-section";
+import { OrganisationSection } from "@/components/settings/organisation-section";
+import { RulesSection } from "@/components/settings/rules-section";
 import { MessagingSection } from "@/components/settings/messaging-section";
 import { PrivacySection } from "@/components/settings/privacy-section";
 import { RolesSection } from "@/components/settings/roles-section";
@@ -14,7 +16,7 @@ import { PageFrame } from "@/components/shell/page-frame";
 import { Forbidden } from "@/components/shell/forbidden";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
-import { canSee, settingsSections } from "@/lib/nav/settings";
+import { MOVED_SECTIONS, canSee, settingsGroupTitle, settingsSections, type SettingsGroup } from "@/lib/nav/settings";
 import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -28,9 +30,12 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 export default async function SettingsPage({ params, searchParams }: PageProps<"/settings/[section]">) {
   const { section } = await params;
   const sp = await searchParams;
-  // "Staff" became "Users" (D-0109); old links keep working.
-  if (section === "staff") redirect("/settings/users");
   const ctx = await getShellContext();
+  // Moved sections keep their old links (D-0109, D-0130); the old {location} page opens the current one.
+  if (MOVED_SECTIONS[section]) {
+    const to = MOVED_SECTIONS[section];
+    redirect(to === "locations" && ctx.currentLocation ? `/settings/locations?id=${ctx.currentLocation.id}` : `/settings/${to}`);
+  }
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const all = settingsSections(t);
@@ -41,8 +46,10 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
 
   let body: React.ReactNode;
   if (!canSee(current, can)) body = <Forbidden ctx={ctx} />;
-  else if (section === "location") body = <LocationSection ctx={ctx} />;
-  else if (section === "users") body = <UsersSection ctx={ctx} page={page} q={one(sp.q).slice(0, 60)} role={one(sp.role).slice(0, 40)} />;
+  else if (section === "organisation") body = <OrganisationSection ctx={ctx} />;
+  else if (section === "locations") body = <LocationsSection ctx={ctx} id={one(sp.id).slice(0, 40)} tab={one(sp.tab).slice(0, 20)} q={one(sp.q).slice(0, 60)} />;
+  else if (section === "rules") body = <RulesSection ctx={ctx} scope={one(sp.scope) === "organisation" || !ctx.currentLocation ? "organisation" : "location"} />;
+  else if (section === "users") body = <UsersSection ctx={ctx} page={page} q={one(sp.q).slice(0, 60)} role={one(sp.role).slice(0, 40)} status={one(sp.status).slice(0, 20)} at={one(sp.at).slice(0, 40)} />;
   else if (section === "roles") {
     const list = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => x.slice(0, 40));
     body = <RolesSection ctx={ctx} view={{ role: one(sp.role).slice(0, 40) || undefined, template: one(sp.template).slice(0, 40) || undefined, from: one(sp.from).slice(0, 40) || undefined, compare: list(sp.compare), diff: one(sp.diff) === "1" }} />;
@@ -72,10 +79,12 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
     );
   }
 
+  const groupTitles = Object.fromEntries((["organisation", "location", "people", "visitors", "records"] as SettingsGroup[]).map((g) => [g, settingsGroupTitle(t, g)])) as Record<SettingsGroup, string>;
+
   return (
     <PageFrame ctx={ctx} crumb={current.organisationLevel || !ctx.currentLocation ? "Settings" : `Settings · ${ctx.currentLocation.shortName}`} title={current.label}>
       <div className="grid grid-cols-1 gap-4 desktop:grid-cols-[var(--subnav)_minmax(0,1fr)] desktop:gap-6">
-        <SettingsSubNav sections={visible} active={section} organisationWord={t.word("organisation")} />
+        <SettingsSubNav sections={visible} active={section} groupTitles={groupTitles} />
         <div className="min-w-0">{body}</div>
       </div>
     </PageFrame>

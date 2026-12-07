@@ -230,7 +230,7 @@ export async function saveOrganisationAction(_: ActionState, f: FormData): Promi
     "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour"]);
   if (p.theme_colour && !/^#[0-9a-fA-F]{6}$/.test(p.theme_colour)) return failed("invalid_setting", "theme_colour");
   const r = await rpc("update_organisation", { p_client_event_id: cidOf(f), p });
-  return r.ok ? done("/settings/location") : failed(r.code);
+  return r.ok ? done("/settings/locations") : failed(r.code);
 }
 
 const LOCATION_KEYS = ["name", "location_code", "day_start_hour", "token_start", "address_line1", "address_line2", "city", "region",
@@ -244,10 +244,10 @@ export async function saveLocationAction(_: ActionState, f: FormData): Promise<A
   if (id) {
     if (typeof p.location_code === "string") p.location_code = p.location_code.trim().toUpperCase() || undefined;
     const r = await rpc("update_location", { p_client_event_id: cidOf(f), p_location_id: id, p });
-    return r.ok ? done("/settings/location") : failed(r.code);
+    return r.ok ? done("/settings/locations") : failed(r.code);
   }
   const r = await rpc("create_location", { p_client_event_id: cidOf(f), p });
-  return r.ok ? done("/settings/location") : failed(r.code);
+  return r.ok ? done("/settings/locations") : failed(r.code);
 }
 
 // ---------------------------------------------------------------- me

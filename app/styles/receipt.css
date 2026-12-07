@@ -1,0 +1,27 @@
+/* The 80 mm receipt itself (token and pickup slip), shared by the print pages and the live preview on Settings, {location}, Printing (D-0130). */
+.qd-receipt { width: 72mm; color: #000; background: #fff; font-family: var(--font-sans), system-ui, sans-serif; text-align: center; }
+.qd-receipt * { color: #000 !important; }
+.qd-receipt .biz { font-weight: 700; font-size: 4mm; line-height: 1.3; }
+.qd-receipt .num { font-weight: 800; font-size: 20mm; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin: 2mm 0; }
+.qd-receipt .head { display: flex; flex-direction: column; align-items: center; gap: 0.6mm; padding-bottom: 2mm; margin-bottom: 2mm; border-bottom: 0.4mm dashed #000; }
+.qd-receipt .head .logos { display: flex; justify-content: center; align-items: center; gap: 4mm; margin-bottom: 1mm; }
+.qd-receipt .head img { max-height: 14mm; max-width: 50mm; object-fit: contain; filter: grayscale(1) contrast(1.4); }
+.qd-receipt .h-org { font-size: 3.4mm; }
+.qd-receipt .h-name { font-weight: 800; font-size: 4.6mm; line-height: 1.25; }
+.qd-receipt .h-local { font-weight: 700; font-size: 4.4mm; line-height: 1.35; font-family: "Noto Sans Malayalam", "Nirmala UI", "Kartika", var(--font-sans), system-ui, sans-serif; }
+.qd-receipt .h-addr { font-size: 3.2mm; line-height: 1.35; }
+.qd-receipt .h-phone { font-weight: 700; font-size: 3.8mm; font-variant-numeric: tabular-nums; }
+.qd-receipt .label { font-weight: 700; font-size: 4mm; text-transform: uppercase; letter-spacing: 0.08em; }
+.qd-receipt .who { font-weight: 800; font-size: 5.2mm; line-height: 1.25; overflow-wrap: anywhere; }
+.qd-receipt .dest { font-weight: 700; font-size: 4.2mm; line-height: 1.3; }
+.qd-receipt .phone { font-weight: 700; font-size: 4mm; font-variant-numeric: tabular-nums; margin-top: 0.5mm; }
+.qd-receipt .kv { margin: 0; text-align: left; font-size: 3.4mm; line-height: 1.35; }
+.qd-receipt .kv > div { display: flex; justify-content: space-between; gap: 2mm; padding: 0.4mm 0; }
+.qd-receipt .kv dt { font-weight: 400; flex: none; }
+.qd-receipt .kv dd { margin: 0; font-weight: 700; text-align: right; }
+.qd-receipt .pre { white-space: pre-line; overflow-wrap: anywhere; }
+.qd-receipt .meta { font-size: 3.2mm; line-height: 1.4; }
+.qd-receipt .rule { border: 0; border-top: 0.4mm dashed #000; margin: 2.5mm 0; }
+.qd-receipt .foot { font-size: 2.8mm; margin-top: 2mm; }
+.qd-receipt .qr { width: 28mm; height: 28mm; margin: 1mm auto 0; }
+.qd-receipt .qr svg { width: 100%; height: 100%; }

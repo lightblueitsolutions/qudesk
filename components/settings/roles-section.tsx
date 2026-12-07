@@ -8,6 +8,7 @@ import { ROLE_TEMPLATES } from "@/lib/permissions/templates";
 import { listRoles, rolePermissions, seesAllLocations, usersByRole, type RoleRow } from "@/lib/server/queries";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
+import { PeopleTabs } from "./people-tabs";
 import { RoleEditor, type EditorGroup, type EditorRole } from "./role-editor";
 
 const ALL_KEYS = PERMISSIONS.map((p) => p.key);
@@ -70,6 +71,7 @@ export async function RolesSection({ ctx, view }: {
       scope="Every change is audited"
       actions={can("roles.manage") ? <Link href="/settings/roles?role=new" className="qd-btn qd-btn--primary"><Plus size={16} aria-hidden /> New role</Link> : null}
     >
+      {can("users.view") ? <PeopleTabs active="roles" usersLabel={t("{User_plural}")} /> : null}
       <form method="get" action="/settings/roles">
         <SettingsCard
           flush
