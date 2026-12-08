@@ -4,15 +4,12 @@ import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { landingOptions } from "@/lib/nav/landing";
 import { PERMISSIONS } from "@/lib/permissions/catalogue";
-import { PERMISSION_GROUPS, SENSITIVE } from "@/lib/permissions/groups";
+import { PERMISSION_GROUPS, ROLE_ONLY_GROUP, SENSITIVE } from "@/lib/permissions/groups";
 import { landingRecords, listLocations, listRoles, listUsers, rolePermissions, seesAllLocations, userStatusCounts } from "@/lib/server/queries";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { UserSheet, type SheetGroup, type SheetRole } from "./user-sheet";
-import { setAssignmentsAction } from "@/app/actions/setup";
-import { counterStaff, listCounters, listHalls, userHalls } from "@/lib/server/setup-queries";
-import { CheckList } from "./fields";
-import { RecordSheet } from "./record-sheet";
+import { userHalls, userModules } from "@/lib/server/setup-queries";
 import { PeopleTabs } from "./people-tabs";
 
 const STATUS_TONE = { active: "ok", invited: "info", suspended: "warn", deactivated: "neutral" } as const;
@@ -31,18 +28,16 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
   const roleFilter = UUID.test(role) ? role : "";
   const statusFilter = (STATUSES as readonly string[]).includes(status) ? status : "";
   const atFilter = UUID.test(at) ? at : "";
-  const [{ rows, more, locations: userLocs }, roles, perms, locations, counters, halls, staffByCounter, hallsByUser, records, allScope, counts] = await Promise.all([
+  const [{ rows, more, locations: userLocs }, roles, perms, locations, hallsByUser, records, allScope, counts] = await Promise.all([
     listUsers(page, q, { roleId: roleFilter || undefined, status: statusFilter || undefined, locationId: atFilter || undefined }), listRoles(), rolePermissions(), listLocations(),
-    loc ? listCounters(loc.id) : Promise.resolve([]), loc ? listHalls(loc.id) : Promise.resolve([]), counterStaff(), userHalls(),
-    landingRecords(), seesAllLocations(ctx.user.id), userStatusCounts(),
+    userHalls(), landingRecords(), seesAllLocations(ctx.user.id), userStatusCounts(),
   ]);
+  const modsByUser = await userModules(rows.map((u) => u.id));
   const name = (n: string) => formatText(n, ctx.labels);
   const locName = new Map(locations.map((l) => [l.id, l.name]));
   const locCode = new Map(locations.map((l) => [l.id, l.short_name ?? l.location_code]));
   const roleById = new Map(roles.map((r) => [r.id, r]));
-  const countersOf = (userId: string) => counters.filter((c) => (staffByCounter.get(c.id) ?? []).includes(userId));
-  const counterOpts = counters.map((c) => ({ id: c.id, label: c.name }));
-  const hallOpts = halls.map((h) => ({ id: h.id, label: h.name ?? t.word("hall") }));
+  const hallName = new Map(records.halls.map((h) => [h.id, h.name ?? t.word("hall")]));
   const allCounterNames = new Map(records.counters.map((c) => [c.id, c.name]));
 
   const landing = landingOptions(t, {
@@ -56,13 +51,15 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
   };
   const desc = new Map(PERMISSIONS.map((p) => [p.key, p.description]));
   const groups: SheetGroup[] = PERMISSION_GROUPS.map((g) => ({
-    id: g.id, title: t(g.title), items: g.keys.map((k) => ({ key: k, label: t(desc.get(k) ?? k), sensitive: SENSITIVE.has(k) })),
+    id: g.id, title: t(g.title), summary: t(g.summary), icon: g.icon, module: g.id !== ROLE_ONLY_GROUP, items: g.keys.map((k) => ({ key: k, label: t(desc.get(k) ?? k), sensitive: SENSITIVE.has(k) })),
   }));
   const sheetRoles: SheetRole[] = roles.map((r) => ({ id: r.id, name: name(r.name), tier: r.tier, scope: r.location_scope, permissions: perms.get(r.id) ?? [] }));
   const sheetLocs = locations.map((l) => ({ id: l.id, code: l.location_code, name: l.name }));
   const counterNamesOf = (userId: string) => records.counters.filter((c) => c.assignees.includes(userId)).map((c) => allCounterNames.get(c.id) ?? "");
   const common = {
-    roles: sheetRoles, groups, locations: sheetLocs, landing, labels: ctx.labels, countryCode: ctx.organisation.countryCode,
+    roles: sheetRoles, groups, locations: sheetLocs, landing,
+    desks: records.counters.filter((c) => c.type !== "display").map((c) => ({ id: c.id, name: c.name, type: c.type, location_id: c.location_id, assignees: c.assignees })),
+    halls: records.halls.map((h) => ({ id: h.id, name: h.name ?? t.word("hall"), location_id: h.location_id })), labels: ctx.labels, countryCode: ctx.organisation.countryCode,
     canEdit: can("users.edit"), canStatus: can("users.deactivate"), canLanding: can("users.landing_page"),
     canAllScope: allScope, isSuperAdmin: ctx.user.isSuperAdmin,
   };
@@ -88,7 +85,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
       scope={loc ? `${loc.name} · every change is audited` : "Every change is audited"}
       actions={
         <>
-          {can("users.create") ? <UserSheet {...common} user={null} counterNames={[]} title={t("Add {user}")} triggerLabel={t("Add {user}")} triggerClass="qd-btn qd-btn--primary" /> : null}
+          {can("users.create") ? <UserSheet {...common} user={null} title={t("Add {user}")} triggerLabel={t("Add {user}")} triggerClass="qd-btn qd-btn--primary" /> : null}
         </>
       }
     >
@@ -122,7 +119,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
           <button className="qd-btn qd-btn--secondary" type="submit">Search</button>
           {q || roleFilter || atFilter ? <Link href={link({ status: statusFilter })} className="qd-btn qd-btn--ghost">Clear</Link> : null}
         </form>
-        <Table head={[t("{User}"), "Role", "Starts on", t("{Counter_plural}"), "Status", ""]} empty={rows.length ? undefined : "No one matches."}>
+        <Table head={[t("{User}"), "Role", "Starts on", t("Desks and {hall_plural}"), "Status", ""]} empty={rows.length ? undefined : "No one matches."}>
           {rows.map((u) => {
             const r = roleById.get(u.role_id);
             const everywhere = !!r && (r.tier === 1 || r.location_scope === "all");
@@ -144,28 +141,8 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
                 <Td nowrap className="text-ink-2">
                   {u.landing_page ? <span className="inline-flex items-center gap-1.5"><House size={13} aria-hidden className="text-ink-3" />{landingLabel(u.landing_page)}</span> : <span className="text-ink-3">Automatic</span>}
                 </Td>
-                <Td>
-                  {loc && (everywhere || (userLocs.get(u.id) ?? []).includes(loc.id)) && can("users.edit") ? (
-                    <RecordSheet
-                      title={t("{Counter_plural} and {hall_plural} · {name}", { name: u.full_name })}
-                      triggerLabel={countersOf(u.id).map((c) => c.name).join(", ") || "Assign"}
-                      triggerClass="qd-btn qd-btn--ghost qd-btn--sm"
-                      locationId={loc.id}
-                      save={setAssignmentsAction}
-                    >
-                      <input type="hidden" name="user_id" value={u.id} />
-                      <fieldset className="flex flex-col gap-2">
-                        <legend className="qd-label mb-1">{t("{Counter_plural} at {location_name}", { location_name: loc.name })}</legend>
-                        <CheckList name="counter_ids" options={counterOpts} checked={countersOf(u.id).map((c) => c.id)} empty={t("No {counter_plural} yet.")} />
-                        <span className="qd-help">{t("With more than one, they pick today's {counter} after signing in.")}</span>
-                      </fieldset>
-                      <fieldset className="flex flex-col gap-2">
-                        <legend className="qd-label mb-1">{t("{Hall_plural} they run as a {queue_operator}")}</legend>
-                        <CheckList name="hall_ids" options={hallOpts} checked={(hallsByUser.get(u.id) ?? []).filter((h) => halls.some((x) => x.id === h))} />
-                        <span className="qd-help">{t("None ticked means every {hall} at this {location}.")}</span>
-                      </fieldset>
-                    </RecordSheet>
-                  ) : <span className="text-ink-3">{countersOf(u.id).map((c) => c.name).join(", ") || "—"}</span>}
+                <Td className="text-ink-2">
+                  {[...counterNamesOf(u.id), ...(hallsByUser.get(u.id) ?? []).map((h) => hallName.get(h)).filter(Boolean)].join(", ") || <span className="text-ink-3">—</span>}
                 </Td>
                 <Td nowrap>
                   <span className="flex flex-col items-start gap-0.5">
@@ -176,8 +153,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
                 <Td><RowActions>
                   <UserSheet
                     {...common}
-                    user={{ ...u, location_ids: userLocs.get(u.id) ?? [] }}
-                    counterNames={counterNamesOf(u.id)}
+                    user={{ ...u, location_ids: userLocs.get(u.id) ?? [], modules: modsByUser.get(u.id) ?? [], hall_ids: hallsByUser.get(u.id) ?? [] }}
                     title={u.full_name}
                     triggerLabel={can("users.edit") ? "Edit" : "View"}
                     triggerClass="qd-btn qd-btn--ghost qd-btn--sm"

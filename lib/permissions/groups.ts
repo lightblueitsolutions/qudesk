@@ -83,6 +83,13 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
   },
 ];
 
+/**
+ * The one permission area that is not a module (D-0138): its keys, including the data
+ * discipline ones, follow the role alone. Every other group is a module a user can have
+ * switched on or off; the database mirrors this in private.permission_module.
+ */
+export const ROLE_ONLY_GROUP = "control";
+
 /** A longer explanation shown under each permission. */
 export const PERMISSION_HELP: Readonly<Record<string, string>> = {
   "bookings.view": "Open the {booking_plural} screen and see who is booked for each {shift}.",

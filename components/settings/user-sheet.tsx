@@ -1,7 +1,10 @@
 "use client";
 
-import { startTransition, useActionState, useMemo, useState } from "react";
-import { Globe, House, KeyRound, MapPin, ShieldCheck, TriangleAlert } from "lucide-react";
+import { startTransition, useActionState, useMemo, useState, type ReactNode } from "react";
+import {
+  ArrowLeft, ArrowRight, BookUser, Building2, Calendar, ChartColumn, Check, DoorOpen, Globe, House, KeyRound, Lock, MapPin,
+  Megaphone, Route, ScrollText, ShieldAlert, SlidersHorizontal, TriangleAlert, UserRound, Users, type LucideIcon,
+} from "lucide-react";
 import { forceResetAction, saveUserAction, setUserPasswordAction, setUserStatusAction, type ActionState } from "@/app/actions/admin";
 import { PasswordFields } from "@/components/settings/password-fields";
 import { UsernameField } from "@/components/settings/username-field";
@@ -11,22 +14,29 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { createT, type Labels } from "@/lib/labels/format";
 import { optionsFor, type LandingOption } from "@/lib/nav/landing";
-import type { LocationScope } from "@/lib/permissions/groups";
+import type { GroupIcon, LocationScope } from "@/lib/permissions/groups";
 
 export interface UserSheetUser {
   id: string; username: string; full_name: string; email: string; phone: string | null; employee_id: string | null;
   role_id: string; status: string; landing_page: string | null; location_ids: string[];
+  /** Modules switched on for them (D-0138). */
+  modules: string[];
+  /** Waiting areas they run as a queue operator. */
+  hall_ids: string[];
 }
 export interface SheetRole { id: string; name: string; tier: number; scope: LocationScope; permissions: string[] }
-export interface SheetGroup { id: string; title: string; items: { key: string; label: string; sensitive: boolean }[] }
+export interface SheetGroup { id: string; title: string; summary: string; icon: GroupIcon; module: boolean; items: { key: string; label: string; sensitive: boolean }[] }
+export interface SheetDesk { id: string; name: string; type: string; location_id: string; assignees: string[] }
+export interface SheetHall { id: string; name: string; location_id: string }
 
 interface Props {
   user: UserSheetUser | null;
   roles: SheetRole[];
   groups: SheetGroup[];
   locations: { id: string; code: string; name: string }[];
+  desks: SheetDesk[];
+  halls: SheetHall[];
   landing: LandingOption[];
-  counterNames: string[];
   labels: Labels;
   countryCode: string;
   canEdit: boolean;
@@ -39,21 +49,38 @@ interface Props {
   title: string;
 }
 
+const ICONS: Record<GroupIcon, LucideIcon> = {
+  calendar: Calendar, "door-open": DoorOpen, megaphone: Megaphone, route: Route, "shield-alert": ShieldAlert, "book-user": BookUser,
+  building: Building2, users: Users, sliders: SlidersHorizontal, "chart-column": ChartColumn, "scroll-text": ScrollText,
+};
+const DESK_ORDER = ["front_desk", "service", "touchpoint", "pipeline"] as const;
+const DESK_TITLES: Record<(typeof DESK_ORDER)[number], string> = {
+  front_desk: "{Counter_type.front_desk_plural}", service: "{Counter_type.service_plural}",
+  touchpoint: "{Counter_type.touchpoint_plural}", pipeline: "{Counter_type.pipeline_plural}",
+};
 const newCid = () => crypto.randomUUID();
 const GROUP_ORDER: LandingOption["group"][] = ["Main", "Workspaces", "Reports", "Settings", "Personal"];
+type Step = "details" | "where" | "modules" | "signin";
 
 /**
- * Add or edit one user in the side sheet (D-0109, D-0110). Details holds who they are, their
- * role and {location_plural}; Access shows their start page and, live as the role or
- * {location_plural} change, exactly what they will be able to see and do.
+ * Add or edit one user (D-0138), in four steps:
+ * 1. Details: who they are and their role (the role decides what they may do inside a module).
+ * 2. Where: their {location_plural}, and in each the desks and {hall_plural} they work.
+ * 3. Modules: which areas are switched on for them. A module only switches on what the
+ *    role already allows; it never adds to it.
+ * 4. Sign-in: password (when adding), start page and account actions.
  */
 export function UserSheet(p: Props) {
   const t = createT(p.labels);
   const u = p.user;
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<"details" | "access">("details");
+  const [step, setStep] = useState<Step>("details");
   const [roleId, setRoleId] = useState(u?.role_id ?? "");
-  const [locIds, setLocIds] = useState<string[]>(u ? u.location_ids : p.locations.length === 1 ? [p.locations[0]!.id] : []);
+  const initialLocs = u ? u.location_ids : p.locations.length === 1 ? [p.locations[0]!.id] : [];
+  const [locIds, setLocIds] = useState<string[]>(initialLocs);
+  const [deskIds, setDeskIds] = useState<string[]>(u ? p.desks.filter((d) => d.assignees.includes(u.id)).map((d) => d.id) : []);
+  const [hallIds, setHallIds] = useState<string[]>(u?.hall_ids ?? []);
+  const [mods, setMods] = useState<string[] | null>(u ? u.modules : null);
   const [landing, setLanding] = useState(u?.landing_page ?? "");
   const [cids, setCids] = useState<Record<string, string>>({});
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
@@ -73,190 +100,301 @@ export function UserSheet(p: Props) {
 
   const role = p.roles.find((r) => r.id === roleId) ?? null;
   const everywhere = !!role && (role.tier === 1 || role.scope === "all");
-  const effectiveLocs = everywhere ? p.locations.map((l) => l.id) : locIds;
   const held = useMemo(() => new Set(role ? (role.tier === 1 ? p.groups.flatMap((g) => g.items.map((i) => i.key)) : role.permissions) : []), [role, p.groups]);
-  const choices = useMemo(
-    () => (role ? optionsFor(p.landing, { userId: u?.id ?? null, permissions: [...held], isSuperAdmin: role.tier === 1, locationIds: effectiveLocs }) : []),
-    [role, p.landing, u?.id, held, effectiveLocs],
-  );
+  const moduleGroups = p.groups.filter((g) => g.module);
+  const roleGroups = p.groups.filter((g) => !g.module);
+  const usable = (g: SheetGroup) => g.items.some((i) => held.has(i.key));
+  // Adding: every module the role touches starts on. Editing: what they have.
+  const onMods = mods ?? moduleGroups.filter(usable).map((g) => g.id);
+  const onSet = new Set(onMods);
+  const effective = role?.tier === 1 ? held
+    : new Set([...held].filter((k) => p.groups.some((g) => (!g.module || onSet.has(g.id)) && g.items.some((i) => i.key === k))));
+  const effectiveLocs = everywhere ? p.locations.map((l) => l.id) : locIds;
+  const choices = role ? optionsFor(p.landing, { userId: u?.id ?? null, permissions: [...effective], isSuperAdmin: role.tier === 1, locationIds: effectiveLocs }) : [];
   const landingOk = !landing || choices.some((c) => c.path === landing);
   const landingLabel = (path: string) => {
     const o = p.landing.find((x) => x.path === path);
     return o ? `${o.label}${o.detail ? ` · ${o.detail}` : ""}` : path;
   };
+  const myDesks = p.desks.filter((d) => deskIds.includes(d.id) && locIds.includes(d.location_id));
   const auto = !role ? "" : role.tier === 1 || effectiveLocs.length > 1 ? t("All {location_plural}")
-    : p.counterNames.length === 1 ? p.counterNames[0]! : p.counterNames.length > 1 ? t("Pick a {counter} each day")
-    : held.has("reports.view") ? "Today" : "My profile";
+    : myDesks.length === 1 ? myDesks[0]!.name : myDesks.length > 1 ? t("Pick a {counter} each day")
+    : effective.has("reports.view") ? "Today" : "My profile";
   const roleOptions = p.roles.filter((r) => r.tier === 2 || p.isSuperAdmin);
+  const steps: { id: Step; label: string; icon: LucideIcon }[] = [
+    { id: "details", label: "Details", icon: UserRound },
+    { id: "where", label: "Where they work", icon: MapPin },
+    { id: "modules", label: "Modules", icon: ShieldAlert },
+    { id: "signin", label: "Sign-in", icon: KeyRound },
+  ];
+  const stepIndex = steps.findIndex((s) => s.id === step);
+  const toggle = (list: string[], id: string, on: boolean) => (on ? [...new Set([...list, id])] : list.filter((x) => x !== id));
+  const formId = `user-${u?.id ?? "new"}`;
+  const editable = p.canEdit || !u;
+
+  const reset = () => {
+    setCids({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid(), rename: newCid() });
+    setRoleId(u?.role_id ?? ""); setLocIds(initialLocs); setMods(u ? u.modules : null);
+    setDeskIds(u ? p.desks.filter((d) => d.assignees.includes(u.id)).map((d) => d.id) : []); setHallIds(u?.hall_ids ?? []);
+    setLanding(u?.landing_page ?? ""); setStep("details"); setPwOpen(false); setOpen(true);
+  };
 
   return (
     <>
-      <button
-        type="button" className={p.triggerClass}
-        onClick={() => {
-          setCids({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid(), rename: newCid() });
-          setPwOpen(false);
-          setRoleId(u?.role_id ?? ""); setLocIds(u ? u.location_ids : p.locations.length === 1 ? [p.locations[0]!.id] : []);
-          setLanding(u?.landing_page ?? ""); setTab("details"); setOpen(true);
-        }}
-      >{p.triggerLabel}</button>
+      <button type="button" className={p.triggerClass} onClick={reset}>{p.triggerLabel}</button>
       <SideSheet
         open={open}
+        wide
         onClose={() => setOpen(false)}
         title={p.title}
         footer={
           <>
             <span className="mr-auto self-center"><FormStatus state={state} /></span>
-            <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setOpen(false)}>Cancel</button>
-            {p.canEdit || !u ? <button type="submit" form={`user-${u?.id ?? "new"}`} className="qd-btn qd-btn--primary" disabled={pending}>{u ? "Save" : t("Add {user}")}</button> : null}
+            {stepIndex > 0 ? (
+              <button type="button" className="qd-btn qd-btn--ghost" onClick={() => setStep(steps[stepIndex - 1]!.id)}><ArrowLeft size={16} aria-hidden />Back</button>
+            ) : <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setOpen(false)}>Cancel</button>}
+            {stepIndex < steps.length - 1 ? (
+              <button type="button" className={`qd-btn ${u ? "qd-btn--secondary" : "qd-btn--primary"}`} onClick={() => setStep(steps[stepIndex + 1]!.id)}>Next<ArrowRight size={16} aria-hidden /></button>
+            ) : null}
+            {editable && (u || stepIndex === steps.length - 1) ? (
+              <button type="submit" form={formId} className="qd-btn qd-btn--primary" disabled={pending}>{u ? "Save" : t("Add {user}")}</button>
+            ) : null}
           </>
         }
       >
-        <div className="qd-seg mb-4 w-full" role="tablist" aria-label="Sections">
-          <button type="button" role="tab" aria-selected={tab === "details"} className={`flex-1 ${tab === "details" ? "is-active" : ""}`} onClick={() => setTab("details")}>Details</button>
-          <button type="button" role="tab" aria-selected={tab === "access"} className={`flex-1 ${tab === "access" ? "is-active" : ""}`} onClick={() => setTab("access")}>Access and start page</button>
-        </div>
+        <ol className="mb-5 grid grid-cols-4 gap-2" aria-label="Steps">
+          {steps.map((s, i) => {
+            const Icon = s.icon;
+            const active = s.id === step;
+            const done = i < stepIndex;
+            return (
+              <li key={s.id}>
+                <button
+                  type="button" onClick={() => setStep(s.id)} aria-current={active ? "step" : undefined}
+                  className={`flex w-full items-center gap-2 rounded-control border px-3 py-2 text-left text-small transition-colors ${active ? "border-brand bg-brand-subtle font-semibold text-brand-text" : "border-line text-ink-2 hover:bg-sunken"}`}
+                >
+                  <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-caption ${active ? "bg-brand text-on-brand" : done ? "bg-ok-bg text-ok" : "bg-sunken text-ink-3"}`}>
+                    {done ? <Check size={13} aria-hidden /> : <Icon size={13} aria-hidden />}
+                  </span>
+                  <span className="min-w-0 truncate">{s.label}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
 
         <form
-          id={`user-${u?.id ?? "new"}`}
+          id={formId}
           // Submitted by hand, not with action={...}: React resets a form after its action,
-          // and a reset puts the role select on its first option (Super admin) and unticks
-          // the {location_plural} on screen while the state keeps the old values, so the next
-          // Save could send a role nobody chose (D-0136).
+          // which moved the role and {location_plural} on screen away from the state (D-0136).
           onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }}
-          onInvalidCapture={() => setTab("details")} className="flex flex-col gap-4">
+          onInvalidCapture={() => setStep("details")}
+          className="flex flex-col gap-4"
+        >
           <input type="hidden" name="cid" value={cids.save ?? ""} />
           {u ? <input type="hidden" name="id" value={u.id} /> : null}
+          {u ? <input type="hidden" name="cid_rename" value={cids.rename ?? ""} /> : null}
 
-          <div hidden={tab !== "details"} className="flex flex-col gap-4">
-            <Field label="Full name"><TextInput name="full_name" defaultValue={u?.full_name} required maxLength={120} /></Field>
-            <UsernameField key={`${u?.id ?? "new"}-${u?.username ?? ""}`} was={u?.username} disabled={!!u && !p.canEdit} error={state.field === "username" ? state.error : undefined} />
-            {u ? <input type="hidden" name="cid_rename" value={cids.rename ?? ""} /> : null}
-            <Field label="Sign-in email" help={u && !p.isSuperAdmin ? "Only the super admin can change the email." : undefined}>
-              <TextInput name="email" type="email" defaultValue={u?.email} required disabled={!!u && !p.isSuperAdmin} />
-            </Field>
-            {u && !p.isSuperAdmin ? <input type="hidden" name="email" value={u.email} /> : null}
+          {/* ------------------------------------------------ 1. Details */}
+          <div hidden={step !== "details"} className="flex flex-col gap-4">
+            <div className="grid gap-4 tablet:grid-cols-2">
+              <Field label="Full name"><TextInput name="full_name" defaultValue={u?.full_name} required maxLength={120} /></Field>
+              <UsernameField key={`${u?.id ?? "new"}-${u?.username ?? ""}`} was={u?.username} disabled={!!u && !p.canEdit} error={state.field === "username" ? state.error : undefined} />
+              <Field label="Sign-in email" help={u && !p.isSuperAdmin ? "Only the super admin can change the email." : undefined}>
+                <TextInput name="email" type="email" defaultValue={u?.email} required disabled={!!u && !p.isSuperAdmin} />
+              </Field>
+              {u && !p.isSuperAdmin ? <input type="hidden" name="email" value={u.email} /> : null}
+              <Field label="Employee ID (optional)"><TextInput name="employee_id" defaultValue={u?.employee_id ?? ""} maxLength={30} className="figures" /></Field>
+            </div>
             <Field label="Phone (optional)"><PhoneInput defaultValue={u?.phone} defaultCode={p.countryCode} /></Field>
-            <Field label="Employee ID (optional)"><TextInput name="employee_id" defaultValue={u?.employee_id ?? ""} maxLength={30} className="figures" /></Field>
-            <Field label="Role" help={role ? `${held.size} permissions · ${everywhere ? t("every {location}") : t("their own {location_plural}")}` : undefined}>
-              <select name="role_id" value={roleId} onChange={(e) => setRoleId(e.target.value)} className="qd-select" required>
-                <option value="" disabled>Choose a role</option>
-                {roleOptions.map((r) => (
-                  <option key={r.id} value={r.id} disabled={r.scope === "all" && !p.canAllScope && r.id !== u?.role_id}>
-                    {r.name}{r.tier === 2 && r.scope === "all" ? ` (${t("every {location}")})` : ""}
-                  </option>
-                ))}
-              </select>
-            </Field>
+
             <fieldset className="flex flex-col gap-2">
-              <legend className="qd-label mb-1">{t("{Location_plural}")}</legend>
-              {everywhere ? <p className="flex items-center gap-2 text-caption text-ink-3"><Globe size={14} aria-hidden />{t("This role works at every {location}; the ticks below are kept for later.")}</p> : null}
-              {p.locations.map((l) => (
-                <label key={l.id} className="flex items-center gap-2 text-table">
-                  <input
-                    type="checkbox" name="location_ids" value={l.id} className="qd-check"
-                    checked={locIds.includes(l.id)}
-                    onChange={(e) => setLocIds((s) => (e.target.checked ? [...s, l.id] : s.filter((x) => x !== l.id)))}
-                  />
-                  <span className="figures text-ink-3">{l.code}</span> {l.name}
-                </label>
-              ))}
+              <legend className="qd-label mb-1">Role</legend>
+              <p className="qd-help -mt-1">The role decides what they may do inside each module.</p>
+              <div className="grid gap-2 tablet:grid-cols-2">
+                {roleOptions.map((r) => {
+                  const lockedOut = r.scope === "all" && !p.canAllScope && r.id !== u?.role_id;
+                  const picked = r.id === roleId;
+                  return (
+                    <label key={r.id} className={`flex cursor-pointer items-start gap-3 rounded-control border p-3 transition-colors ${picked ? "border-brand bg-brand-subtle" : "border-line hover:bg-sunken"} ${lockedOut ? "pointer-events-none opacity-50" : ""}`}>
+                      <input type="radio" name="role_id" value={r.id} checked={picked} onChange={() => setRoleId(r.id)} disabled={lockedOut || (!!u && !p.canEdit)} required className="mt-1" />
+                      <span className="min-w-0">
+                        <span className="block font-semibold text-ink">{r.name}</span>
+                        <span className="flex items-center gap-1 text-caption text-ink-3">
+                          {r.tier === 1 ? "Everything, everywhere" : <>{r.permissions.length} permissions · {r.scope === "all" ? <><Globe size={11} aria-hidden />{t("every {location}")}</> : t("their own {location_plural}")}</>}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
             </fieldset>
             {!u ? (
-              <fieldset className="flex flex-col gap-2 border-t border-line pt-4">
-                <legend className="sr-only">Sign-in password</legend>
-                <h3 className="flex items-center gap-2 text-h3 font-semibold"><KeyRound size={16} aria-hidden className="text-ink-3" />Sign-in password</h3>
-                <PasswordFields optional error={state.field === "password" ? state.error : undefined} />
-              </fieldset>
+              <p className="flex items-center gap-2 text-caption text-ink-3"><KeyRound size={13} aria-hidden />The password is set on the Sign-in step.</p>
             ) : null}
           </div>
 
-          <div hidden={tab !== "access"} className="flex flex-col gap-4">
-            <section className="rounded-panel border border-line">
-              <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-                <House size={16} aria-hidden className="text-ink-3" />
-                <h3 className="text-h3 font-semibold text-ink">Start page</h3>
-              </div>
-              <div className="flex flex-col gap-2 p-4">
-                {p.canLanding ? (
-                  <>
-                    <select name="landing_page" value={landingOk ? landing : ""} onChange={(e) => setLanding(e.target.value)} className="qd-select" disabled={!role} aria-label="Start page">
-                      <option value="">Automatic{auto ? ` (now: ${auto})` : ""}</option>
-                      {GROUP_ORDER.map((g) => {
-                        const list = choices.filter((c) => c.group === g);
+          {/* ------------------------------------------------ 2. Where they work */}
+          <div hidden={step !== "where"} className="flex flex-col gap-3">
+            {everywhere ? (
+              <p className="flex items-center gap-2 rounded-control bg-sunken px-3 py-2 text-small text-ink-2"><Globe size={14} aria-hidden />{t("This role works at every {location}. Switch a {location} on to choose desks there.")}</p>
+            ) : (
+              <p className="qd-help">{t("Switch on each {location} they work at, then the desks they use there.")}</p>
+            )}
+            {p.locations.map((l) => {
+              const on = locIds.includes(l.id);
+              const here = p.desks.filter((d) => d.location_id === l.id);
+              const hallsHere = p.halls.filter((h) => h.location_id === l.id);
+              const picked = here.filter((d) => deskIds.includes(d.id)).length + hallsHere.filter((h) => hallIds.includes(h.id)).length;
+              return (
+                <section key={l.id} className={`rounded-panel border transition-colors ${on ? "border-brand/40" : "border-line"}`}>
+                  <label className="flex cursor-pointer items-center gap-3 px-4 py-3">
+                    <MapPin size={16} aria-hidden className={on ? "text-brand" : "text-ink-4"} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold text-ink">{l.name}</span>
+                      <span className="figures text-caption text-ink-3">{l.code}{on ? ` · ${picked ? `${picked} chosen` : "no desks chosen"}` : ""}</span>
+                    </span>
+                    <input type="checkbox" name="location_ids" value={l.id} checked={on} disabled={!editable}
+                      onChange={(e) => setLocIds((s) => toggle(s, l.id, e.target.checked))} aria-label={l.name} />
+                  </label>
+                  {on && p.canEdit ? <input type="hidden" name="ws_locs" value={l.id} /> : null}
+                  {on ? (
+                    <div className="flex flex-col gap-3 border-t border-line px-4 py-3">
+                      {DESK_ORDER.map((type) => {
+                        const list = here.filter((d) => d.type === type);
                         return list.length ? (
-                          <optgroup key={g} label={g}>
-                            {list.map((c) => <option key={c.path} value={c.path}>{c.label}{c.detail && c.group !== "Settings" ? ` · ${c.detail}` : ""}</option>)}
-                          </optgroup>
+                          <DeskGroup key={type} title={t(DESK_TITLES[type])}>
+                            {list.map((d) => {
+                              const mine = deskIds.includes(d.id);
+                              const others = d.assignees.filter((x) => x !== u?.id).length;
+                              return (
+                                <ToggleRow key={d.id} label={d.name} name={`ws_${l.id}`} value={d.id} checked={mine} disabled={!p.canEdit}
+                                  onChange={(v) => setDeskIds((s) => toggle(s, d.id, v))}
+                                  note={mine ? (others ? `With ${others} other${others === 1 ? "" : "s"}` : "Only them") : others ? `${others} assigned` : "Open to everyone now"}
+                                  warn={mine && !others && d.assignees.length === 0 ? t("Switching this on makes the {counter} only for the people chosen.") : undefined}
+                                />
+                              );
+                            })}
+                          </DeskGroup>
                         ) : null;
                       })}
-                    </select>
-                    <p className="qd-help">
-                      {role ? `Opens after signing in. Only pages this role can open are listed (${choices.length}).` : "Choose a role first."}
-                    </p>
-                    {!landingOk ? (
-                      <p className="flex items-start gap-2 text-caption text-warn">
-                        <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
-                        {`"${landingLabel(landing)}" is not open to this role, so it goes back to automatic when you save.`}
-                      </p>
-                    ) : null}
-                  </>
-                ) : (
-                  <p className="text-table text-ink-2">{landing ? landingLabel(landing) : `Automatic${auto ? ` (${auto})` : ""}`}</p>
-                )}
-              </div>
-            </section>
+                      {hallsHere.length ? (
+                        <DeskGroup title={t("{Hall_plural} they run as a {queue_operator}")}>
+                          {hallsHere.map((h) => (
+                            <ToggleRow key={h.id} label={h.name} name={`wh_${l.id}`} value={h.id} checked={hallIds.includes(h.id)} disabled={!p.canEdit}
+                              onChange={(v) => setHallIds((s) => toggle(s, h.id, v))} />
+                          ))}
+                        </DeskGroup>
+                      ) : null}
+                      {hallsHere.length ? (
+                        <p className="qd-help -mt-2">{t("None on means every {hall} here, when the role can run a {queue}.")}</p>
+                      ) : null}
+                      {!here.length && !hallsHere.length ? <p className="text-small text-ink-3">{t("No {counter_plural} here yet.")}</p> : null}
+                    </div>
+                  ) : null}
+                </section>
+              );
+            })}
+          </div>
 
-            <section className="rounded-panel border border-line">
-              <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-                <ShieldCheck size={16} aria-hidden className="text-ink-3" />
-                <h3 className="min-w-0 flex-1 text-h3 font-semibold text-ink">What they can do</h3>
-                {role ? <span className="figures text-caption text-ink-3">{held.size} permissions</span> : null}
+          {/* ------------------------------------------------ 3. Modules */}
+          <div hidden={step !== "modules"} className="flex flex-col gap-3">
+            {role?.tier === 1 ? (
+              <p className="flex items-center gap-2 rounded-control bg-sunken px-3 py-2 text-small text-ink-2"><ShieldAlert size={14} aria-hidden />The super admin has every module.</p>
+            ) : (
+              <p className="qd-help">Switch on the areas they use. Inside each one they can do only what their role allows, shown under it.</p>
+            )}
+            {p.canEdit && role?.tier !== 1 ? <input type="hidden" name="modules_sent" value="1" /> : null}
+            {!role ? <p className="text-table text-ink-3">Choose a role on the Details step first.</p> : (
+              <div className="grid gap-2 tablet:grid-cols-2">
+                {moduleGroups.map((g) => {
+                  const Icon = ICONS[g.icon];
+                  const allowed = g.items.filter((i) => held.has(i.key));
+                  const on = role.tier === 1 || onMods.includes(g.id);
+                  const can = allowed.length > 0;
+                  return (
+                    <div key={g.id} className={`flex flex-col gap-2 rounded-panel border p-3 transition-colors ${on && can ? "border-brand/40 bg-surface" : "border-line bg-sunken/40"}`}>
+                      <label className={`flex items-start gap-3 ${can && role.tier !== 1 && p.canEdit ? "cursor-pointer" : ""}`}>
+                        <span className={`flex size-8 shrink-0 items-center justify-center rounded-control ${on && can ? "bg-brand-subtle text-brand-text" : "bg-sunken text-ink-4"}`}><Icon size={16} aria-hidden /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className={`block font-semibold ${can ? "text-ink" : "text-ink-3"}`}>{g.title}</span>
+                          <span className="block text-caption text-ink-3">{can ? g.summary : "Their role allows nothing here."}</span>
+                        </span>
+                        {role.tier === 1 ? <Lock size={14} aria-hidden className="mt-1 text-ink-4" /> : (
+                          <input type="checkbox" name="modules" value={g.id} checked={on && can} disabled={!can || !p.canEdit}
+                            onChange={(e) => setMods(toggle(onMods, g.id, e.target.checked))} aria-label={g.title} />
+                        )}
+                      </label>
+                      {can ? (
+                        <ul className={`flex flex-wrap gap-1 ${on ? "" : "opacity-50"}`}>
+                          {allowed.map((i) => (
+                            <li key={i.key} className={`inline-flex min-h-5 items-center rounded-full px-2 text-caption ${i.sensitive ? "bg-warn-bg text-warn" : "bg-sunken text-ink-2"}`}>{i.label}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {/* A module the role cannot use keeps its saved state. */}
+                      {!can && on && role.tier !== 1 ? <input type="hidden" name="modules" value={g.id} /> : null}
+                    </div>
+                  );
+                })}
               </div>
-              {role ? (
-                <div className="flex flex-col gap-3 p-4">
-                  <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-small">
-                    <dt className="text-ink-3">Role</dt><dd className="font-semibold text-ink">{role.name}</dd>
-                    <dt className="text-ink-3">{t("{Location_plural}")}</dt>
-                    <dd className="flex items-center gap-1.5 text-ink-2">
-                      {everywhere ? <Globe size={13} aria-hidden /> : <MapPin size={13} aria-hidden />}
-                      {everywhere ? t("Every {location}, including new ones") : locIds.length ? p.locations.filter((l) => locIds.includes(l.id)).map((l) => `${l.code} ${l.name}`).join(", ") : t("None yet: tick at least one {location}")}
-                    </dd>
-                    <dt className="text-ink-3">{t("{Counter_plural}")}</dt>
-                    <dd className="text-ink-2">{p.counterNames.length ? p.counterNames.join(", ") : u ? t("None assigned; set them from the {counter_plural} column") : t("Assign after adding")}</dd>
-                  </dl>
-                  <ul className="flex flex-col divide-y divide-line rounded-control border border-line">
-                    {p.groups.map((g) => {
-                      const mine = g.items.filter((i) => held.has(i.key));
-                      return (
-                        <li key={g.id} className="px-3 py-2">
-                          <div className="flex items-center gap-2 text-small">
-                            <span className={`min-w-0 flex-1 ${mine.length ? "font-semibold text-ink" : "text-ink-4"}`}>{g.title}</span>
-                            <span className="figures text-caption text-ink-3">{mine.length}/{g.items.length}</span>
-                          </div>
-                          {mine.length ? (
-                            <ul className="mt-1 flex flex-wrap gap-1">
-                              {mine.map((i) => (
-                                <li key={i.key} className={`inline-flex min-h-5 items-center rounded-full px-2 text-caption ${i.sensitive ? "bg-warn-bg text-warn" : "bg-sunken text-ink-2"}`}>{i.label}</li>
-                              ))}
-                            </ul>
-                          ) : null}
-                        </li>
-                      );
+            )}
+            {role && roleGroups.some((g) => g.items.some((i) => held.has(i.key))) ? (
+              <div className="rounded-panel border border-dashed border-line p-3">
+                <p className="flex items-center gap-2 text-small font-semibold text-ink"><Lock size={13} aria-hidden />Always from the role</p>
+                <p className="qd-help">Exceptions that show in the data discipline report follow the role only; no module switches them.</p>
+                <ul className="mt-2 flex flex-wrap gap-1">
+                  {roleGroups.flatMap((g) => g.items.filter((i) => held.has(i.key))).map((i) => (
+                    <li key={i.key} className={`inline-flex min-h-5 items-center rounded-full px-2 text-caption ${i.sensitive ? "bg-warn-bg text-warn" : "bg-sunken text-ink-2"}`}>{i.label}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+
+          {/* ------------------------------------------------ 4. Sign-in */}
+          <div hidden={step !== "signin"} className="flex flex-col gap-4">
+            {!u ? (
+              <section className="flex flex-col gap-3 rounded-panel border border-line p-4">
+                <h3 className="flex items-center gap-2 text-h3 font-semibold"><KeyRound size={16} aria-hidden className="text-ink-3" />Password</h3>
+                <PasswordFields optional error={state.field === "password" ? state.error : undefined} />
+              </section>
+            ) : null}
+            <section className="flex flex-col gap-2 rounded-panel border border-line p-4">
+              <h3 className="flex items-center gap-2 text-h3 font-semibold"><House size={16} aria-hidden className="text-ink-3" />Start page</h3>
+              {p.canLanding ? (
+                <>
+                  <select name="landing_page" value={landingOk ? landing : ""} onChange={(e) => setLanding(e.target.value)} className="qd-select" disabled={!role} aria-label="Start page">
+                    <option value="">Automatic{auto ? ` (now: ${auto})` : ""}</option>
+                    {GROUP_ORDER.map((g) => {
+                      const list = choices.filter((c) => c.group === g);
+                      return list.length ? (
+                        <optgroup key={g} label={g}>
+                          {list.map((c) => <option key={c.path} value={c.path}>{c.label}{c.detail && c.group !== "Settings" ? ` · ${c.detail}` : ""}</option>)}
+                        </optgroup>
+                      ) : null;
                     })}
-                  </ul>
-                  <p className="text-caption text-ink-3">Shaded amber: sensitive permissions that show in the data discipline report or reveal personal data.</p>
-                </div>
-              ) : <p className="p-4 text-table text-ink-3">Choose a role on the Details tab to see their access.</p>}
+                  </select>
+                  <p className="qd-help">{role ? `Opens after signing in. Only pages they can open are listed (${choices.length}).` : "Choose a role first."}</p>
+                  {!landingOk ? (
+                    <p className="flex items-start gap-2 text-caption text-warn">
+                      <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
+                      {`"${landingLabel(landing)}" is not open to them, so it goes back to automatic when you save.`}
+                    </p>
+                  ) : null}
+                </>
+              ) : (
+                <p className="text-table text-ink-2">{landing ? landingLabel(landing) : `Automatic${auto ? ` (${auto})` : ""}`}</p>
+              )}
             </section>
           </div>
         </form>
 
-        {u && p.canStatus ? (
-          <div className="mt-6 flex flex-col gap-2 border-t border-line pt-4">
-            <h3 className="flex items-center gap-2 text-h3 font-semibold"><KeyRound size={16} aria-hidden className="text-ink-3" />Sign-in</h3>
+        {u && step === "signin" && (p.canStatus || p.canEdit) ? (
+          <section className="mt-4 flex flex-col gap-3 rounded-panel border border-line p-4">
+            <h3 className="flex items-center gap-2 text-h3 font-semibold"><KeyRound size={16} aria-hidden className="text-ink-3" />Account</h3>
             <div className="flex flex-wrap gap-2">
-              {(["active", "suspended", "deactivated"] as const).filter((s) => s !== u.status).map((s) => (
+              {p.canStatus ? (["active", "suspended", "deactivated"] as const).filter((s) => s !== u.status).map((s) => (
                 <form key={s} action={statusAction}>
                   <input type="hidden" name="cid" value={cids[s] ?? ""} />
                   <input type="hidden" name="id" value={u.id} />
@@ -265,7 +403,7 @@ export function UserSheet(p: Props) {
                     {s === "active" ? "Reactivate" : s === "suspended" ? "Suspend" : "Deactivate"}
                   </button>
                 </form>
-              ))}
+              )) : null}
               {p.canEdit ? (
                 <form action={resetAction}>
                   <input type="hidden" name="cid" value={cids.reset ?? ""} />
@@ -290,9 +428,33 @@ export function UserSheet(p: Props) {
               </form>
             ) : null}
             <FormStatus state={pwState.error || pwState.ok ? pwState : statusState.error || statusState.ok ? statusState : resetState} savedText={pwState.ok ? "Password saved." : undefined} />
-          </div>
+          </section>
         ) : null}
       </SideSheet>
     </>
+  );
+}
+
+function DeskGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-caption font-semibold uppercase tracking-wide text-ink-3">{title}</p>
+      <div className="flex flex-col divide-y divide-line rounded-control border border-line">{children}</div>
+    </div>
+  );
+}
+
+function ToggleRow({ label, name, value, checked, disabled, onChange, note, warn }: {
+  label: string; name: string; value: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; note?: string; warn?: string;
+}) {
+  return (
+    <label className={`flex items-center gap-3 px-3 py-2 ${disabled ? "" : "cursor-pointer hover:bg-sunken"}`}>
+      <span className="min-w-0 flex-1">
+        <span className="block text-table text-ink">{label}</span>
+        {note ? <span className="block text-caption text-ink-3">{note}</span> : null}
+        {warn ? <span className="flex items-center gap-1 text-caption text-warn"><TriangleAlert size={12} aria-hidden />{warn}</span> : null}
+      </span>
+      <input type="checkbox" name={name} value={value} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
+    </label>
   );
 }
