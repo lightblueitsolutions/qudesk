@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { startTransition, useActionState, useMemo, useState } from "react";
 import { Globe, House, KeyRound, MapPin, ShieldCheck, TriangleAlert } from "lucide-react";
 import { forceResetAction, saveUserAction, setUserPasswordAction, setUserStatusAction, type ActionState } from "@/app/actions/admin";
 import { PasswordFields } from "@/components/settings/password-fields";
@@ -116,7 +116,14 @@ export function UserSheet(p: Props) {
           <button type="button" role="tab" aria-selected={tab === "access"} className={`flex-1 ${tab === "access" ? "is-active" : ""}`} onClick={() => setTab("access")}>Access and start page</button>
         </div>
 
-        <form id={`user-${u?.id ?? "new"}`} action={action} onInvalidCapture={() => setTab("details")} className="flex flex-col gap-4">
+        <form
+          id={`user-${u?.id ?? "new"}`}
+          // Submitted by hand, not with action={...}: React resets a form after its action,
+          // and a reset puts the role select on its first option (Super admin) and unticks
+          // the {location_plural} on screen while the state keeps the old values, so the next
+          // Save could send a role nobody chose (D-0136).
+          onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }}
+          onInvalidCapture={() => setTab("details")} className="flex flex-col gap-4">
           <input type="hidden" name="cid" value={cids.save ?? ""} />
           {u ? <input type="hidden" name="id" value={u.id} /> : null}
 
