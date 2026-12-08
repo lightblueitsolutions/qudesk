@@ -284,8 +284,10 @@ export function UserSheet(p: Props) {
                             <ToggleRow key={h.id} label={h.name} name={`wh_${l.id}`} value={h.id} checked={hallIds.includes(h.id)} disabled={!p.canEdit}
                               onChange={(v) => setHallIds((s) => toggle(s, h.id, v))} />
                           ))}
-                          <p className="qd-help">{t("None on means every {hall} here, when the role can run a {queue}.")}</p>
                         </DeskGroup>
+                      ) : null}
+                      {hallsHere.length ? (
+                        <p className="qd-help -mt-2">{t("None on means every {hall} here, when the role can run a {queue}.")}</p>
                       ) : null}
                       {!here.length && !hallsHere.length ? <p className="text-small text-ink-3">{t("No {counter_plural} here yet.")}</p> : null}
                     </div>
@@ -319,7 +321,7 @@ export function UserSheet(p: Props) {
                           <span className="block text-caption text-ink-3">{can ? g.summary : "Their role allows nothing here."}</span>
                         </span>
                         {role.tier === 1 ? <Lock size={14} aria-hidden className="mt-1 text-ink-4" /> : (
-                          <input type="checkbox" name="modules" value={g.id} checked={on} disabled={!can || !p.canEdit}
+                          <input type="checkbox" name="modules" value={g.id} checked={on && can} disabled={!can || !p.canEdit}
                             onChange={(e) => setMods(toggle(onMods, g.id, e.target.checked))} aria-label={g.title} />
                         )}
                       </label>
