@@ -93,3 +93,13 @@ export function mondayOf(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`);
   return addDays(iso, -((d.getUTCDay() + 6) % 7));
 }
+
+/** Two initials for a name's badge: first and last word, skipping titles, so "Dr. A Kumar" reads AK (D-0133). */
+export function initials(name: string): string {
+  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const parts = words.filter((w) => !/^(dr|mr|mrs|ms|miss|prof)$/i.test(w));
+  const use = parts.length ? parts : words;
+  if (!use.length) return "";
+  const first = use[0]!, last = use[use.length - 1]!;
+  return (use.length > 1 ? first[0]! + last[0]! : first.slice(0, 2)).toUpperCase();
+}

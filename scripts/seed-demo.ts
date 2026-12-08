@@ -458,7 +458,7 @@ async function onwardDay(c: Client, ctx: Ctx, plan: Awaited<ReturnType<typeof hi
 }
 
 /**
- * Today, live (D-0133): when the demo is shown, the front desk and counters have people in
+ * Today, live (D-0134): when the demo is shown, the front desk and counters have people in
  * every state. Each advisor gets a shift open now (a pattern shift, or an extra one in a
  * gap of the day). The part of that shift already gone is written like history (served and
  * checked out, a few still in the centre, one walked out); the rest goes through the real
