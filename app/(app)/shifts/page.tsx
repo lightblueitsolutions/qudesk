@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
 import { CopyLastWeek, UploadShifts } from "@/components/settings/setup-client";
 import { Forbidden } from "@/components/shell/forbidden";
 import { PageFrame } from "@/components/shell/page-frame";
 import { ShiftBoard } from "@/components/shifts/shift-board";
+import { DateJump } from "@/components/shifts/date-jump";
+import { ShiftTimesButton } from "@/components/shifts/shift-times";
 import { getShellContext } from "@/lib/context/shell";
 import { createT, formatText } from "@/lib/labels/format";
 import { ERROR_MESSAGES } from "@/lib/server/errors";
@@ -51,28 +54,55 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
     ? new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`))
     : `Week of ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${monday}T00:00:00Z`))}`;
 
+  const weekEnd = addDays(monday, 6);
+  const sub = view === "day"
+    ? (date === today ? "Today" : "")
+    : `${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${monday}T00:00:00Z`))} – ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${weekEnd}T00:00:00Z`))}`;
+  const ready = Boolean(data.providers.length && data.counters.length);
+
   return (
     <PageFrame ctx={ctx} crumb="" title={t("{Shift_plural}")}>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1" role="group" aria-label="View">
-          <Link href={href("week", date)} className="qd-opt" aria-pressed={view === "week"}><span>Week</span></Link>
-          <Link href={href("day", view === "day" ? date : (date >= monday && date <= addDays(monday, 6) ? date : monday))} className="qd-opt" aria-pressed={view === "day"}><span>Day</span></Link>
+      {/* Toolbar (D-0132): where you are on the left, what you can do on the right. */}
+      <div className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-3" data-testid="shift-toolbar">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <div className="inline-flex rounded-control border border-line bg-sunken p-0.5" role="group" aria-label="View">
+            <Link href={href("week", date)} aria-pressed={view === "week"}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-table font-semibold ${view === "week" ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink"}`}>
+              <CalendarRange className="size-4" aria-hidden />Week
+            </Link>
+            <Link href={href("day", view === "day" ? date : (date >= monday && date <= weekEnd ? date : monday))} aria-pressed={view === "day"}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-table font-semibold ${view === "day" ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink"}`}>
+              <CalendarDays className="size-4" aria-hidden />Day
+            </Link>
+          </div>
+          <div className="flex items-center gap-1">
+            <Link className="qd-btn qd-btn--secondary qd-btn--sm" style={{ padding: 0, width: 32 }} href={href(view, addDays(date, -step))} aria-label={view === "day" ? "Previous day" : "Previous week"} title={view === "day" ? "Previous day" : "Previous week"}>
+              <ChevronLeft className="size-4" aria-hidden />
+            </Link>
+            <Link className="qd-btn qd-btn--secondary qd-btn--sm" href={href(view, today)} aria-current={days.includes(today) ? "date" : undefined}>Today</Link>
+            <Link className="qd-btn qd-btn--secondary qd-btn--sm" style={{ padding: 0, width: 32 }} href={href(view, addDays(date, step))} aria-label={view === "day" ? "Next day" : "Next week"} title={view === "day" ? "Next day" : "Next week"}>
+              <ChevronRight className="size-4" aria-hidden />
+            </Link>
+            <DateJump view={view} date={date} />
+          </div>
+          <div className="flex min-w-0 flex-col">
+            <h2 className="text-body font-semibold text-ink" data-testid="shift-range">{range}</h2>
+            <span className="truncate text-caption text-ink-3">{[sub, loc.shortName || loc.name].filter(Boolean).join(" · ")}</span>
+          </div>
+          <span className="flex-1" />
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit && ready ? (
+              <>
+                <ShiftTimesButton labels={ctx.labels} locationId={loc.id} slots={data.slots} savedTimes={data.savedTimes} />
+                {view === "week" ? <CopyLastWeek locationId={loc.id} week={monday} labels={{ button: "Copy last week" }} /> : null}
+                <UploadShifts locationId={loc.id} messages={messages} sample={sampleShiftSheet(first, data.counters.map((c) => c.name), data.providers.map((x) => x.name))} />
+              </>
+            ) : null}
+            <Link className="qd-btn qd-btn--ghost" href="/settings/shifts" title={t("Weekly patterns, closed dates and {shift} limits in Settings")}>
+              <SlidersHorizontal className="size-4" aria-hidden />Limits and patterns
+            </Link>
+          </div>
         </div>
-        <div className="flex items-center gap-1">
-          <Link className="qd-btn qd-btn--ghost qd-btn--sm" href={href(view, addDays(date, -step))} aria-label={view === "day" ? "Previous day" : "Previous week"}>←</Link>
-          <Link className="qd-btn qd-btn--secondary qd-btn--sm" href={href(view, today)}>Today</Link>
-          <Link className="qd-btn qd-btn--ghost qd-btn--sm" href={href(view, addDays(date, step))} aria-label={view === "day" ? "Next day" : "Next week"}>→</Link>
-        </div>
-        <h2 className="text-table font-semibold text-ink">{range}</h2>
-        <span className="text-caption text-ink-3">{loc.name}</span>
-        <span className="flex-1" />
-        {canEdit && data.providers.length && data.counters.length ? (
-          <>
-            {view === "week" ? <CopyLastWeek locationId={loc.id} week={monday} labels={{ button: "Copy last week" }} /> : null}
-            <UploadShifts locationId={loc.id} messages={messages} sample={sampleShiftSheet(first, data.counters.map((c) => c.name), data.providers.map((x) => x.name))} />
-          </>
-        ) : null}
-        <Link className="qd-btn qd-btn--ghost" href="/settings/shifts">Limits and patterns</Link>
       </div>
       <ShiftBoard
         key={`${loc.id}|${first}|${view}`}
