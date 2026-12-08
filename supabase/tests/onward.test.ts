@@ -217,13 +217,48 @@ describe("checkout", () => {
     const c = await db();
     const t = await walkIn();
     movedVisit = t.visit_id;
-    await c.query(`update public.visits set business_date = business_date - 1, last_activity_at = now() - interval '20 hours' where id = $1`, [t.visit_id]);
+    await c.query(`update public.visits set business_date = business_date - 1, checked_in_at = now() - interval '30 hours', last_activity_at = now() - interval '26 hours' where id = $1`, [t.visit_id]);
     const last = (await c.query(`select last_activity_at from public.visits where id = $1`, [t.visit_id])).rows[0].last_activity_at;
     await c.query(`select private.job_day_end()`);
     const v = await visit(t.visit_id);
     expect(v).toMatchObject({ status: "closed", checkout_kind: "day_end", outcome: "incomplete" });
     expect(v.checked_out_at.getTime()).toBe(last.getTime());
     expect((await c.query(`select state from public.queue_entries where id = $1`, [t.queue_entry_id])).rows[0].state).toBe("left");
+    // One group: the token's close is its own event in the checkout's group.
+    const ev = (await c.query(`select kind, data ->> 'group' g from public.events where visit_id = $1 and kind = 'visit.checked_out'`, [t.visit_id])).rows[0];
+    expect((await c.query(`select count(*)::int n from public.events where data ->> 'group' = $1 and kind = 'queue.left'`, [ev.g])).rows[0].n).toBe(1);
+  });
+
+  it("the nightly checkout closes only visits checked in before 11:59 PM, can be switched off, and a correction reopens (D-0141)", async () => {
+    const c = await db();
+    const fresh = await walkIn();
+    const old = await walkIn();
+    await c.query(`update public.visits set checked_in_at = now() - interval '30 hours' where id = $1`, [old.visit_id]);
+    // Switched off for this location: nothing closes.
+    await call(org.adminId, "set_setting", [cid(), "location", org.locationId, "checkout.day_end_enabled", false]);
+    await c.query(`select private.job_day_end()`);
+    expect((await visit(old.visit_id)).status).toBe("open");
+    // Back on: the old visit closes, the one checked in after the last 11:59 PM stays open.
+    await call(org.adminId, "reset_setting", [cid(), "location", org.locationId, "checkout.day_end_enabled"]);
+    await c.query(`select private.job_day_end()`);
+    expect((await visit(old.visit_id))).toMatchObject({ status: "closed", checkout_kind: "day_end" });
+    expect((await visit(fresh.visit_id)).status).toBe("open");
+    // A manager's correction reverses the close and its token, and the sweep leaves it until the next night.
+    const e = (await c.query(`select id from public.events where visit_id = $1 and kind = 'visit.checked_out'`, [old.visit_id])).rows[0].id;
+    await call(manager, "correct_event", [cid(), e, "Still here"]);
+    expect((await visit(old.visit_id)).status).toBe("open");
+    expect((await c.query(`select state, closed_at from public.queue_entries where id = $1`, [old.queue_entry_id])).rows[0].closed_at).toBeNull();
+    await c.query(`select private.job_day_end()`);
+    expect((await visit(old.visit_id)).status).toBe("open");
+    await call(desk, "checkout", [cid(), old.visit_id, null]);
+    await call(desk, "checkout", [cid(), fresh.visit_id, null]);
+  });
+
+  it("a location makes only the counter types it has on (#23)", async () => {
+    await call(org.adminId, "set_setting", [cid(), "location", org.locationId, "counters.create_types", JSON.stringify(["service"])]);
+    expect(await errorOf(call(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Extra stop", type: "touchpoint" }]))).toBe("counter_type_off");
+    expect((await call<{ id: string }>(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Desk 9", type: "service" }])).id).toBeTruthy();
+    await call(org.adminId, "reset_setting", [cid(), "location", org.locationId, "counters.create_types"]);
   });
 });
 
