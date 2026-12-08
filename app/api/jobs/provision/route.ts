@@ -34,3 +34,6 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ provisioned: done });
 }
+
+/** Vercel Cron calls GET every minute with the same `Bearer CRON_SECRET` header (D-0136). */
+export const GET = POST;
