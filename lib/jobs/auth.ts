@@ -17,7 +17,12 @@ export function isJobRequest(request: Request): boolean {
  * cron secret; the service key stays inside the job (instructions §9).
  */
 export function kickJob(path: string): void {
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null);
+  // In production, the production domain: the per-deployment URL (VERCEL_URL) sits behind
+  // Vercel's deployment protection, which answered the kick with 401 before the job ran
+  // (D-0136). The every-minute Vercel cron catches anything a kick misses.
+  const prod = process.env.VERCEL_ENV === "production" ? process.env.VERCEL_PROJECT_PRODUCTION_URL : undefined;
+  const host = prod ?? process.env.VERCEL_URL;
+  const base = process.env.NEXT_PUBLIC_APP_URL ?? (host ? `https://${host}` : null);
   const secret = process.env.CRON_SECRET;
   if (!base || !secret) return;
   const headers: Record<string, string> = { authorization: `Bearer ${secret}` };

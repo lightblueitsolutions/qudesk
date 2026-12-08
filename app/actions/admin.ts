@@ -59,8 +59,10 @@ const UserForm = z.object({
 
 export async function saveUserAction(_: ActionState, f: FormData): Promise<ActionState> {
   const id = str(f, "id");
+  // An existing user's username box is disabled (usernames never change), so the browser
+  // does not send it; a fixed valid placeholder keeps the check, and update_user ignores it.
   const parsed = UserForm.safeParse({
-    username: str(f, "username").toLowerCase(),
+    username: id ? "unchanged" : str(f, "username").toLowerCase(),
     full_name: str(f, "full_name"),
     email: str(f, "email").toLowerCase(),
     employee_id: str(f, "employee_id"),
