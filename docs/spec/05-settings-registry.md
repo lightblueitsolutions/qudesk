@@ -58,7 +58,7 @@ This list is **final**. There are 67 numbered customisations: 56 are settings a 
 | 48 | Reprint token allowed | Setting | On for front desk, off elsewhere | Counter |
 | 49 | Auto checkout X hours after last activity | Setting | 2 h | Branch |
 | 50 | Auto checkout at a fixed clock time instead | Fixed: no | Covered by #49 and #51 | – |
-| 51 | End-of-day checkout time | Fixed | 11:59 PM branch time | – |
+| 51 | End-of-day checkout time | Fixed | 11:59 PM branch time (the sweep itself can be switched off, §2, D-0141) | – |
 | 52 | Target service time per provider | Setting | 10 min | Provider |
 | 53 | Internal tag list | Setting | Empty | Organisation |
 | 54 | Template for sending the token number | Setting | Provided text, each visitor language | Organisation, branch override |
@@ -91,6 +91,7 @@ This list is **final**. There are 67 numbered customisations: 56 are settings a 
 | Voice languages per display | All visitor languages that are on | Display |
 | TV announcement line, up to 140 characters (D-0102) | None | Display |
 | Logo per location for its TVs (D-0102) | None | Branch |
+| Nightly auto checkout: check out every open visit and close its open tokens at 11:59 PM branch time (D-0141) | On | Organisation, branch |
 | Auto print token | On | Counter |
 | Day-start hour | 04:00 | Branch |
 | Time zone | Organisation default (Asia/Kolkata for India) | Branch |

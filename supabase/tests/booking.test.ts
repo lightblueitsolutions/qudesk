@@ -100,7 +100,8 @@ describe("same-day buffer", () => {
       const counter = (await call<{ id: string }>(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Desk 9", type: "service" }])).id;
       const prov = (await call<{ id: string }>(org.adminId, "save_provider", [cid(), null, { name: "Same Day", location_ids: [org.locationId] }])).id;
       const r = await c.query(`select private.business_date($1) d, to_char(date_trunc('hour', now() at time zone $2) + interval '1 hour', 'HH24:MI') s,
-        (date_trunc('hour', now() at time zone $2) + interval '1 hour')::time < time '20:00' ok`, [org.locationId, tz]);
+        (date_trunc('hour', now() at time zone $2) + interval '1 hour')::time < time '20:00'
+          and (date_trunc('hour', now() at time zone $2) + interval '1 hour')::date = (now() at time zone $2)::date ok`, [org.locationId, tz]);
       if (!r.rows[0].ok) return; // too late in the day to build a same-day shift; covered on other runs
       const d = r.rows[0].d as Date;
       const day = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);

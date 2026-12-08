@@ -337,7 +337,7 @@ A visit closes one of three ways, and its recorded checkout time is always the l
 | --- | --- | --- | --- | --- |
 | Manual | Front desk taps Check out | Any open visit, including urgent exits before service | Now | Complete if served, otherwise incomplete ("left before service") |
 | Idle timer | X hours after the last activity (Default 2 h, #49) | Only when the last activity was a touchpoint tap or a pipeline stage. Never while Waiting, Called or In service, and never when the last activity was check-in | The last activity's time | Complete |
-| Day-end sweep | Daily at 11:59 PM branch time (fixed, #51) | Every visit still open | The last activity's time | Complete if served at least once, otherwise incomplete |
+| Day-end sweep | Daily at 11:59 PM branch time (fixed time, #51; on by default, a tenant switch can turn it off per organisation or branch, D-0141) | Every visit still open that was checked in before that 11:59 PM, whatever the day-start hour | The last activity's time | Complete if served at least once, otherwise incomplete |
 
 A visitor who checked in and left silently stays open until the day-end sweep. Incomplete visits are kept out of timing averages and get their own Walked out report: count, wait before leaving, and provider. (Builder's call: a visitor who waited 90 minutes and left is the most expensive event of the day, and dropping them would make the reports look healthiest on the worst days.)
 

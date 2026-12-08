@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { ruleSettings } from "@/lib/settings/rules";
+import { settingOptionLabels } from "@/lib/settings/option-labels";
 import { storedSettings } from "@/lib/server/queries";
 import { EmptyNote, OptionalCard, SettingsCard, SettingsPage } from "./layout";
 import { SettingRow } from "./setting-row";
@@ -53,7 +54,7 @@ export async function RulesSection({ ctx, scope }: { ctx: ShellContext; scope: "
             const source = own ? (loc ? t("This {location}") : t.word("organisation")) : orgVal ? t.word("organisation") : "Default";
             return (
               <SettingRow key={`${s.key}-${level}-${JSON.stringify(own?.value ?? null)}`} settingKey={s.key} title={formatText(s.title, ctx.labels)} type={s.type}
-                level={level} scopeId={scopeId} value={value} stored={!!own} source={source} canEdit={can(s.permission)} />
+                level={level} scopeId={scopeId} value={value} stored={!!own} source={source} canEdit={can(s.permission)} optionLabels={settingOptionLabels(s.key, t)} />
             );
           })}
         </OptionalCard>
