@@ -156,3 +156,12 @@ export async function userModules(ids: string[]): Promise<Map<string, string[]>>
   for (const r of (data ?? []) as { user_id: string; module_key: string }[]) m.set(r.user_id, [...(m.get(r.user_id) ?? []), r.module_key]);
   return m;
 }
+
+/** The waiting areas each front desk runs (D-0139): counter id → hall ids. */
+export const counterHalls = cache(async (): Promise<Map<string, string[]>> => {
+  const db = await supabaseServer();
+  const { data } = await db.from("counter_halls").select("counter_id, hall_id").limit(5000);
+  const m = new Map<string, string[]>();
+  for (const r of (data ?? []) as { counter_id: string; hall_id: string }[]) m.set(r.counter_id, [...(m.get(r.counter_id) ?? []), r.hall_id]);
+  return m;
+});

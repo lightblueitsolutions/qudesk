@@ -104,8 +104,18 @@ export async function saveRecordAction(kind: RecordKind, _: ActionState, f: Form
   if (id && !uuid.safeParse(id).success) return failed("not_found");
   const args: Record<string, unknown> = { p_client_event_id: cidOf(f), [spec.idArg]: id, p: body.p };
   if (spec.byLocation) args.p_location_id = str(f, "location_id");
-  const r = await rpc(spec.save, args);
+  const r = await rpc<{ id?: string }>(spec.save, args);
   if (!r.ok) return failed(r.code);
+  // A front desk's waiting areas (D-0139), sent only when the form showed the list.
+  if (kind === "counter" && f.has("desk_hall_ids__present")) {
+    const counterId = id ?? r.data?.id;
+    const halls = z.array(uuid).max(100).safeParse(f.getAll("desk_hall_ids").map(String));
+    if (!halls.success) return failed("invalid_setting");
+    if (counterId) {
+      const h = await rpc("set_counter_halls", { p_client_event_id: randomUUID(), p_counter_id: counterId, p_hall_ids: halls.data });
+      if (!h.ok) return failed(h.code);
+    }
+  }
   revalidatePath(spec.path);
   if (spec.path === "/settings/shifts") revalidatePath("/shifts");
   return { ok: true, at: Date.now() };

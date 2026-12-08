@@ -16,6 +16,10 @@ import { PipelineScreen, type PipelineView } from "@/components/onward/pipeline-
 import type { DeskLists } from "@/components/onward/desk-extras";
 import { HealthChips, type DisplayHealthRow } from "@/components/tv/health-chip";
 import { placeSuffix } from "@/lib/context/types";
+import { HallDesk } from "@/components/calling/hall-desk";
+import type { HallView } from "@/components/calling/types";
+import { DeskTabs } from "@/components/arrival/desk-tabs";
+import { deskHalls } from "@/lib/server/counters";
 
 export async function generateMetadata({ params }: PageProps<"/w/[counterId]">): Promise<Metadata> {
   const { counterId } = await params;
@@ -28,8 +32,9 @@ export async function generateMetadata({ params }: PageProps<"/w/[counterId]">):
  * Counter workspace (ux-spec §5.1 `/w/{counterId}`): the front desk (phase 4), the provider
  * screen (phase 5), touchpoints and pipelines (phase 6); a display counter shows today's shifts.
  */
-export default async function WorkspacePage({ params }: PageProps<"/w/[counterId]">) {
+export default async function WorkspacePage({ params, searchParams }: PageProps<"/w/[counterId]">) {
   const { counterId } = await params;
+  const tabParam = (await searchParams).tab;
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const loc = ctx.currentLocation;
@@ -41,12 +46,32 @@ export default async function WorkspacePage({ params }: PageProps<"/w/[counterId
   const bound = health.ok ? health.data.displays.filter((d) => d.counter_ids.includes(counter.id)) : [];
   const chips = <HealthChips displays={bound} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat} word={t("{Counter_type.display}")} />;
   if (counter.type === "front_desk") {
+    // The waiting areas this desk runs (D-0139): a tab each, when the role can run a queue.
+    const halls = can("calls.manage") ? await deskHalls(counter.id, loc.id) : [];
+    const hallTab = typeof tabParam === "string" ? halls.find((h) => h.id === tabParam) : undefined;
+    const tabs = halls.length ? (
+      <DeskTabs counterId={counter.id} active={hallTab?.id ?? null} deskLabel={counter.name}
+        halls={halls.map((h) => ({ id: h.id, label: h.name ?? t.word("hall") }))} />
+    ) : null;
+    if (hallTab) {
+      const hv = await rpc<HallView>("hall_desk_view", { p_hall_id: hallTab.id });
+      return (
+        <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.front_desk}")}`} title={counter.name}>
+          {tabs}
+          {hv.ok ? (
+            <HallDesk labels={ctx.labels} view={hv.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat}
+              canTransfer={can("transfers.create")} canReturning={can("returning.create")} />
+          ) : <Panel><p className="text-body text-bad">{t("This {hall} could not load. Refresh to try again.")}</p></Panel>}
+        </PageFrame>
+      );
+    }
     const [view, lists] = await Promise.all([
       rpc<DeskView>("front_desk_view", { p_location_id: loc.id, p_counter_id: counter.id }),
       rpc<DeskLists>("front_desk_lists", { p_location_id: loc.id }),
     ]);
     return (
       <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.front_desk}")}`} title={counter.name}>
+        {tabs}
         {view.ok ? (
           <>
           {can("visits.walk_in") ? (
