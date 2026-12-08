@@ -1,11 +1,13 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { kickJob } from "@/lib/jobs/auth";
 import { failWith } from "@/lib/server/fail";
+import { loadShell } from "@/lib/context/shell";
 import { rpc } from "@/lib/server/rpc";
 import { hashPassword } from "@/lib/auth/hash-password";
 import { PasswordRule } from "@/lib/validation/password";
@@ -30,8 +32,8 @@ const done = (path?: string): ActionState => {
 const failed = (code: string, field?: string) => failWith(code, field);
 
 const uuid = z.uuid();
-const cidOf = (f: FormData) => {
-  const v = uuid.safeParse(f.get("cid"));
+const cidOf = (f: FormData, key = "cid") => {
+  const v = uuid.safeParse(f.get(key));
   return v.success ? v.data : randomUUID();
 };
 const str = (f: FormData, k: string) => {
@@ -59,10 +61,9 @@ const UserForm = z.object({
 
 export async function saveUserAction(_: ActionState, f: FormData): Promise<ActionState> {
   const id = str(f, "id");
-  // An existing user's username box is disabled (usernames never change), so the browser
-  // does not send it; a fixed valid placeholder keeps the check, and update_user ignores it.
+  // A sheet that cannot edit sends no username; a fixed valid placeholder keeps the check.
   const parsed = UserForm.safeParse({
-    username: id ? "unchanged" : str(f, "username").toLowerCase(),
+    username: id && !f.has("username") ? "unchanged" : str(f, "username").toLowerCase(),
     full_name: str(f, "full_name"),
     email: str(f, "email").toLowerCase(),
     employee_id: str(f, "employee_id"),
@@ -80,8 +81,12 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
   // the database checks the permission and that the page is one the role allows.
   const p = { ...fields, phone: phoneOf(f) || null, ...(f.has("landing_page") ? { landing_page: landing || null } : {}) };
   if (id) {
-    const { username: _u, ...rest } = p;
-    void _u;
+    const { username, ...rest } = p;
+    // A changed username goes first (D-0137): if it is taken, nothing else is saved.
+    if (f.has("username") && username !== str(f, "username_was").toLowerCase()) {
+      const rn = await rpc("rename_user", { p_client_event_id: cidOf(f, "cid_rename"), p_user_id: id, p_username: username });
+      if (!rn.ok) return failed(rn.code, "username");
+    }
     const r = await rpc("update_user", { p_client_event_id: cidOf(f), p_user_id: id, p: rest });
     return r.ok ? done("/settings/users") : failed(r.code);
   }
@@ -123,6 +128,26 @@ export async function setUserPasswordAction(_: ActionState, f: FormData): Promis
   // An account not created yet takes the password when the provisioning job runs.
   if (r.ok) kickJob("/api/jobs/provision");
   return r.ok ? done("/settings/users") : failed(r.code);
+}
+
+/**
+ * Is this username free across the whole product (D-0137)? Asked as the admin types; the
+ * database limits checks per address and create_user / rename_user check again.
+ */
+export async function usernameAvailableAction(username: string): Promise<"available" | "taken" | "format" | "busy"> {
+  const v = String(username ?? "").trim().toLowerCase();
+  if (!/^[a-z0-9_-]{3,30}$/.test(v)) return "format";
+  // Only for people who add or edit accounts, so it is no way to list usernames.
+  const shell = await loadShell();
+  if (shell.kind !== "tenant") return "busy";
+  const { user, permissions } = shell.ctx;
+  if (!user.isSuperAdmin && !permissions.has("users.create") && !permissions.has("users.edit")) return "busy";
+  const h = await headers();
+  const ip = (h.get("x-forwarded-for") ?? h.get("x-real-ip") ?? "").split(",")[0]!.trim().slice(0, 64);
+  const { data } = await supabaseAnon().rpc("auth_username_available", { p_secret: serverRpcSecret(), p_username: v, p_ip: ip });
+  const r = (data ?? {}) as { ok?: boolean; available?: boolean };
+  if (!r.ok) return "busy";
+  return r.available ? "available" : "taken";
 }
 
 // ---------------------------------------------------------------- roles

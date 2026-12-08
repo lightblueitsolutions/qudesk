@@ -4,6 +4,7 @@ import { startTransition, useActionState, useMemo, useState } from "react";
 import { Globe, House, KeyRound, MapPin, ShieldCheck, TriangleAlert } from "lucide-react";
 import { forceResetAction, saveUserAction, setUserPasswordAction, setUserStatusAction, type ActionState } from "@/app/actions/admin";
 import { PasswordFields } from "@/components/settings/password-fields";
+import { UsernameField } from "@/components/settings/username-field";
 import { Field, TextInput } from "@/components/ui/field";
 import { FormStatus } from "@/components/ui/form-status";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -58,7 +59,7 @@ export function UserSheet(p: Props) {
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
     const r = await saveUserAction(prev, f);
     if (r.ok && !u) setOpen(false);
-    if (r.ok) setCids((c) => ({ ...c, save: newCid() }));
+    if (r.ok) setCids((c) => ({ ...c, save: newCid(), rename: newCid() }));
     return r;
   }, {} as ActionState);
   const [statusState, statusAction] = useActionState(setUserStatusAction, {} as ActionState);
@@ -93,7 +94,7 @@ export function UserSheet(p: Props) {
       <button
         type="button" className={p.triggerClass}
         onClick={() => {
-          setCids({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid() });
+          setCids({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid(), rename: newCid() });
           setPwOpen(false);
           setRoleId(u?.role_id ?? ""); setLocIds(u ? u.location_ids : p.locations.length === 1 ? [p.locations[0]!.id] : []);
           setLanding(u?.landing_page ?? ""); setTab("details"); setOpen(true);
@@ -129,9 +130,8 @@ export function UserSheet(p: Props) {
 
           <div hidden={tab !== "details"} className="flex flex-col gap-4">
             <Field label="Full name"><TextInput name="full_name" defaultValue={u?.full_name} required maxLength={120} /></Field>
-            <Field label="Username" help={u ? "Usernames cannot be changed." : "3 to 30 lowercase letters, digits, _ or -."}>
-              <TextInput name="username" defaultValue={u?.username} required disabled={!!u} pattern="[a-z0-9_\-]{3,30}" autoCapitalize="none" />
-            </Field>
+            <UsernameField key={`${u?.id ?? "new"}-${u?.username ?? ""}`} was={u?.username} disabled={!!u && !p.canEdit} error={state.field === "username" ? state.error : undefined} />
+            {u ? <input type="hidden" name="cid_rename" value={cids.rename ?? ""} /> : null}
             <Field label="Sign-in email" help={u && !p.isSuperAdmin ? "Only the super admin can change the email." : undefined}>
               <TextInput name="email" type="email" defaultValue={u?.email} required disabled={!!u && !p.isSuperAdmin} />
             </Field>
