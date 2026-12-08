@@ -146,3 +146,13 @@ export async function listClosedDates(location: string, from: string): Promise<{
   const { data } = await db.from("closed_dates").select("date, reason").eq("location_id", location).gte("date", from).order("date").limit(500);
   return (data ?? []) as { date: string; reason: string }[];
 }
+
+/** Modules switched on per user (D-0138), for the given users. */
+export async function userModules(ids: string[]): Promise<Map<string, string[]>> {
+  const m = new Map<string, string[]>();
+  if (!ids.length) return m;
+  const db = await supabaseServer();
+  const { data } = await db.from("user_modules").select("user_id, module_key").in("user_id", ids).limit(20000);
+  for (const r of (data ?? []) as { user_id: string; module_key: string }[]) m.set(r.user_id, [...(m.get(r.user_id) ?? []), r.module_key]);
+  return m;
+}

@@ -88,7 +88,9 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
       if (!rn.ok) return failed(rn.code, "username");
     }
     const r = await rpc("update_user", { p_client_event_id: cidOf(f), p_user_id: id, p: rest });
-    return r.ok ? done("/settings/users") : failed(r.code);
+    if (!r.ok) return failed(r.code);
+    const extra = await saveModulesAndDesks(id, f);
+    return extra ?? done("/settings/users");
   }
   // An optional first password (D-0135): checked here, hashed here, and only the hash goes on.
   const password = typeof f.get("password") === "string" ? String(f.get("password")) : "";
@@ -103,7 +105,34 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
   });
   if (!r.ok) return failed(r.code);
   kickJob("/api/jobs/provision");
-  return done("/settings/users");
+  const newId = r.data?.id;
+  const extra = newId ? await saveModulesAndDesks(newId, f) : null;
+  return extra ?? done("/settings/users");
+}
+
+/**
+ * The user sheet's modules and, per {location}, desks and waiting areas (D-0138). Sent only
+ * when the editor could change them; each call checks users.edit again in the database.
+ */
+async function saveModulesAndDesks(userId: string, f: FormData): Promise<ActionState | null> {
+  if (f.has("modules_sent")) {
+    const mods = z.array(z.string().regex(/^[a-z_]{1,40}$/)).max(20).safeParse(f.getAll("modules").map(String));
+    if (!mods.success) return failed("invalid_setting");
+    const m = await rpc("set_user_modules", { p_client_event_id: randomUUID(), p_user_id: userId, p_modules: [...new Set(mods.data)] });
+    if (!m.ok) return failed(m.code);
+  }
+  const locs = z.array(uuid).max(500).safeParse(f.getAll("ws_locs").map(String));
+  if (!locs.success) return failed("invalid_setting");
+  for (const loc of new Set(locs.data)) {
+    const counters = z.array(uuid).max(500).safeParse(f.getAll(`ws_${loc}`).map(String));
+    const halls = z.array(uuid).max(500).safeParse(f.getAll(`wh_${loc}`).map(String));
+    if (!counters.success || !halls.success) return failed("invalid_setting");
+    const a = await rpc("set_user_assignments", {
+      p_client_event_id: randomUUID(), p_user_id: userId, p_location_id: loc, p_counter_ids: counters.data, p_hall_ids: halls.data,
+    });
+    if (!a.ok) return failed(a.code);
+  }
+  return null;
 }
 
 export async function setUserStatusAction(_: ActionState, f: FormData): Promise<ActionState> {

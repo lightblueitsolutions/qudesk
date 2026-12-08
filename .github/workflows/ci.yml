@@ -113,6 +113,14 @@ jobs:
       - name: App log on failure
         if: failure()
         run: tail -100 /tmp/next.log
+      - name: Screens for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screens
+          path: test-results/screens/
+          if-no-files-found: ignore
+          retention-days: 7
 
   secret-scan:
     name: Secret scan

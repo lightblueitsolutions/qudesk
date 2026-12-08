@@ -79,3 +79,46 @@
  * (D-0131). It spans the whole row when the fieldset is a grid.
  */
 .qd-group-title { float: left; grid-column: 1 / -1; width: 100%; padding: 0; margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+
+/*
+ * Every tick box is an on/off switch (owner, D-0138): grey when off, the brand colour
+ * when on, the knob showing which. Same <input type="checkbox">, so forms, keyboard
+ * (Space) and screen readers behave exactly as before. A part-ticked group (indeterminate)
+ * shows the knob in the middle.
+ */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--border-control);
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color .15s;
+}
+input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .3);
+  transition: transform .15s;
+}
+input[type="checkbox"]:checked { background: var(--tenant-brand); }
+input[type="checkbox"]:checked::after { transform: translateX(16px); }
+input[type="checkbox"]:indeterminate { background: color-mix(in srgb, var(--tenant-brand) 55%, var(--border-control)); }
+input[type="checkbox"]:indeterminate::after { transform: translateX(8px); }
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--tenant-brand); outline-offset: 2px; }
+input[type="checkbox"]:disabled { opacity: .45; cursor: not-allowed; }
+.qd-check input { width: 36px; height: 20px; }
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"], input[type="checkbox"]::after { transition: none; }
+}
