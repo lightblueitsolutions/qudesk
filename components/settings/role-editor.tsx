@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useActionState, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowLeft, BookUser, Building2, Calendar, ChartColumn, Check, DoorOpen, Globe, Lock, MapPin, Megaphone, Route, ScrollText,
   Search, ShieldAlert, SlidersHorizontal, TriangleAlert, Users, type LucideIcon,
@@ -11,6 +11,7 @@ import { deleteRoleAction, saveRoleAction, type ActionState } from "@/app/action
 import { FormStatus } from "@/components/ui/form-status";
 import { createT, type Labels } from "@/lib/labels/format";
 import { PERMISSION_NEEDS, withNeeds, withoutDependents, type GroupIcon, type LocationScope } from "@/lib/permissions/groups";
+import { MATRIX_ACTIONS, MATRIX_ACTION_LABEL, PERMISSION_MATRIX, VIEW_KEYS, rowKeys } from "@/lib/permissions/matrix";
 
 export interface EditorItem { key: string; label: string; help: string; sensitive: boolean; grantable: boolean }
 export interface EditorGroup { id: string; title: string; summary: string; icon: GroupIcon; items: EditorItem[] }
@@ -25,8 +26,9 @@ const ICONS: Record<GroupIcon, LucideIcon> = {
 };
 
 /**
- * The role editor (D-0109): name and description, where the role applies, and every
- * permission grouped by area with a plain explanation. A switch ticks what a permission
+ * The role editor (D-0109, grid D-0140): name and description, where the role applies, and
+ * every permission as a module × View / Create / Edit / Remove grid with None / View only /
+ * Everything per module. A switch ticks what a permission
  * needs along with it; turning a needed one off turns off what depends on it. The panel
  * on the right says in words what the role can do, and what changed since the last save.
  */
@@ -49,7 +51,6 @@ export function RoleEditor({ role, groups, labels, canEdit, canAllScope, people,
   const [held, setHeld] = useState<Set<string>>(initial);
   const [scope, setScope] = useState<LocationScope>(locked ? "all" : role.scope);
   const [query, setQuery] = useState("");
-  const [onlyHeld, setOnlyHeld] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
@@ -69,14 +70,15 @@ export function RoleEditor({ role, groups, labels, canEdit, canAllScope, people,
     if (!editable) return;
     setHeld((h) => new Set(on ? withNeeds([...h, key]) : withoutDependents(h, key)));
   };
-  const setGroup = (g: EditorGroup, on: boolean) => {
+  /** None, view only or everything for one module; what the others need comes along. */
+  const setGroupLevel = (g: EditorGroup, level: "off" | "view" | "full") => {
     if (!editable) return;
     const keys = g.items.filter((i) => i.grantable).map((i) => i.key);
+    const want = level === "full" ? keys : level === "view" ? keys.filter((k) => VIEW_KEYS.has(k)) : [];
     setHeld((h) => {
-      if (on) return new Set(withNeeds([...h, ...keys]));
       let left = [...h];
-      for (const k of keys) left = withoutDependents(left, k);
-      return new Set(left);
+      for (const k of keys) if (!want.includes(k)) left = withoutDependents(left, k);
+      return new Set(withNeeds([...left, ...want]));
     });
   };
 
@@ -85,7 +87,7 @@ export function RoleEditor({ role, groups, labels, canEdit, canAllScope, people,
   const scopeChanged = !locked && scope !== role.scope;
   const dirty = added.length + removed.length > 0 || scopeChanged;
   const q = query.trim().toLowerCase();
-  const visible = (i: EditorItem) => (!onlyHeld || held.has(i.key)) && (!q || `${i.label} ${i.help} ${i.key}`.toLowerCase().includes(q));
+  const visible = (i: EditorItem) => (!q || `${i.label} ${i.help} ${i.key}`.toLowerCase().includes(q));
   const sensitiveHeld = allKeys.filter((k) => held.has(k) && byKey.get(k)?.sensitive);
 
   return (
@@ -155,57 +157,82 @@ export function RoleEditor({ role, groups, labels, canEdit, canAllScope, people,
                 type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a permission"
                 aria-label="Find a permission" className="h-8 min-w-0 flex-1 bg-transparent text-table outline-none"
               />
-              <div className="qd-seg" role="group" aria-label="Show">
-                <button type="button" className={onlyHeld ? "" : "is-active"} onClick={() => setOnlyHeld(false)}>All</button>
-                <button type="button" className={onlyHeld ? "is-active" : ""} onClick={() => setOnlyHeld(true)}>Granted</button>
-              </div>
             </div>
 
             {groups.map((g) => {
-              const items = g.items.filter(visible);
-              if (!items.length) return null;
+              const rows = (PERMISSION_MATRIX[g.id] ?? []).filter((r) => rowKeys(r).some((k) => byKey.has(k) && visible(byKey.get(k)!)));
+              if (!rows.length) return null;
               const n = g.items.filter((i) => held.has(i.key)).length;
+              const viewKeys = g.items.filter((i) => VIEW_KEYS.has(i.key)).map((i) => i.key);
+              const level = n === 0 ? "off" : n === g.items.length ? "full" : viewKeys.length && n === viewKeys.length && viewKeys.every((k) => held.has(k)) ? "view" : "custom";
               const Icon = ICONS[g.icon];
               return (
                 <section key={g.id} className="rounded-panel border border-line bg-surface" aria-labelledby={`grp-${g.id}`}>
-                  <header className="flex items-start gap-3 border-b border-line px-4 py-3">
-                    <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-control bg-brand-subtle text-brand-text"><Icon size={16} aria-hidden /></span>
+                  <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-control bg-brand-subtle text-brand-text"><Icon size={16} aria-hidden /></span>
                     <div className="min-w-0 flex-1">
                       <h3 id={`grp-${g.id}`} className="text-h3 font-semibold text-ink">{g.title}</h3>
                       <p className="text-caption text-ink-3">{g.summary}</p>
                     </div>
-                    <span className={`figures mt-1 shrink-0 text-caption font-semibold ${n ? "text-brand-text" : "text-ink-4"}`}>{n} of {g.items.length}</span>
-                    <GroupBox
-                      checked={n === g.items.length} mixed={n > 0 && n < g.items.length} disabled={!editable}
-                      onChange={(on) => setGroup(g, on)} label={`All of ${g.title}`}
-                    />
+                    <div className="qd-seg" role="group" aria-label={`Access to ${g.title}`}>
+                      <button type="button" disabled={!editable} className={level === "off" ? "is-active" : ""} onClick={() => setGroupLevel(g, "off")}>None</button>
+                      {viewKeys.length ? <button type="button" disabled={!editable} className={level === "view" ? "is-active" : ""} onClick={() => setGroupLevel(g, "view")}>View only</button> : null}
+                      <button type="button" disabled={!editable} className={level === "full" ? "is-active" : ""} onClick={() => setGroupLevel(g, "full")}>Everything</button>
+                      {level === "custom" ? <span className="inline-flex items-center px-2 text-caption font-semibold text-brand-text">Custom · {n}/{g.items.length}</span> : null}
+                    </div>
                   </header>
-                  <ul>
-                    {items.map((i) => {
-                      const on = held.has(i.key);
-                      const needs = (PERMISSION_NEEDS[i.key] ?? []).map((k) => byKey.get(k)?.label ?? k);
+                  <div role="table" aria-labelledby={`grp-${g.id}`} className="text-table">
+                    <div role="row" className="hidden grid-cols-[minmax(0,1fr)_repeat(4,4.5rem)] items-center gap-2 border-b border-line bg-sunken px-4 py-1.5 text-caption font-semibold text-ink-3 tablet:grid">
+                      <span role="columnheader">What</span>
+                      {MATRIX_ACTIONS.map((a) => <span key={a} role="columnheader" className="text-center">{MATRIX_ACTION_LABEL[a]}</span>)}
+                    </div>
+                    {rows.map((r) => {
+                      const extras = (r.extras ?? []).filter((k) => byKey.has(k));
                       return (
-                        <li key={i.key} className={`flex items-start gap-3 border-b border-line px-4 py-3 last:border-0 ${on ? "" : "text-ink-2"}`}>
-                          <div className="min-w-0 flex-1">
-                            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-table font-semibold text-ink">
-                              {i.label}
-                              {i.sensitive ? <span className="inline-flex h-5 items-center gap-1 rounded-full bg-warn-bg px-2 text-caption font-semibold text-warn"><TriangleAlert size={12} aria-hidden />Sensitive</span> : null}
-                            </p>
-                            <p className="text-small text-ink-3">{i.help}</p>
-                            {needs.length ? <p className="mt-0.5 text-caption text-ink-4">Also turns on: {needs.join(", ")}</p> : null}
-                            {!i.grantable && !locked ? <p className="mt-0.5 text-caption text-ink-4">You do not hold this yourself, so you cannot give it.</p> : null}
+                        <div key={r.label} role="row" className="border-b border-line px-4 py-2.5 last:border-0">
+                          <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,4.5rem)] items-center gap-2">
+                            <span role="rowheader" className="min-w-0 font-semibold text-ink">{t(r.label)}</span>
+                            {MATRIX_ACTIONS.map((a) => {
+                              const k = r[a];
+                              const item = k ? byKey.get(k) : undefined;
+                              return (
+                                <span key={a} role="cell" className="flex flex-col items-center gap-0.5">
+                                  <span className="text-caption text-ink-4 tablet:hidden">{MATRIX_ACTION_LABEL[a]}</span>
+                                  {item ? <Cell item={item} on={held.has(item.key)} editable={editable} onChange={(v) => toggle(item.key, v)} label={`${t(r.label)}: ${MATRIX_ACTION_LABEL[a]}`} /> : <span className="text-ink-4" aria-label="Not used">·</span>}
+                                </span>
+                              );
+                            })}
                           </div>
-                          <Switch on={on} disabled={!editable || (!i.grantable && !on)} onChange={(v) => toggle(i.key, v)} label={i.label} />
-                        </li>
+                          {extras.length ? (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {extras.map((k) => {
+                                const item = byKey.get(k)!;
+                                const on = held.has(k);
+                                return (
+                                  <button
+                                    key={k} type="button" role="switch" aria-checked={on} title={item.help}
+                                    disabled={!editable || (!item.grantable && !on)} onClick={() => toggle(k, !on)}
+                                    className={`inline-flex h-7 items-center gap-1.5 rounded-full border pl-1 pr-2.5 text-caption disabled:cursor-not-allowed disabled:opacity-60 ${on ? "border-brand bg-brand-subtle font-semibold text-brand-text" : "border-line text-ink-2 hover:bg-hover"}`}
+                                  >
+                                    <span className={`qd-switch block scale-75 ${on ? "is-on" : ""}`} aria-hidden />
+                                    {item.label}
+                                    {item.sensitive ? <TriangleAlert size={12} aria-label="Sensitive" className="text-warn" /> : null}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : null}
+                        </div>
                       );
                     })}
-                  </ul>
+                  </div>
                 </section>
               );
             })}
             {groups.every((g) => !g.items.some(visible)) ? (
               <p className="rounded-panel border border-line bg-surface px-4 py-8 text-center text-table text-ink-3">No permission matches.</p>
             ) : null}
+            {!locked ? <p className="text-caption text-ink-4">Hover a switch to see what it allows. Turning one on also turns on what it needs; a warning sign marks the ones the owner watches.</p> : null}
           </div>
 
           <aside className="flex min-w-0 flex-col gap-3 @5xl:sticky @5xl:top-4">
@@ -224,24 +251,6 @@ export function RoleEditor({ role, groups, labels, canEdit, canAllScope, people,
                   {scope === "all" ? <Globe size={14} aria-hidden className="mt-0.5 shrink-0" /> : <MapPin size={14} aria-hidden className="mt-0.5 shrink-0" />}
                   {scope === "all" ? t("Works at every {location}.") : t("Works only at their own {location_plural}.")}
                 </p>
-                <ul className="flex flex-col gap-2">
-                  {groups.map((g) => {
-                    const mine = g.items.filter((i) => held.has(i.key));
-                    return (
-                      <li key={g.id} className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-2 text-small">
-                          <span className={`min-w-0 flex-1 truncate ${mine.length ? "font-semibold text-ink" : "text-ink-4"}`}>{g.title}</span>
-                          <span className="figures text-caption text-ink-3">{mine.length}/{g.items.length}</span>
-                        </div>
-                        {mine.length ? (
-                          <p className="text-caption text-ink-3">
-                            {mine.length === g.items.length ? "Everything" : mine.slice(0, 3).map((i) => i.label).join(" · ") + (mine.length > 3 ? ` · and ${mine.length - 3} more` : "")}
-                          </p>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
               </div>
             </section>
 
@@ -313,24 +322,19 @@ function ScopeCard({ icon: Icon, title, text, checked, onPick, disabled = false 
   );
 }
 
-function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled: boolean; label: string }) {
+function Cell({ item, on, editable, onChange, label }: { item: EditorItem; on: boolean; editable: boolean; onChange: (v: boolean) => void; label: string }) {
+  const needs = (PERMISSION_NEEDS[item.key] ?? []).length ? " Turning it on also turns on what it needs." : "";
+  const cannot = !item.grantable ? " You do not hold this yourself, so you cannot give it." : "";
   return (
-    <button
-      type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
-      className="mt-0.5 shrink-0 rounded-full disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      <span className={`qd-switch block ${on ? "is-on" : ""}`} />
-    </button>
-  );
-}
-
-function GroupBox({ checked, mixed, disabled, onChange, label }: { checked: boolean; mixed: boolean; disabled: boolean; onChange: (on: boolean) => void; label: string }) {
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (ref.current) ref.current.indeterminate = mixed; }, [mixed]);
-  return (
-    <label className="qd-check mt-1 shrink-0 text-caption text-ink-3">
-      <input ref={ref} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
-      All
-    </label>
+    <span className="relative inline-flex">
+      <button
+        type="button" role="switch" aria-checked={on} aria-label={label} title={`${item.label}. ${item.help}${needs}${cannot}`}
+        disabled={!editable || (!item.grantable && !on)} onClick={() => onChange(!on)}
+        className="rounded-full disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <span className={`qd-switch block ${on ? "is-on" : ""}`} />
+      </button>
+      {item.sensitive ? <TriangleAlert size={11} aria-label="Sensitive" className="absolute -right-3.5 -top-1 text-warn" /> : null}
+    </span>
   );
 }
