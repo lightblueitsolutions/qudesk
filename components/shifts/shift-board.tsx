@@ -244,7 +244,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
 
   return (
     <div className="flex flex-col gap-3">
-      {/* At a glance (D-0132): counts include the changes not saved yet. */}
+      {/* At a glance (D-0133): counts include the changes not saved yet. */}
       <dl className="grid grid-cols-2 gap-2 tablet:grid-cols-4" data-testid="board-summary">
         {[
           { k: "shifts", icon: <CalendarCheck className="size-4" aria-hidden />, label: t(days.length > 1 ? "{Shift_plural} this week" : "{Shift_plural} this day"), value: String(planned.length) },

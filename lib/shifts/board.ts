@@ -94,7 +94,7 @@ export function mondayOf(iso: string): string {
   return addDays(iso, -((d.getUTCDay() + 6) % 7));
 }
 
-/** Two initials for a name's badge: first and last word, skipping titles, so "Dr. A Kumar" reads AK (D-0132). */
+/** Two initials for a name's badge: first and last word, skipping titles, so "Dr. A Kumar" reads AK (D-0133). */
 export function initials(name: string): string {
   const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const parts = words.filter((w) => !/^(dr|mr|mrs|ms|miss|prof)$/i.test(w));

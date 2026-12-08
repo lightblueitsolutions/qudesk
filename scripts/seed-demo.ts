@@ -24,24 +24,59 @@ import { Client } from "pg";
 
 type Row = Record<string, unknown>;
 
-export interface SeedOptions { adminEmail?: string; adminPassword?: string; staffPassword?: string; historyDays?: number; log?: (m: string) => void }
+export interface SeedOptions { adminEmail?: string; adminPassword?: string; staffPassword?: string; historyDays?: number; bookingDays?: number; log?: (m: string) => void }
 export interface SeedResult { demo: { entityId: string; locationId: string; adminId: string } | null; bank: { entityId: string; locationId: string; adminId: string } | null }
 
 const LEENA_MIN = [9, 10, 12, 13, 13, 13, 14, 16, 18]; // median 13
 const ARJUN_MIN = [6, 7, 8, 9, 10, 10, 10, 11, 12, 13, 14]; // median 10
-const NAMES = ["Asha", "Biju", "Chitra", "Deepa", "Eldho", "Fathima", "Gopal", "Hari", "Indu", "Jose", "Kavya", "Latha", "Manu", "Nisha", "Omana",
-  "Prakash", "Reshma", "Sajan", "Tessa", "Unni", "Vinod", "Yamuna"];
+// Synthetic Indian names from across the country (D-0132). A visitor's name is a first name
+// and a surname picked by a fixed rule, so re-runs give the same people.
+const FIRST = ["Aarav", "Aditi", "Akash", "Ananya", "Anjali", "Arun", "Ayesha", "Bhavna", "Chetan", "Deepika", "Dev", "Divya", "Farhan", "Gaurav",
+  "Geeta", "Harish", "Ishaan", "Jaya", "Kabir", "Kavya", "Kiran", "Lakshmi", "Mahesh", "Manpreet", "Meenakshi", "Mohan", "Nandini", "Naveen",
+  "Neha", "Nikhil", "Pooja", "Pradeep", "Priya", "Rajesh", "Ramesh", "Riya", "Rohan", "Sachin", "Sana", "Sanjay", "Shalini", "Shreya",
+  "Siddharth", "Simran", "Sneha", "Sunil", "Swati", "Tanvi", "Usha", "Varun", "Vidya", "Vikram", "Vinod", "Yash", "Zoya", "Abdul", "Anitha",
+  "Biju", "Chitra", "Deepa", "Fathima", "Gopal", "Hari", "Joseph", "Latha", "Manu", "Nisha", "Prakash", "Reshma", "Sajan", "Tessa", "Unni"];
+const SURNAME = ["Sharma", "Verma", "Gupta", "Patel", "Shah", "Reddy", "Rao", "Naidu", "Iyer", "Iyengar", "Menon", "Nair", "Pillai", "Kurian",
+  "Thomas", "George", "Joseph", "Mathew", "Das", "Bose", "Banerjee", "Chatterjee", "Mukherjee", "Ghosh", "Sen", "Singh", "Kaur", "Gill",
+  "Sandhu", "Khan", "Ansari", "Qureshi", "Shaikh", "Siddiqui", "Joshi", "Kulkarni", "Deshpande", "Patil", "Pawar", "Jadhav", "Hegde",
+  "Shetty", "Kamath", "Gowda", "Yadav", "Mishra", "Tiwari", "Pandey", "Chauhan", "Rathore", "Mehta", "Desai", "Bhat", "Krishnan"];
+/** A fixed full name for a number. */
+export const fullName = (n: number) => `${FIRST[n % FIRST.length]} ${SURNAME[Math.floor(n / FIRST.length + n * 7) % SURNAME.length]}`;
+
+/** Staff full names (the provider records keep the first names the spec gives). */
+const STAFF_NAMES: Record<string, string> = {
+  "demo-reception": "Divya Menon", "demo-arjun": "Arjun Nair", "demo-leena": "Leena Thomas", "demo-docs": "Suresh Kumar",
+  "demo-setup": "Anil Joseph", "demo-issue": "Sneha Pillai", "demo-prep": "Mohammed Rafi", "demo-manager": "Lakshmi Narayanan",
+  "demo-analyst": "Karthik Rao",
+};
+
+/** More advisors for the demo centre, each at a desk of their own (D-0132). */
+const EXTRA_PROVIDERS = [
+  { name: "Rahul", fullName: "Rahul Verma", username: "demo-rahul", desk: "Desk 3", target: 12, start: "10:00", end: "14:00",
+    minutes: [8, 9, 10, 11, 12, 12, 12, 13, 14, 15, 17] },
+  { name: "Meera", fullName: "Meera Iyer", username: "demo-meera", desk: "Desk 4", target: 8, start: "13:00", end: "17:00",
+    minutes: [5, 6, 6, 7, 7, 8, 8, 8, 9, 9, 10, 11, 12] },
+  { name: "Imran", fullName: "Imran Shaikh", username: "demo-imran", desk: "Desk 5", target: 15, start: "14:00", end: "18:00",
+    minutes: [10, 12, 13, 14, 15, 15, 16, 18, 20] },
+];
 
 export async function seedDemo(c: Client, opts: SeedOptions = {}): Promise<SeedResult> {
   const log = opts.log ?? (() => {});
   const plan = await ensurePlan(c);
   const demo = await seedOrg(c, plan, "demo", log, (ctx) => demoSetup(c, ctx));
   const bank = await seedOrg(c, plan, "demo-bank", log, (ctx) => bankSetup(c, ctx));
-  // History resumes on every run: a day whose shifts exist is skipped.
-  const d = await c.query(`select e.id entity, l.id location from public.entities e join public.locations l on l.entity_id = e.id where e.slug = 'demo'`);
+  // The demo centre is topped up on every run: extra staff and advisors, Indian full names,
+  // history (a provider-day with served visits is skipped), onward visits, upcoming bookings.
+  const d = await c.query(
+    `select e.id entity, l.id location, u.id admin from public.entities e join public.locations l on l.entity_id = e.id
+     join public.users u on u.entity_id = e.id and u.username = 'demo' where e.slug = 'demo' order by l.created_at limit 1`);
   if (d.rows[0]) {
-    const days = await history(c, { entityId: d.rows[0].entity, locationId: d.rows[0].location, adminId: "" }, opts.historyDays ?? 30);
-    log(`demo: ${days} days of history added`);
+    const ctx = { entityId: String(d.rows[0].entity), locationId: String(d.rows[0].location), adminId: String(d.rows[0].admin) };
+    await demoExtras(c, ctx, log);
+    const days = await history(c, ctx, opts.historyDays ?? 45);
+    log(`demo: ${days} days of history added or topped up`);
+    const booked = await upcomingBookings(c, ctx, opts.bookingDays ?? 7);
+    log(`demo: ${booked} upcoming bookings added`);
   }
   // Accounts are applied on every run, so passwords added later as secrets take effect.
   for (const [slug, adminOf] of [["demo", true], ["demo-bank", false]] as const) {
@@ -227,6 +262,51 @@ async function bankSetup(c: Client, ctx: Ctx) {
   }]);
 }
 
+/**
+ * Fills out the demo centre on any run (D-0132): Indian full names for staff and for
+ * earlier visitors, three more advisors at Desks 3 to 5 with weekly shifts, a second
+ * lounge TV for those desks, and the location's named shift times. Each part checks first,
+ * so a re-run changes nothing.
+ */
+async function demoExtras(c: Client, ctx: Ctx, log: (m: string) => void) {
+  const A = ctx.adminId;
+  const L = ctx.locationId;
+  for (const [username, name] of Object.entries(STAFF_NAMES)) {
+    await c.query(`update public.users set full_name = $3 where entity_id = $1 and username = $2 and full_name is distinct from $3`, [ctx.entityId, username, name]);
+  }
+  // Visitors made by earlier runs carry a first name only; give each a surname.
+  const renamed = await c.query(
+    `update public.persons set name = name || ' ' || ($2::text[])[1 + abs(hashtext(id::text)) % array_length($2::text[], 1)]
+     where entity_id = $1 and name is not null and position(' ' in name) = 0 and identity_removed_at is null`, [ctx.entityId, SURNAME]);
+  if (renamed.rowCount) log(`demo: ${renamed.rowCount} visitors given surnames`);
+
+  const hall = (await c.query(`select id from public.halls where location_id = $1 and is_default`, [L])).rows[0].id as string;
+  const desks: string[] = [];
+  for (const p of EXTRA_PROVIDERS) {
+    const have = await c.query(`select id from public.providers where entity_id = $1 and name = $2`, [ctx.entityId, p.name]);
+    if (have.rowCount) continue;
+    const user = await staff(c, ctx, p.username, p.fullName, "provider");
+    const counter = id(await call(c, A, "save_counter", [randomUUID(), L, null, { name: p.desk, type: "service", user_ids: [user], default_hall_id: hall, call_by: "both" }]));
+    desks.push(counter);
+    const provider = id(await call(c, A, "save_provider", [randomUUID(), null, { name: p.name, target_minutes: p.target, user_id: user, location_ids: [L] }]));
+    for (let weekday = 1; weekday <= 6; weekday++) {
+      await call(c, A, "save_shift_pattern", [randomUUID(), L, null, { weekday, start: p.start, end: p.end, counter_id: counter, provider_id: provider, hall_id: hall,
+        prebook_cap: "10", prebook_block: "soft", walkin_cap: "12", walkin_block: "soft", online_cap: "4", overrun_minutes: 15 }]);
+    }
+    log(`demo: advisor ${p.name} added at ${p.desk}`);
+  }
+  if (desks.length && !(await c.query(`select 1 from public.displays where location_id = $1 and name = 'Lounge TV 2'`, [L])).rowCount) {
+    const all = (await c.query(`select id from public.counters where location_id = $1 and name = any($2) and deleted_at is null order by number`,
+      [L, EXTRA_PROVIDERS.map((p) => p.desk)])).rows.map(id);
+    await call(c, A, "save_display", [randomUUID(), L, null, { name: "Lounge TV 2", layout: "columns_per_counter", privacy: "tokens_only", counter_ids: all, voice_languages: ["en", "ml"] }]);
+  }
+  if (!(await c.query(`select 1 from public.shift_times where location_id = $1 and deleted_at is null`, [L])).rowCount) {
+    for (const [name, start, end] of [["Morning", "09:00", "13:00"], ["Late morning", "10:00", "14:00"], ["Afternoon", "13:00", "17:00"], ["Evening", "14:00", "18:00"]]) {
+      await call(c, A, "save_shift_time", [randomUUID(), L, null, { name, start, end, prebook_cap: "10", prebook_block: "soft", walkin_cap: "10", walkin_block: "soft", online_cap: "4", online_block: "soft" }]);
+    }
+  }
+}
+
 /** The demo centre's records the history needs, found by name. */
 async function historyPlan(c: Client, ctx: Ctx) {
   const one = async (sql: string, args: unknown[]) => (await c.query(sql, args)).rows[0] as Row;
@@ -234,16 +314,34 @@ async function historyPlan(c: Client, ctx: Ctx) {
   const user = (username: string) => one(`select id from public.users where username = $1`, [username]);
   const provider = (name: string) => one(`select id from public.providers where entity_id = $1 and name = $2`, [ctx.entityId, name]);
   const queueOf = (counterId: unknown) => one(`select queue_id from public.queue_counters where counter_id = $1`, [counterId]);
-  const d1 = (await counter("Desk 1")).id;
-  const d2 = (await counter("Desk 2")).id;
+  const row = async (name: string, desk: string, username: string, minutes: number[], startMin: number, mondayLate: number) => {
+    const ctr = (await counter(desk)).id;
+    return { name, provider: (await provider(name)).id, counter: ctr, queue: (await queueOf(ctr)).queue_id, user: (await user(username)).id, minutes, startMin, mondayLate };
+  };
+  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const kit = await one(
+    `select p.id, v.id version from public.pipelines p join public.pipeline_versions v on v.pipeline_id = p.id and v.version = p.current_version
+     where p.location_id = $1 and p.name = 'Kit issue' and p.deleted_at is null`, [ctx.locationId]);
+  // One query at a time: the seed shares one connection.
+  const extra = [];
+  for (const p of EXTRA_PROVIDERS) extra.push(await row(p.name, p.desk, p.username, p.minutes, toMin(p.start), 0));
   return {
     desk: (await counter("Reception")).id,
     reception: (await user("demo-reception")).id,
     hall: (await one(`select id from public.halls where location_id = $1 and is_default`, [ctx.locationId])).id,
     providers: [
-      { provider: (await provider("Arjun")).id, counter: d1, queue: (await queueOf(d1)).queue_id, user: (await user("demo-arjun")).id, minutes: ARJUN_MIN, mondayLate: 0 },
-      { provider: (await provider("Leena")).id, counter: d2, queue: (await queueOf(d2)).queue_id, user: (await user("demo-leena")).id, minutes: LEENA_MIN, mondayLate: 15 },
+      await row("Arjun", "Desk 1", "demo-arjun", ARJUN_MIN, 9 * 60, 0),
+      await row("Leena", "Desk 2", "demo-leena", LEENA_MIN, 9 * 60, 15),
+      ...extra,
     ],
+    onward: {
+      doc: (await counter("Document check")).id, docUser: (await user("demo-docs")).id,
+      setup: (await counter("Device setup")).id, setupUser: (await user("demo-setup")).id,
+      issue: (await counter("Issue desk")).id, issueUser: (await user("demo-issue")).id,
+      prep: (await counter("Preparation")).id, prepUser: (await user("demo-prep")).id,
+      pipeline: kit.id, version: kit.version,
+      tags: (await c.query(`select id from public.tags where entity_id = $1 order by name`, [ctx.entityId])).rows.map(id),
+    },
   };
 }
 
@@ -251,23 +349,32 @@ async function historyPlan(c: Client, ctx: Ctx) {
  * Closed past days, Monday to Saturday. Each provider serves one visitor per entry of
  * `minutes` back to back from the shift start (plus the Monday late start), so the
  * per-day and 30-day service medians are exactly the middle value. Every third visit is
- * a booking, the rest walk-ins (4 weeks of walk-in history for the forecasts). One
- * statement writes a provider's whole day, so the seed is quick over a remote pooler.
+ * a booking, the rest walk-ins, and some bookings are no-shows. A provider-day that
+ * already has served visits is skipped, so later runs top up new advisors and new days.
+ * Then each day gets its onward visits (touchpoints and Kit issue orders) once.
  */
 async function history(c: Client, ctx: Ctx, nDays: number): Promise<number> {
   const plan = await historyPlan(c, ctx);
   const today = (await c.query(`select private.business_date($1)::text d`, [ctx.locationId])).rows[0].d as string;
   let made = 0;
   for (let back = nDays; back >= 1; back--) {
-    const day = (await c.query(`select ($1::date - $2::int)::text d, extract(isodow from ($1::date - $2::int))::int w`, [today, back])).rows[0];
+    const day = (await c.query(
+      `select ($1::date - $2::int)::text d, extract(isodow from ($1::date - $2::int))::int w, mod(abs(($1::date - $2::int) - date '2026-01-01'), 1000)::int n`,
+      [today, back])).rows[0];
     if (day.w === 7) continue;
-    const at = (m: number) => `${day.d}T${hhmm(9 * 60 + m)}+05:30`;
     await c.query("begin");
     try {
-      let token = 0;
+      let token = Number((await c.query(
+        `select coalesce(max(token_number), 0) n from public.visits where location_id = $1 and business_date = $2 and token_series = 'main'`,
+        [ctx.locationId, day.d])).rows[0].n);
       let wrote = false;
       for (const [pi, p] of plan.providers.entries()) {
-        const shift = (await c.query(
+        const at = (m: number) => `${day.d}T${hhmm(p.startMin + m)}+05:30`;
+        const existing = (await c.query(
+          `select s.id, exists (select 1 from public.queue_entries q where q.shift_id = s.id) used from public.shifts s
+           where s.provider_id = $1 and s.business_date = $2 and s.status = 'active' order by s.starts_at limit 1`, [p.provider, day.d])).rows[0];
+        if (existing?.used) continue;
+        const shift = existing?.id ?? (await c.query(
           `insert into public.shifts (entity_id, location_id, provider_id, counter_id, queue_id, hall_id, business_date, starts_at, ends_at,
              prebook_cap, walkin_cap, online_cap)
            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 10, 10, 4)
@@ -281,15 +388,26 @@ async function history(c: Client, ctx: Ctx, nDays: number): Promise<number> {
           const start = clock;
           clock += min;
           return {
-            token, kind: i % 3 === 0 ? "booking" : "walk_in", name: NAMES[(token + back + pi) % NAMES.length],
-            phone: `+9190${String(back).padStart(3, "0")}${String(token).padStart(5, "0")}`,
+            token, kind: i % 3 === 0 ? "booking" : "walk_in", name: fullName(token * 31 + back * 7 + pi * 13),
+            phone: phoneFor(day.n, token),
             checkin: at(Math.max(0, start - 8 + (i % 3))), called: at(start), served: at(clock), secs: min * 60,
-            bracket: at(Math.floor(start / 30) * 30),
+            bracket: `${day.d}T${hhmm(p.startMin + Math.floor(start / 30) * 30)}+05:30`,
           };
         });
         await c.query(HISTORY_SQL, [ctx.entityId, ctx.locationId, day.d, shift, p.provider, p.counter, p.queue, plan.hall, plan.desk, plan.reception, p.user,
           JSON.stringify(rows), `DS-H${day.d.replace(/-/g, "")}-`]);
+        // No-shows: bookings nobody turned up for, closed by the day-end sweep.
+        const noShows = (back + pi) % 4 === 0 ? 2 : (back + pi) % 2;
+        if (noShows) {
+          const ns = Array.from({ length: noShows }, (_, k) => ({
+            ref: `DS-N${day.d.replace(/-/g, "")}-${pi}${k}`, name: fullName(back * 17 + pi * 5 + k * 3 + 11), phone: phoneFor(day.n, 99 - pi * 2 - k),
+            bracket: `${day.d}T${hhmm(p.startMin + 30 * (1 + 2 * k))}+05:30`,
+          }));
+          await c.query(NO_SHOW_SQL, [ctx.entityId, ctx.locationId, day.d, shift, p.provider, plan.desk, plan.reception, JSON.stringify(ns)]);
+        }
       }
+      if (token > 90) throw new Error(`too many visits on ${day.d} for the synthetic phone range`);
+      if (await onwardDay(c, ctx, plan, day.d)) wrote = true;
       if (wrote) {
         await c.query(`select private.build_report_day($1, $2::date)`, [ctx.locationId, day.d]);
         made++;
@@ -302,6 +420,145 @@ async function history(c: Client, ctx: Ctx, nDays: number): Promise<number> {
   }
   return made;
 }
+
+/** Synthetic mobiles: +91 90000 then the day (3 digits) and a number (2 digits). Earlier runs used +91 90 then 001 to 060. */
+const phoneFor = (dayNo: number, n: number) => `+9190000${String(dayNo).padStart(3, "0")}${String(n).padStart(2, "0")}`;
+
+/**
+ * Onward visits for one closed day, once: after their service about a third of visitors stop
+ * at Document check, some at Device setup, and about a fifth are sent to Kit issue, which
+ * goes Ready and is mostly collected. Checkout moves to after the last stop, and a few
+ * visits carry a tag. Choices come from a hash of the visit id, so they are fixed.
+ */
+async function onwardDay(c: Client, ctx: Ctx, plan: Awaited<ReturnType<typeof historyPlan>>, day: string): Promise<boolean> {
+  const o = plan.onward;
+  const done = await c.query(
+    `select 1 from public.events where entity_id = $1 and location_id = $2 and kind in ('touch.tapped', 'order.created') and data ->> 'business_date' = $3 limit 1`,
+    [ctx.entityId, ctx.locationId, day]);
+  if (done.rowCount) return false;
+  const r = await c.query(ONWARD_SQL, [ctx.entityId, ctx.locationId, day, o.doc, o.setup, o.issue, o.prep, o.pipeline, o.version,
+    o.docUser, o.setupUser, o.issueUser, o.prepUser]);
+  if (!Number(r.rows[0]?.n)) return false;
+  await c.query(
+    `update public.visits v set checked_out_at = x.last + interval '2 minutes', last_activity_at = x.last + interval '2 minutes'
+     from (select e.visit_id, max(e.occurred_at) last from public.events e
+           where e.entity_id = $1 and e.location_id = $2 and e.data ->> 'business_date' = $3 and e.kind like any (array['touch.%', 'order.%']) group by e.visit_id) x
+     where v.id = x.visit_id and v.checked_out_at < x.last`, [ctx.entityId, ctx.locationId, day]);
+  if (o.tags.length) {
+    await c.query(
+      `insert into public.visit_tags (entity_id, visit_id, tag_id)
+       select $1, v.id, ($4::uuid[])[1 + abs(hashtext(v.id::text || 'tag')) % array_length($4::uuid[], 1)]
+       from public.visits v where v.location_id = $2 and v.business_date = $3::date and abs(hashtext(v.id::text || 'tagged')) % 100 < 9
+       on conflict do nothing`, [ctx.entityId, ctx.locationId, day, o.tags]);
+  }
+  return true;
+}
+
+/**
+ * Upcoming bookings at the desk, through the same booking function the screens call, for
+ * returning visitors: today (only times the same-day buffer allows) and the next days, up to
+ * a few per shift. Shifts already that full are left alone, so a re-run tops up.
+ */
+async function upcomingBookings(c: Client, ctx: Ctx, nDays: number): Promise<number> {
+  const plan = await historyPlan(c, ctx);
+  const persons = (await c.query(
+    `select id from public.persons where entity_id = $1 and identity_removed_at is null and position(' ' in name) > 0 order by md5(id::text) limit 600`,
+    [ctx.entityId])).rows.map(id);
+  if (!persons.length) return 0;
+  const shifts = (await c.query(
+    `select s.id, s.starts_at, s.ends_at, s.business_date::text d, coalesce(s.prebook_cap, 10) cap,
+       (select count(*) from public.bookings b where b.shift_id = s.id and b.status = 'booked')::int booked
+     from public.shifts s where s.location_id = $1 and s.status = 'active'
+       and s.business_date between private.business_date($1) and private.business_date($1) + ($2::int - 1)
+     order by s.business_date, s.starts_at`, [ctx.locationId, nDays])).rows;
+  let made = 0;
+  let pick = 0;
+  for (const [si, s] of shifts.entries()) {
+    const want = Math.min(Number(s.cap) - 1, 4 + (si % 4));
+    const slots = Math.floor((new Date(s.ends_at).getTime() - new Date(s.starts_at).getTime()) / 1_800_000);
+    for (let i = Number(s.booked); i < want; i++) {
+      const bracket = new Date(new Date(s.starts_at).getTime() + ((i * 3 + si) % slots) * 1_800_000);
+      if (bracket.getTime() < Date.now() + 45 * 60_000) continue;
+      try {
+        await call(c, String(plan.reception), "book", [randomUUID(), {
+          person_id: persons[pick++ % persons.length], shift_id: s.id, bracket_start: bracket.toISOString(), source_counter_id: plan.desk,
+        }]);
+        made++;
+      } catch {
+        // A cap or a same-day limit refuses it: the desk would book another time; the seed moves on.
+      }
+    }
+  }
+  return made;
+}
+
+// $1 entity, $2 location, $3 day, $4 shift, $5 provider, $6 desk, $7 reception, $8 rows
+const NO_SHOW_SQL = `
+with r as (
+  select x.*, gen_random_uuid() contact, gen_random_uuid() person
+  from jsonb_to_recordset($8::jsonb) x(ref text, name text, phone text, bracket timestamptz)
+), c as (
+  insert into public.contacts (id, entity_id, phone_e164) select contact, $1, phone from r
+), p as (
+  insert into public.persons (id, entity_id, contact_id, name) select person, $1, contact, name from r
+)
+insert into public.bookings (entity_id, location_id, person_id, shift_id, provider_id, business_date, bracket_start, reference, ref_year,
+  source_kind, source_counter_id, source_user_id, status, outcome, created_at)
+select $1, $2, person, $4, $5, $3::date, bracket, ref, extract(year from $3::date)::int, 'counter', $6, $7, 'closed', 'no_show', bracket - interval '2 days'
+from r`;
+
+// $1 entity, $2 location, $3 day, $4 Document check, $5 Device setup, $6 Issue desk, $7 Preparation, $8 pipeline, $9 version,
+// $10..$13 the users at those counters. Returns how many onward events it wrote.
+const ONWARD_SQL = `
+with s as (
+  select distinct on (e.visit_id) e.visit_id visit, e.occurred_at at, (e.data ->> 'provider_id')::uuid prov
+  from public.events e
+  where e.entity_id = $1 and e.location_id = $2 and e.kind = 'queue.served' and e.data ->> 'business_date' = $3
+  order by e.visit_id, e.occurred_at desc
+), h as (
+  select s.*, abs(hashtext(visit::text || 'doc')) % 100 hd, abs(hashtext(visit::text || 'dev')) % 100 hv, abs(hashtext(visit::text || 'kit')) % 100 hk
+  from s
+), taps as (
+  select gen_random_uuid() cid, visit, prov, $4::uuid counter, $10::uuid actor, at + make_interval(mins => 2 + hd % 5) tat from h where hd < 35
+  union all
+  select gen_random_uuid(), visit, prov, $5::uuid, $11::uuid, at + make_interval(mins => 9 + hv % 7) from h where hv < 18
+), stages as (
+  select position, name from public.pipeline_stages where pipeline_version_id = $9::uuid
+), o as (
+  select gen_random_uuid() id, gen_random_uuid() cid, visit, prov, hk,
+    at + make_interval(mins => 4 + hk % 6) opened,
+    at + make_interval(mins => 4 + hk % 6 + 14 + (hk * 7) % 26) ready,
+    case when hk % 10 = 0 then null else at + make_interval(mins => 4 + hk % 6 + 14 + (hk * 7) % 26 + 2 + hk % 9) end collected
+  from h where hk < 22
+), oi as (
+  insert into public.pipeline_orders (id, entity_id, location_id, pipeline_id, pipeline_version_id, visit_id, entry_counter_id, stage_position, status,
+    opened_at, stage_entered_at, started_at, ready_at, collected_at, closed_at, created_at)
+  select id, $1, $2, $8, $9, visit, $6, (select max(position) from stages), case when collected is null then 'closed' else 'collected' end,
+    opened, ready, opened + (ready - opened) / greatest(1, (select max(position) - 1 from stages)), ready, collected,
+    coalesce(collected, ready + interval '1 hour'), opened
+  from o
+), ev as (
+  select t.tat at, t.cid, 'touch.tapped' kind, t.actor, t.counter, t.visit, null::uuid ord,
+    jsonb_build_object('group', t.cid, 'credited_provider_id', t.prov) data
+  from taps t
+  union all
+  select o.opened, o.cid, 'order.created', $12::uuid, $6::uuid, o.visit, o.id,
+    jsonb_build_object('group', o.cid, 'pipeline_id', $8::uuid, 'stage', 1, 'stage_name', (select name from stages where position = 1))
+  from o
+  union all
+  select o.opened + (o.ready - o.opened) * (st.position - 1) / greatest(1, (select max(position) - 1 from stages)), gen_random_uuid(),
+    case when st.position = (select max(position) from stages) then 'order.ready' else 'order.stage_advanced' end, $13::uuid, $7::uuid, o.visit, o.id,
+    jsonb_build_object('stage', st.position, 'stage_name', st.name,
+      'stage_seconds', extract(epoch from (o.ready - o.opened) / greatest(1, (select max(position) - 1 from stages)))::int)
+  from o join stages st on st.position > 1
+  union all
+  select o.collected, gen_random_uuid(), 'order.collected', $12::uuid, $6::uuid, o.visit, o.id, '{}'::jsonb from o where o.collected is not null
+), w as (
+  insert into public.events (entity_id, location_id, occurred_at, client_event_id, kind, actor_user_id, counter_id, visit_id, pipeline_order_id, data)
+  select $1, $2, at, cid, kind, actor, counter, visit, ord, data || jsonb_build_object('business_date', $3::text) from ev
+  returning 1
+)
+select count(*)::int n from w`;
 
 // $1 entity, $2 location, $3 day, $4 shift, $5 provider, $6 counter, $7 queue, $8 hall, $9 desk, $10 reception, $11 provider user, $12 rows, $13 ref prefix
 const HISTORY_SQL = `
