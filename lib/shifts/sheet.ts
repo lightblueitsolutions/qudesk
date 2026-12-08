@@ -11,7 +11,7 @@ export const SHEET_COLUMNS = [
 export type SheetColumn = (typeof SHEET_COLUMNS)[number];
 export type SheetRecord = Partial<Record<SheetColumn, string>>;
 
-const REQUIRED: SheetColumn[] = ["date", "start", "end", "counter", "provider"];
+export const SHEET_REQUIRED: SheetColumn[] = ["date", "start", "end", "counter", "provider"];
 
 export type ParseResult = { ok: true; rows: SheetRecord[] } | { ok: false; problem: "empty" | "missing_columns" | "too_many_rows"; columns?: string[] };
 
@@ -43,7 +43,7 @@ export function parseShiftSheet(table: unknown[][], maxRows = 2000): ParseResult
   const nonEmpty = table.filter((r) => r.some((c) => c !== null && c !== undefined && String(c).trim() !== ""));
   if (nonEmpty.length < 2) return { ok: false, problem: "empty" };
   const header = nonEmpty[0]!.map(normaliseHeader);
-  const missing = REQUIRED.filter((c) => !header.includes(c));
+  const missing = SHEET_REQUIRED.filter((c) => !header.includes(c));
   if (missing.length) return { ok: false, problem: "missing_columns", columns: missing };
   const body = nonEmpty.slice(1);
   if (body.length > maxRows) return { ok: false, problem: "too_many_rows" };
@@ -79,4 +79,33 @@ export function parseCsv(text: string): string[][] {
   }
   if (field !== "" || row.length) { row.push(field); out.push(row); }
   return out;
+}
+
+/**
+ * A filled-in sample of the weekly sheet (D-0131), built from the location's own service
+ * counters and providers so it uploads as it is: two shifts a day for the first two days,
+ * one with every optional column filled in and one with only the required ones.
+ */
+export function sampleShiftSheet(firstDate: string, counters: string[], providers: string[]): string[][] {
+  const day = (n: number) => {
+    const d = new Date(`${firstDate}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+  const counter = (i: number) => counters[i % Math.max(counters.length, 1)] ?? "";
+  const provider = (i: number) => providers[i % Math.max(providers.length, 1)] ?? "";
+  const row = (r: Partial<Record<SheetColumn, string>>) => SHEET_COLUMNS.map((c) => r[c] ?? "");
+  return [
+    [...SHEET_COLUMNS],
+    row({ date: day(0), start: "09:00", end: "13:00", counter: counter(0), provider: provider(0), prebook_cap: "20", prebook_block: "hard", walkin_cap: "10", walkin_block: "soft", online_cap: "5", overrun_minutes: "15" }),
+    row({ date: day(0), start: "14:00", end: "18:00", counter: counter(1), provider: provider(1) }),
+    row({ date: day(1), start: "09:00", end: "13:00", counter: counter(0), provider: provider(0), prebook_cap: "20", prebook_block: "soft" }),
+    row({ date: day(1), start: "14:00", end: "18:00", counter: counter(1), provider: provider(1) }),
+  ];
+}
+
+/** RFC 4180 CSV text for a table; the inverse of parseCsv. */
+export function toCsv(table: string[][]): string {
+  const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return table.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }

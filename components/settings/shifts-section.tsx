@@ -4,7 +4,7 @@ import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { ERROR_MESSAGES } from "@/lib/server/errors";
 import { listClosedDates, listCounters, listHalls, listPatterns, listProviders, listShifts, type PatternRow, type ShiftRow } from "@/lib/server/setup-queries";
-import { SHEET_COLUMNS } from "@/lib/shifts/sheet";
+import { sampleShiftSheet } from "@/lib/shifts/sheet";
 import { Field, TextInput } from "@/components/ui/field";
 import { Table, Td } from "@/components/ui/panel";
 import { EmptyNote, OptionalCard, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
@@ -108,7 +108,7 @@ export async function ShiftsSection({ ctx, week }: { ctx: ShellContext; week: st
       actions={canEdit && !noSetup ? (
         <>
           <CopyLastWeek locationId={loc.id} week={monday} labels={{ button: "Copy last week" }} />
-          <UploadShifts locationId={loc.id} messages={messages} columns={SHEET_COLUMNS.join(", ")} />
+          <UploadShifts locationId={loc.id} messages={messages} sample={sampleShiftSheet(monday, service.map((c) => c.name), here.map((x) => x.name))} />
           <a href="#patterns" className="qd-btn qd-btn--secondary">Patterns</a>
           <RecordSheet title={t("Add {shift}")} triggerLabel={t("Add {shift}")} triggerClass="qd-btn qd-btn--primary" locationId={loc.id} save={saveShift}>{shiftFields()}</RecordSheet>
         </>

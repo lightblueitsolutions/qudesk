@@ -48,7 +48,7 @@ export function TopBar({ ctx, crumb, title, actions }: TopBarProps) {
             canWalkIn={can("visits.walk_in")}
           />
         ) : null}
-        {loc ? <LocationPicker organisationName={ctx.organisation.name} current={loc} locations={ctx.locations} label={ctx.labels.location.singular} /> : null}
+        {loc ? <LocationPicker current={loc} locations={ctx.locations} label={ctx.labels.location.singular} /> : null}
         <span className="hidden tablet:inline-flex"><LiveStatus /></span>
         <span className="hidden tablet:inline-flex"><RefreshButton /></span>
         <ThemeToggle initial={ctx.theme} />

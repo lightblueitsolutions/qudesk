@@ -54,3 +54,28 @@
   --font-sans: var(--font-public-sans), "Public Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
   --font-display: var(--font-manrope), "Manrope", var(--font-public-sans), system-ui, sans-serif;
 }
+
+/*
+ * bundle.css sets `.qd-input, .qd-select { width: 100% }` outside any layer, so it beats
+ * Tailwind's width utilities (D-0116, D-0131). Without these, a country-code box marked w-20
+ * filled the row and squeezed the number box beside it to a sliver.
+ */
+.qd-input.w-12, .qd-select.w-12 { width: calc(var(--spacing) * 12); }
+.qd-input.w-16, .qd-select.w-16 { width: calc(var(--spacing) * 16); }
+.qd-input.w-20, .qd-select.w-20 { width: calc(var(--spacing) * 20); }
+.qd-input.w-24, .qd-select.w-24 { width: calc(var(--spacing) * 24); }
+.qd-input.w-28, .qd-select.w-28 { width: calc(var(--spacing) * 28); }
+.qd-input.w-32, .qd-select.w-32 { width: calc(var(--spacing) * 32); }
+.qd-input.w-36, .qd-select.w-36 { width: calc(var(--spacing) * 36); }
+.qd-input.w-40, .qd-select.w-40 { width: calc(var(--spacing) * 40); }
+.qd-input.w-44, .qd-select.w-44 { width: calc(var(--spacing) * 44); }
+.qd-input.w-48, .qd-select.w-48 { width: calc(var(--spacing) * 48); }
+.qd-input.w-56, .qd-select.w-56 { width: calc(var(--spacing) * 56); }
+.qd-input.w-64, .qd-select.w-64 { width: calc(var(--spacing) * 64); }
+
+/*
+ * Title of a bordered settings group. A floated legend is not drawn on the fieldset's border,
+ * so the title sits inside the box like a card heading instead of cutting through its top line
+ * (D-0131). It spans the whole row when the fieldset is a grid.
+ */
+.qd-group-title { float: left; grid-column: 1 / -1; width: 100%; padding: 0; margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }

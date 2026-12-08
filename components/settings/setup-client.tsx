@@ -8,6 +8,7 @@ import {
 } from "@/app/actions/setup";
 import { FormStatus } from "@/components/ui/form-status";
 import { SideSheet } from "@/components/ui/side-sheet";
+import { SHEET_REQUIRED, toCsv } from "@/lib/shifts/sheet";
 
 /** Pair a waiting TV by its 6-digit code, or unpair it (revokes its secret at once). */
 export function PairDisplay({ id, paired, name }: { id: string; paired: boolean; name: string }) {
@@ -85,7 +86,11 @@ export function CopyLastWeek({ locationId, week, labels }: { locationId: string;
 }
 
 /** Upload sheet (ux-spec §10.15): drop area, then Row · Column · Problem; nothing saved while any row fails. */
-export function UploadShifts({ locationId, messages, columns }: { locationId: string; messages: Record<string, string>; columns: string }) {
+/**
+ * Upload the weekly sheet (03 §1.7). The sheet opens on a filled-in sample built from this
+ * {location}'s own names (D-0131), shown as a table and downloadable as a CSV to fill in.
+ */
+export function UploadShifts({ locationId, messages, sample }: { locationId: string; messages: Record<string, string>; sample: string[][] }) {
   const [open, setOpen] = useState(false);
   const [cid, setCid] = useState("");
   const [state, action, pending] = useActionState(async (s: UploadState, f: FormData) => {
@@ -104,7 +109,37 @@ export function UploadShifts({ locationId, messages, columns }: { locationId: st
             <span>Drop the weekly sheet here or choose a file</span>
             <input type="file" name="file" accept=".xlsx,.csv" required className="text-caption" />
           </label>
-          <p className="text-caption text-ink-3">Columns: <span className="figures">{columns}</span>. Block columns take hard or soft. Every row is checked first; if any is wrong, nothing is saved.</p>
+          <section className="flex flex-col gap-2" data-testid="sheet-sample">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-table font-semibold text-ink">Sample sheet</h3>
+              <a className="qd-btn qd-btn--secondary qd-btn--sm" download="weekly-sheet-sample.csv" data-testid="sheet-sample-download"
+                href={`data:text/csv;charset=utf-8,${encodeURIComponent(toCsv(sample))}`}>Download sample (.csv)</a>
+            </div>
+            <div className="max-w-full overflow-x-auto rounded-panel border border-line">
+              <table className="border-collapse text-caption">
+                <thead>
+                  <tr className="bg-sunken text-left">
+                    {sample[0]!.map((h) => (
+                      <th key={h} className="h-8 whitespace-nowrap border-b border-line px-2 font-semibold text-ink-2">
+                        {h}{(SHEET_REQUIRED as string[]).includes(h) ? <span className="text-bad" aria-label="required"> *</span> : null}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {sample.slice(1).map((r, i) => (
+                    <tr key={i} className="border-b border-line last:border-b-0">
+                      {r.map((c, j) => <td key={j} className="figures h-8 whitespace-nowrap px-2 text-ink">{c}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-caption text-ink-3">
+              The first row holds the column names, in any sequence; columns marked * are needed on every row. Dates as 2026-12-14 or 14/12/2026, times as 09:00 in 24 hours.
+              The names must match the ones set up here. Limits are numbers; block columns take hard or soft; leave a cell empty for none. Every row is checked first; if any is wrong, nothing is saved.
+            </p>
+          </section>
           <div className="flex items-center gap-3">
             <button type="submit" className="qd-btn qd-btn--primary" disabled={pending}>Check and save</button>
             {state.ok ? <span className="text-small text-ok" role="status">Saved {state.saved} rows.</span> : <FormStatus state={state} />}

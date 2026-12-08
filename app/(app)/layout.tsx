@@ -32,8 +32,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         entries={entries}
         workspaces={workspaces}
         homeHref="/today"
-        // D-0129: the organisation name shows only in the top-bar selector; here, the location's short name.
-        subtitle={ctx.currentLocation?.shortName ?? ""}
+        // D-0131: the organisation's name sits under the logo; the top bar holds only the location selector.
+        subtitle={ctx.organisation.name}
         settings={
           settingsOpen
             ? { href: firstSection ? `/settings/${firstSection.id}` : "/settings", label: "Settings", icon: "settings", segment: "settings" }

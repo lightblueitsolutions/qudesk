@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCsv, parseShiftSheet } from "./sheet";
+import { parseCsv, parseShiftSheet, sampleShiftSheet, toCsv } from "./sheet";
 
 describe("parseCsv", () => {
   it("handles quotes, escaped quotes and CRLF", () => {
@@ -28,5 +28,24 @@ describe("parseShiftSheet", () => {
 
   it("refuses an empty sheet", () => {
     expect(parseShiftSheet([header])).toEqual({ ok: false, problem: "empty" });
+  });
+});
+
+describe("sampleShiftSheet", () => {
+  it("builds a sheet that parses back with every required column and the location's names", () => {
+    const table = sampleShiftSheet("2026-12-14", ["Desk 1", "Desk, 2"], ["Arjun", "Leena"]);
+    const back = parseShiftSheet(parseCsv(toCsv(table)));
+    expect(back.ok).toBe(true);
+    if (!back.ok) return;
+    expect(back.rows).toHaveLength(4);
+    expect(back.rows[0]).toMatchObject({ date: "2026-12-14", start: "09:00", end: "13:00", counter: "Desk 1", provider: "Arjun", prebook_block: "hard" });
+    expect(back.rows[1]).toMatchObject({ counter: "Desk, 2", provider: "Leena", prebook_cap: "" });
+    expect(back.rows[2]!.date).toBe("2026-12-15");
+  });
+
+  it("repeats the one counter and provider a location has", () => {
+    const table = sampleShiftSheet("2026-12-31", ["Desk 1"], ["Arjun"]);
+    expect(table.slice(1).every((r) => r[3] === "Desk 1" && r[4] === "Arjun")).toBe(true);
+    expect(table[3]![0]).toBe("2027-01-01");
   });
 });
