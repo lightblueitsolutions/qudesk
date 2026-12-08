@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { DEVICE_COOKIE, IDLE_COOKIE, IDLE_LIMIT_SECONDS, PENDING_COOKIE, PENDING_TTL_SECONDS, secureCookie } from "@/lib/auth/cookies";
 import { readPayload, sign, signPayload } from "@/lib/auth/signed";
+import { PASSWORD_RULE_TEXT, PasswordRule } from "@/lib/validation/password";
 import { serverRpcSecret, supabaseAnon, supabaseServer } from "@/lib/supabase/server";
 
 /**
@@ -146,14 +147,12 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
   redirect("/");
 }
 
-const PasswordRule = z.string().min(8).max(128).regex(/[A-Za-z]/).regex(/[0-9]/);
-
 export interface PasswordState { error?: string }
 
 /** Sets a new password (first sign-in, forced reset, or by choice). */
 export async function setPassword(_: PasswordState, form: FormData): Promise<PasswordState> {
   const pw = PasswordRule.safeParse(form.get("password"));
-  if (!pw.success) return { error: "Use 8 to 128 characters with at least one letter and one digit." };
+  if (!pw.success) return { error: PASSWORD_RULE_TEXT };
   if (form.get("password") !== form.get("confirm")) return { error: "The two entries do not match." };
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.updateUser({ password: pw.data });

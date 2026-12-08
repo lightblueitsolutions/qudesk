@@ -1,6 +1,7 @@
 import "server-only";
 
 import { timingSafeEqual } from "node:crypto";
+import { after } from "next/server";
 
 /** Job routes accept only `Authorization: Bearer <CRON_SECRET>`. */
 export function isJobRequest(request: Request): boolean {
@@ -22,7 +23,14 @@ export function kickJob(path: string): void {
   const headers: Record<string, string> = { authorization: `Bearer ${secret}` };
   const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
   if (bypass) headers["x-vercel-protection-bypass"] = bypass;
-  void fetch(new URL(path, base), { method: "POST", headers, cache: "no-store" }).catch(() => undefined);
+  const send = () => fetch(new URL(path, base), { method: "POST", headers, cache: "no-store" }).then(() => undefined, () => undefined);
+  // after() keeps the request alive until the kick is sent; a bare fetch could be cut off
+  // when a serverless function returns (D-0135). Outside a request, send it directly.
+  try {
+    after(send);
+  } catch {
+    void send();
+  }
 }
 
 let lastOutboxKick = 0;

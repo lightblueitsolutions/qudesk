@@ -2,7 +2,8 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { Globe, House, KeyRound, MapPin, ShieldCheck, TriangleAlert } from "lucide-react";
-import { forceResetAction, saveUserAction, setUserStatusAction, type ActionState } from "@/app/actions/admin";
+import { forceResetAction, saveUserAction, setUserPasswordAction, setUserStatusAction, type ActionState } from "@/app/actions/admin";
+import { PasswordFields } from "@/components/settings/password-fields";
 import { Field, TextInput } from "@/components/ui/field";
 import { FormStatus } from "@/components/ui/form-status";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -62,6 +63,12 @@ export function UserSheet(p: Props) {
   }, {} as ActionState);
   const [statusState, statusAction] = useActionState(setUserStatusAction, {} as ActionState);
   const [resetState, resetAction] = useActionState(forceResetAction, {} as ActionState);
+  const [pwOpen, setPwOpen] = useState(false);
+  const [pwState, pwAction, pwPending] = useActionState(async (prev: ActionState, f: FormData) => {
+    const r = await setUserPasswordAction(prev, f);
+    if (r.ok) { setPwOpen(false); setCids((c) => ({ ...c, password: newCid() })); }
+    return r;
+  }, {} as ActionState);
 
   const role = p.roles.find((r) => r.id === roleId) ?? null;
   const everywhere = !!role && (role.tier === 1 || role.scope === "all");
@@ -86,7 +93,8 @@ export function UserSheet(p: Props) {
       <button
         type="button" className={p.triggerClass}
         onClick={() => {
-          setCids({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid() });
+          setCids({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid() });
+          setPwOpen(false);
           setRoleId(u?.role_id ?? ""); setLocIds(u ? u.location_ids : p.locations.length === 1 ? [p.locations[0]!.id] : []);
           setLanding(u?.landing_page ?? ""); setTab("details"); setOpen(true);
         }}
@@ -147,6 +155,13 @@ export function UserSheet(p: Props) {
                 </label>
               ))}
             </fieldset>
+            {!u ? (
+              <fieldset className="flex flex-col gap-2 border-t border-line pt-4">
+                <legend className="sr-only">Sign-in password</legend>
+                <h3 className="flex items-center gap-2 text-h3 font-semibold"><KeyRound size={16} aria-hidden className="text-ink-3" />Sign-in password</h3>
+                <PasswordFields optional error={state.field === "password" ? state.error : undefined} />
+              </fieldset>
+            ) : null}
           </div>
 
           <div hidden={tab !== "access"} className="flex flex-col gap-4">
@@ -251,8 +266,23 @@ export function UserSheet(p: Props) {
                   <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm">Require a new password</button>
                 </form>
               ) : null}
+              {p.canEdit && !pwOpen ? (
+                <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setPwOpen(true)}>Set a password</button>
+              ) : null}
             </div>
-            <FormStatus state={statusState.error || statusState.ok ? statusState : resetState} />
+            {p.canEdit && pwOpen ? (
+              <form action={pwAction} className="flex flex-col gap-3 rounded-panel border border-line p-4">
+                <input type="hidden" name="cid" value={cids.password ?? ""} />
+                <input type="hidden" name="id" value={u.id} />
+                <PasswordFields error={pwState.field === "password" ? pwState.error : undefined} />
+                <p className="qd-help">Saving signs them out everywhere else.</p>
+                <div className="flex gap-2">
+                  <button type="submit" className="qd-btn qd-btn--primary qd-btn--sm" disabled={pwPending}>Save password</button>
+                  <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setPwOpen(false)}>Cancel</button>
+                </div>
+              </form>
+            ) : null}
+            <FormStatus state={pwState.error || pwState.ok ? pwState : statusState.error || statusState.ok ? statusState : resetState} savedText={pwState.ok ? "Password saved." : undefined} />
           </div>
         ) : null}
       </SideSheet>
