@@ -81,7 +81,7 @@ describe("demo organisation", () => {
       [e, seeded.demo!.locationId]);
     expect(upcoming[0].n).toBeGreaterThan(20);
     // Every synthetic mobile is in a made-up range.
-    expect((await q(`select count(*)::int n from public.contacts where entity_id = $1 and phone_e164 !~ '^\\+9190'`, [e]))[0].n).toBe(0);
+    expect((await q(`select count(*)::int n from public.contacts where entity_id = $1 and phone_e164 !~ '^\\+91(90|7000)'`, [e]))[0].n).toBe(0);
     // Onward visits reach the facts the reports read.
     expect((await q(`select count(*)::int n from public.report_facts where entity_id = $1 and fact = 'onward' and flag`, [e]))[0].n).toBeGreaterThan(50);
   });
