@@ -7,6 +7,7 @@ import { buildTenantMenu, canOpenSettings } from "@/lib/nav/menu";
 import { canSee, settingsSections } from "@/lib/nav/settings";
 import { buildWorkspaces, type WorkspaceRow } from "@/lib/nav/workspaces";
 import { rpc } from "@/lib/server/rpc";
+import { deskHallLinks } from "@/lib/server/counters";
 
 /** Signed-in shell (ux-spec §3.1): sidebar plus the page column, as a full-height grid. */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
@@ -18,8 +19,14 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const ctx = shell.ctx;
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
-  const ws = ctx.currentLocation ? await rpc<WorkspaceRow[]>("my_workspaces", { p_location_id: ctx.currentLocation.id }) : null;
-  const workspaces = ws?.ok ? buildWorkspaces(ws.data ?? [], t) : [];
+  const [ws, links] = ctx.currentLocation
+    ? await Promise.all([rpc<WorkspaceRow[]>("my_workspaces", { p_location_id: ctx.currentLocation.id }), deskHallLinks()])
+    : [null, []];
+  // A waiting area run from a front desk the user works opens as a tab on that desk (D-0139), not as its own entry.
+  const rows = ws?.ok ? ws.data ?? [] : [];
+  const myDesks = new Set(rows.filter((r) => r.kind === "counter" && r.type === "front_desk").map((r) => r.id));
+  const viaDesk = new Set(links.filter((l) => myDesks.has(l.counter_id)).map((l) => l.hall_id));
+  const workspaces = buildWorkspaces(rows.filter((r) => !(r.kind === "hall" && viaDesk.has(r.id))), t);
   const entries = buildTenantMenu({ t, can, locationCount: ctx.locations.length, isSuperAdmin: ctx.user.isSuperAdmin, hasWorkspaces: workspaces.length > 0 });
   const settingsOpen = canOpenSettings(ctx.permissions, ctx.user.isSuperAdmin);
   // Link straight to the first section the user may open, so a click is one round trip, not a redirect and a second one.

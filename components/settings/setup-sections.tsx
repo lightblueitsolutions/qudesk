@@ -3,7 +3,7 @@ import type { ShellContext } from "@/lib/context/types";
 import { createT, type T } from "@/lib/labels/format";
 import { listLocations, storedSettings } from "@/lib/server/queries";
 import {
-  counterStaff, listBookingLinks, listCounters, listDisplays, listVoiceClips, listHalls, listPipelines, listProviders, listTags, locationUsers, userHalls,
+  counterHalls, counterStaff, listBookingLinks, listCounters, listDisplays, listVoiceClips, listHalls, listPipelines, listProviders, listTags, locationUsers, userHalls,
 } from "@/lib/server/setup-queries";
 import { supabaseServer } from "@/lib/supabase/server";
 import { Field, TextInput } from "@/components/ui/field";
@@ -90,7 +90,7 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
   const loc = ctx.currentLocation;
   if (!loc) return <NoLocation ctx={ctx} />;
   const t = createT(ctx.labels);
-  const [halls, counters, staff, users, displays] = await Promise.all([listHalls(loc.id), listCounters(loc.id), counterStaff(), locationUsers(loc.id), listDisplays(loc.id)]);
+  const [halls, counters, staff, users, displays, deskHalls] = await Promise.all([listHalls(loc.id), listCounters(loc.id), counterStaff(), locationUsers(loc.id), listDisplays(loc.id), counterHalls()]);
   const hallOpts = halls.map((h) => ({ id: h.id, label: h.name ?? t.word("hall") }));
   const userOpts = users.map((u) => ({ id: u.id, label: u.full_name }));
   const userName = new Map(users.map((u) => [u.id, u.full_name]));
@@ -112,7 +112,12 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
           <Select name="call_by" options={Object.entries(CALL_BY).map(([id, label]) => ({ id, label }))} value={c?.call_by ?? "both"} />
         </Field>
       ) : null}
-      <Field label="Who may work here" help={t("None ticked means everyone at this {location}.")}>
+      {!c || c.type === "front_desk" ? (
+        <Field label={t("{Hall_plural} this desk runs")} help={t("For a {counter_type.front_desk}: whoever works here is the {queue_operator} for these, with a tab for each on the desk.")}>
+          <CheckList name="desk_hall_ids" options={hallOpts} checked={c ? deskHalls.get(c.id) ?? [] : []} empty={t("No {hall_plural} yet.")} />
+        </Field>
+      ) : null}
+      <Field label="Who may work here" help={t("None on means everyone at this {location}.")}>
         <CheckList name="user_ids" options={userOpts} checked={c ? staff.get(c.id) ?? [] : []} empty={t("No {user_plural} at this {location} yet.")} />
       </Field>
     </>
@@ -130,7 +135,9 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
               <Td>
                 <Primary sub={<>{typeWord(t, c.type)} · <span className="figures">#{c.number}</span>{c.type === "service" ? <> · {t("Calls: {who}", { who: CALL_BY[c.call_by as keyof typeof CALL_BY] })}</> : null}</>}>{c.name}</Primary>
               </Td>
-              <Td className="text-ink-2">{hallOpts.find((h) => h.id === c.default_hall_id)?.label ?? "—"}</Td>
+              <Td className="text-ink-2">{c.type === "front_desk" && (deskHalls.get(c.id) ?? []).length
+                ? (deskHalls.get(c.id) ?? []).map((h) => hallOpts.find((x) => x.id === h)?.label).filter(Boolean).join(", ")
+                : hallOpts.find((h) => h.id === c.default_hall_id)?.label ?? "—"}</Td>
               <Td className="text-ink-2">{people.length ? people.map((u) => userName.get(u)).filter(Boolean).join(", ") : "Everyone"}</Td>
               <Td className="text-ink-2">{tv?.name ?? "—"}</Td>
               <Td><RowActions><RecordSheet title={c.name} triggerLabel="Edit" id={c.id} locationId={loc.id} save={save} remove={remove}>{fields(c)}</RecordSheet></RowActions></Td>

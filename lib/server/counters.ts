@@ -19,3 +19,20 @@ export async function chosenCounter(locationId: string, list: MyCounter[]): Prom
   if (loc !== locationId) return null;
   return list.find((c) => c.id === id) ?? null;
 }
+
+/** The waiting areas a front desk runs (D-0139), in the location, by name. */
+export async function deskHalls(counterId: string, locationId: string): Promise<{ id: string; name: string | null }[]> {
+  const db = await supabaseServer();
+  const { data: links } = await db.from("counter_halls").select("hall_id").eq("counter_id", counterId).limit(100);
+  const ids = ((links ?? []) as { hall_id: string }[]).map((l) => l.hall_id);
+  if (!ids.length) return [];
+  const { data } = await db.from("halls").select("id, name").in("id", ids).eq("location_id", locationId).is("deleted_at", null).order("name").limit(100);
+  return (data ?? []) as { id: string; name: string | null }[];
+}
+
+/** Every front desk to waiting area link the user can read (their organisation). */
+export async function deskHallLinks(): Promise<{ counter_id: string; hall_id: string }[]> {
+  const db = await supabaseServer();
+  const { data } = await db.from("counter_halls").select("counter_id, hall_id").limit(5000);
+  return (data ?? []) as { counter_id: string; hall_id: string }[];
+}
