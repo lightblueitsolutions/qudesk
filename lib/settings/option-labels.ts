@@ -14,7 +14,7 @@ export function settingOptionLabels(key: string, t: T): Record<string, string> {
     case "notifications.channels":
       return { email: "Email", push: "Push on this device", sms: "SMS", whatsapp: "WhatsApp" };
     case "booking.reference_format":
-      return { MMDD: "Month and day (1208)", DDMM: "Day and month (0812)", YYMMDD: "Year, month, day (261208)", none: "No date" };
+      return { MMDD: "Month-day", DDMM: "Day-month", YYMMDD: "Year-month-day", none: "None" };
     case "privacy.retention_years":
       return { "1": "1 year", "2": "2 years", "3": "3 years" };
     default:
