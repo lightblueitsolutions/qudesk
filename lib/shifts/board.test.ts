@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FALLBACK_SLOTS, boardSlots, mondayOf, overlaps, pickCounter, usualCounters } from "./board";
+import { FALLBACK_SLOTS, boardSlots, initials, mondayOf, overlaps, pickCounter, usualCounters } from "./board";
 
 describe("boardSlots", () => {
   it("uses the times a location already works, distinct and earliest first, when none are saved", () => {
@@ -56,5 +56,15 @@ describe("usualCounters and mondayOf", () => {
   it("finds the Monday of a week", () => {
     expect(mondayOf("2026-12-06")).toBe("2026-11-30");
     expect(mondayOf("2026-12-07")).toBe("2026-12-07");
+  });
+});
+
+describe("initials", () => {
+  it("uses first and last word and skips titles", () => {
+    expect(initials("Dr. A Kumar")).toBe("AK");
+    expect(initials("Leena Joseph")).toBe("LJ");
+    expect(initials("Arjun")).toBe("AR");
+    expect(initials("Dr.")).toBe("DR");
+    expect(initials("")).toBe("");
   });
 });
