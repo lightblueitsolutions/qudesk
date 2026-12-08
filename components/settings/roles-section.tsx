@@ -79,9 +79,8 @@ export async function RolesSection({ ctx, view }: {
           description="Tick two to four roles to see them side by side."
           actions={<button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm"><GitCompareArrows size={16} aria-hidden /> Compare</button>}
         >
-          <Table head={["", "Role", "Access and where", t("{User_plural}"), ""]}>
+          <Table head={["", "Role", "Modules and where", t("{User_plural}"), ""]}>
             {roles.map((r) => {
-              const n = keysOf(r).length;
               const sens = keysOf(r).filter((k) => SENSITIVE.has(k)).length;
               const scope: LocationScope = r.tier === 1 ? "all" : r.location_scope;
               return (
@@ -95,12 +94,20 @@ export async function RolesSection({ ctx, view }: {
                       </span>
                     </Primary>
                   </Td>
-                  <Td nowrap>
-                    <span className="flex min-w-28 items-center gap-2">
-                      <span className="qd-meter flex-1" aria-hidden><span style={{ width: `${Math.round((n / ALL_KEYS.length) * 100)}%` }} /></span>
-                      <span className="figures text-caption text-ink-2">{n}/{ALL_KEYS.length}</span>
-                    </span>
-                    <span className="mt-0.5 flex items-center gap-1 text-caption text-ink-3">
+                  <Td>
+                    {(() => {
+                      const mods = summarise(keysOf(r)).filter((g) => g.held);
+                      return (
+                        <span className="flex max-w-md flex-wrap gap-1">
+                          {mods.slice(0, 4).map((g) => (
+                            <span key={g.group} className={`inline-flex h-5 items-center rounded-full px-2 text-caption ${g.held === g.total ? "bg-brand-subtle font-semibold text-brand-text" : "bg-sunken text-ink-2"}`}>{t(g.title)}</span>
+                          ))}
+                          {mods.length > 4 ? <span className="inline-flex h-5 items-center px-1 text-caption text-ink-3">and {mods.length - 4} more</span> : null}
+                          {!mods.length ? <span className="text-caption text-ink-4">Nothing yet</span> : null}
+                        </span>
+                      );
+                    })()}
+                    <span className="mt-1 flex items-center gap-1 text-caption text-ink-3">
                       {scope === "all" ? <Globe size={11} aria-hidden /> : <MapPin size={11} aria-hidden />}
                       {scope === "all" ? t("Every {location}") : t("Own {location_plural}")}
                       {sens ? <span className="text-warn">· {sens} sensitive</span> : null}

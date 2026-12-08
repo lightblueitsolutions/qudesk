@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowLeft, ArrowRight, BookUser, Building2, Calendar, ChartColumn, Check, DoorOpen, Globe, House, KeyRound, Lock, MapPin,
-  Megaphone, Route, ScrollText, ShieldAlert, SlidersHorizontal, TriangleAlert, UserRound, Users, type LucideIcon,
+  Megaphone, Route, ScrollText, ShieldAlert, SlidersHorizontal, TriangleAlert, UserCog, UserRound, Users, type LucideIcon,
 } from "lucide-react";
 import { forceResetAction, saveUserAction, setUserPasswordAction, setUserStatusAction, type ActionState } from "@/app/actions/admin";
 import { PasswordFields } from "@/components/settings/password-fields";
@@ -391,47 +391,76 @@ export function UserSheet(p: Props) {
         </form>
 
         {u && step === "signin" && (p.canStatus || p.canEdit) ? (
-          <section className="mt-4 flex flex-col gap-3 rounded-panel border border-line p-4">
-            <h3 className="flex items-center gap-2 text-h3 font-semibold"><KeyRound size={16} aria-hidden className="text-ink-3" />Account</h3>
-            <div className="flex flex-wrap gap-2">
-              {p.canStatus ? (["active", "suspended", "deactivated"] as const).filter((s) => s !== u.status).map((s) => (
-                <form key={s} action={statusAction}>
-                  <input type="hidden" name="cid" value={cids[s] ?? ""} />
-                  <input type="hidden" name="id" value={u.id} />
-                  <input type="hidden" name="status" value={s} />
-                  <button type="submit" className={`qd-btn qd-btn--sm ${s === "deactivated" ? "qd-btn--danger" : "qd-btn--secondary"}`}>
-                    {s === "active" ? "Reactivate" : s === "suspended" ? "Suspend" : "Deactivate"}
-                  </button>
-                </form>
-              )) : null}
-              {p.canEdit ? (
-                <form action={resetAction}>
-                  <input type="hidden" name="cid" value={cids.reset ?? ""} />
-                  <input type="hidden" name="id" value={u.id} />
-                  <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm">Require a new password</button>
-                </form>
-              ) : null}
-              {p.canEdit && !pwOpen ? (
-                <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setPwOpen(true)}>Set a password</button>
-              ) : null}
-            </div>
-            {p.canEdit && pwOpen ? (
-              <form action={pwAction} className="flex flex-col gap-3 rounded-panel border border-line p-4">
-                <input type="hidden" name="cid" value={cids.password ?? ""} />
-                <input type="hidden" name="id" value={u.id} />
-                <PasswordFields error={pwState.field === "password" ? pwState.error : undefined} />
-                <p className="qd-help">Saving signs them out everywhere else.</p>
-                <div className="flex gap-2">
-                  <button type="submit" className="qd-btn qd-btn--primary qd-btn--sm" disabled={pwPending}>Save password</button>
-                  <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setPwOpen(false)}>Cancel</button>
-                </div>
-              </form>
+          <div className="mt-4 flex flex-col gap-4">
+            {p.canEdit ? (
+              <section className="rounded-panel border border-line">
+                <h3 className="flex items-center gap-2 border-b border-line px-4 py-3 text-h3 font-semibold"><KeyRound size={16} aria-hidden className="text-ink-3" />Password</h3>
+                <ActionRow title="Set a password" text="Type or generate a new password for them. Signs them out everywhere else.">
+                  {!pwOpen ? <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setPwOpen(true)}>Set a password</button> : null}
+                </ActionRow>
+                {pwOpen ? (
+                  <form action={pwAction} className="flex flex-col gap-3 border-b border-line bg-sunken px-4 py-4">
+                    <input type="hidden" name="cid" value={cids.password ?? ""} />
+                    <input type="hidden" name="id" value={u.id} />
+                    <PasswordFields error={pwState.field === "password" ? pwState.error : undefined} />
+                    <div className="flex justify-end gap-2">
+                      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setPwOpen(false)}>Cancel</button>
+                      <button type="submit" className="qd-btn qd-btn--primary qd-btn--sm" disabled={pwPending}>Save password</button>
+                    </div>
+                  </form>
+                ) : null}
+                <ActionRow title="Require a new password" text="They choose a new password the next time they sign in.">
+                  <form action={resetAction}>
+                    <input type="hidden" name="cid" value={cids.reset ?? ""} />
+                    <input type="hidden" name="id" value={u.id} />
+                    <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm">Require</button>
+                  </form>
+                </ActionRow>
+              </section>
+            ) : null}
+            {p.canStatus ? (
+              <section className="rounded-panel border border-line">
+                <h3 className="flex items-center gap-2 border-b border-line px-4 py-3 text-h3 font-semibold">
+                  <UserCog size={16} aria-hidden className="text-ink-3" />Account status
+                  <span className={`ml-auto inline-flex h-6 items-center rounded-full px-2.5 text-caption font-semibold ${u.status === "active" ? "bg-ok-bg text-ok" : u.status === "suspended" ? "bg-warn-bg text-warn" : "bg-sunken text-ink-3"}`}>
+                    {u.status === "active" ? "Active" : u.status === "suspended" ? "Suspended" : u.status === "deactivated" ? "Deactivated" : "Invited"}
+                  </span>
+                </h3>
+                {(["active", "suspended", "deactivated"] as const).filter((st) => st !== u.status).map((st) => (
+                  <ActionRow
+                    key={st} danger={st === "deactivated"}
+                    title={st === "active" ? "Reactivate" : st === "suspended" ? "Suspend" : "Deactivate"}
+                    text={st === "active" ? "They can sign in again with their current password." : st === "suspended" ? "Blocks sign-in for now. Everything is kept and you can undo it any time." : "Removes their access for good. Their history stays in reports."}
+                  >
+                    <form action={statusAction}>
+                      <input type="hidden" name="cid" value={cids[st] ?? ""} />
+                      <input type="hidden" name="id" value={u.id} />
+                      <input type="hidden" name="status" value={st} />
+                      <button type="submit" className={`qd-btn qd-btn--sm ${st === "deactivated" ? "qd-btn--danger" : "qd-btn--secondary"}`}>
+                        {st === "active" ? "Reactivate" : st === "suspended" ? "Suspend" : "Deactivate"}
+                      </button>
+                    </form>
+                  </ActionRow>
+                ))}
+              </section>
             ) : null}
             <FormStatus state={pwState.error || pwState.ok ? pwState : statusState.error || statusState.ok ? statusState : resetState} savedText={pwState.ok ? "Password saved." : undefined} />
-          </section>
+          </div>
         ) : null}
       </SideSheet>
     </>
+  );
+}
+
+function ActionRow({ title, text, danger = false, children }: { title: string; text: string; danger?: boolean; children: ReactNode }) {
+  return (
+    <div className={`flex items-center gap-4 border-b border-line px-4 py-3 last:border-0 ${danger ? "bg-bad-bg/40" : ""}`}>
+      <div className="min-w-0 flex-1">
+        <p className={`text-table font-semibold ${danger ? "text-bad" : "text-ink"}`}>{title}</p>
+        <p className="text-caption text-ink-3">{text}</p>
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
   );
 }
 
