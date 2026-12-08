@@ -51,7 +51,7 @@ export function SettingRow({ settingKey, title, type, level, scopeId, value, sto
     if (ctl?.kind === "ref_format") {
       const f = val as RefFormat;
       return (
-        <div className="grid min-w-0 flex-1 grid-cols-3 gap-2">
+        <div className="grid min-w-0 flex-1 grid-cols-[5rem_minmax(0,1fr)_5rem] gap-2">
           <label className="grid gap-1 text-caption text-ink-3">Prefix
             <input {...common} className="qd-input uppercase" maxLength={6} value={f.prefix} onChange={(e) => setVal({ ...f, prefix: e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase() })} />
           </label>
