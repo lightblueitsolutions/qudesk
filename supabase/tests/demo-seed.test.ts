@@ -30,12 +30,13 @@ describe("demo organisation", () => {
     const counters = await q(`select name, type from public.counters where entity_id = $1 order by number`, [e]);
     expect(counters.map((r) => `${r.type}:${r.name}`)).toEqual([
       "front_desk:Reception", "service:Desk 1", "service:Desk 2", "touchpoint:Document check", "touchpoint:Device setup", "pipeline:Issue desk", "pipeline:Preparation",
+      "service:Desk 3", "service:Desk 4", "service:Desk 5",
     ]);
     const labels = await q(`select key, singular from public.labels where entity_id = $1 order by key`, [e]);
     expect(Object.fromEntries(labels.map((r) => [r.key, r.singular]))).toMatchObject({ provider: "Advisor", person: "Customer", hall: "Lounge", ready: "Ready for collection" });
     expect((await q(`select seats from public.halls where entity_id = $1 and is_default`, [e]))[0].seats).toBe(40);
-    expect((await q(`select count(*)::int n from public.users where entity_id = $1`, [e]))[0].n).toBe(10);
-    expect((await q(`select count(*)::int n from public.displays where entity_id = $1`, [e]))[0].n).toBe(2);
+    expect((await q(`select count(*)::int n from public.users where entity_id = $1`, [e]))[0].n).toBe(13);
+    expect((await q(`select count(*)::int n from public.displays where entity_id = $1`, [e]))[0].n).toBe(3);
     expect((await q(`select count(*)::int n from public.tags where entity_id = $1`, [e]))[0].n).toBe(3);
     expect((await q(`select username from public.users where id = $1`, [seeded.demo!.adminId]))[0].username).toBe("demo");
     // No seed product admin is left behind.
@@ -58,6 +59,39 @@ describe("demo organisation", () => {
     const by = Object.fromEntries(rows.map((x) => [x.provider, x]));
     expect(Number(by.Arjun!.median_min)).toBe(10);
     expect(Number(by.Leena!.median_min)).toBe(13);
+  });
+
+  it("fills out the centre with Indian names, onward visits and upcoming bookings (D-0132)", async () => {
+    const e = seeded.demo!.entityId;
+    const [names] = await q(`select count(*)::int n, count(*) filter (where position(' ' in name) > 0)::int full_names from public.persons where entity_id = $1`, [e]);
+    expect(names.n).toBeGreaterThan(300);
+    expect(names.full_names).toBe(names.n);
+    expect((await q(`select full_name from public.users where entity_id = $1 and username = 'demo-reception'`, [e]))[0].full_name).toBe("Divya Menon");
+    const providers = await q(`select name from public.providers where entity_id = $1 order by name`, [e]);
+    expect(providers.map((r) => r.name)).toEqual(["Arjun", "Imran", "Leena", "Meera", "Rahul"]);
+    const kinds = await q(`select kind, count(*)::int n from public.events where entity_id = $1 group by kind`, [e]);
+    const n = Object.fromEntries(kinds.map((r) => [r.kind, r.n]));
+    expect(n["touch.tapped"]).toBeGreaterThan(50);
+    expect(n["order.created"]).toBeGreaterThan(20);
+    expect(n["order.ready"]).toBe(n["order.created"]);
+    const [orders] = await q(`select count(*) filter (where status = 'collected')::int collected, count(*)::int n from public.pipeline_orders where entity_id = $1`, [e]);
+    expect(orders.collected).toBeGreaterThan(orders.n / 2);
+    expect((await q(`select count(*)::int n from public.bookings where entity_id = $1 and outcome = 'no_show'`, [e]))[0].n).toBeGreaterThan(5);
+    const upcoming = await q(`select count(*)::int n from public.bookings where entity_id = $1 and status = 'booked' and business_date > private.business_date($2)`,
+      [e, seeded.demo!.locationId]);
+    expect(upcoming[0].n).toBeGreaterThan(20);
+    // Every synthetic mobile is in a made-up range.
+    expect((await q(`select count(*)::int n from public.contacts where entity_id = $1 and phone_e164 !~ '^\\+9190'`, [e]))[0].n).toBe(0);
+    // Onward visits reach the facts the reports read.
+    expect((await q(`select count(*)::int n from public.report_facts where entity_id = $1 and fact = 'onward' and flag`, [e]))[0].n).toBeGreaterThan(50);
+  });
+
+  it("re-running adds nothing to days already made", async () => {
+    const e = seeded.demo!.entityId;
+    const count = async () => (await q(`select count(*)::int n from public.events where entity_id = $1 and kind <> 'booking.created'`, [e]))[0].n;
+    const before = await count();
+    await seedDemo(await db(), { historyDays: 14, bookingDays: 0 });
+    expect(await count()).toBe(before);
   });
 
   it("the history is in the event log", async () => {
