@@ -85,7 +85,7 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
 
       <div className="flex min-w-0 flex-col gap-4">
         <fieldset className="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" disabled={d}>
-          <legend className="px-1 text-caption font-semibold uppercase tracking-wide text-ink-3">Top of the receipt</legend>
+          <legend className="qd-group-title">Top of the receipt</legend>
           <p className="text-caption text-ink-3">{t("Centred at the top of every {token} and slip at this {location}. Greyed lines have nothing to print yet: fill them in on the Details and Address tabs.")}</p>
           <div className="grid grid-cols-1 gap-x-4 gap-y-2 tablet:grid-cols-2">
             {headRows.map(([name, label, on]) => (
@@ -96,7 +96,7 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
           </div>
         </fieldset>
         <fieldset className="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" disabled={d}>
-          <legend className="px-1 text-caption font-semibold uppercase tracking-wide text-ink-3">{t("Lines on the {token}")}</legend>
+          <legend className="qd-group-title">{t("Lines on the {token}")}</legend>
           <p className="text-caption text-ink-3">{t("The {token} number always prints, largest, under the top.")}</p>
           <div className="grid grid-cols-1 gap-x-4 gap-y-2 tablet:grid-cols-2">
             {lines.map(([name, label, on]) => (
@@ -107,7 +107,7 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
           </div>
         </fieldset>
         <fieldset className="grid grid-cols-1 gap-4 rounded-panel border border-line bg-surface p-4 tablet:grid-cols-2" disabled={d}>
-          <legend className="px-1 text-caption font-semibold uppercase tracking-wide text-ink-3">Your text and QR code</legend>
+          <legend className="qd-group-title">Your text and QR code</legend>
           <Field label="Text at the top" help="Optional. A welcome line or a short notice.">
             <textarea name="header" defaultValue={fields.header} maxLength={TEXT_MAX} rows={2} className="qd-input py-2" />
           </Field>

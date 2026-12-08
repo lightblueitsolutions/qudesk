@@ -9,7 +9,7 @@ import { createT, formatText } from "@/lib/labels/format";
 import { ERROR_MESSAGES } from "@/lib/server/errors";
 import { shiftBoard } from "@/lib/server/shift-board";
 import { addDays, mondayOf } from "@/lib/shifts/board";
-import { SHEET_COLUMNS } from "@/lib/shifts/sheet";
+import { sampleShiftSheet } from "@/lib/shifts/sheet";
 import { zonedParts } from "@/lib/time/clock";
 import { placeSuffix } from "@/lib/context/types";
 
@@ -69,7 +69,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
         {canEdit && data.providers.length && data.counters.length ? (
           <>
             {view === "week" ? <CopyLastWeek locationId={loc.id} week={monday} labels={{ button: "Copy last week" }} /> : null}
-            <UploadShifts locationId={loc.id} messages={messages} columns={SHEET_COLUMNS.join(", ")} />
+            <UploadShifts locationId={loc.id} messages={messages} sample={sampleShiftSheet(first, data.counters.map((c) => c.name), data.providers.map((x) => x.name))} />
           </>
         ) : null}
         <Link className="qd-btn qd-btn--ghost" href="/settings/shifts">Limits and patterns</Link>

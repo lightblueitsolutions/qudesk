@@ -21,7 +21,7 @@ export type LocationPart = "details" | "address" | "regional" | "all";
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <fieldset className="grid grid-cols-1 gap-4 rounded-panel border border-line bg-surface p-4 tablet:grid-cols-2">
-      <legend className="px-1 text-caption font-semibold uppercase tracking-wide text-ink-3">{title}</legend>
+      <legend className="qd-group-title">{title}</legend>
       {children}
     </fieldset>
   );
