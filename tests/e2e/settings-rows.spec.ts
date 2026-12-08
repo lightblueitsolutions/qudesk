@@ -18,7 +18,7 @@ test("Day rules show switches and plain names, never raw values", async ({ page 
   for (const scope of ["organisation", "location"] as const) {
     await page.goto(`/settings/rules?scope=${scope}`);
     await expect(page.getByRole("heading", { name: "Day rules" }).first()).toBeVisible();
-    for (const s of await page.locator("details:not([open]) > summary").all()) await s.click();
+    await page.locator("main details").evaluateAll((ds) => ds.forEach((d) => { (d as HTMLDetailsElement).open = true; }));
     const main = page.locator("main");
     await expect(main.locator("textarea")).toHaveCount(0);
     await expect(main).not.toContainText("all_types");
