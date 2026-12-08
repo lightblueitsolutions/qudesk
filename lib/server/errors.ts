@@ -22,6 +22,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   invalid_phone: "Enter the number with its country code, for example +91 98765 43210.",
   invalid_name: "Enter a name.",
   invalid_role: "Choose a role.",
+  invalid_password: "Use 8 to 72 characters with at least one letter and one digit.",
+  own_password: "Change your own password from My profile.",
   location_required: "Choose at least one {location}.",
   cannot_grant_more_than_own: "You cannot give permissions or {location_plural} you do not hold yourself.",
   landing_page_not_allowed: "That page is not one this role can open. Pick another or leave it automatic.",

@@ -7,6 +7,8 @@ import { z } from "zod";
 import { kickJob } from "@/lib/jobs/auth";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
+import { hashPassword } from "@/lib/auth/hash-password";
+import { PasswordRule } from "@/lib/validation/password";
 import { withNeeds } from "@/lib/permissions/groups";
 import { TEXT_MAX, TOKEN_SWITCHES } from "@/lib/print/token-fields";
 
@@ -81,7 +83,17 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
     const r = await rpc("update_user", { p_client_event_id: cidOf(f), p_user_id: id, p: rest });
     return r.ok ? done("/settings/users") : failed(r.code);
   }
-  const r = await rpc<{ id: string }>("create_user", { p_client_event_id: cidOf(f), p });
+  // An optional first password (D-0135): checked here, hashed here, and only the hash goes on.
+  const password = typeof f.get("password") === "string" ? String(f.get("password")) : "";
+  let hash: string | null = null;
+  if (password) {
+    const pw = PasswordRule.safeParse(password);
+    if (!pw.success) return failed("invalid_password", "password");
+    hash = await hashPassword(pw.data);
+  }
+  const r = await rpc<{ id: string }>("create_user", {
+    p_client_event_id: cidOf(f), p, p_password_hash: hash, p_force_reset: f.get("force_reset") === "on",
+  });
   if (!r.ok) return failed(r.code);
   kickJob("/api/jobs/provision");
   return done("/settings/users");
@@ -96,6 +108,18 @@ export async function setUserStatusAction(_: ActionState, f: FormData): Promise<
 
 export async function forceResetAction(_: ActionState, f: FormData): Promise<ActionState> {
   const r = await rpc("force_password_reset", { p_client_event_id: cidOf(f), p_user_id: str(f, "id") });
+  return r.ok ? done("/settings/users") : failed(r.code);
+}
+
+/** A new password for someone else's account (D-0135). The password itself is never sent on. */
+export async function setUserPasswordAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const pw = PasswordRule.safeParse(f.get("password"));
+  if (!pw.success) return failed("invalid_password", "password");
+  const r = await rpc("set_user_password", {
+    p_client_event_id: cidOf(f), p_user_id: str(f, "id"), p_password_hash: await hashPassword(pw.data), p_force_reset: f.get("force_reset") === "on",
+  });
+  // An account not created yet takes the password when the provisioning job runs.
+  if (r.ok) kickJob("/api/jobs/provision");
   return r.ok ? done("/settings/users") : failed(r.code);
 }
 

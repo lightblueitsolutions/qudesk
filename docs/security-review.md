@@ -69,7 +69,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `counter_view` | signed in | permission `calls.manage`, `has calls.out_of_order`, `has contacts.view`; location in scope | touchpoints pipelines checkout |
 | `create_location` | signed in | permission `locations.manage`; idempotent (client event id); audited | organisations users roles |
 | `create_order` | signed in | permission `orders.create`; idempotent (client event id); audited | touchpoints pipelines checkout |
-| `create_user` | signed in | permission `users.create`, `has users.landing_page`; idempotent (client event id); audited | organisations users roles |
+| `create_user` | signed in | permission `users.create`, `has users.landing_page`; idempotent (client event id); audited; optional first password arrives only as a bcrypt hash (D-0135) | organisations users roles, admin set password |
 | `data_request_access` | signed in | permission `privacy.manage`; audited | privacy |
 | `data_request_close` | signed in | permission `privacy.manage`; idempotent (client event id); audited | privacy |
 | `data_request_open` | signed in | permission `privacy.manage`; idempotent (client event id); audited | privacy |
@@ -100,6 +100,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `display_unpair` | signed in | permission `displays.manage`; idempotent (client event id); audited | branch structure |
 | `find_token` | signed in | permission `visits.view`; location in scope | visits and tokens |
 | `find_visits` | signed in | permission `visits.view`, `has contacts.view`; location in scope | touchpoints pipelines checkout |
+| `set_user_password` | signed in | permission `users.edit`; may manage that user; not your own account; takes only a bcrypt hash (checked); writes Supabase Auth's hash and ends that account's sessions, or queues the hash for provisioning; idempotent (client event id); audited `users.password_set_by_admin` with no secret (D-0135) | admin set password |
 | `force_password_reset` | signed in | permission `users.edit`; may manage that user; idempotent (client event id); audited | organisations users roles |
 | `front_desk_lists` | signed in | permission `visits.view`, `has contacts.view`; location in scope | touchpoints pipelines checkout |
 | `front_desk_view` | signed in | permission `visits.view`, `has contacts.view`; location in scope | visits and tokens |
@@ -107,7 +108,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `issue_otc_token` | signed in | permission `orders.otc_token`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event | touchpoints pipelines checkout |
 | `job_kick_ok` | anon + signed in | server RPC secret | messaging |
 | `job_provisioning_done` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check | auth support |
-| `job_provisioning_pending` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check | auth support |
+| `job_provisioning_pending` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check; returns an admin-set bcrypt hash, cleared by `job_provisioning_done` | auth support, admin set password |
 | `link_confirm` | anon + signed in | server RPC secret; rate limited; idempotent (client event id); audited | booking links public |
 | `link_day` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `link_meta` | anon + signed in | server RPC secret; rate limited | booking links public |

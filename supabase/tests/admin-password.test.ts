@@ -1,0 +1,102 @@
+/** Passwords set by an admin (D-0135). */
+import bcrypt from "bcryptjs";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, type Org } from "./helpers";
+
+let org: Org;
+let hash: string;
+beforeAll(async () => {
+  org = await makeOrg("adminpw");
+  hash = (await bcrypt.hash("Desk2026abc", 4)).replace(/^\$2b\$/, "$2a$");
+});
+afterAll(closeDb);
+
+const newUser = async (pwHash: string | null, force: boolean) => {
+  const short = cid().slice(0, 8);
+  const role = await roleId(org.entityId, "front_desk");
+  const r = await asCommit(org.adminId, (c) => c.query(`select public.create_user($1, $2, $3, $4) r`, [cid(), {
+    username: `pw_${short}`, full_name: "Test Person", email: `pw-${short}@example.test`,
+    role_id: role, location_ids: [org.locationId],
+  }, pwHash, force]));
+  return r.rows[0].r.id as string;
+};
+
+describe("password on create", () => {
+  it("holds only the hash for the provisioning job and signs in straight away when not forced", async () => {
+    const id = await newUser(hash, false);
+    const c = await db();
+    const u = await c.query(`select status, force_password_reset from public.users where id = $1`, [id]);
+    expect(u.rows[0]).toEqual({ status: "active", force_password_reset: false });
+    const p = await c.query(`select password_hash from private.auth_provisioning where user_id = $1`, [id]);
+    expect(p.rows[0].password_hash).toBe(hash);
+    const cols = await c.query(`select password_hash from public.job_provisioning_pending(1) limit 0`);
+    expect(cols.fields.map((f) => f.name)).toEqual(["password_hash"]);
+    await c.query(`select public.job_provisioning_done($1, null)`, [id]);
+    const after = await c.query(`select password_hash, done_at from private.auth_provisioning where user_id = $1`, [id]);
+    expect(after.rows[0].password_hash).toBeNull();
+    expect(after.rows[0].done_at).not.toBeNull();
+  });
+
+  it("keeps the first-sign-in change when forced, and always without a password", async () => {
+    const c = await db();
+    for (const [h, force] of [[hash, true], [null, false]] as const) {
+      const id = await newUser(h, force);
+      const u = await c.query(`select status, force_password_reset from public.users where id = $1`, [id]);
+      expect(u.rows[0]).toEqual({ status: "invited", force_password_reset: true });
+    }
+  });
+
+  it("refuses anything that is not a bcrypt hash, so a plain password is never stored", async () => {
+    const short = cid().slice(0, 8);
+    const err = await errorOf(as(org.adminId, async (c) => c.query(`select public.create_user($1, $2, 'Desk2026abc', false)`, [cid(), {
+      username: `pw_${short}`, full_name: "Test Person", email: `pw-${short}@example.test`,
+      role_id: await roleId(org.entityId, "front_desk"), location_ids: [org.locationId],
+    }])));
+    expect(err).toBe("invalid_password");
+  });
+
+  it("audits that a password was set, with no hash in the row", async () => {
+    const id = await newUser(hash, false);
+    const r = await (await db()).query(`select diff from public.audit_logs where resource_id = $1 and action = 'users.password_set_by_admin'`, [id]);
+    expect(r.rows).toHaveLength(1);
+    expect(r.rows[0].diff).toEqual({ force_reset: false });
+    const all = await (await db()).query(`select count(*)::int n from public.audit_logs where diff::text like '%$2a$%'`);
+    expect(all.rows[0].n).toBe(0);
+  });
+});
+
+describe("password on an existing account", () => {
+  it("writes the hash into Supabase Auth and ends their other sessions", async () => {
+    const id = await makeUser(org, "front_desk");
+    const c = await db();
+    await c.query(`insert into auth.users (id, email) values ($1, $2)`, [id, `${id}@example.test`]);
+    await c.query(`select public.job_provisioning_done($1, null)`, [id]);
+    await c.query(`insert into auth.sessions (user_id) values ($1)`, [id]);
+    await asCommit(org.adminId, (x) => x.query(`select public.set_user_password($1, $2, $3, false)`, [cid(), id, hash]));
+    expect((await c.query(`select encrypted_password from auth.users where id = $1`, [id])).rows[0].encrypted_password).toBe(hash);
+    expect((await c.query(`select count(*)::int n from auth.sessions where user_id = $1`, [id])).rows[0].n).toBe(0);
+    expect((await c.query(`select force_password_reset from public.users where id = $1`, [id])).rows[0].force_password_reset).toBe(false);
+  });
+
+  it("queues the hash when the account is not created yet", async () => {
+    const id = await newUser(null, true);
+    await asCommit(org.adminId, (x) => x.query(`select public.set_user_password($1, $2, $3, true)`, [cid(), id, hash]));
+    const p = await (await db()).query(`select password_hash, done_at from private.auth_provisioning where user_id = $1`, [id]);
+    expect(p.rows[0]).toEqual({ password_hash: hash, done_at: null });
+  });
+
+  it("is refused for your own account, without users.edit, and on a super admin by a manager", async () => {
+    const desk = await makeUser(org, "front_desk");
+    const manager = await makeUser(org, "branch_manager");
+    const set = (who: string, target: string) => errorOf(as(who, (c) => c.query(`select public.set_user_password($1, $2, $3, true)`, [cid(), target, hash])));
+    expect(await set(org.adminId, org.adminId)).toBe("own_password");
+    expect(await set(desk, manager)).toBe("forbidden");
+    expect(await set(manager, org.adminId)).toBe("forbidden");
+  });
+
+  it("is not callable by anon", async () => {
+    const r = await (await db()).query(`select has_function_privilege('anon', 'public.set_user_password(uuid, uuid, text, boolean)', 'execute') a,
+      has_function_privilege('authenticated', 'private.apply_password_hash(uuid, text)', 'execute') b`);
+    expect(r.rows[0]).toEqual({ a: false, b: false });
+  });
+});
