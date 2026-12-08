@@ -100,3 +100,21 @@ describe("password on an existing account", () => {
     expect(r.rows[0]).toEqual({ a: false, b: false });
   });
 });
+
+describe("changing a username (D-0137)", () => {
+  it("renames, keeps names unique across the product, and audits old and new", async () => {
+    const a = await makeUser(org, "front_desk");
+    const b = await makeUser(org, "front_desk");
+    const bName = (await (await db()).query(`select username from public.users where id = $1`, [b])).rows[0].username;
+    const rename = (who: string, id: string, name: string) => errorOf(as(who, (c) => c.query(`select public.rename_user($1, $2, $3)`, [cid(), id, name]), { commit: true }));
+    expect(await rename(org.adminId, a, bName.toUpperCase())).toBe("username_taken");
+    expect(await rename(org.adminId, a, "No Spaces")).toBe("invalid_username");
+    const fresh = `rn_${cid().slice(0, 8)}`;
+    expect(await rename(org.adminId, a, fresh)).toBe("no error");
+    const c = await db();
+    expect((await c.query(`select username from public.users where id = $1`, [a])).rows[0].username).toBe(fresh);
+    const log = await c.query(`select diff from public.audit_logs where resource_id = $1 and action = 'users.renamed'`, [a]);
+    expect(log.rows[0].diff.after).toBe(fresh);
+    expect(await rename(b, a, `rn_${cid().slice(0, 8)}`)).toBe("forbidden");
+  });
+});
