@@ -74,7 +74,6 @@
 .qd-signin__eye svg { width: 20px; height: 20px; }
 .qd-signin__error { margin-top: var(--space-2); font: 500 14px/20px var(--font-sans); color: var(--danger); }
 .qd-signin__note { font: 400 14px/20px var(--font-sans); color: var(--text-secondary); }
-.qd-signin__notice { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--qd-indigo-50); color: var(--qd-indigo-800); font: 500 14px/20px var(--font-sans); }
 
 .qd-signin__submit {
   height: 56px;

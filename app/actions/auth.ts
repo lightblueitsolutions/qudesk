@@ -197,7 +197,7 @@ export async function acceptInvite(_: PasswordState, form: FormData): Promise<Pa
   });
   const r = (data ?? {}) as { ok?: boolean };
   if (!r.ok) return { error: "This link no longer works. Ask for a new one." };
-  redirect("/sign-in?reason=password_set");
+  redirect("/sign-in");
 }
 
 /** Sign out (07 §3.4): a POST server action, no confirmation, session ended on the server. */
