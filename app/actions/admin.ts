@@ -11,6 +11,7 @@ import { loadShell } from "@/lib/context/shell";
 import { rpc } from "@/lib/server/rpc";
 import { hashPassword } from "@/lib/auth/hash-password";
 import { PasswordRule } from "@/lib/validation/password";
+import { isValidUsername, normaliseUsername, USERNAME_RE } from "@/lib/validation/username";
 import { withNeeds } from "@/lib/permissions/groups";
 import { TEXT_MAX, TOKEN_SWITCHES } from "@/lib/print/token-fields";
 
@@ -50,7 +51,7 @@ const phoneOf = (f: FormData) => {
 // ---------------------------------------------------------------- users
 
 const UserForm = z.object({
-  username: z.string().regex(/^[a-z0-9_-]{3,30}$/),
+  username: z.string().regex(USERNAME_RE),
   full_name: z.string().min(1).max(120),
   email: z.email().max(254),
   employee_id: z.string().max(30),
@@ -164,8 +165,8 @@ export async function setUserPasswordAction(_: ActionState, f: FormData): Promis
  * database limits checks per address and create_user / rename_user check again.
  */
 export async function usernameAvailableAction(username: string): Promise<"available" | "taken" | "format" | "busy"> {
-  const v = String(username ?? "").trim().toLowerCase();
-  if (!/^[a-z0-9_-]{3,30}$/.test(v)) return "format";
+  const v = normaliseUsername(username);
+  if (!isValidUsername(v)) return "format";
   // Only for people who add or edit accounts, so it is no way to list usernames.
   const shell = await loadShell();
   if (shell.kind !== "tenant") return "busy";
