@@ -45,6 +45,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_device_trusted` | anon + signed in | server RPC secret | auth support |
 | `auth_login_lookup` | anon + signed in | server RPC secret; rate limited | auth support |
 | `auth_login_result` | anon + signed in | server RPC secret; audited | auth support |
+| `auth_record_sign_in` | anon | server RPC secret; keeps 50 per user, no names | sign-in history (D-0146) |
 | `auth_otp_can_try` | anon + signed in | server RPC secret | auth support |
 | `auth_otp_request` | anon + signed in | server RPC secret; rate limited | auth support |
 | `auth_otp_result` | anon + signed in | server RPC secret; audited | auth support |
@@ -129,6 +130,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `move_back_and_call_next` | signed in | `require_caller` (as above); idempotent (client event id) | calling |
 | `move_booking` | signed in | permission `bookings.edit`; location in scope; idempotent (client event id); audited; event | register and booking |
 | `my_counters` | signed in | location in scope | branch structure |
+| `my_sign_ins` | signed in | only the caller's own rows (last 20) | sign-in history (D-0146) |
+| `my_subscription` | signed in | permission `settings.view`; read only | Subscription page (D-0146) |
 | `my_landing_page` | signed in | member; only the caller's own row; returns the page only while their role allows it | roles scope and landing |
 | `my_halls` | signed in | permission `calls.manage`; location in scope | calling |
 | `my_workspaces` | signed in | permission `calls.manage`, `has counters.manage`; location in scope | touchpoints pipelines checkout |

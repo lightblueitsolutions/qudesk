@@ -158,6 +158,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
                     triggerLabel={can("users.edit") ? "Edit" : "View"}
                     triggerClass="qd-btn qd-btn--ghost qd-btn--sm"
                   />
+                  {can("audit.view") ? <Link href={`/settings/audit?about_user=${u.id}`} className="qd-btn qd-btn--ghost qd-btn--sm" data-testid="user-activity">Activity</Link> : null}
                 </RowActions></Td>
               </tr>
             );

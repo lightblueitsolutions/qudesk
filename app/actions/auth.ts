@@ -40,6 +40,12 @@ async function clientIp(): Promise<string> {
 
 const maskEmail = (e: string) => e.replace(/^(.)[^@]*(@.*)$/, "$1•••$2");
 
+/** Keeps the sign-in for the user's own history on their profile (v4.1 §10.3). Never fails the sign-in. */
+async function recordSignIn(userId: string, method: "password" | "code", ip: string) {
+  const ua = ((await headers()).get("user-agent") ?? "").slice(0, 300);
+  await supabaseAnon().rpc("auth_record_sign_in", { p_secret: serverRpcSecret(), p_user_id: userId, p_method: method, p_ip: ip, p_user_agent: ua }).then(() => null, () => null);
+}
+
 async function startSession() {
   const jar = await cookies();
   jar.set(IDLE_COOKIE, await sign(String(Math.floor(Date.now() / 1000)), serverRpcSecret()), secureCookie(IDLE_LIMIT_SECONDS));
@@ -98,6 +104,7 @@ export async function signInWithPassword(_: SignInState, form: FormData): Promis
   const { error } = await supabase.auth.signInWithPassword({ email: lookup.email, password });
   await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: lookup.user_id, p_success: !error, p_ip: ip });
   if (error) return { step: "password", error: WRONG };
+  await recordSignIn(lookup.user_id, "password", ip);
   await startSession();
   redirect("/");
 }
@@ -143,6 +150,7 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
   const device = jar.get(DEVICE_COOKIE)?.value ?? randomBytes(32).toString("base64url");
   await anon.rpc("auth_trust_device", { p_secret: secret, p_user_id: pending.uid, p_device: device });
   jar.set(DEVICE_COOKIE, device, secureCookie(30 * 24 * 60 * 60));
+  await recordSignIn(pending.uid, pending.purpose === "second_factor" ? "password" : "code", ip);
   await startSession();
   redirect("/");
 }

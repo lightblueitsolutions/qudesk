@@ -9,6 +9,9 @@ import { createT, formatText } from "@/lib/labels/format";
 import { landingNeed, landingOptions } from "@/lib/nav/landing";
 import { supabaseServer } from "@/lib/supabase/server";
 import { phoneText } from "@/lib/print/phone-text";
+import { describeUserAgent } from "@/lib/format/user-agent";
+
+interface SignInRow { at: string; method: "password" | "code"; ip: string | null; user_agent: string | null }
 
 export const metadata: Metadata = { title: "My profile" };
 
@@ -17,10 +20,13 @@ export default async function ProfilePage() {
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const db = await supabaseServer();
-  const [{ data: me }, { data: support }] = await Promise.all([
+  const [{ data: me }, { data: support }, { data: signIns }] = await Promise.all([
     db.from("users").select("full_name, employee_id, username, email, phone, landing_page").eq("id", ctx.user.id).single(),
     db.from("entities").select("support_name, support_email, support_phone").single(),
+    db.rpc("my_sign_ins"),
   ]);
+  const recent = ((signIns as SignInRow[] | null) ?? []).slice(0, 10);
+  const when = (iso: string) => new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: ctx.clock.timeZone }).format(new Date(iso));
   const landing = (me?.landing_page as string | null | undefined) ?? null;
   const need = landing ? landingNeed(landing) : null;
   const startPage = !landing || !need ? "Chosen for you by your role"
@@ -57,6 +63,19 @@ export default async function ProfilePage() {
               {support.support_phone ? <div><dt className="text-caption text-ink-3">Phone</dt><dd><a href={`tel:${support.support_phone}`} className="figures text-brand underline">{phoneText(support.support_phone)}</a></dd></div> : null}
             </dl>
           ) : <p className="text-table text-ink-3">{t("Not set yet. Your super admin adds it in Settings, {Organisation}.")}</p>}
+        </Panel>
+        <Panel title="Recent sign-ins" meta="Your last ten. Not you? Change your password." className="narrow:col-span-8 narrow:row-start-2">
+          {recent.length ? (
+            <ul className="flex flex-col divide-y divide-line text-table" data-testid="recent-sign-ins">
+              {recent.map((s) => (
+                <li key={s.at} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
+                  <span className="figures">{when(s.at)}</span>
+                  <span className="text-ink-2">{describeUserAgent(s.user_agent)}{s.method === "code" ? " · emailed code" : ""}</span>
+                  <span className="figures text-caption text-ink-3">{s.ip || "Address unknown"}</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-table text-ink-3">No sign-ins recorded yet. Your next sign-in will show here.</p>}
         </Panel>
       </div>
     </PageFrame>

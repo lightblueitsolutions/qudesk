@@ -58,7 +58,11 @@ describe("landing rules", () => {
 });
 
 describe("the database applies the same lists", () => {
-  const sql = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261207000100_settings_revamp_landing.sql"), "utf8");
+  // The newest migration that defines private.landing_page_allowed.
+  const dir = path.join(__dirname, "../../supabase/migrations");
+  const file = fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().reverse()
+    .find((f) => fs.readFileSync(path.join(dir, f), "utf8").includes("function private.landing_page_allowed"))!;
+  const sql = fs.readFileSync(path.join(dir, file), "utf8");
   it("for reports", () => {
     for (const r of REPORTS) expect(sql, r.id).toContain(`'${r.id}'`);
   });
