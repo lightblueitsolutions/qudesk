@@ -25,7 +25,7 @@ export interface SignInState {
   email?: string;
 }
 
-const WRONG = "Username or password incorrect.";
+const WRONG = "Sign-in details incorrect.";
 const LOCKED = "Too many attempts. Try again in 15 minutes.";
 const CODE_WRONG = "That code is not right. Check the email and try again.";
 const CODE_EXPIRED = "That code has expired or was tried too many times. Ask for a new code.";

@@ -15,7 +15,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   unknown_setting: "That setting does not exist.",
   unknown_label: "That word does not exist.",
   invalid_label: "Enter 1 to 40 characters for each form.",
-  invalid_username: "Use 3 to 30 lowercase letters, digits, _ or -.",
+  invalid_username: "Use 3 to 30 lower-case letters, digits, dots, hyphens or underscores, starting and ending with a letter or digit.",
   username_taken: "That username is taken.",
   invalid_email: "Enter a valid email address.",
   email_taken: "That email is already used by another account.",

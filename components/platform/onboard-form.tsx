@@ -5,6 +5,7 @@ import { onboardAction, type OnboardState } from "@/app/actions/platform";
 import { Field, TextInput } from "@/components/ui/field";
 import { FormStatus } from "@/components/ui/form-status";
 import { Panel } from "@/components/ui/panel";
+import { USERNAME_HELP, USERNAME_PATTERN } from "@/lib/validation/username";
 import { GENERIC_PACK, type LabelKey } from "@/lib/labels/generic-pack";
 import { TIME_ZONES } from "@/lib/time/zones";
 import { createT, GENERIC_LABELS } from "@/lib/labels/format";
@@ -71,7 +72,7 @@ export function OnboardForm({ plans }: { plans: { id: string; name: string }[] }
       </Panel>
       <Panel title="Super admin" meta="Tier 1. Must change the password at first sign-in.">
         <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2">
-          <Field label="Username"><TextInput name="admin_username" required pattern="[A-Za-z0-9_-]{3,30}" autoComplete="off" /></Field>
+          <Field label="Username"><TextInput name="admin_username" required pattern={USERNAME_PATTERN} title={USERNAME_HELP} autoCapitalize="none" autoComplete="off" /></Field>
           <Field label="Full name"><TextInput name="admin_full_name" required maxLength={120} /></Field>
           <Field label="Email"><TextInput name="admin_email" type="email" required /></Field>
           <Field label="Employee ID (optional)"><TextInput name="admin_employee_id" maxLength={40} /></Field>

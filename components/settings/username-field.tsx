@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, LoaderCircle, X } from "lucide-react";
 import { usernameAvailableAction } from "@/app/actions/admin";
 import { Field } from "@/components/ui/field";
+import { isValidUsername, USERNAME_HELP, USERNAME_PATTERN } from "@/lib/validation/username";
 
 type Check = "idle" | "checking" | "available" | "taken" | "format" | "busy";
 
@@ -17,7 +18,7 @@ export function UsernameField({ was, error, disabled }: { was?: string; error?: 
   const [result, setResult] = useState<{ v: string; r: Check } | null>(null);
   const v = value.trim().toLowerCase();
   const same = !!was && v === was;
-  const wellFormed = /^[a-z0-9_-]{3,30}$/.test(v);
+  const wellFormed = isValidUsername(v);
   const ask = !!v && !same && !disabled && wellFormed;
 
   useEffect(() => {
@@ -32,16 +33,16 @@ export function UsernameField({ was, error, disabled }: { was?: string; error?: 
   const help = check === "available" ? <span className="inline-flex items-center gap-1 text-ok"><Check size={13} aria-hidden />Available</span>
     : check === "taken" ? <span className="inline-flex items-center gap-1 text-bad"><X size={13} aria-hidden />Taken. Usernames are unique across QuDesk.</span>
     : check === "checking" ? <span className="inline-flex items-center gap-1"><LoaderCircle size={13} aria-hidden className="animate-spin" />Checking…</span>
-    : check === "format" ? "Use 3 to 30 lowercase letters, digits, _ or -."
+    : check === "format" ? `Use ${USERNAME_HELP[0]!.toLowerCase()}${USERNAME_HELP.slice(1)}`
     : same ? "Change it and save; sign-in uses the new one at once."
-    : "3 to 30 lowercase letters, digits, _ or -. Unique across QuDesk.";
+    : `${USERNAME_HELP} Unique across QuDesk.`;
 
   return (
     <Field label="Username" help={<span aria-live="polite">{help}</span>} error={error}>
       {was ? <input type="hidden" name="username_was" value={was} /> : null}
       <input
         name="username" value={value} onChange={(e) => setValue(e.target.value.toLowerCase())}
-        required disabled={disabled} pattern="[a-z0-9_\-]{3,30}" autoCapitalize="none" autoComplete="off" spellCheck={false}
+        required disabled={disabled} pattern={USERNAME_PATTERN} autoCapitalize="none" autoComplete="off" spellCheck={false}
         className="qd-input"
       />
     </Field>
