@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
 import { saveOrganisationAction, type ActionState } from "@/app/actions/admin";
 import { Field, TextInput } from "@/components/ui/field";
 import { AddressFields } from "@/components/ui/address-fields";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { countries, dialFor } from "@/lib/regions/countries";
 import { subdivisions } from "@/lib/regions/subdivisions";
+import { currencies, currencyFor } from "@/lib/regions/currencies";
 import { createT, type Labels } from "@/lib/labels/format";
 import { DATE_FORMATS, zoneOptions } from "@/lib/time/zones";
 import { BRAND_HEX, DEFAULT_BRAND_HEX } from "@/lib/theme/brand-colour";
@@ -20,7 +21,7 @@ export interface OrgValues {
   default_time_format: string; default_date_format: string; theme_colour: string | null;
   default_region: string | null; support_name: string | null; support_email: string | null; support_phone: string | null;
   address_line1: string | null; address_line2: string | null; address_line3: string | null; city: string | null; region: string | null;
-  postal_code: string | null; address_country: string | null;
+  postal_code: string | null; address_country: string | null; default_currency: string;
 }
 
 
@@ -31,7 +32,9 @@ export interface OrgValues {
  */
 export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: OrgValues; hasLocations: boolean; canEdit: boolean; labels: Labels }) {
   const t = createT(labels);
-  const [state, action, pending] = useActionState(saveOrganisationAction, {} as ActionState);
+  const [state, action, saving] = useActionState(saveOrganisationAction, {} as ActionState);
+  const [submitting, startSubmit] = useTransition();
+  const pending = saving || submitting;
   const [cid, setCid] = useState(() => crypto.randomUUID());
   const ref = useRef<HTMLFormElement>(null);
   const { dirty, discard } = useDirty(ref, state.at);
@@ -46,6 +49,8 @@ export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: 
   const d = !canEdit;
   const [country, setCountry] = useState(org.default_country);
   const [dial, setDial] = useState(org.default_country_code);
+  const [region, setRegion] = useState(org.default_region ?? "");
+  const [currency, setCurrency] = useState(org.default_currency);
   const states = subdivisions(country);
   const [resetKey, setResetKey] = useState(0);
   const colourOk = BRAND_HEX.test(v.colour);
@@ -57,8 +62,15 @@ export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: 
   };
 
   return (
-    <form ref={ref} action={(f) => { action(f); setCid(crypto.randomUUID()); }} onChange={read} onInput={read} className="flex flex-col gap-4"
-      onReset={() => { setCountry(org.default_country); setDial(org.default_country_code); setResetKey((k) => k + 1); }}>
+    // Submitted by hand, not through the form's action prop, so a refused save keeps what was typed
+    // and chosen (a form action resets every field afterwards, success or not).
+    <form ref={ref} onChange={read} onInput={read} className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        startSubmit(() => { action(f); setCid(crypto.randomUUID()); });
+      }}
+      onReset={() => { setCountry(org.default_country); setDial(org.default_country_code); setRegion(org.default_region ?? ""); setCurrency(org.default_currency); setResetKey((k) => k + 1); }}>
       <input type="hidden" name="cid" value={cid} />
 
       <SettingsCard title="Name and colour" description={t("How your {organisation} appears to your team")} flush>
@@ -119,22 +131,27 @@ export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: 
 
       <SettingsCard title="Regional defaults" description={t("Every {location} uses these unless it sets its own")} flush>
         <div className="grid grid-cols-1 gap-4 p-4 tablet:grid-cols-2 desktop:grid-cols-3">
-          <Field label="Country" help="Choosing one fills in its phone code and clears the state.">
+          <Field label="Country" help="Choosing one fills in its phone code and currency, and clears the state.">
             <select name="default_country" value={country} className="qd-select" disabled={d}
-              onChange={(e) => { setCountry(e.target.value); setDial(dialFor(e.target.value) ?? dial); }}>
+              onChange={(e) => { setCountry(e.target.value); setDial(dialFor(e.target.value) ?? dial); setRegion(""); setCurrency(currencyFor(e.target.value) ?? currency); }}>
               {countries().map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
             </select>
           </Field>
           <Field label="State or region">
             {states ? (
-              <select key={country} name="default_region" defaultValue={country === org.default_country ? org.default_region ?? "" : ""} className="qd-select" disabled={d}>
+              <select name="default_region" value={region} onChange={(e) => setRegion(e.target.value)} className="qd-select" disabled={d} aria-label="State or region">
                 <option value="">Not set</option>
                 {states.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
               </select>
-            ) : <TextInput key={country} name="default_region" defaultValue={country === org.default_country ? org.default_region ?? "" : ""} maxLength={100} disabled={d} />}
+            ) : <TextInput name="default_region" value={region} onChange={(e) => setRegion(e.target.value)} maxLength={100} disabled={d} aria-label="State or region" />}
           </Field>
           <Field label="Phone country code" help="Pre-set from the country; change it only if your numbers use another code.">
             <TextInput name="default_country_code" value={dial} onChange={(e) => setDial(e.target.value)} pattern="\+[1-9][0-9]{0,3}" disabled={d} className="figures" />
+          </Field>
+          <Field label="Currency" help="Pre-set from the country. Shown wherever an amount needs one.">
+            <select name="default_currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className="qd-select" disabled={d} aria-label="Currency">
+              {currencies(currency).map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+            </select>
           </Field>
           <Field label="Time zone">
             <select name="default_time_zone" defaultValue={org.default_time_zone} className="qd-select" disabled={d}>

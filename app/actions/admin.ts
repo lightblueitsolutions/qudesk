@@ -18,6 +18,7 @@ import { regionOk } from "@/lib/regions/subdivisions";
 import { getOrganisation } from "@/lib/server/queries";
 import { withNeeds } from "@/lib/permissions/groups";
 import { TEXT_MAX, TOKEN_SWITCHES } from "@/lib/print/token-fields";
+import { isCurrencyCode } from "@/lib/regions/currencies";
 
 /**
  * Server actions for the phase 1 admin screens. Each validates with Zod, then calls one
@@ -344,10 +345,11 @@ const pick = (f: FormData, keys: string[]) => {
 
 export async function saveOrganisationAction(_: ActionState, f: FormData): Promise<ActionState> {
   const p: Record<string, string> = pick(f, ["name", "location_word", "location_word_plural", "location_id_format", "location_id_width",
-    "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour", "default_region"]);
+    "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour", "default_region", "default_currency"]);
   if (p.theme_colour && !/^#[0-9a-fA-F]{6}$/.test(p.theme_colour)) return failed("invalid_setting", "theme_colour");
   if (p.default_country && !isCountryCode(p.default_country)) return failed("invalid_country", "default_country");
   if (p.default_region && p.default_country && !regionOk(p.default_country, p.default_region)) return failed("invalid_region", "default_region");
+  if (p.default_currency && !isCurrencyCode(p.default_currency)) return failed("invalid_setting", "default_currency");
   // v4.1 §2.3: support contact and registered address, required whenever the form sends them.
   if (f.has("support_name")) {
     const support = { support_name: str(f, "support_name"), support_email: str(f, "support_email").toLowerCase(), support_phone: phoneOf(f, "support_phone") };
@@ -364,7 +366,7 @@ export async function saveOrganisationAction(_: ActionState, f: FormData): Promi
 }
 
 const LOCATION_KEYS = ["name", "location_code", "day_start_hour", "token_start", "local_name", "short_name", "head_user_id",
-  "country", "country_code", "time_zone", "time_format", "date_format"];
+  "country", "country_code", "time_zone", "time_format", "date_format", "currency"];
 
 export async function saveLocationAction(_: ActionState, f: FormData): Promise<ActionState> {
   const id = str(f, "id");
@@ -386,11 +388,12 @@ export async function saveLocationAction(_: ActionState, f: FormData): Promise<A
   if (f.has("own_format")) {
     const own = str(f, "own_format") === "on";
     const org = own ? await getOrganisation() : null;
-    for (const k of ["country", "country_code", "time_zone", "time_format", "date_format"] as const) {
+    for (const k of ["country", "country_code", "time_zone", "time_format", "date_format", "currency"] as const) {
       if (!own || (org && p[k] === org[`default_${k}`])) p[k] = "";
     }
   }
   if (typeof p.country === "string" && p.country && !isCountryCode(p.country)) return failed("invalid_country", "country");
+  if (typeof p.currency === "string" && p.currency && !isCurrencyCode(p.currency)) return failed("invalid_setting", "currency");
   for (const k of ["day_start_hour", "token_start"]) if (typeof p[k] === "string") p[k] = p[k] === "" ? undefined : Number(p[k]);
   if (id) {
     if (typeof p.location_code === "string") p.location_code = p.location_code.trim().toUpperCase() || undefined;

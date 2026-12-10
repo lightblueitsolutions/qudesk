@@ -17,6 +17,7 @@ export interface LocationRow {
   logo_path: string | null;
   phone: string | null; local_name: string | null; short_name: string | null;
   email: string | null; head_user_id: string | null; address_line3: string | null;
+  currency: string | null;
 }
 
 export const listRoles = cache(async (): Promise<RoleRow[]> => {
@@ -74,18 +75,18 @@ export async function userStatusCounts(): Promise<Record<string, number>> {
 
 export const listLocations = cache(async (): Promise<LocationRow[]> => {
   const db = await supabaseServer();
-  const { data } = await db.from("locations").select("id, location_code, name, country, country_code, time_zone, time_format, date_format, day_start_hour, token_start, address_line1, address_line2, city, region, postal_code, address_country, logo_path, phone, local_name, short_name, email, head_user_id, address_line3")
+  const { data } = await db.from("locations").select("id, location_code, name, country, country_code, time_zone, time_format, date_format, day_start_hour, token_start, address_line1, address_line2, city, region, postal_code, address_country, logo_path, phone, local_name, short_name, email, head_user_id, address_line3, currency")
     .is("deleted_at", null).order("location_code").limit(500);
   return (data ?? []) as LocationRow[];
 });
 
 export const getOrganisation = cache(async () => {
   const db = await supabaseServer();
-  const { data } = await db.from("entities").select("id, org_number, slug, name, location_word, location_word_plural, location_id_format, location_id_width, default_country, default_country_code, default_time_zone, default_time_format, default_date_format, theme_colour, logo_path, default_region, support_name, support_email, support_phone, address_line1, address_line2, address_line3, city, region, postal_code, address_country").single();
+  const { data } = await db.from("entities").select("id, org_number, slug, name, location_word, location_word_plural, location_id_format, location_id_width, default_country, default_country_code, default_time_zone, default_time_format, default_date_format, theme_colour, logo_path, default_region, support_name, support_email, support_phone, address_line1, address_line2, address_line3, city, region, postal_code, address_country, default_currency").single();
   return data as {
     id: string; org_number: string; slug: string; name: string; location_word: string; location_word_plural: string;
     location_id_format: string; location_id_width: number; default_country: string; default_country_code: string;
-    default_time_zone: string; default_time_format: string; default_date_format: string; theme_colour: string | null; logo_path: string | null;
+    default_time_zone: string; default_time_format: string; default_date_format: string; theme_colour: string | null; logo_path: string | null; default_currency: string;
     default_region: string | null; support_name: string | null; support_email: string | null; support_phone: string | null;
     address_line1: string | null; address_line2: string | null; address_line3: string | null; city: string | null; region: string | null;
     postal_code: string | null; address_country: string | null;
