@@ -34,7 +34,7 @@ export function landingNeed(path: string): LandingNeed | null {
     case "/counter": case "/notifications": case "/profile": return { any: [] };
   }
   let m = /^\/reports\/([a-z_]+)$/.exec(path);
-  if (m) return REPORTS.some((r) => r.id === m![1]) ? { any: ["reports.view"] } : null;
+  if (m) return REPORTS.some((r) => r.id === m![1]) ? { any: [`reports.${m[1]}.view`, "reports.all"] } : null;
   m = /^\/settings\/([a-z-]+)$/.exec(path);
   if (m) {
     const s = SETTINGS.find((x) => x.id === (MOVED_SECTIONS[m![1]!] ?? m![1]));

@@ -16,6 +16,8 @@ export interface PermissionDef {
   description: string;
 }
 
+import { REPORT_PERMISSION_DEFS } from "./reports";
+
 const P = (key: string, description: string): PermissionDef => ({ key, module: key.split(".")[0]!, description });
 
 export const PERMISSIONS: readonly PermissionDef[] = [
@@ -81,16 +83,17 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("labels.manage", "Change words"),
   // Monitoring
   P("live.view", "Open the live view"),
-  P("reports.view", "Open reports"),
+  P("reports.view", "Open Today"),
   P("reports.own_stats", "See own statistics"),
   P("reports.compare_locations", "Compare {location_plural}"),
-  P("reports.export", "Export reports"),
   P("audit.view", "Open the audit log"),
   P("audit.export", "Export the audit log"),
   P("privacy.manage", "Handle data requests"),
-] as const;
+  // Reports, one view and one export key each, and the all-reports switch (D-0151)
+  ...REPORT_PERMISSION_DEFS.map((d) => P(d.key, d.description)),
+];
 
-export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
+export type PermissionKey = string;
 
 export const PERMISSION_KEYS: ReadonlySet<string> = new Set(PERMISSIONS.map((p) => p.key));
 

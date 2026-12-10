@@ -4,12 +4,13 @@ import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText, type T } from "@/lib/labels/format";
 import { PERMISSIONS } from "@/lib/permissions/catalogue";
 import { PERMISSION_GROUPS, PERMISSION_HELP, SENSITIVE, summarise, type LocationScope } from "@/lib/permissions/groups";
+import { REPORT_GROUPS, expandReports, reportTitle } from "@/lib/permissions/reports";
 import { ROLE_TEMPLATES } from "@/lib/permissions/templates";
-import { listRoles, rolePermissions, seesAllLocations, usersByRole, type RoleRow } from "@/lib/server/queries";
+import { catalogueAddedAt, listRoles, rolePermissions, seesAllLocations, usersByRole, type RoleRow } from "@/lib/server/queries";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { PeopleTabs } from "./people-tabs";
-import { RoleEditor, type EditorGroup, type EditorRole } from "./role-editor";
+import { RoleEditor, type EditorGroup, type EditorReportGroup, type EditorRole } from "./role-editor";
 import { InactiveMasters } from "./inactive-masters";
 
 const ALL_KEYS = PERMISSIONS.map((p) => p.key);
@@ -27,8 +28,12 @@ export async function RolesSection({ ctx, view }: {
 }) {
   const t = createT(ctx.labels);
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
-  const [roles, perms, people, allScope] = await Promise.all([listRoles(), rolePermissions(), usersByRole(), seesAllLocations(ctx.user.id)]);
-  const keysOf = (r: RoleRow) => (r.tier === 1 ? ALL_KEYS : perms.get(r.id) ?? []);
+  const [roles, perms, people, allScope, addedAt] = await Promise.all([listRoles(), rolePermissions(), usersByRole(), seesAllLocations(ctx.user.id), catalogueAddedAt()]);
+  /** As stored: the editor keeps reports.all as one switch. */
+  const rawKeysOf = (r: RoleRow) => (r.tier === 1 ? ALL_KEYS : perms.get(r.id) ?? []);
+  /** What the role can actually do, with reports.all expanded (lists and comparison). */
+  const keysOf = (r: RoleRow) => [...expandReports(rawKeysOf(r))];
+  const newKeysOf = (r: RoleRow) => r.tier === 1 ? [] : [...addedAt].filter(([, at]) => at > r.permissions_saved_at).map(([k]) => k);
   const name = (n: string) => formatText(n, ctx.labels);
 
   if (view.role) {
@@ -38,13 +43,13 @@ export async function RolesSection({ ctx, view }: {
     if (view.role !== "new" && !existing) return <EmptyNote action={<Link className="qd-btn qd-btn--secondary" href="/settings/roles">All roles</Link>}>That role no longer exists.</EmptyNote>;
     const role: EditorRole = existing
       ? { id: existing.id, name: name(existing.name), rawName: existing.name, description: name(existing.description), rawDescription: existing.description,
-          tier: existing.tier, scope: existing.location_scope, templateKey: existing.template_key, permissions: keysOf(existing) }
+          tier: existing.tier, scope: existing.location_scope, templateKey: existing.template_key, permissions: rawKeysOf(existing), newKeys: newKeysOf(existing) }
       : from
         ? { id: null, name: `${name(from.name)} (copy)`.slice(0, 60), rawName: "", description: name(from.description), rawDescription: "", tier: 2,
-            scope: from.tier === 1 ? "all" : from.location_scope, templateKey: from.template_key, permissions: from.tier === 1 ? ALL_KEYS : keysOf(from) }
+            scope: from.tier === 1 ? "all" : from.location_scope, templateKey: from.template_key, permissions: from.tier === 1 ? ALL_KEYS : rawKeysOf(from), newKeys: [] }
         : template
-          ? { id: null, name: name(template.name), rawName: "", description: name(template.description), rawDescription: "", tier: 2, scope: "assigned", templateKey: template.key, permissions: [...template.permissions] }
-          : { id: null, name: "", rawName: "", description: "", rawDescription: "", tier: 2, scope: "assigned", templateKey: null, permissions: [] };
+          ? { id: null, name: name(template.name), rawName: "", description: name(template.description), rawDescription: "", tier: 2, scope: "assigned", templateKey: template.key, permissions: [...template.permissions], newKeys: [] }
+          : { id: null, name: "", rawName: "", description: "", rawDescription: "", tier: 2, scope: "assigned", templateKey: null, permissions: [], newKeys: [] };
     const basedOn = existing
       ? existing.tier === 1 ? null : existing.template_key ? `Started from the template "${name(ROLE_TEMPLATES.find((x) => x.key === existing.template_key)?.name ?? existing.template_key)}"` : "Custom role"
       : from ? `Copy of ${name(from.name)}` : template ? `From the template "${name(template.name)}"` : "New role from scratch";
@@ -55,7 +60,7 @@ export async function RolesSection({ ctx, view }: {
         scope="Every change is audited"
       >
         <RoleEditor
-          role={role} groups={editorGroups(t, ctx)} labels={ctx.labels}
+          role={role} groups={editorGroups(t, ctx)} reportGroups={editorReportGroups(t)} labels={ctx.labels}
           canEdit={can("roles.manage")} canAllScope={allScope}
           people={existing ? people.get(existing.id) ?? [] : []} basedOn={basedOn}
         />
@@ -165,6 +170,11 @@ function editorGroups(t: T, ctx: ShellContext): EditorGroup[] {
       grantable: ctx.user.isSuperAdmin || ctx.permissions.has(k),
     })),
   }));
+}
+
+/** Report groups with the tenant's words. */
+function editorReportGroups(t: T): EditorReportGroup[] {
+  return REPORT_GROUPS.map((g) => ({ id: g.id, title: t(g.title), reports: g.reports.map((id) => ({ id, title: t(reportTitle(id)) })) }));
 }
 
 /** Roles side by side: one column per role, one row per permission, differences marked. */
