@@ -16,6 +16,7 @@ export interface LocationRow {
   address_line1: string | null; address_line2: string | null; city: string | null; region: string | null; postal_code: string | null; address_country: string;
   logo_path: string | null;
   phone: string | null; local_name: string | null; short_name: string | null;
+  email: string | null; head_user_id: string | null; address_line3: string | null;
 }
 
 export const listRoles = cache(async (): Promise<RoleRow[]> => {
@@ -73,18 +74,21 @@ export async function userStatusCounts(): Promise<Record<string, number>> {
 
 export const listLocations = cache(async (): Promise<LocationRow[]> => {
   const db = await supabaseServer();
-  const { data } = await db.from("locations").select("id, location_code, name, country, country_code, time_zone, time_format, date_format, day_start_hour, token_start, address_line1, address_line2, city, region, postal_code, address_country, logo_path, phone, local_name, short_name")
+  const { data } = await db.from("locations").select("id, location_code, name, country, country_code, time_zone, time_format, date_format, day_start_hour, token_start, address_line1, address_line2, city, region, postal_code, address_country, logo_path, phone, local_name, short_name, email, head_user_id, address_line3")
     .is("deleted_at", null).order("location_code").limit(500);
   return (data ?? []) as LocationRow[];
 });
 
 export const getOrganisation = cache(async () => {
   const db = await supabaseServer();
-  const { data } = await db.from("entities").select("id, org_number, slug, name, location_word, location_word_plural, location_id_format, location_id_width, default_country, default_country_code, default_time_zone, default_time_format, default_date_format, theme_colour, logo_path").single();
+  const { data } = await db.from("entities").select("id, org_number, slug, name, location_word, location_word_plural, location_id_format, location_id_width, default_country, default_country_code, default_time_zone, default_time_format, default_date_format, theme_colour, logo_path, default_region, support_name, support_email, support_phone, address_line1, address_line2, address_line3, city, region, postal_code, address_country").single();
   return data as {
     id: string; org_number: string; slug: string; name: string; location_word: string; location_word_plural: string;
     location_id_format: string; location_id_width: number; default_country: string; default_country_code: string;
     default_time_zone: string; default_time_format: string; default_date_format: string; theme_colour: string | null; logo_path: string | null;
+    default_region: string | null; support_name: string | null; support_email: string | null; support_phone: string | null;
+    address_line1: string | null; address_line2: string | null; address_line3: string | null; city: string | null; region: string | null;
+    postal_code: string | null; address_country: string | null;
   } | null;
 });
 
@@ -140,4 +144,11 @@ export const seesAllLocations = cache(async (userId: string): Promise<boolean> =
   const { data } = await db.from("users").select("roles(tier, location_scope)").eq("id", userId).single();
   const r = (data as { roles: { tier: number; location_scope: string } | null } | null)?.roles;
   return !!r && (r.tier === 1 || r.location_scope === "all");
+});
+
+/** Active and invited users, by name, for pickers such as a {location}'s head (v4.1 §3.3). */
+export const listUserNames = cache(async (): Promise<{ id: string; full_name: string }[]> => {
+  const db = await supabaseServer();
+  const { data } = await db.from("users").select("id, full_name").in("status", ["active", "invited"]).order("full_name").limit(1000);
+  return (data ?? []) as { id: string; full_name: string }[];
 });

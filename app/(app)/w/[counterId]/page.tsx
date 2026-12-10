@@ -15,7 +15,7 @@ import { TouchpointScreen, type TouchpointView } from "@/components/onward/touch
 import { PipelineScreen, type PipelineView } from "@/components/onward/pipeline-screen";
 import type { DeskLists } from "@/components/onward/desk-extras";
 import { HealthChips, type DisplayHealthRow } from "@/components/tv/health-chip";
-import { placeSuffix } from "@/lib/context/types";
+import { phoneCodeOf, placeSuffix } from "@/lib/context/types";
 import { HallDesk } from "@/components/calling/hall-desk";
 import type { HallView } from "@/components/calling/types";
 import { DeskTabs } from "@/components/arrival/desk-tabs";
@@ -75,11 +75,11 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
         {view.ok ? (
           <>
           {can("visits.walk_in") ? (
-            <OfflineDesk labels={ctx.labels} locationId={loc.id} counterId={counter.id} countryCode={ctx.organisation.countryCode}
+            <OfflineDesk labels={ctx.labels} locationId={loc.id} counterId={counter.id} countryCode={phoneCodeOf(ctx)}
               timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat} canNoMobile={can("bookings.no_mobile")} />
           ) : null}
           <FrontDesk
-            labels={ctx.labels} view={view.data} locationId={loc.id} counterId={counter.id} countryCode={ctx.organisation.countryCode}
+            labels={ctx.labels} view={view.data} locationId={loc.id} counterId={counter.id} countryCode={phoneCodeOf(ctx)}
             organisationName={ctx.organisation.name} timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat}
             canWalkIn={can("visits.walk_in")} canCheckIn={can("visits.create")} canNoMobile={can("bookings.no_mobile")}
             canOverride={can("caps.override")} canReprint={can("visits.reprint")}
@@ -112,7 +112,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
     const tz0 = loc.timeZone ?? ctx.clock.timeZone;
     const today0 = new Intl.DateTimeFormat("en-CA", { timeZone: tz0 }).format(new Date());
     const booking = can("bookings.create") ? {
-      locationId: loc.id, locationName: loc.name, organisationName: ctx.organisation.name, countryCode: ctx.organisation.countryCode,
+      locationId: loc.id, locationName: loc.name, organisationName: ctx.organisation.name, countryCode: phoneCodeOf(ctx),
       timeZone: tz0, timeFormat: ctx.clock.timeFormat, today: today0, canNoMobile: can("bookings.no_mobile"), canOverride: can("caps.override"),
     } : null;
     return (
@@ -130,7 +130,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
       <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.pipeline}")}`} title={counter.name}>
         {view.ok ? (
           <PipelineScreen labels={ctx.labels} view={view.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat}
-            countryCode={ctx.organisation.countryCode} canCreate={can("orders.create")} canOtc={can("orders.otc_token")}
+            countryCode={phoneCodeOf(ctx)} canCreate={can("orders.create")} canOtc={can("orders.otc_token")}
             canAdvance={can("orders.advance")} autoSlip />
         ) : <Panel><p className="text-body text-bad">{t("This {counter} could not load. Refresh to try again.")}</p></Panel>}
       </PageFrame>

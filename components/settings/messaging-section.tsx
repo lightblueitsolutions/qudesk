@@ -1,4 +1,4 @@
-import type { ShellContext } from "@/lib/context/types";
+import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { PROVIDER_FIELDS, testProviderAllowed, type ProviderKey } from "@/lib/messaging/adapter";
 import { MESSAGE_KINDS, PROVIDED_MESSAGES, templateFields, type MessageKind } from "@/lib/messaging/templates";
@@ -90,7 +90,7 @@ export async function MessagingSection({ ctx }: { ctx: ShellContext }) {
       {manage ? (["sms", "whatsapp"] as const).map((ch) => {
         const c = conn(ch);
         const name = ch === "sms" ? "SMS" : "WhatsApp";
-        const form = <ConnectionForm channel={ch} providers={providersFor(ch)} sender={ch === "sms"} connected={!!c} />;
+        const form = <ConnectionForm channel={ch} providers={providersFor(ch)} sender={ch === "sms"} connected={!!c} countryCode={phoneCodeOf(ctx)} />;
         if (!c) {
           return (
             <OptionalCard key={ch} title={name} description="Not connected. Connect only if you want automatic messages on this channel.">

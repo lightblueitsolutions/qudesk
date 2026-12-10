@@ -1,5 +1,6 @@
 "use client";
 
+import { CountryPrefix } from "@/components/ui/phone-input";
 import { useEffect, useState } from "react";
 import { lookupMobileAction, type LookupPerson } from "@/app/actions/booking";
 import type { createT } from "@/lib/labels/format";
@@ -14,7 +15,9 @@ export type PersonChoice = { kind: "existing"; id: string } | { kind: "new" } | 
  * code, the national number, and an automatic lookup once the number is complete.
  * Choosing a visitor or typing a new name is open the moment the number is complete.
  */
-export function useMobilePerson(locationId: string, countryCode: string) {
+export function useMobilePerson(locationId: string, defaultCountryCode: string) {
+  // The code starts at the {location}'s and can be changed for a number from another country (v4.1 §12.4).
+  const [countryCode, setCountryCodeRaw] = useState(defaultCountryCode);
   const [national, setNationalRaw] = useState("");
   const [found, setFound] = useState<{ for: string; persons: LookupPerson[]; error: string | null } | null>(null);
   // The desk's own pick for one number; until it picks, the default follows the lookup (D-0119).
@@ -31,6 +34,7 @@ export function useMobilePerson(locationId: string, countryCode: string) {
   const person: PersonChoice = pick && pick.for === mobile ? pick.choice : fallback;
 
   const setNational = (v: string) => setNationalRaw(nationalDigits(v, countryCode));
+  const setCountryCode = (c: string) => { setCountryCodeRaw(c); setNationalRaw((n) => nationalDigits(n, c)); };
   const choose = (c: PersonChoice) => { if (mobile) setPick({ for: mobile, choice: c }); };
 
   useEffect(() => {
@@ -49,7 +53,7 @@ export function useMobilePerson(locationId: string, countryCode: string) {
 
   const personName = person?.kind === "existing" ? persons?.find((x) => x.id === person.id)?.name ?? "" : name.trim();
   const personOk = !!mobile && (person?.kind === "existing" || (person?.kind === "new" && name.trim().length > 0));
-  return { national, setNational, mobile, persons, looking, lookupError, person, choose, name, setName, personName, personOk, countryCode };
+  return { national, setNational, mobile, persons, looking, lookupError, person, choose, name, setName, personName, personOk, countryCode, setCountryCode };
 }
 export type MobilePerson = ReturnType<typeof useMobilePerson>;
 
@@ -58,7 +62,7 @@ export function MobileInput({ m, testId, autoFocus = true }: { m: MobilePerson; 
   return (
     <div className="flex flex-col gap-1">
       <div className="qd-mobile">
-        <span className="qd-mobile__cc figures" aria-label="Country code" data-testid={`${testId}-cc`}>{m.countryCode}</span>
+        <CountryPrefix dial={m.countryCode} onDial={m.setCountryCode} testId={`${testId}-cc`} />
         <input
           value={m.national}
           onChange={(e) => m.setNational(e.target.value)}

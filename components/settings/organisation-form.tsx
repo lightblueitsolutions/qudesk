@@ -3,6 +3,10 @@
 import { useActionState, useRef, useState } from "react";
 import { saveOrganisationAction, type ActionState } from "@/app/actions/admin";
 import { Field, TextInput } from "@/components/ui/field";
+import { AddressFields } from "@/components/ui/address-fields";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { countries, dialFor } from "@/lib/regions/countries";
+import { subdivisions } from "@/lib/regions/subdivisions";
 import { createT, type Labels } from "@/lib/labels/format";
 import { DATE_FORMATS, zoneOptions } from "@/lib/time/zones";
 import { BRAND_HEX, DEFAULT_BRAND_HEX } from "@/lib/theme/brand-colour";
@@ -14,6 +18,9 @@ export interface OrgValues {
   name: string; org_number: string; location_word: string; location_word_plural: string; location_id_format: string;
   location_id_width: number; default_country: string; default_country_code: string; default_time_zone: string;
   default_time_format: string; default_date_format: string; theme_colour: string | null;
+  default_region: string | null; support_name: string | null; support_email: string | null; support_phone: string | null;
+  address_line1: string | null; address_line2: string | null; address_line3: string | null; city: string | null; region: string | null;
+  postal_code: string | null; address_country: string | null;
 }
 
 
@@ -37,6 +44,10 @@ export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: 
     setV({ word: g("location_word"), plural: g("location_word_plural"), format: g("location_id_format"), width: Number(g("location_id_width")) || 2, colour: g("theme_colour") });
   };
   const d = !canEdit;
+  const [country, setCountry] = useState(org.default_country);
+  const [dial, setDial] = useState(org.default_country_code);
+  const states = subdivisions(country);
+  const [resetKey, setResetKey] = useState(0);
   const colourOk = BRAND_HEX.test(v.colour);
   const setColour = (c: string) => {
     const input = ref.current?.elements.namedItem("theme_colour") as HTMLInputElement | null;
@@ -46,7 +57,8 @@ export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: 
   };
 
   return (
-    <form ref={ref} action={(f) => { action(f); setCid(crypto.randomUUID()); }} onChange={read} onInput={read} className="flex flex-col gap-4">
+    <form ref={ref} action={(f) => { action(f); setCid(crypto.randomUUID()); }} onChange={read} onInput={read} className="flex flex-col gap-4"
+      onReset={() => { setCountry(org.default_country); setDial(org.default_country_code); setResetKey((k) => k + 1); }}>
       <input type="hidden" name="cid" value={cid} />
 
       <SettingsCard title="Name and colour" description={t("How your {organisation} appears to your team")} flush>
@@ -91,12 +103,39 @@ export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: 
         <Example><span className="figures text-ink">{idExamples(v.format, v.width)}</span></Example>
       </SettingsCard>
 
+      <SettingsCard title="Support contact" description={t("Who your team and {person_plural} contact for help. Shown on every {user}'s profile page.")} flush>
+        <div className="grid grid-cols-1 gap-4 p-4 tablet:grid-cols-3">
+          <Field label="Support name" help="A person or a team."><TextInput name="support_name" defaultValue={org.support_name ?? ""} required minLength={2} maxLength={120} disabled={d} /></Field>
+          <Field label="Support email"><TextInput name="support_email" type="email" defaultValue={org.support_email ?? ""} required maxLength={254} disabled={d} /></Field>
+          <Field label="Support contact number"><PhoneInput key={`p${resetKey}`} name="support_phone" ccName="support_phone_cc" defaultValue={org.support_phone} defaultCode={org.default_country_code} required disabled={d} /></Field>
+        </div>
+      </SettingsCard>
+
+      <SettingsCard title="Registered address" flush>
+        <div className="grid grid-cols-1 gap-4 p-4 tablet:grid-cols-2">
+          <AddressFields key={`a${resetKey}`} value={org} defaultCountry={org.default_country} defaultRegion={org.default_region} disabled={d} />
+        </div>
+      </SettingsCard>
+
       <SettingsCard title="Regional defaults" description={t("Every {location} uses these unless it sets its own")} flush>
         <div className="grid grid-cols-1 gap-4 p-4 tablet:grid-cols-2 desktop:grid-cols-3">
-          <Field label="Country" help="Two letters, for example IN.">
-            <TextInput name="default_country" defaultValue={org.default_country} pattern="[A-Z]{2}" maxLength={2} disabled={d} className="uppercase" />
+          <Field label="Country" help="Choosing one fills in its phone code and clears the state.">
+            <select name="default_country" value={country} className="qd-select" disabled={d}
+              onChange={(e) => { setCountry(e.target.value); setDial(dialFor(e.target.value) ?? dial); }}>
+              {countries().map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+            </select>
           </Field>
-          <Field label="Phone country code"><TextInput name="default_country_code" defaultValue={org.default_country_code} pattern="\+[1-9][0-9]{0,3}" disabled={d} className="figures" /></Field>
+          <Field label="State or region">
+            {states ? (
+              <select key={country} name="default_region" defaultValue={country === org.default_country ? org.default_region ?? "" : ""} className="qd-select" disabled={d}>
+                <option value="">Not set</option>
+                {states.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+              </select>
+            ) : <TextInput key={country} name="default_region" defaultValue={country === org.default_country ? org.default_region ?? "" : ""} maxLength={100} disabled={d} />}
+          </Field>
+          <Field label="Phone country code" help="Pre-set from the country; change it only if your numbers use another code.">
+            <TextInput name="default_country_code" value={dial} onChange={(e) => setDial(e.target.value)} pattern="\+[1-9][0-9]{0,3}" disabled={d} className="figures" />
+          </Field>
           <Field label="Time zone">
             <select name="default_time_zone" defaultValue={org.default_time_zone} className="qd-select" disabled={d}>
               {zoneOptions(org.default_time_zone).map((z) => <option key={z} value={z}>{z}</option>)}

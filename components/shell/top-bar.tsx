@@ -1,4 +1,4 @@
-import type { ShellContext } from "@/lib/context/types";
+import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { readClock, zonedParts } from "@/lib/time/clock";
 import { CheckIn } from "@/components/arrival/check-in";
 import { BookToken } from "@/components/booking/book-token";
@@ -31,7 +31,7 @@ export function TopBar({ ctx, crumb, title, actions }: TopBarProps) {
       <div className="flex shrink-0 items-center gap-2">
         {actions}
         {loc && can("visits.create") ? (
-          <CheckIn labels={ctx.labels} locationId={loc.id} countryCode={ctx.organisation.countryCode} timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat} />
+          <CheckIn labels={ctx.labels} locationId={loc.id} countryCode={phoneCodeOf(ctx)} timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat} />
         ) : null}
         {loc && can("bookings.create") ? (
           <BookToken
@@ -39,7 +39,7 @@ export function TopBar({ ctx, crumb, title, actions }: TopBarProps) {
             locationId={loc.id}
             locationName={loc.name}
             organisationName={ctx.organisation.name}
-            countryCode={ctx.organisation.countryCode}
+            countryCode={phoneCodeOf(ctx)}
             timeZone={loc.timeZone}
             timeFormat={ctx.clock.timeFormat}
             today={today}

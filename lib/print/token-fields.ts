@@ -5,6 +5,8 @@
  * Missing or unknown keys fall back to DEFAULTS. The receipt head is shared by every print
  * at the location (token and pickup slip).
  */
+import { subdivisionName } from "@/lib/regions/subdivisions";
+
 export const HEAD_SWITCHES = [
   "head_location_logo", "head_organisation_logo", "head_organisation", "head_location_name", "head_local_name",
   "head_address_line1", "head_address_line2", "head_city", "head_region", "head_postal_code", "head_country", "head_phone",
@@ -49,7 +51,7 @@ export function headLines(h: HeadData, f: TokenFields, countryName: (code: strin
   if (f.head_local_name && h.local_name) lines.push({ kind: "local", text: h.local_name });
   if (f.head_address_line1 && h.address_line1) lines.push({ kind: "addr", text: h.address_line1 });
   if (f.head_address_line2 && h.address_line2) lines.push({ kind: "addr", text: h.address_line2 });
-  const place = [f.head_city ? h.city : null, f.head_region ? h.region : null].filter(Boolean).join(", ");
+  const place = [f.head_city ? h.city : null, f.head_region ? subdivisionName(h.region) : null].filter(Boolean).join(", ");
   const tail = [place || null, f.head_postal_code ? h.postal_code : null].filter(Boolean).join(" ");
   if (tail) lines.push({ kind: "addr", text: tail });
   if (f.head_country && h.country) lines.push({ kind: "addr", text: countryName(h.country) });

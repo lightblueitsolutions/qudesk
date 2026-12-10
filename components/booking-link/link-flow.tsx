@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneBox } from "@/components/ui/phone-input";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { linkConfirmAction, linkDayAction, linkRequestCodeAction, linkVerifyCodeAction, type Confirmed } from "@/app/actions/link";
 import { BAND_CLASS } from "@/components/booking/bracket-why";
@@ -157,9 +158,7 @@ export function LinkFlow(p: {
       <section className={step}>
         <label className="text-table font-semibold" htmlFor="m">1. Mobile number</label>
         <div className="flex gap-2">
-          <input aria-label="Country code" className="qd-input figures w-20" value={cc} onChange={(e) => setCc(e.target.value.replace(/[^+0-9]/g, "").slice(0, 5))} disabled={mobileDone} />
-          <input id="m" className="qd-input figures flex-1" inputMode="tel" autoComplete="tel-national" value={number}
-            onChange={(e) => setNumber(e.target.value.slice(0, 16))} disabled={mobileDone} />
+          <span id="m" className="flex-1"><PhoneBox dial={cc} onDial={setCc} value={number} onValue={(v) => setNumber(v.slice(0, 16))} disabled={mobileDone} label="Mobile number" /></span>
         </div>
         {!mobileDone ? (
           <button type="button" className="qd-btn qd-btn--primary" disabled={!mobileOk} onClick={() => setMobileDone(true)}>Continue</button>

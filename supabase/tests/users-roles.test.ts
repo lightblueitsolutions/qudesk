@@ -48,7 +48,7 @@ describe("users and roles", () => {
     const desk = await makeUser(org, "front_desk");
     const before = await as(desk, (c) => c.query(`select count(*)::int n from public.locations`));
     expect(before.rows[0].n).toBe(1);
-    const extra = await as(org.adminId, (c) => c.query(`select public.create_location($1, '{"name":"Other","location_code":"09"}'::jsonb) r`, [cid()]), { commit: true });
+    const extra = await as(org.adminId, (c) => c.query(`select public.create_location($1, '{"name":"Other","location_code":"09","phone":"+914840000009","email":"other@example.invalid"}'::jsonb) r`, [cid()]), { commit: true });
     await as(org.adminId, (c) => c.query(`select public.update_user($1, $2, $3)`, [cid(), desk, { location_ids: [extra.rows[0].r.id] }]), { commit: true });
     const after = await as(desk, (c) => c.query(`select id from public.locations`));
     expect(after.rows.map((r) => r.id)).toEqual([extra.rows[0].r.id]);
@@ -78,7 +78,7 @@ describe("granular access (D-0109, D-0110)", () => {
     const c = await db();
     const u = await makeUser(org, "viewer");
     await c.query(`update public.users set role_id = $1 where id = $2`, [r.rows[0].r.id, u]);
-    const extra = await as(org.adminId, (x) => x.query(`select public.create_location($1, $2::jsonb) r`, [cid(), { name: "Later", location_code: String(50 + Math.floor(Math.random() * 40)) }]), { commit: true });
+    const extra = await as(org.adminId, (x) => x.query(`select public.create_location($1, $2::jsonb) r`, [cid(), { name: "Later", location_code: String(50 + Math.floor(Math.random() * 40)), phone: "+914840000050", email: "later@example.invalid" }]), { commit: true });
     const seen = await as(u, (x) => x.query(`select id from public.locations`));
     expect(seen.rows.map((x) => x.id)).toContain(extra.rows[0].r.id);
     const total = await c.query(`select count(*)::int n from public.locations where entity_id = $1 and deleted_at is null`, [org.entityId]);

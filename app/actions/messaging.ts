@@ -51,7 +51,7 @@ export async function saveConnectionAction(_: ActionState, f: FormData): Promise
     keys[field.key] = v;
   }
   const sender = str(f, "sender_id").slice(0, 40) || null;
-  const to = phone.safeParse(str(f, "test_to"));
+  const to = phone.safeParse(`${str(f, "test_to_cc")}${str(f, "test_to").replace(/\D/g, "").replace(/^0+/, "")}`);
   if (!to.success) return failWith("invalid_phone", "test_to");
   const templateId = str(f, "test_template").slice(0, 120) || (provider === "whatsapp_cloud" ? "hello_world" : "");
   if (provider === "msg91" && !templateId) return failWith("template_id_missing", "test_template");

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { ArrowLeft, ChevronRight, Lock, MapPin, Phone } from "lucide-react";
-import type { ShellContext } from "@/lib/context/types";
+import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT } from "@/lib/labels/format";
-import { getOrganisation, listLocations, storedSettings, type LocationRow } from "@/lib/server/queries";
+import { getOrganisation, listLocations, listUserNames, storedSettings, type LocationRow } from "@/lib/server/queries";
+import { subdivisionName } from "@/lib/regions/subdivisions";
 import { listCounters } from "@/lib/server/setup-queries";
 import { logoUrl } from "@/lib/tv/brand";
 import { tokenFieldsOf, type HeadData } from "@/lib/print/token-fields";
@@ -11,7 +12,7 @@ import { Badge, Table, Td } from "@/components/ui/panel";
 import { phoneText } from "@/lib/print/phone-text";
 import { AddLocation } from "./add-location";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
-import { LocationForm } from "./location-form";
+import { LocationForm, type OrgRegional } from "./location-form";
 import { LocationLogo } from "./location-logo";
 import { PrintingForm } from "./printing-form";
 
@@ -25,24 +26,30 @@ export type LocationTab = (typeof LOCATION_TABS)[number];
  */
 export async function LocationsSection({ ctx, id, tab, q }: { ctx: ShellContext; id: string; tab: string; q: string }) {
   const t = createT(ctx.labels);
-  const [org, locations] = await Promise.all([getOrganisation(), listLocations()]);
+  const [org, locations, users] = await Promise.all([getOrganisation(), listLocations(), listUserNames()]);
+  if (!org) return null;
+  // Only the regional defaults go to the browser forms.
+  const regional = {
+    default_country: org.default_country, default_country_code: org.default_country_code, default_time_zone: org.default_time_zone,
+    default_time_format: org.default_time_format, default_date_format: org.default_date_format, default_region: org.default_region,
+  };
   const idLabel = t("{Location} ID");
   const open = id ? locations.find((l) => l.id === id) : undefined;
-  if (open) return <LocationPage ctx={ctx} loc={open} org={org} tab={(LOCATION_TABS as readonly string[]).includes(tab) ? (tab as LocationTab) : "details"} idLabel={idLabel} />;
+  if (open) return <LocationPage ctx={ctx} loc={open} org={org} regional={regional} users={users} tab={(LOCATION_TABS as readonly string[]).includes(tab) ? (tab as LocationTab) : "details"} idLabel={idLabel} />;
 
   const needle = q.trim().toLowerCase();
   const rows = needle
-    ? locations.filter((l) => [l.name, l.short_name, l.local_name, l.location_code, l.city, l.region].some((v) => (v ?? "").toLowerCase().includes(needle)))
+    ? locations.filter((l) => [l.name, l.short_name, l.local_name, l.location_code, l.city, subdivisionName(l.region)].some((v) => (v ?? "").toLowerCase().includes(needle)))
     : locations;
-  const zoneOf = (l: LocationRow) => l.time_zone ?? org?.default_time_zone ?? "";
-  const place = (l: LocationRow) => [l.city, l.region].filter(Boolean).join(", ");
+  const zoneOf = (l: LocationRow) => l.time_zone ?? org.default_time_zone ?? "";
+  const place = (l: LocationRow) => [l.city, subdivisionName(l.region)].filter(Boolean).join(", ");
 
   return (
     <SettingsPage
       title={t("{Location_plural}")}
       description={t("Every {location}: its names, ID, address, what its {token_plural} print and its regional settings. Open one to change it.")}
       scope="Every change is audited"
-      actions={ctx.user.isSuperAdmin ? <AddLocation labels={ctx.labels} label={t("Add {location}")} idLabel={idLabel} countryDefault={ctx.organisation.country} /> : null}
+      actions={ctx.user.isSuperAdmin ? <AddLocation labels={ctx.labels} label={t("Add {location}")} idLabel={idLabel} org={regional} users={users} /> : null}
     >
       <SettingsCard flush>
         <form className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3" role="search">
@@ -84,8 +91,8 @@ export async function LocationsSection({ ctx, id, tab, q }: { ctx: ShellContext;
   );
 }
 
-async function LocationPage({ ctx, loc, org, tab, idLabel }: {
-  ctx: ShellContext; loc: LocationRow; org: Awaited<ReturnType<typeof getOrganisation>>; tab: LocationTab; idLabel: string;
+async function LocationPage({ ctx, loc, org, regional, users, tab, idLabel }: {
+  ctx: ShellContext; loc: LocationRow; org: NonNullable<Awaited<ReturnType<typeof getOrganisation>>>; regional: OrgRegional; users: { id: string; full_name: string }[]; tab: LocationTab; idLabel: string;
 }) {
   const t = createT(ctx.labels);
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
@@ -93,7 +100,7 @@ async function LocationPage({ ctx, loc, org, tab, idLabel }: {
   const logo = logoUrl(base, loc.logo_path);
   const tabs: [LocationTab, string][] = [["details", "Details"], ["address", "Address"], ["printing", "Printing"], ["regional", "Regional"]];
   const href = (x: LocationTab) => `/settings/locations?id=${loc.id}${x === "details" ? "" : `&tab=${x}`}`;
-  const place = [loc.city, loc.region].filter(Boolean).join(", ");
+  const place = [loc.city, subdivisionName(loc.region)].filter(Boolean).join(", ");
 
   let body: React.ReactNode;
   if (tab === "printing") {
@@ -104,8 +111,8 @@ async function LocationPage({ ctx, loc, org, tab, idLabel }: {
       return own?.value ?? orgVal?.value ?? SETTINGS.find((s) => s.key === key)?.default;
     };
     const head: HeadData = {
-      organisation_name: org?.name ?? "", organisation_logo: org?.logo_path ?? null, location_logo: loc.logo_path, location_name: loc.name, local_name: loc.local_name,
-      address_line1: loc.address_line1, address_line2: loc.address_line2, city: loc.city, region: loc.region, postal_code: loc.postal_code,
+      organisation_name: org.name, organisation_logo: org.logo_path, location_logo: loc.logo_path, location_name: loc.name, local_name: loc.local_name,
+      address_line1: loc.address_line1, address_line2: loc.address_line2, city: loc.city, region: subdivisionName(loc.region), postal_code: loc.postal_code,
       country: loc.address_country, phone: loc.phone,
     };
     const service = counters.find((c) => c.type === "service");
@@ -119,7 +126,7 @@ async function LocationPage({ ctx, loc, org, tab, idLabel }: {
     body = (
       <div className="flex flex-col gap-4">
         <LocationForm key={tab} part={tab} labels={ctx.labels} loc={loc} canDetails={can("locations.manage")} canRegional={can("settings.location_regional.manage")}
-          idLabel={idLabel} countryCode={ctx.organisation.countryCode} />
+          idLabel={idLabel} countryCode={phoneCodeOf(ctx)} org={regional} users={users} />
         {tab === "details" ? (
           <SettingsCard title="Logo" description={t("Shown on this {location}'s {counter_type.display_plural}, and can print at the top of its {token_plural}")}>
             <LocationLogo locationId={loc.id} url={logo} canEdit={can("locations.manage")}

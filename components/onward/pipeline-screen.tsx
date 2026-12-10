@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneBox } from "@/components/ui/phone-input";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { advanceOrderAction, collectOrderAction, createOrderAction, otcTokenAction, visitTrailAction, type Trail } from "@/app/actions/onward";
@@ -205,8 +206,7 @@ function OtcDialog({ t, countryCode, onClose, onIssue }: {
       </>}>
       <div className="qd-field"><span className="qd-label">Mobile</span>
         <span className="flex gap-2">
-          <input value={cc} onChange={(e) => setCc(e.target.value.trim())} className="qd-input figures w-20" aria-label="Country code" />
-          <input value={num} onChange={(e) => setNum(e.target.value)} className="qd-input figures" inputMode="tel" aria-label="Number" maxLength={15} />
+          <PhoneBox dial={cc} onDial={setCc} value={num} onValue={setNum} />
         </span>
       </div>
       <label className="qd-field"><span className="qd-label">Name</span><input className="qd-input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>

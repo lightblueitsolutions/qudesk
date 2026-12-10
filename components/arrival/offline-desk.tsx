@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneBox } from "@/components/ui/phone-input";
 import { WifiOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { offlineCheckInAction, reserveTokensAction } from "@/app/actions/offline";
@@ -169,8 +170,7 @@ function OfflineForm({ t, res, pending, countryCode, canNoMobile, onClose, onIss
         <div className="qd-field">
           <span className="qd-label">Mobile</span>
           <span className="flex gap-2">
-            <input className="qd-input figures w-20" value={cc} onChange={(e) => setCc(e.target.value)} aria-label="Country code" disabled={noMobile} />
-            <input className="qd-input figures" value={num} onChange={(e) => setNum(e.target.value)} inputMode="tel" aria-label="Number" disabled={noMobile} />
+            <PhoneBox dial={cc} onDial={setCc} value={num} onValue={setNum} disabled={noMobile} />
           </span>
           {canNoMobile ? (
             <label className="qd-check mt-1"><input type="checkbox" checked={noMobile} onChange={(e) => setNoMobile(e.target.checked)} />No mobile</label>
