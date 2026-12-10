@@ -17,7 +17,7 @@ interface DbShell {
   kind: "tenant" | "product_admin" | "none";
   user: { id: string; full_name: string; username: string; employee_id: string | null; avatar_path: string | null;
     theme: Theme | null; landing_page: string | null; status: string; force_password_reset: boolean; role_name?: string };
-  entity: { id: string; org_number: string; slug: string; name: string; location_word: string; location_word_plural: string;
+  entity: { id: string; org_number: string; slug: string; name: string; setup_completed?: boolean; location_word: string; location_word_plural: string;
     theme_colour: string | null; logo_path: string | null; default_country: string; default_country_code: string };
   is_super_admin: boolean;
   permissions: string[];
@@ -71,7 +71,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
     mustSetPassword: s.user.force_password_reset,
     landingPage: s.user.landing_page,
     ctx: {
-      organisation: { id: s.entity.id, orgNumber: s.entity.org_number, name: s.entity.name, slug: s.entity.slug, country: s.entity.default_country, countryCode: s.entity.default_country_code },
+      organisation: { id: s.entity.id, orgNumber: s.entity.org_number, name: s.entity.name, slug: s.entity.slug, country: s.entity.default_country, countryCode: s.entity.default_country_code, setupCompleted: s.entity.setup_completed !== false },
       user: {
         id: s.user.id,
         fullName: s.user.full_name,
@@ -110,7 +110,7 @@ function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
     mustSetPassword: false,
     landingPage: null,
     ctx: {
-      organisation: { id: "00000000-0000-0000-0000-000000000000", orgNumber: "0000000000", name: "Preview", slug: "preview", country: "IN", countryCode: "+91" },
+      organisation: { id: "00000000-0000-0000-0000-000000000000", orgNumber: "0000000000", name: "Preview", slug: "preview", country: "IN", countryCode: "+91", setupCompleted: true },
       user: { id: "00000000-0000-0000-0000-0000000000aa", fullName: "Preview User", firstName: "Preview", employeeId: "E-001", roleName: "Super admin", avatarUrl: null, isSuperAdmin: true },
       locations: [location],
       currentLocation: location,

@@ -8,6 +8,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   location_forbidden: "You do not have access to that {location}.",
   scope_forbidden: "You do not have access to that record.",
   not_found: "That record no longer exists.",
+  setup_incomplete: "Some details are still missing. Fill in the steps marked to do, then finish.",
   in_use: "Records still name this one, so it cannot be deleted. Mark it inactive instead.",
   reactivate_conflict: "An active record already uses that name or number. Rename one of them first.",
   open_visit: "This {person} has an open {visit}. Check them out first, then remove the record.",

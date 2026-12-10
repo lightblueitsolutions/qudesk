@@ -17,6 +17,7 @@ export default async function Home() {
   if (shell.kind === "product_admin") redirect("/platform/organisations");
   if (shell.mustSetPassword) redirect("/set-password");
   const { ctx } = shell;
+  if (ctx.user.isSuperAdmin && !ctx.organisation.setupCompleted) redirect("/setup");
   const landing = shell.landingPage;
   if (landing && landingAllowed(landing, { permissions: ctx.permissions, isSuperAdmin: ctx.user.isSuperAdmin, locationCount: ctx.locations.length })) {
     if (!landingNeed(landing)?.record) redirect(landing);
