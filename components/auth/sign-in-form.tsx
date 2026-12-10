@@ -1,15 +1,31 @@
 "use client";
 
 import { useActionState, useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from "lucide-react";
+import { ArrowLeft, ChevronRight, Eye, EyeOff, Lock, Mail, User } from "lucide-react";
 import { requestCode, signInWithPassword, verifyCode, type SignInState } from "@/app/actions/auth";
 import { CodeInput } from "./code-input";
 
 const RESEND_AFTER = 30;
-const FORGOT_HINT = "Forgot your password? Sign in with a code sent to your email, then change it in My profile.";
-const CODE_HINT = "We email a 6-digit code to the address on your account. It works for 10 minutes.";
+const METHODS_HINT = "Choose how to get a one-time password (OTP).";
+const FORGOT_HINT = "Forgot your password? Sign in with a one-time password (OTP), then change it in My profile.";
 
-type View = "password" | "request" | "code";
+/**
+ * Ways to get a one-time password (D-0151). Only email exists today: the list is shown even
+ * with one entry so SMS or WhatsApp can be added as rows later. An OTP goes only to the
+ * matching contact already on the account.
+ */
+const OTP_CHANNELS = [
+  {
+    key: "email",
+    icon: <Mail />,
+    title: "Send an OTP via email",
+    help: "To the email address on your account",
+    detail: "If we find your account, we email a 6-digit OTP to its address. It works for 10 minutes.",
+  },
+] as const;
+
+type Channel = (typeof OTP_CHANNELS)[number]["key"];
+type View = "password" | "methods" | "request" | "code";
 
 /** A large sign-in field with a leading icon (D-0151). */
 function SignInField({ id, label, icon, error, children }: { id: string; label: string; icon: ReactNode; error?: string; children: ReactNode }) {
@@ -31,16 +47,17 @@ function Input(props: InputHTMLAttributes<HTMLInputElement>) {
 
 /**
  * Sign in (ux-spec §10.17, D-0151): username, email or mobile number and the password on
- * one card. "Sign in another way" opens the emailed one-time code tab. Accounts that need a
- * second factor still get the code step after the password. Server logic is unchanged.
+ * one card. "Sign in another way" lists the ways to get a one-time password; choosing one
+ * asks for the username, email or mobile number. Accounts that need a second factor still
+ * get the code step after the password. Server logic is unchanged.
  */
 export function SignInForm({ notice }: { notice?: string }) {
   const [view, setView] = useState<View>("password");
-  const [from, setFrom] = useState<Exclude<View, "code">>("password");
-  const [showTabs, setShowTabs] = useState(false);
+  const [from, setFrom] = useState<"password" | "request">("password");
+  const [channel, setChannel] = useState<Channel>("email");
   const [identifier, setIdentifier] = useState("");
   const [reveal, setReveal] = useState(false);
-  const [hint, setHint] = useState(CODE_HINT);
+  const [hint, setHint] = useState(METHODS_HINT);
   const [wait, setWait] = useState(0);
 
   const [pwState, pwAction, pwPending] = useActionState(async (prev: SignInState, fd: FormData) => {
@@ -55,7 +72,7 @@ export function SignInForm({ notice }: { notice?: string }) {
   }, { step: "request_code" } as SignInState);
   const [codeState, codeAction, codePending] = useActionState(async (prev: SignInState, fd: FormData) => {
     const r = await verifyCode(prev, fd);
-    if (r.step === "request_code") { setShowTabs(true); setView("request"); }
+    if (r.step === "request_code") { setFrom("request"); setView("request"); }
     return r;
   }, { step: "code" } as SignInState);
 
@@ -68,14 +85,33 @@ export function SignInForm({ notice }: { notice?: string }) {
     return () => { clearInterval(id); clearTimeout(first); };
   }, [view, reqState, pwState]);
 
-  const openCodeTab = (text: string) => { setHint(text); setShowTabs(true); setFrom("request"); setView("request"); };
+  const openMethods = (text: string) => { setHint(text); setView("methods"); };
+
+  const identifierField = (error?: string) => (
+    <SignInField id="identifier" label="Enter your username, email or mobile number" icon={<User aria-hidden />} error={error}>
+      <Input
+        id="identifier"
+        name="identifier"
+        placeholder="Username, email or mobile"
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        autoFocus
+        required
+        minLength={3}
+        maxLength={254}
+        value={identifier}
+        onChange={(e) => setIdentifier(e.target.value)}
+      />
+    </SignInField>
+  );
 
   if (view === "code") {
     const sent = from === "password" ? pwState : reqState;
     return (
       <form action={codeAction}>
         <div>
-          <h2 className="font-display text-h2 text-ink">Enter your code</h2>
+          <h2 className="font-display text-h2 font-bold text-ink">Enter your code</h2>
           <p className="qd-signin__note mt-1">{sent.info}{sent.email ? ` Sent to ${sent.email}.` : ""}</p>
         </div>
         <div>
@@ -102,46 +138,47 @@ export function SignInForm({ notice }: { notice?: string }) {
     );
   }
 
-  const codeTab = view === "request";
-  const tabs = showTabs ? (
-    <div className="qd-signin__tabs" role="tablist" aria-label="Sign-in method">
-      <button type="button" role="tab" aria-selected={!codeTab} className="qd-signin__tab" onClick={() => setView("password")}>
-        Password
-      </button>
-      <button type="button" role="tab" aria-selected={codeTab} className="qd-signin__tab" onClick={() => openCodeTab(CODE_HINT)}>
-        Email code
-      </button>
-    </div>
-  ) : null;
+  if (view === "methods") {
+    return (
+      <div className="flex flex-col gap-5">
+        <div>
+          <h2 className="font-display text-h2 font-bold text-ink">Sign in another way</h2>
+          <p className="qd-signin__note mt-1">{hint}</p>
+        </div>
+        <ul className="flex flex-col gap-3" aria-label="Ways to sign in">
+          {OTP_CHANNELS.map((c) => (
+            <li key={c.key}>
+              <button type="button" className="qd-signin__method" onClick={() => { setChannel(c.key); setView("request"); }}>
+                <span className="qd-signin__method-icon" aria-hidden>{c.icon}</span>
+                <span className="qd-signin__method-text">
+                  <span className="qd-signin__method-title">{c.title}</span>
+                  <span className="qd-signin__method-help">{c.help}</span>
+                </span>
+                <ChevronRight className="qd-signin__method-go" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => setView("password")}>
+          <ArrowLeft size={16} aria-hidden /> Back to password
+        </button>
+      </div>
+    );
+  }
 
-  const identifierField = (error?: string) => (
-    <SignInField id="identifier" label="Enter your username, email or mobile number" icon={<User aria-hidden />} error={error}>
-      <Input
-        id="identifier"
-        name="identifier"
-        placeholder="Username, email or mobile"
-        autoComplete="username"
-        autoCapitalize="none"
-        spellCheck={false}
-        autoFocus
-        required
-        minLength={3}
-        maxLength={254}
-        value={identifier}
-        onChange={(e) => setIdentifier(e.target.value)}
-      />
-    </SignInField>
-  );
-
-  if (codeTab) {
+  if (view === "request") {
+    const c = OTP_CHANNELS.find((x) => x.key === channel) ?? OTP_CHANNELS[0];
     const error = reqState.step === "request_code" ? reqState.error : codeState.step === "request_code" ? codeState.error : undefined;
     return (
       <form action={reqAction}>
-        {tabs}
-        <p className="qd-signin__note">{hint}</p>
+        <div>
+          <h2 className="font-display text-h2 font-bold text-ink">{c.title}</h2>
+          <p className="qd-signin__note mt-1">{c.detail}</p>
+        </div>
         {identifierField(error)}
-        <button type="submit" className="qd-signin__submit inline-flex items-center justify-center gap-2" disabled={reqPending}>
-          <Mail size={20} aria-hidden /> Email me a code
+        <button type="submit" className="qd-signin__submit" disabled={reqPending}>Send OTP</button>
+        <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => openMethods(METHODS_HINT)}>
+          <ArrowLeft size={16} aria-hidden /> Other ways to sign in
         </button>
       </form>
     );
@@ -149,7 +186,6 @@ export function SignInForm({ notice }: { notice?: string }) {
 
   return (
     <form action={pwAction}>
-      {tabs}
       {notice ? <p className="qd-signin__notice">{notice}</p> : null}
       {identifierField()}
       <SignInField id="password" label="Password" icon={<Lock aria-hidden />} error={pwState.error}>
@@ -175,17 +211,13 @@ export function SignInForm({ notice }: { notice?: string }) {
         </button>
       </SignInField>
       <button type="submit" className="qd-signin__submit" disabled={pwPending}>Sign in</button>
-      <button type="button" className="qd-signin__link" onClick={() => openCodeTab(FORGOT_HINT)}>
+      <button type="button" className="qd-signin__link" onClick={() => openMethods(FORGOT_HINT)}>
         Forgot password?
       </button>
-      {showTabs ? null : (
-        <>
-          <div className="qd-signin__or" aria-hidden>or</div>
-          <button type="button" className="qd-signin__alt" onClick={() => openCodeTab(CODE_HINT)}>
-            <Mail aria-hidden /> Sign in another way
-          </button>
-        </>
-      )}
+      <div className="qd-signin__or" aria-hidden>or</div>
+      <button type="button" className="qd-signin__alt" onClick={() => openMethods(METHODS_HINT)}>
+        <Mail aria-hidden /> Sign in another way
+      </button>
     </form>
   );
 }
