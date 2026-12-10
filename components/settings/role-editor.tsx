@@ -2,22 +2,27 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useMemo, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowLeft, BookUser, Building2, Calendar, ChartColumn, Check, DoorOpen, Globe, Lock, MapPin, Megaphone, Route, ScrollText,
-  Search, ShieldAlert, SlidersHorizontal, TriangleAlert, Users, type LucideIcon,
+  ArrowLeft, BookUser, Building2, Calendar, ChartColumn, Check, ChevronDown, ChevronRight, DoorOpen, FileChartColumn, Globe, Lock, MapPin,
+  Megaphone, Route, ScrollText, ShieldAlert, SlidersHorizontal, ToggleRight, TriangleAlert, Users, type LucideIcon,
 } from "lucide-react";
 import { deleteRoleAction, saveRoleAction, type ActionState } from "@/app/actions/admin";
 import { FormStatus } from "@/components/ui/form-status";
+import { Modal } from "@/components/ui/modal";
 import { createT, type Labels } from "@/lib/labels/format";
-import { PERMISSION_NEEDS, withNeeds, withoutDependents, type GroupIcon, type LocationScope } from "@/lib/permissions/groups";
-import { MATRIX_ACTIONS, MATRIX_ACTION_LABEL, PERMISSION_MATRIX, VIEW_KEYS, rowKeys } from "@/lib/permissions/matrix";
+import { withNeeds, withoutDependents, type GroupIcon, type LocationScope } from "@/lib/permissions/groups";
+import { MATRIX_ACTIONS, MATRIX_ACTION_LABEL, PERMISSION_MATRIX, SWITCH_GROUPS } from "@/lib/permissions/matrix";
+import { ALL_REPORTS_KEY, REPORT_COLUMNS, REPORT_COLUMN_LABEL, expandReports } from "@/lib/permissions/reports";
 
 export interface EditorItem { key: string; label: string; help: string; sensitive: boolean; grantable: boolean }
 export interface EditorGroup { id: string; title: string; summary: string; icon: GroupIcon; items: EditorItem[] }
+export interface EditorReportGroup { id: string; title: string; reports: { id: string; title: string }[] }
 export interface EditorRole {
   id: string | null; name: string; rawName: string; description: string; rawDescription: string;
   tier: number; scope: LocationScope; templateKey: string | null; permissions: string[];
+  /** Catalogue keys added after this role was last saved: badged "New" until the next save. */
+  newKeys: string[];
 }
 
 const ICONS: Record<GroupIcon, LucideIcon> = {
@@ -25,16 +30,36 @@ const ICONS: Record<GroupIcon, LucideIcon> = {
   building: Building2, users: Users, sliders: SlidersHorizontal, "chart-column": ChartColumn, "scroll-text": ScrollText,
 };
 
+type Tri = "none" | "some" | "all";
+interface Col { id: string; label: string }
+/** One grid row: a key per column (or none, shown disabled), access sub-permissions and behaviour limits. */
+interface GridRow { id: string; label: string; cells: Partial<Record<string, string>>; subs: string[]; limits: string[] }
+
+const MODULE_COLS: Col[] = MATRIX_ACTIONS.map((a) => ({ id: a, label: MATRIX_ACTION_LABEL[a] }));
+const REPORT_COLS: Col[] = REPORT_COLUMNS.map((c) => ({ id: c, label: REPORT_COLUMN_LABEL[c] }));
+
+const cellKeys = (r: GridRow) => Object.values(r.cells).filter((k): k is string => !!k);
+/** What Full access ticks: every column and access sub-permission, never a behaviour limit. */
+const fullOf = (r: GridRow) => [...cellKeys(r), ...r.subs];
+const allOf = (r: GridRow) => [...fullOf(r), ...r.limits];
+const triOf = (keys: string[], on: (k: string) => boolean): Tri => {
+  const n = keys.filter(on).length;
+  return n === 0 ? "none" : n === keys.length ? "all" : "some";
+};
+
 /**
- * The role editor (D-0109, grid D-0140): name and description, where the role applies, and
- * every permission as a module × View / Create / Edit / Remove grid with None / View only /
- * Everything per module. A switch ticks what a permission
- * needs along with it; turning a needed one off turns off what depends on it. The panel
- * on the right says in words what the role can do, and what changed since the last save.
+ * The role editor (v4.1 §6.3, D-0151; earlier D-0109, D-0140). One component creates, edits,
+ * copies and shows (read only) a role. New roles take two steps, Details then Access, with
+ * Proceed and Cancel pinned to the bottom. Access is a grid per module group: Full access
+ * (tri-state), View, Create, Edit, Delete, Approve, Export, then "More permissions". Ticking
+ * anything in a row ticks its View; unticking View clears the row. Every group has Select all
+ * per column, and the top card does the same across all groups. Switches that are not a
+ * module follow as cards, then the Reports section with its all-reports switch.
  */
-export function RoleEditor({ role, groups, labels, canEdit, canAllScope, people, basedOn }: {
+export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canAllScope, people, basedOn }: {
   role: EditorRole;
   groups: EditorGroup[];
+  reportGroups: EditorReportGroup[];
   labels: Labels;
   canEdit: boolean;
   canAllScope: boolean;
@@ -48,10 +73,20 @@ export function RoleEditor({ role, groups, labels, canEdit, canAllScope, people,
   const allKeys = useMemo(() => groups.flatMap((g) => g.items.map((i) => i.key)), [groups]);
   const byKey = useMemo(() => new Map(groups.flatMap((g) => g.items.map((i) => [i.key, i] as const))), [groups]);
   const initial = useMemo(() => new Set(locked ? allKeys : role.permissions), [locked, allKeys, role.permissions]);
+  const fresh = useMemo(() => new Set(role.id ? role.newKeys : []), [role.id, role.newKeys]);
+
   const [held, setHeld] = useState<Set<string>>(initial);
   const [scope, setScope] = useState<LocationScope>(locked ? "all" : role.scope);
-  const [query, setQuery] = useState("");
+  const [name, setName] = useState(role.name);
+  const [description, setDescription] = useState(role.description);
+  const [step, setStep] = useState<1 | 2>(role.id || !editable ? 2 : 1);
+  const [openRows, setOpenRows] = useState<Set<string>>(new Set());
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const [askDiscard, setAskDiscard] = useState(false);
+  const [askEmpty, setAskEmpty] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const allowEmpty = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
     f.set("cid", crypto.randomUUID()); // one id per press; the button is disabled while saving
@@ -66,38 +101,110 @@ export function RoleEditor({ role, groups, labels, canEdit, canAllScope, people,
     return r;
   }, {} as ActionState);
 
-  const toggle = (key: string, on: boolean) => {
+  // ------------------------------------------------------------ what is on
+  const effective = useMemo(() => expandReports(held), [held]);
+  const allReports = held.has(ALL_REPORTS_KEY);
+  const on = (k: string) => effective.has(k);
+  const grantable = (k: string) => byKey.get(k)?.grantable ?? false;
+  const canTick = (k: string) => editable && (grantable(k) || on(k));
+
+  const add = (keys: string[]) => {
     if (!editable) return;
-    setHeld((h) => new Set(on ? withNeeds([...h, key]) : withoutDependents(h, key)));
+    setHeld((h) => new Set(withNeeds([...h, ...keys.filter(grantable)])));
   };
-  /** None, view only or everything for one module; what the others need comes along. */
-  const setGroupLevel = (g: EditorGroup, level: "off" | "view" | "full") => {
+  const remove = (keys: string[]) => {
     if (!editable) return;
-    const keys = g.items.filter((i) => i.grantable).map((i) => i.key);
-    const want = level === "full" ? keys : level === "view" ? keys.filter((k) => VIEW_KEYS.has(k)) : [];
     setHeld((h) => {
       let left = [...h];
-      for (const k of keys) if (!want.includes(k)) left = withoutDependents(left, k);
-      return new Set(withNeeds([...left, ...want]));
+      for (const k of keys) left = withoutDependents(left, k);
+      return new Set(left);
     });
   };
+  /** One cell. Auto-View: anything in a row brings its View; unticking View clears the row. */
+  const tick = (r: GridRow, key: string, v: boolean) => {
+    if (v) add([key, ...(r.cells.view ? [r.cells.view] : [])]);
+    else remove(key === r.cells.view ? allOf(r) : [key]);
+  };
+  const setFull = (rows: GridRow[], v: boolean) => {
+    if (v) add(rows.flatMap((r) => [...fullOf(r)]));
+    else remove(rows.flatMap(allOf));
+  };
+  const setColumn = (rows: GridRow[], col: string, v: boolean) => {
+    const withCol = rows.filter((r) => r.cells[col]);
+    if (v) add(withCol.flatMap((r) => [r.cells[col]!, ...(r.cells.view ? [r.cells.view] : [])]));
+    else remove(col === "view" ? withCol.flatMap(allOf) : withCol.map((r) => r.cells[col]!));
+  };
 
+  // ------------------------------------------------------------ rows
+  const moduleGroups = groups.filter((g) => !SWITCH_GROUPS.has(g.id));
+  const switchGroups = groups.filter((g) => SWITCH_GROUPS.has(g.id));
+  const rowsOf = (g: EditorGroup): GridRow[] =>
+    (PERMISSION_MATRIX[g.id] ?? []).map((r, i) => ({
+      id: `${g.id}-${i}`, label: t(r.label),
+      cells: Object.fromEntries(MATRIX_ACTIONS.map((a) => [a, r[a]])),
+      subs: [...(r.subs ?? [])], limits: [...(r.limits ?? [])],
+    })).filter((r) => allOf(r).some((k) => byKey.has(k)));
+  const moduleRows = moduleGroups.map((g) => ({ g, rows: rowsOf(g) }));
+  const everyModuleRow = moduleRows.flatMap((x) => x.rows);
+  const reportRows = reportGroups.map((rg) => ({
+    rg,
+    rows: rg.reports.map((r): GridRow => ({ id: `report-${r.id}`, label: r.title, cells: { view: `reports.${r.id}.view`, export: `reports.${r.id}.export` }, subs: [], limits: [] })),
+  }));
+
+  // ------------------------------------------------------------ summary and changes
+  const counted = allKeys.filter((k) => on(k));
   const added = [...held].filter((k) => !initial.has(k));
   const removed = [...initial].filter((k) => !held.has(k));
   const scopeChanged = !locked && scope !== role.scope;
-  const dirty = added.length + removed.length > 0 || scopeChanged;
-  const q = query.trim().toLowerCase();
-  const visible = (i: EditorItem) => (!q || `${i.label} ${i.help} ${i.key}`.toLowerCase().includes(q));
-  const sensitiveHeld = allKeys.filter((k) => held.has(k) && byKey.get(k)?.sensitive);
+  const textChanged = name !== role.name || description !== role.description;
+  const dirty = added.length + removed.length > 0 || scopeChanged || textChanged;
+  const sensitiveHeld = allKeys.filter((k) => on(k) && byKey.get(k)?.sensitive);
+  const nameOk = name.trim().length >= 2;
+
+  const cancel = () => (dirty && editable ? setAskDiscard(true) : router.push("/settings/roles"));
+  const proceed = () => {
+    if (step === 1) {
+      if (!nameOk) { formRef.current?.reportValidity(); return; }
+      setStep(2);
+      return;
+    }
+    formRef.current?.requestSubmit();
+  };
 
   return (
-    <div className="@container flex min-w-0 flex-col gap-4">
+    <div className="@container flex min-w-0 flex-col gap-4 pb-2">
       <div className="flex flex-wrap items-center gap-3">
         <Link href="/settings/roles" className="qd-btn qd-btn--ghost qd-btn--sm"><ArrowLeft size={16} aria-hidden /> All roles</Link>
         {basedOn ? <span className="text-caption text-ink-3">{basedOn}</span> : null}
       </div>
 
-      <form id="role-form" action={action} className="flex min-w-0 flex-col gap-4">
+      <ol className="flex flex-wrap items-center gap-2" aria-label="Steps">
+        {([[1, "Details"], [2, "Access"]] as const).map(([n, label]) => {
+          const current = step === n;
+          const reachable = n === 1 || nameOk;
+          return (
+            <li key={n} className="flex items-center gap-2">
+              {n === 2 ? <span aria-hidden className="h-px w-6 bg-line" /> : null}
+              <button
+                type="button" onClick={() => reachable && setStep(n)} disabled={!reachable} aria-current={current ? "step" : undefined}
+                className={`inline-flex h-8 items-center gap-2 rounded-full border px-3 text-small font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${current ? "border-brand bg-brand-subtle text-brand-text" : "border-line text-ink-2 hover:bg-hover"}`}
+              >
+                <span className={`inline-flex size-5 items-center justify-center rounded-full text-caption ${current ? "bg-brand text-on-brand" : "bg-sunken text-ink-3"}`}>{n}</span>
+                {label}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      <form
+        id="role-form" ref={formRef} action={action} className="flex min-w-0 flex-col gap-4"
+        onSubmit={(e) => {
+          if (step !== 2) { e.preventDefault(); return; }
+          if (counted.length === 0 && !allowEmpty.current) { e.preventDefault(); setAskEmpty(true); return; }
+          allowEmpty.current = false;
+        }}
+      >
         {role.id ? (
           <>
             <input type="hidden" name="id" value={role.id} />
@@ -112,15 +219,24 @@ export function RoleEditor({ role, groups, labels, canEdit, canAllScope, people,
         <input type="hidden" name="location_scope" value={scope} />
         {[...held].map((k) => <input key={k} type="hidden" name="permissions" value={k} />)}
 
-        <section className="rounded-panel border border-line bg-surface">
+        {/* Step 1: details. Kept in the form while hidden, so its fields are sent on save. */}
+        <section className="rounded-panel border border-line bg-surface" hidden={step !== 1}>
           <div className="grid grid-cols-1 gap-4 p-4 tablet:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
             <label className="qd-field">
               <span className="qd-label">Role name</span>
-              <input name="name" className="qd-input" defaultValue={role.name} required minLength={2} maxLength={60} disabled={!editable} autoFocus={!role.id} />
+              <input
+                name="name" className="qd-input" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={60}
+                disabled={!editable} autoFocus={!role.id}
+              />
+              <span className="text-caption text-ink-3">Required, and different from every other role.</span>
             </label>
             <label className="qd-field">
               <span className="qd-label">What this role is for</span>
-              <input name="description" className="qd-input" defaultValue={role.description} maxLength={300} disabled={!editable} placeholder={t("For example: books and checks in at one {location}")} />
+              <input
+                name="description" className="qd-input" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300}
+                disabled={!editable} placeholder={t("For example: books and checks in at one {location}")}
+              />
+              <span className="text-caption text-ink-3">Optional.</span>
             </label>
           </div>
           <fieldset className="border-t border-line p-4" disabled={!editable}>
@@ -141,170 +257,389 @@ export function RoleEditor({ role, groups, labels, canEdit, canAllScope, people,
               />
             </div>
           </fieldset>
+          {role.id && editable ? (
+            <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
+              <span className="min-w-0 flex-1 text-small text-ink-3">
+                {people.length ? t("Move its {user_plural} to another role before marking it inactive.") : t("Marking it inactive takes it off the role list; it stays on the history of {user_plural} who had it.")}
+              </span>
+              <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => setConfirmDelete(true)} disabled={people.length > 0}>Mark inactive</button>
+            </div>
+          ) : null}
         </section>
+        {step === 1 ? <FormStatus state={state} /> : null}
 
-        {locked ? (
-          <p className="flex items-center gap-2 rounded-panel border border-line bg-sunken px-4 py-3 text-table text-ink-2">
-            <Lock size={16} aria-hidden /> The super admin holds every permission at every {t.word("location")} and cannot be changed.
-          </p>
-        ) : null}
+        {/* Step 2: access. */}
+        <div hidden={step !== 2} className="flex min-w-0 flex-col gap-4">
+          {locked ? (
+            <p className="flex items-center gap-2 rounded-panel border border-line bg-sunken px-4 py-3 text-table text-ink-2">
+              <Lock size={16} aria-hidden /> The super admin holds every permission at every {t.word("location")} and cannot be changed.
+            </p>
+          ) : null}
 
-        <div className="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="flex min-w-0 flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface px-3 py-2">
-              <Search size={16} aria-hidden className="text-ink-3" />
-              <input
-                type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a permission"
-                aria-label="Find a permission" className="h-8 min-w-0 flex-1 bg-transparent text-table outline-none"
-              />
+          <div className="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_18rem]">
+            <div className="flex min-w-0 flex-col gap-3">
+              {/* Grid-wide Select all, per column, across every module group. */}
+              <section className="rounded-panel border border-line bg-surface" aria-label="Select all modules">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[46rem] border-collapse text-table">
+                    <GridHead cols={MODULE_COLS} first="All modules" />
+                    <tbody>
+                      <tr>
+                        <th scope="row" className="px-4 py-2 text-left text-caption font-semibold text-ink-3">Select all</th>
+                        <td className="px-2 py-2 text-center">
+                          <TriBox state={triOf(everyModuleRow.flatMap(fullOf), on)} disabled={!editable} label="Full access to every module"
+                            onChange={(v) => setFull(everyModuleRow, v)} />
+                        </td>
+                        {MODULE_COLS.map((c) => {
+                          const keys = everyModuleRow.map((r) => r.cells[c.id]).filter((k): k is string => !!k);
+                          return (
+                            <td key={c.id} className="px-2 py-2 text-center">
+                              {keys.length ? <TriBox state={triOf(keys, on)} disabled={!editable} label={`${c.label}: every module`} onChange={(v) => setColumn(everyModuleRow, c.id, v)} />
+                                : <TriBox state="none" disabled label={`${c.label}: not used`} onChange={() => {}} />}
+                            </td>
+                          );
+                        })}
+                        <td />
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              {moduleRows.map(({ g, rows }) => (
+                <GridCard
+                  key={g.id} id={g.id} title={g.title} summary={g.summary} icon={ICONS[g.icon]} cols={MODULE_COLS} rows={rows}
+                  isOpen={!closed.has(g.id)} onToggleOpen={() => setClosed((s) => toggled(s, g.id))}
+                  on={on} canTick={canTick} editable={editable} byKey={byKey} fresh={fresh}
+                  openRows={openRows} onToggleRow={(id) => setOpenRows((s) => toggled(s, id))}
+                  onTick={tick} onFull={setFull} onColumn={setColumn}
+                />
+              ))}
+
+              {switchGroups.length ? (
+                <h2 className="mt-2 text-h3 font-semibold text-ink">Other switches</h2>
+              ) : null}
+              {switchGroups.map((g) => {
+                const keys = g.items.map((i) => i.key);
+                const Icon = ICONS[g.icon];
+                return (
+                  <section key={g.id} className="rounded-panel border border-line bg-surface" aria-labelledby={`sw-${g.id}`}>
+                    <header className="flex items-center gap-3 border-b border-line px-4 py-3">
+                      <TriBox state={triOf(keys, on)} disabled={!editable} label={`All of ${g.title}`} onChange={(v) => (v ? add(keys) : remove(keys))} />
+                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-control bg-brand-subtle text-brand-text"><Icon size={16} aria-hidden /></span>
+                      <div className="min-w-0 flex-1">
+                        <h3 id={`sw-${g.id}`} className="text-h3 font-semibold text-ink">{g.title}</h3>
+                        <p className="text-caption text-ink-3">{g.summary}</p>
+                      </div>
+                    </header>
+                    <ul className="grid grid-cols-1 gap-1 p-2 tablet:grid-cols-2">
+                      {g.items.map((i) => (
+                        <li key={i.key}>
+                          <label className={`flex items-start gap-3 rounded-control px-2 py-2 ${canTick(i.key) ? "cursor-pointer hover:bg-hover" : "cursor-not-allowed opacity-70"}`}>
+                            <input type="checkbox" className="qd-check mt-0.5 size-4.5 shrink-0" checked={on(i.key)} disabled={!canTick(i.key)}
+                              onChange={(e) => (e.target.checked ? add([i.key]) : remove([i.key]))} />
+                            <span className="min-w-0">
+                              <span className="flex flex-wrap items-center gap-1.5 text-table font-semibold text-ink">
+                                {i.label}{i.sensitive ? <TriangleAlert size={12} aria-label="Sensitive" className="text-warn" /> : null}
+                                {fresh.has(i.key) ? <NewBadge /> : null}
+                              </span>
+                              <span className="block text-caption text-ink-3">{i.help}</span>
+                            </span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+
+              <h2 className="mt-2 flex items-center gap-2 text-h3 font-semibold text-ink"><FileChartColumn size={16} aria-hidden /> Reports</h2>
+              <section className="rounded-panel border border-line bg-surface">
+                <label className={`flex items-start gap-3 px-4 py-3 ${canTick(ALL_REPORTS_KEY) ? "cursor-pointer" : "cursor-not-allowed opacity-70"}`}>
+                  <input type="checkbox" className="qd-check mt-0.5 size-4.5 shrink-0" checked={allReports} disabled={!canTick(ALL_REPORTS_KEY)}
+                    onChange={(e) => (e.target.checked ? add([ALL_REPORTS_KEY]) : remove([ALL_REPORTS_KEY]))} />
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-1.5 text-table font-semibold text-ink">
+                      Full access to all reports {fresh.has(ALL_REPORTS_KEY) ? <NewBadge /> : null}
+                    </span>
+                    <span className="block text-caption text-ink-3">Every report, to see and export, including reports added to QuDesk later.</span>
+                  </span>
+                </label>
+                {!allReports ? (
+                  <p className="flex items-center gap-2 border-t border-line bg-sunken px-4 py-2 text-caption text-ink-2">
+                    <ToggleRight size={14} aria-hidden /> New reports are off until you give access here.
+                  </p>
+                ) : null}
+              </section>
+              {reportRows.map(({ rg, rows }) => (
+                <GridCard
+                  key={rg.id} id={`rg-${rg.id}`} title={rg.title} icon={ChartColumn} cols={REPORT_COLS} rows={rows}
+                  isOpen={!closed.has(`rg-${rg.id}`)} onToggleOpen={() => setClosed((s) => toggled(s, `rg-${rg.id}`))}
+                  on={on} canTick={(k) => !allReports && canTick(k)} editable={editable && !allReports} byKey={byKey} fresh={fresh}
+                  openRows={openRows} onToggleRow={(id) => setOpenRows((s) => toggled(s, id))}
+                  onTick={tick} onFull={setFull} onColumn={setColumn}
+                />
+              ))}
             </div>
 
-            {groups.map((g) => {
-              const rows = (PERMISSION_MATRIX[g.id] ?? []).filter((r) => rowKeys(r).some((k) => byKey.has(k) && visible(byKey.get(k)!)));
-              if (!rows.length) return null;
-              const n = g.items.filter((i) => held.has(i.key)).length;
-              const viewKeys = g.items.filter((i) => VIEW_KEYS.has(i.key)).map((i) => i.key);
-              const level = n === 0 ? "off" : n === g.items.length ? "full" : viewKeys.length && n === viewKeys.length && viewKeys.every((k) => held.has(k)) ? "view" : "custom";
-              const Icon = ICONS[g.icon];
-              return (
-                <section key={g.id} className="rounded-panel border border-line bg-surface" aria-labelledby={`grp-${g.id}`}>
-                  <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-control bg-brand-subtle text-brand-text"><Icon size={16} aria-hidden /></span>
-                    <div className="min-w-0 flex-1">
-                      <h3 id={`grp-${g.id}`} className="text-h3 font-semibold text-ink">{g.title}</h3>
-                      <p className="text-caption text-ink-3">{g.summary}</p>
-                    </div>
-                    <div className="qd-seg" role="group" aria-label={`Access to ${g.title}`}>
-                      <button type="button" disabled={!editable} className={level === "off" ? "is-active" : ""} onClick={() => setGroupLevel(g, "off")}>None</button>
-                      {viewKeys.length ? <button type="button" disabled={!editable} className={level === "view" ? "is-active" : ""} onClick={() => setGroupLevel(g, "view")}>View only</button> : null}
-                      <button type="button" disabled={!editable} className={level === "full" ? "is-active" : ""} onClick={() => setGroupLevel(g, "full")}>Everything</button>
-                      {level === "custom" ? <span className="inline-flex items-center px-2 text-caption font-semibold text-brand-text">Custom · {n}/{g.items.length}</span> : null}
-                    </div>
-                  </header>
-                  <div role="table" aria-labelledby={`grp-${g.id}`} className="text-table">
-                    <div role="row" className="hidden grid-cols-[minmax(0,1fr)_repeat(4,4.5rem)] items-center gap-2 border-b border-line bg-sunken px-4 py-1.5 text-caption font-semibold text-ink-3 tablet:grid">
-                      <span role="columnheader">What</span>
-                      {MATRIX_ACTIONS.map((a) => <span key={a} role="columnheader" className="text-center">{MATRIX_ACTION_LABEL[a]}</span>)}
-                    </div>
-                    {rows.map((r) => {
-                      const extras = (r.extras ?? []).filter((k) => byKey.has(k));
-                      return (
-                        <div key={r.label} role="row" className="border-b border-line px-4 py-2.5 last:border-0">
-                          <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,4.5rem)] items-center gap-2">
-                            <span role="rowheader" className="min-w-0 font-semibold text-ink">{t(r.label)}</span>
-                            {MATRIX_ACTIONS.map((a) => {
-                              const k = r[a];
-                              const item = k ? byKey.get(k) : undefined;
-                              return (
-                                <span key={a} role="cell" className="flex flex-col items-center gap-0.5">
-                                  <span className="text-caption text-ink-4 tablet:hidden">{MATRIX_ACTION_LABEL[a]}</span>
-                                  {item ? <Cell item={item} on={held.has(item.key)} editable={editable} onChange={(v) => toggle(item.key, v)} label={`${t(r.label)}: ${MATRIX_ACTION_LABEL[a]}`} /> : <span className="text-ink-4" aria-label="Not used">·</span>}
-                                </span>
-                              );
-                            })}
-                          </div>
-                          {extras.length ? (
-                            <div className="mt-2 flex flex-wrap gap-1.5">
-                              {extras.map((k) => {
-                                const item = byKey.get(k)!;
-                                const on = held.has(k);
-                                return (
-                                  <button
-                                    key={k} type="button" role="switch" aria-checked={on} title={item.help}
-                                    disabled={!editable || (!item.grantable && !on)} onClick={() => toggle(k, !on)}
-                                    className={`inline-flex h-7 items-center gap-1.5 rounded-full border pl-1 pr-2.5 text-caption disabled:cursor-not-allowed disabled:opacity-60 ${on ? "border-brand bg-brand-subtle font-semibold text-brand-text" : "border-line text-ink-2 hover:bg-hover"}`}
-                                  >
-                                    <span className={`qd-switch block scale-75 ${on ? "is-on" : ""}`} aria-hidden />
-                                    {item.label}
-                                    {item.sensitive ? <TriangleAlert size={12} aria-label="Sensitive" className="text-warn" /> : null}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          ) : null}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              );
-            })}
-            {groups.every((g) => !g.items.some(visible)) ? (
-              <p className="rounded-panel border border-line bg-surface px-4 py-8 text-center text-table text-ink-3">No permission matches.</p>
-            ) : null}
-            {!locked ? <p className="text-caption text-ink-4">Hover a switch to see what it allows. Turning one on also turns on what it needs; a warning sign marks the ones the owner watches.</p> : null}
-          </div>
-
-          <aside className="flex min-w-0 flex-col gap-3 @5xl:sticky @5xl:top-4">
-            <section className="rounded-panel border border-line bg-surface">
-              <div className="border-b border-line px-4 py-3">
-                <h3 className="text-h3 font-semibold text-ink">What this role can do</h3>
-                <p className="text-caption text-ink-3">{people.length ? `${people.length} ${people.length === 1 ? t.word("user") : t.word("user", true)} on this role` : t("No {user_plural} on this role yet")}</p>
-              </div>
-              <div className="flex flex-col gap-3 p-4">
-                <div className="flex items-baseline gap-2">
-                  <span className="figures text-fig-m font-bold text-ink">{held.size}</span>
-                  <span className="text-small text-ink-3">of {allKeys.length} permissions</span>
-                </div>
-                <div className="qd-meter" aria-hidden><span style={{ width: `${Math.round((held.size / allKeys.length) * 100)}%` }} /></div>
-                <p className="flex items-start gap-2 text-small text-ink-2">
-                  {scope === "all" ? <Globe size={14} aria-hidden className="mt-0.5 shrink-0" /> : <MapPin size={14} aria-hidden className="mt-0.5 shrink-0" />}
-                  {scope === "all" ? t("Works at every {location}.") : t("Works only at their own {location_plural}.")}
-                </p>
-              </div>
-            </section>
-
-            {sensitiveHeld.length ? (
+            <aside className="flex min-w-0 flex-col gap-3 @5xl:sticky @5xl:top-4">
               <section className="rounded-panel border border-line bg-surface">
-                <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-                  <TriangleAlert size={16} aria-hidden className="text-warn" />
-                  <h3 className="text-h3 font-semibold text-ink">Watch list</h3>
-                  <span className="figures ml-auto text-caption text-ink-3">{sensitiveHeld.length}</span>
+                <div className="border-b border-line px-4 py-3">
+                  <h3 className="text-h3 font-semibold text-ink">What this role can do</h3>
+                  <p className="text-caption text-ink-3">{people.length ? `${people.length} ${people.length === 1 ? t.word("user") : t.word("user", true)} on this role` : t("No {user_plural} on this role yet")}</p>
                 </div>
-                <ul className="flex flex-col gap-1 p-4 text-small text-ink-2">
-                  {sensitiveHeld.map((k) => <li key={k}>{byKey.get(k)?.label}</li>)}
-                </ul>
+                <div className="flex flex-col gap-3 p-4">
+                  <div className="flex items-baseline gap-2">
+                    <span className="figures text-fig-m font-bold text-ink">{counted.length}</span>
+                    <span className="text-small text-ink-3">of {allKeys.length} permissions</span>
+                  </div>
+                  <div className="qd-meter" aria-hidden><span style={{ width: `${Math.round((counted.length / allKeys.length) * 100)}%` }} /></div>
+                  <p className="flex items-start gap-2 text-small text-ink-2">
+                    {scope === "all" ? <Globe size={14} aria-hidden className="mt-0.5 shrink-0" /> : <MapPin size={14} aria-hidden className="mt-0.5 shrink-0" />}
+                    {scope === "all" ? t("Works at every {location}.") : t("Works only at their own {location_plural}.")}
+                  </p>
+                  {fresh.size ? <p className="text-caption text-ink-3"><NewBadge /> marks what was added to QuDesk since this role was last saved. It is off until you tick it.</p> : null}
+                </div>
               </section>
-            ) : null}
-
-            {people.length ? (
-              <section className="rounded-panel border border-line bg-surface px-4 py-3">
-                <p className="qd-label mb-1">{t("{User_plural} on this role")}</p>
-                <p className="text-small text-ink-2">{people.slice(0, 12).join(", ")}{people.length > 12 ? ` and ${people.length - 12} more` : ""}</p>
-              </section>
-            ) : null}
-          </aside>
+              {sensitiveHeld.length ? (
+                <section className="rounded-panel border border-line bg-surface">
+                  <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+                    <TriangleAlert size={16} aria-hidden className="text-warn" />
+                    <h3 className="text-h3 font-semibold text-ink">Watch list</h3>
+                    <span className="figures ml-auto text-caption text-ink-3">{sensitiveHeld.length}</span>
+                  </div>
+                  <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto p-4 text-small text-ink-2">
+                    {sensitiveHeld.map((k) => <li key={k}>{byKey.get(k)?.label}</li>)}
+                  </ul>
+                </section>
+              ) : null}
+              {people.length ? (
+                <section className="rounded-panel border border-line bg-surface px-4 py-3">
+                  <p className="qd-label mb-1">{t("{User_plural} on this role")}</p>
+                  <p className="text-small text-ink-2">{people.slice(0, 12).join(", ")}{people.length > 12 ? ` and ${people.length - 12} more` : ""}</p>
+                </section>
+              ) : null}
+            </aside>
+          </div>
         </div>
       </form>
 
-      {editable ? (
-        <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3 shadow-dialog">
-          <div className="min-w-0 flex-1 text-small">
-            {dirty ? (
-              <span className="text-ink-2">
-                <span className="font-semibold text-ink">Not saved:</span>{" "}
-                {[added.length ? `${added.length} added` : "", removed.length ? `${removed.length} removed` : "", scopeChanged ? "where it applies changed" : ""].filter(Boolean).join(", ")}
-              </span>
-            ) : role.id ? <span className="inline-flex items-center gap-1 text-ink-3"><Check size={14} aria-hidden /> All changes saved</span> : <span className="text-ink-3">Name the role and pick what it may do.</span>}
-            <FormStatus state={state} savedText="Role saved. Everyone on it has the new access from their next page." />
-            <FormStatus state={delState} />
-          </div>
-          {role.id ? (
-            confirmDelete ? (
-              <form action={delAction} className="flex items-center gap-2">
-                <input type="hidden" name="id" value={role.id} />
-                <span className="text-small text-ink-2">{t("Mark this role inactive? It leaves the role list and stays on the history of {user_plural} who had it.")}</span>
-                <button type="submit" className="qd-btn qd-btn--danger qd-btn--sm" disabled={deleting}>Mark inactive</button>
-                <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setConfirmDelete(false)}>Keep</button>
-              </form>
-            ) : <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => setConfirmDelete(true)} disabled={people.length > 0} title={people.length ? t("Move its {user_plural} to another role first") : undefined}>Mark inactive</button>
+      {/* Pinned footer: always in view while scrolling. */}
+      <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3 shadow-dialog">
+        <div className="min-w-0 flex-1 text-small">
+          <span className="figures font-semibold text-ink">{counted.length} of {allKeys.length} permissions</span>
+          {editable ? (
+            <span className="ml-2 text-ink-3">
+              {dirty
+                ? `· Not saved: ${[added.length ? `${added.length} added` : "", removed.length ? `${removed.length} removed` : "", scopeChanged ? "where it applies changed" : "", textChanged ? "details changed" : ""].filter(Boolean).join(", ")}`
+                : role.id ? <span className="inline-flex items-center gap-1"><Check size={14} aria-hidden /> All changes saved</span> : null}
+            </span>
           ) : null}
-          <button type="button" className="qd-btn qd-btn--secondary" disabled={!dirty} onClick={() => { setHeld(new Set(initial)); setScope(role.scope); }}>Undo changes</button>
-          <button type="submit" form="role-form" className="qd-btn qd-btn--primary" disabled={pending || (!dirty && !!role.id)}>{role.id ? "Save role" : "Create role"}</button>
+          {step === 2 ? <FormStatus state={state} savedText="Role saved. Everyone on it has the new access from their next page." /> : null}
+          <FormStatus state={delState} />
         </div>
+        {editable ? (
+          <>
+            <button type="button" className="qd-btn qd-btn--secondary" onClick={cancel}>Cancel</button>
+            <button type="button" className="qd-btn qd-btn--primary" onClick={proceed} disabled={pending || (step === 2 && !dirty && !!role.id)}>
+              {pending ? "Saving" : "Proceed"}
+            </button>
+          </>
+        ) : (
+          <Link href="/settings/roles" className="qd-btn qd-btn--secondary">Close</Link>
+        )}
+      </div>
+
+      <Modal
+        open={askDiscard} onClose={() => setAskDiscard(false)} title="Discard changes?" size="sm"
+        footer={<>
+          <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setAskDiscard(false)}>Keep editing</button>
+          <button type="button" className="qd-btn qd-btn--danger" onClick={() => { setAskDiscard(false); router.push("/settings/roles"); }}>Discard</button>
+        </>}
+      >
+        <p className="text-table text-ink-2">The changes to this role are not saved. Leaving now loses them.</p>
+      </Modal>
+      <Modal
+        open={askEmpty} onClose={() => setAskEmpty(false)} title="Save a role with no permissions?" size="sm"
+        footer={<>
+          <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setAskEmpty(false)}>Keep editing</button>
+          <button type="button" className="qd-btn qd-btn--primary" onClick={() => { setAskEmpty(false); allowEmpty.current = true; formRef.current?.requestSubmit(); }}>Save anyway</button>
+        </>}
+      >
+        <p className="text-table text-ink-2">{t("Nothing is ticked. {User_plural} on this role can only open their own profile.")}</p>
+      </Modal>
+      {role.id ? (
+        <Modal
+          open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Mark this role inactive?" size="sm"
+          footer={<>
+            <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setConfirmDelete(false)}>Keep</button>
+            <form action={delAction}>
+              <input type="hidden" name="id" value={role.id} />
+              <button type="submit" className="qd-btn qd-btn--danger" disabled={deleting}>Mark inactive</button>
+            </form>
+          </>}
+        >
+          <p className="text-table text-ink-2">{t("It leaves the role list and stays on the history of {user_plural} who had it.")}</p>
+        </Modal>
       ) : null}
     </div>
   );
+}
+
+const toggled = (s: Set<string>, id: string) => {
+  const n = new Set(s);
+  if (n.has(id)) n.delete(id); else n.add(id);
+  return n;
+};
+
+function GridHead({ cols, first }: { cols: Col[]; first: string }) {
+  return (
+    <thead>
+      <tr className="border-b border-line bg-sunken text-caption font-semibold text-ink-3">
+        <th scope="col" className="px-4 py-1.5 text-left">{first}</th>
+        <th scope="col" className="w-20 px-2 py-1.5 text-center">Full access</th>
+        {cols.map((c) => <th key={c.id} scope="col" className="w-16 px-2 py-1.5 text-center">{c.label}</th>)}
+        <th scope="col" className="w-44 px-2 py-1.5 text-left">Others</th>
+      </tr>
+    </thead>
+  );
+}
+
+/** One group card: heading with its tri-state, the column headers, Select all per column, then the rows. */
+function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggleOpen, on, canTick, editable, byKey, fresh, openRows, onToggleRow, onTick, onFull, onColumn }: {
+  id: string; title: string; summary?: string; icon: LucideIcon; cols: Col[]; rows: GridRow[];
+  isOpen: boolean; onToggleOpen: () => void;
+  on: (k: string) => boolean; canTick: (k: string) => boolean; editable: boolean;
+  byKey: Map<string, EditorItem>; fresh: Set<string>;
+  openRows: Set<string>; onToggleRow: (id: string) => void;
+  onTick: (r: GridRow, key: string, v: boolean) => void;
+  onFull: (rows: GridRow[], v: boolean) => void;
+  onColumn: (rows: GridRow[], col: string, v: boolean) => void;
+}) {
+  const groupFull = rows.flatMap(fullOf);
+  const n = groupFull.filter(on).length;
+  const anyNew = rows.some((r) => allOf(r).some((k) => fresh.has(k)));
+  return (
+    <section className="rounded-panel border border-line bg-surface" aria-labelledby={`grp-${id}`}>
+      <header className="flex items-center gap-3 border-b border-line px-4 py-3">
+        <TriBox state={triOf(groupFull, on)} disabled={!editable} label={`Full access to ${title}`} onChange={(v) => onFull(rows, v)} />
+        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-control bg-brand-subtle text-brand-text"><Icon size={16} aria-hidden /></span>
+        <button type="button" onClick={onToggleOpen} aria-expanded={isOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <span className="min-w-0 flex-1">
+            <span id={`grp-${id}`} className="flex flex-wrap items-center gap-1.5 text-h3 font-semibold text-ink">{title}{anyNew ? <NewBadge /> : null}</span>
+            {summary ? <span className="block text-caption text-ink-3">{summary}</span> : null}
+          </span>
+          <span className="figures shrink-0 text-caption text-ink-3">{n}/{groupFull.length}</span>
+          {isOpen ? <ChevronDown size={16} aria-hidden className="shrink-0 text-ink-3" /> : <ChevronRight size={16} aria-hidden className="shrink-0 text-ink-3" />}
+        </button>
+      </header>
+      {isOpen ? (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[46rem] border-collapse text-table">
+            <GridHead cols={cols} first="What" />
+            <tbody>
+              <tr className="border-b border-line">
+                <th scope="row" className="px-4 py-1.5 text-left text-caption font-semibold text-ink-3">Select all</th>
+                <td />
+                {cols.map((c) => {
+                  const keys = rows.map((r) => r.cells[c.id]).filter((k): k is string => !!k);
+                  return (
+                    <td key={c.id} className="px-2 py-1.5 text-center">
+                      <TriBox state={triOf(keys, on)} disabled={!editable || !keys.length} label={`${c.label}: all of ${title}`} onChange={(v) => onColumn(rows, c.id, v)} />
+                    </td>
+                  );
+                })}
+                <td />
+              </tr>
+              {rows.map((r) => {
+                const more = [...r.subs, ...r.limits].filter((k) => byKey.has(k));
+                const open = openRows.has(r.id);
+                const isNew = allOf(r).some((k) => fresh.has(k));
+                return [
+                  <tr key={r.id} className="border-b border-line last:border-0">
+                    <th scope="row" className="px-4 py-2 text-left font-semibold text-ink">
+                      <span className="flex flex-wrap items-center gap-1.5">{r.label}{isNew ? <NewBadge /> : null}</span>
+                    </th>
+                    <td className="px-2 py-2 text-center">
+                      <TriBox state={triOf(fullOf(r), on)} disabled={!editable || !fullOf(r).some(canTick)} label={`${r.label}: Full access`} onChange={(v) => onFull([r], v)} />
+                    </td>
+                    {cols.map((c) => {
+                      const k = r.cells[c.id];
+                      const item = k ? byKey.get(k) : undefined;
+                      return (
+                        <td key={c.id} className="px-2 py-2 text-center">
+                          {item ? (
+                            <span className="relative inline-flex">
+                              <TriBox state={on(item.key) ? "all" : "none"} disabled={!canTick(item.key)} label={`${r.label}: ${c.label}`} title={`${item.label}. ${item.help}`}
+                                onChange={(v) => onTick(r, item.key, v)} />
+                              {item.sensitive ? <TriangleAlert size={11} aria-label="Sensitive" className="absolute -right-3.5 -top-1 text-warn" /> : null}
+                            </span>
+                          ) : <TriBox state="none" disabled label={`${r.label}: ${c.label} does not apply`} onChange={() => {}} />}
+                        </td>
+                      );
+                    })}
+                    <td className="px-2 py-2">
+                      {more.length ? (
+                        <button type="button" onClick={() => onToggleRow(r.id)} aria-expanded={open} className="inline-flex items-center gap-1 text-small font-semibold text-brand-text hover:underline">
+                          {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
+                          More permissions <span className="figures font-normal text-ink-3">{more.filter(on).length}/{more.length}</span>
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>,
+                  open && more.length ? (
+                    <tr key={`${r.id}-more`} className="border-b border-line bg-sunken/50">
+                      <td colSpan={cols.length + 3} className="px-4 py-2">
+                        <ul className="grid grid-cols-1 gap-1 tablet:grid-cols-2">
+                          {more.map((k) => {
+                            const item = byKey.get(k)!;
+                            const limit = r.limits.includes(k);
+                            return (
+                              <li key={k}>
+                                <label className={`flex items-start gap-2 rounded-control px-2 py-1.5 ${canTick(k) ? "cursor-pointer hover:bg-hover" : "cursor-not-allowed opacity-70"}`} title={item.help}>
+                                  <input type="checkbox" className="qd-check mt-0.5 size-4 shrink-0" checked={on(k)} disabled={!canTick(k)} onChange={(e) => onTick(r, k, e.target.checked)} />
+                                  <span className="min-w-0">
+                                    <span className="flex flex-wrap items-center gap-1.5 text-small text-ink">
+                                      {item.label}
+                                      {limit ? <span className="rounded-full bg-warn-bg px-1.5 text-caption text-warn">Limit</span> : null}
+                                      {item.sensitive ? <TriangleAlert size={11} aria-label="Sensitive" className="text-warn" /> : null}
+                                      {fresh.has(k) ? <NewBadge /> : null}
+                                    </span>
+                                    <span className="block text-caption text-ink-3">{item.help}</span>
+                                  </span>
+                                </label>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </td>
+                    </tr>
+                  ) : null,
+                ];
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** A checkbox that can also show "some" (indeterminate). */
+function TriBox({ state, disabled, label, title, onChange }: { state: Tri; disabled: boolean; label: string; title?: string; onChange: (v: boolean) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (ref.current) ref.current.indeterminate = state === "some"; }, [state]);
+  return (
+    <input
+      ref={ref} type="checkbox" className="qd-check size-4.5 disabled:cursor-not-allowed disabled:opacity-40" aria-label={label} title={title ?? label}
+      checked={state === "all"} aria-checked={state === "some" ? "mixed" : state === "all"} disabled={disabled}
+      onChange={() => onChange(state !== "all")}
+    />
+  );
+}
+
+function NewBadge() {
+  return <span className="inline-flex h-4.5 items-center rounded-full bg-brand px-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-on-brand">New</span>;
 }
 
 function ScopeCard({ icon: Icon, title, text, checked, onPick, disabled = false }: {
@@ -319,22 +654,5 @@ function ScopeCard({ icon: Icon, title, text, checked, onPick, disabled = false 
         <span className="block text-caption text-ink-3">{text}</span>
       </span>
     </label>
-  );
-}
-
-function Cell({ item, on, editable, onChange, label }: { item: EditorItem; on: boolean; editable: boolean; onChange: (v: boolean) => void; label: string }) {
-  const needs = (PERMISSION_NEEDS[item.key] ?? []).length ? " Turning it on also turns on what it needs." : "";
-  const cannot = !item.grantable ? " You do not hold this yourself, so you cannot give it." : "";
-  return (
-    <span className="relative inline-flex">
-      <button
-        type="button" role="switch" aria-checked={on} aria-label={label} title={`${item.label}. ${item.help}${needs}${cannot}`}
-        disabled={!editable || (!item.grantable && !on)} onClick={() => onChange(!on)}
-        className="rounded-full disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        <span className={`qd-switch block ${on ? "is-on" : ""}`} />
-      </button>
-      {item.sensitive ? <TriangleAlert size={11} aria-label="Sensitive" className="absolute -right-3.5 -top-1 text-warn" /> : null}
-    </span>
   );
 }

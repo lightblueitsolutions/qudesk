@@ -27,7 +27,7 @@ describe("permission groups", () => {
 describe("needs", () => {
   it("adds what a permission needs, recursively", () => {
     expect(withNeeds(["bookings.no_mobile"])).toEqual(["bookings.view", "bookings.create", "bookings.no_mobile"]);
-    expect(withNeeds(["reports.export", "nope.nope"])).toEqual(["reports.view", "reports.export"]);
+    expect(withNeeds(["reports.wait.export", "nope.nope"])).toEqual(["reports.wait.view", "reports.wait.export"]);
   });
 
   it("removing a permission removes what depends on it", () => {
@@ -40,7 +40,7 @@ describe("needs", () => {
     const s = summarise(["live.view", "reports.view"]);
     const m = s.find((x) => x.group === "monitoring")!;
     expect(m.held).toBe(2);
-    expect(m.total).toBe(5);
+    expect(m.total).toBe(4 + 1 + 2 * 16); // live, Today, compare, own stats; all reports; view and export per report
     expect(s.reduce((n, x) => n + x.total, 0)).toBe(ALL.length);
   });
 });

@@ -13,6 +13,7 @@ import { parseFilters, toQuery, toRunParams } from "@/lib/reports/params";
 import { messageFor } from "@/lib/server/errors";
 import { reportProviders, runReport } from "@/lib/server/report-queries";
 import { placeSuffix } from "@/lib/context/types";
+import { canExportReport, canSeeReport } from "@/lib/permissions/reports";
 
 export async function generateMetadata({ params }: PageProps<"/reports/[report]">): Promise<Metadata> {
   const ctx = await getShellContext();
@@ -20,14 +21,14 @@ export async function generateMetadata({ params }: PageProps<"/reports/[report]"
   return { title: `${def ? createT(ctx.labels)(def.title) : "Reports"}${placeSuffix(ctx)}` };
 }
 
-/** Reports (ux-spec 10.14, template E): the 16 reports, filters, table, chart, export. */
+/** Reports (ux-spec 10.14, template E): the 16 reports, filters, table, chart, export. Each report has its own view and export permission (D-0151). */
 export default async function ReportPage({ params, searchParams }: PageProps<"/reports/[report]">) {
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const def = reportById((await params).report);
   if (!def) notFound();
-  if (!can("reports.view") || !ctx.currentLocation) {
+  if (!canSeeReport(can, def.id) || !ctx.currentLocation) {
     return <PageFrame ctx={ctx} crumb="" title="Reports"><Forbidden ctx={ctx} /></PageFrame>;
   }
   const f = parseFilters(await searchParams, def.splits);
@@ -40,7 +41,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
 
   const subNav = (
     <nav aria-label="Reports" className="flex flex-col gap-0.5 rounded-panel border border-line bg-surface p-1.5 narrow:w-60 narrow:shrink-0 narrow:self-start">
-      {REPORTS.map((r) => (
+      {REPORTS.filter((r) => canSeeReport(can, r.id)).map((r) => (
         <div key={r.id}>
           <Link href={`/reports/${r.id}?${query}`} aria-current={r.id === def.id ? "page" : undefined}
             className={`flex h-10 items-center gap-2 rounded-sm px-2 text-table ${r.id === def.id ? "bg-brand-subtle font-medium text-brand-text" : "text-ink-2 hover:bg-hover"}`}>
@@ -81,7 +82,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
       <div className="flex flex-1 flex-col gap-4 narrow:flex-row">
         {subNav}
         <Panel className="min-w-0 flex-1" title={`${def.n}. ${t(def.title)}`} bodyClassName=""
-          actions={can("reports.export") && res.ok ? (
+          actions={canExportReport(can, def.id) && res.ok ? (
             <a href={`/api/reports/export?report=${def.id}&${query}`} download className="qd-btn qd-btn--secondary qd-btn--sm">Export CSV</a>
           ) : null}>
           <ReportFilterBar action={`/reports/${def.id}`} f={f}

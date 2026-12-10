@@ -8,6 +8,7 @@
  * Strings carry label placeholders and are resolved with the tenant's words at render time.
  */
 import { PERMISSIONS, PERMISSION_KEYS } from "./catalogue";
+import { ALL_REPORTS_KEY, REPORT_PERMISSION_KEYS, REPORT_ORDER, reportKey } from "./reports";
 
 export type GroupIcon =
   | "calendar" | "door-open" | "megaphone" | "route" | "shield-alert" | "book-user"
@@ -74,7 +75,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
   {
     id: "monitoring", title: "Live view and reports", icon: "chart-column",
     summary: "Watching the day and reading what happened.",
-    keys: ["live.view", "reports.view", "reports.own_stats", "reports.compare_locations", "reports.export"],
+    keys: ["live.view", "reports.view", "reports.own_stats", "reports.compare_locations", ...REPORT_PERMISSION_KEYS],
   },
   {
     id: "oversight", title: "Audit and privacy", icon: "scroll-text",
@@ -144,19 +145,24 @@ export const PERMISSION_HELP: Readonly<Record<string, string>> = {
   "settings.manage": "Change the {location}'s settings.",
   "labels.manage": "Rename the words everyone sees, such as {token} or {counter}.",
   "live.view": "Watch every {queue} and {hall} as it happens.",
-  "reports.view": "Open Today and every report.",
+  "reports.view": "Open Today, the day so far at their {location}.",
   "reports.own_stats": "See their own numbers on their {counter} screen.",
   "reports.compare_locations": "Put {location_plural} side by side in reports.",
-  "reports.export": "Download reports as spreadsheets. Exports never include names or mobile numbers.",
   "audit.view": "Read the record of every change made by {user_plural}.",
   "audit.export": "Download the audit log.",
   "privacy.manage": "Handle data requests and removals from {person_plural}.",
+  [ALL_REPORTS_KEY]: "Every report, view and export, including reports added to QuDesk later.",
+  ...Object.fromEntries(REPORT_ORDER.flatMap((id) => [
+    [reportKey(id, "view"), "Open this report for their {location_plural}."],
+    [reportKey(id, "export"), "Download this report as a spreadsheet. Exports never include names or mobile numbers."],
+  ])),
 };
 
 /** Permissions the owner watches: they bend the normal flow, reveal personal data or control access. */
 export const SENSITIVE: ReadonlySet<string> = new Set([
   "bookings.no_mobile", "calls.out_of_order", "caps.override", "events.correct", "contacts.phone_full", "contacts.manage",
-  "messaging.manage", "users.create", "users.deactivate", "roles.manage", "reports.export", "audit.export", "privacy.manage",
+  "messaging.manage", "users.create", "users.deactivate", "roles.manage", "audit.export", "privacy.manage",
+  ...REPORT_ORDER.map((id) => reportKey(id, "export")),
 ]);
 
 /** Each permission needs these to be useful; the editor ticks them along, and saving adds them. */
@@ -181,8 +187,8 @@ export const PERMISSION_NEEDS: Readonly<Record<string, readonly string[]>> = {
   "roles.manage": ["roles.view"],
   "settings.manage": ["settings.view"],
   "reports.compare_locations": ["reports.view"],
-  "reports.export": ["reports.view"],
   "audit.export": ["audit.view"],
+  ...Object.fromEntries(REPORT_ORDER.map((id) => [reportKey(id, "export"), [reportKey(id, "view")]])),
 };
 
 /** Adds every permission the given ones need, recursively. Unknown keys are dropped. */
