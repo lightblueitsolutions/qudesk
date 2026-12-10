@@ -42,7 +42,10 @@ test("add a user step by step, with a module switched off", async ({ page }) => 
   if (hadBookings) await bookings.uncheck();
 
   await sheet.getByRole("button", { name: "Next" }).click();
+  // Invite link is the default first password (D-0149); this test sets one instead.
+  await sheet.getByRole("radio", { name: /Set the password myself/ }).check();
   await sheet.locator('input[name="password"]').fill("Desk2026check");
+  await sheet.locator('input[name="password_confirm"]').fill("Desk2026check");
   await shot("4-signin");
   await sheet.getByRole("button", { name: /^Add / }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);

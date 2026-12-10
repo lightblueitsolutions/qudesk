@@ -138,6 +138,13 @@ These controls apply to every row below. Each one is proved by a database test t
 | `list_inactive_masters` | signed in | the master's own manage permission; location in scope | mark inactive (D-0147) |
 | `setup_status` | signed in | Super Admin only; read only | setup wizard (D-0148) |
 | `complete_setup` | signed in | Super Admin only; refuses while details are missing; audited | setup wizard (D-0148) |
+| `create_user_invite` | signed in | users.create or users.edit; manageable user; status invited; stores only the SHA-256; audited | invites and handover (D-0149) |
+| `auth_invite_info` | anon | server RPC secret; unused, unexpired link only; returns name, username, organisation | invites and handover (D-0149) |
+| `auth_invite_accept` | anon | server RPC secret; single use, 72 hours; bcrypt hash only; audited | invites and handover (D-0149) |
+| `start_super_admin_handover` | signed in | server RPC secret (sent only after the caller's fresh code is checked); Super Admin only; same organisation; audited; notifies | invites and handover (D-0149) |
+| `my_super_admin_offer` | signed in | only the caller's own open offer | invites and handover (D-0149) |
+| `accept_super_admin_handover` | signed in | server RPC secret (after the receiver's fresh code); offer open, unexpired, giver still Super Admin; audited; notifies every Super Admin | invites and handover (D-0149) |
+| `cancel_super_admin_handover` | signed in | giver or receiver only; audited | invites and handover (D-0149) |
 | `my_landing_page` | signed in | member; only the caller's own row; returns the page only while their role allows it | roles scope and landing |
 | `my_halls` | signed in | permission `calls.manage`; location in scope | calling |
 | `my_workspaces` | signed in | permission `calls.manage`, `has counters.manage`; location in scope | touchpoints pipelines checkout |
