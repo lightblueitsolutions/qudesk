@@ -13,7 +13,7 @@ import { serverRpcSecret, supabaseAnon, supabaseServer } from "@/lib/supabase/se
 /**
  * Sign-in (07 §3.2; decision-log D-0019, D-0020).
  *
- * Password: resolve username or email → check lockout → if the account needs a second
+ * Password: resolve username, email or mobile number (D-0151) → check lockout → if the account needs a second
  * factor and this device is not trusted, check the password without keeping a session,
  * then email a code; otherwise sign in. Every refusal shows the same message.
  * Code: Supabase Auth emails and checks the code; QuDesk limits requests and wrong tries.
@@ -58,6 +58,17 @@ async function sendCode(email: string, uid: string, purpose: Pending["purpose"])
   (await cookies()).set(PENDING_COOKIE, await signPayload({ uid, email, purpose }, PENDING_TTL_SECONDS, serverRpcSecret()), secureCookie(PENDING_TTL_SECONDS));
 }
 
+/**
+ * A mobile number typed in the sign-in field becomes the username it belongs to (D-0151);
+ * anything else comes back unchanged. Runs only on the server; the browser never learns
+ * whether a number is registered.
+ */
+async function resolveIdentifier(identifier: string): Promise<string> {
+  if (!/^[+\d][\d\s().-]{6,24}$/.test(identifier)) return identifier;
+  const { data } = await supabaseAnon().rpc("auth_resolve_identifier", { p_secret: serverRpcSecret(), p_identifier: identifier });
+  return typeof data === "string" && data ? data : identifier;
+}
+
 const PasswordForm = z.object({
   identifier: z.string().trim().min(3).max(254),
   password: z.string().min(1).max(128),
@@ -66,7 +77,8 @@ const PasswordForm = z.object({
 export async function signInWithPassword(_: SignInState, form: FormData): Promise<SignInState> {
   const parsed = PasswordForm.safeParse({ identifier: form.get("identifier"), password: form.get("password") });
   if (!parsed.success) return { step: "password", error: WRONG };
-  const { identifier, password } = parsed.data;
+  const { password } = parsed.data;
+  const identifier = await resolveIdentifier(parsed.data.identifier);
   const ip = await clientIp();
   const secret = serverRpcSecret();
   const anon = supabaseAnon();
@@ -112,10 +124,10 @@ export async function signInWithPassword(_: SignInState, form: FormData): Promis
 
 export async function requestCode(_: SignInState, form: FormData): Promise<SignInState> {
   const identifier = z.string().trim().min(3).max(254).safeParse(form.get("identifier"));
-  if (!identifier.success) return { step: "request_code", error: "Enter your username or email." };
+  if (!identifier.success) return { step: "request_code", error: "Enter your username, email or mobile number." };
   const secret = serverRpcSecret();
   const anon = supabaseAnon();
-  const { data } = await anon.rpc("auth_otp_request", { p_secret: secret, p_identifier: identifier.data, p_purpose: "sign_in", p_ip: await clientIp() });
+  const { data } = await anon.rpc("auth_otp_request", { p_secret: secret, p_identifier: await resolveIdentifier(identifier.data), p_purpose: "sign_in", p_ip: await clientIp() });
   const r = (data ?? {}) as { ok?: boolean; reason?: string; user_id?: string; email?: string };
   if (r.reason === "too_many_codes" || r.reason === "locked" || r.reason === "rate_limited") {
     return { step: "request_code", error: "Too many codes asked for. Wait 5 minutes and try again." };

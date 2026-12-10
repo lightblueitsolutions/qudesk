@@ -6,17 +6,16 @@ import { E2E } from "./env";
 /** Signs in with username and password. Accounts that need a second step read the code from the local mailbox. */
 export async function signIn(page: Page, username: string, email?: string) {
   await page.goto("/sign-in");
-  await page.getByLabel("Username or email").fill(username);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Username, email or mobile number").fill(username);
   const since = Date.now();
-  await page.getByLabel("Password").fill(E2E.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Password", { exact: true }).fill(E2E.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   const code = page.getByLabel("6-digit code");
   await expect(page.getByRole("heading", { name: "Enter your code" }).or(page.locator("[data-signed-in]")).first()).toBeVisible().catch(() => null);
   if (await code.isVisible().catch(() => false)) {
     if (!email) throw new Error(`${username} needs a code but no email was given`);
     await code.fill(await latestCode(email, since));
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
   }
   await page.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
 }

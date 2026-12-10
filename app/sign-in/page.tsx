@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { BareCard } from "@/components/auth/bare-card";
 import { SignInForm } from "@/components/auth/sign-in-form";
+import { SignInLayout } from "@/components/auth/sign-in-layout";
 
 export const metadata: Metadata = { title: "Sign in · QuDesk" };
 
@@ -9,12 +9,12 @@ const NOTICES: Record<string, string> = {
   password_set: "Your password is set. Sign in with your username and new password.",
 };
 
-/** Sign in (template J, ux-spec §10.17). */
+/** Sign in (ux-spec §10.17; split layout D-0151). Also where a signed-out visitor lands from the root address. */
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
   const reason = (await searchParams).reason;
   return (
-    <BareCard showProduct>
+    <SignInLayout>
       <SignInForm notice={typeof reason === "string" ? NOTICES[reason] : undefined} />
-    </BareCard>
+    </SignInLayout>
   );
 }

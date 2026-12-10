@@ -80,3 +80,28 @@ describe("sign-in", () => {
     expect(r2.r.available).toBe(true);
   });
 });
+
+describe("sign in with a mobile number (D-0151)", () => {
+  const resolve = (id: string) => anon<{ r: string }>(`select public.auth_resolve_identifier($1, $2) as r`, [SERVER_SECRET, id]);
+
+  it("refuses callers without the server secret", async () => {
+    expect(await errorOf(as(null, (c) => c.query(`select public.auth_resolve_identifier('wrong', '9876543210')`)))).toBe("forbidden");
+  });
+
+  it("turns a registered mobile number, in any common spelling, into its username", async () => {
+    await (await db()).query(`update public.users set phone = '+919812300001' where id = $1`, [org.adminId]);
+    for (const typed of ["9812300001", "+91 98123 00001", "098123-00001", "919812300001", "00919812300001"]) {
+      expect((await resolve(typed)).r).toBe(username);
+    }
+    expect((await lookup((await resolve("98123 00001")).r)).r.user_id).toBe(org.adminId);
+  });
+
+  it("leaves usernames, emails and unknown or shared numbers unchanged", async () => {
+    expect((await resolve(username)).r).toBe(username);
+    expect((await resolve("9812399999")).r).toBe("9812399999");
+    const other = await makeOrg("auth-phone");
+    await (await db()).query(`update public.users set phone = '+919812300001' where id = $1`, [other.adminId]);
+    expect((await resolve("9812300001")).r).toBe("9812300001");
+    await (await db()).query(`update public.users set phone = null where id = $1`, [other.adminId]);
+  });
+});
