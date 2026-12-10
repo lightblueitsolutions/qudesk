@@ -145,6 +145,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `my_super_admin_offer` | signed in | only the caller's own open offer | invites and handover (D-0149) |
 | `accept_super_admin_handover` | signed in | server RPC secret (after the receiver's fresh code); offer open, unexpired, giver still Super Admin; audited; notifies every Super Admin | invites and handover (D-0149) |
 | `cancel_super_admin_handover` | signed in | giver or receiver only; audited | invites and handover (D-0149) |
+| `set_user_location_modules` | signed in | permission `users.edit`; manageable user; location in caller's scope; exclusions only (can never add); audited | per-location modules (D-0150) |
 | `my_landing_page` | signed in | member; only the caller's own row; returns the page only while their role allows it | roles scope and landing |
 | `my_halls` | signed in | permission `calls.manage`; location in scope | calling |
 | `my_workspaces` | signed in | permission `calls.manage`, `has counters.manage`; location in scope | touchpoints pipelines checkout |

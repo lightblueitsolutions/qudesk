@@ -21,8 +21,8 @@ import type { GroupIcon, LocationScope } from "@/lib/permissions/groups";
 export interface UserSheetUser {
   id: string; username: string; full_name: string; email: string; phone: string | null; employee_id: string | null;
   role_id: string; status: string; landing_page: string | null; location_ids: string[];
-  /** Modules switched on for them (D-0138). */
-  modules: string[];
+  /** Modules switched off for them, per {location} id (D-0150). */
+  exclusions: Record<string, string[]>;
   /** Waiting areas they run as a queue operator. */
   hall_ids: string[];
 }
@@ -82,7 +82,7 @@ export function UserSheet(p: Props) {
   const [locIds, setLocIds] = useState<string[]>(initialLocs);
   const [deskIds, setDeskIds] = useState<string[]>(u ? p.desks.filter((d) => d.assignees.includes(u.id)).map((d) => d.id) : []);
   const [hallIds, setHallIds] = useState<string[]>(u?.hall_ids ?? []);
-  const [mods, setMods] = useState<string[] | null>(u ? u.modules : null);
+  const [excl, setExcl] = useState<Record<string, string[]>>(u ? u.exclusions : {});
   const [landing, setLanding] = useState(u?.landing_page ?? "");
   const [cids, setCids] = useState<Record<string, string>>({});
   const [newLink, setNewLink] = useState<{ link: string; name?: string } | null>(null);
@@ -109,13 +109,14 @@ export function UserSheet(p: Props) {
   const held = useMemo(() => new Set(role ? (role.tier === 1 ? p.groups.flatMap((g) => g.items.map((i) => i.key)) : role.permissions) : []), [role, p.groups]);
   const moduleGroups = p.groups.filter((g) => g.module);
   const roleGroups = p.groups.filter((g) => !g.module);
-  const usable = (g: SheetGroup) => g.items.some((i) => held.has(i.key));
-  // Adding: every module the role touches starts on. Editing: what they have.
-  const onMods = mods ?? moduleGroups.filter(usable).map((g) => g.id);
-  const onSet = new Set(onMods);
+  const effectiveLocs = everywhere ? p.locations.map((l) => l.id) : locIds;
+  // A module is on at a {location} unless unticked there (v4.1 §6.4, D-0150); for the start
+  // page it counts as on when it is on at one or more of their {location_plural}.
+  const isOn = (loc: string, mod: string) => !(excl[loc] ?? []).includes(mod);
+  const onSet = new Set(moduleGroups.filter((g) => effectiveLocs.some((l) => isOn(l, g.id))).map((g) => g.id));
   const effective = role?.tier === 1 ? held
     : new Set([...held].filter((k) => p.groups.some((g) => (!g.module || onSet.has(g.id)) && g.items.some((i) => i.key === k))));
-  const effectiveLocs = everywhere ? p.locations.map((l) => l.id) : locIds;
+  const setOn = (loc: string, mod: string, on: boolean) => setExcl((x) => ({ ...x, [loc]: on ? (x[loc] ?? []).filter((m) => m !== mod) : [...new Set([...(x[loc] ?? []), mod])] }));
   const choices = role ? optionsFor(p.landing, { userId: u?.id ?? null, permissions: [...effective], isSuperAdmin: role.tier === 1, locationIds: effectiveLocs }) : [];
   const landingOk = !landing || choices.some((c) => c.path === landing);
   const landingLabel = (path: string) => {
@@ -141,7 +142,7 @@ export function UserSheet(p: Props) {
 
   const reset = () => {
     setCids({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid(), rename: newCid() });
-    setRoleId(u?.role_id ?? ""); setLocIds(initialLocs); setMods(u ? u.modules : null);
+    setRoleId(u?.role_id ?? ""); setLocIds(initialLocs); setExcl(u ? u.exclusions : {});
     setDeskIds(u ? p.desks.filter((d) => d.assignees.includes(u.id)).map((d) => d.id) : []); setHallIds(u?.hall_ids ?? []);
     setLanding(u?.landing_page ?? ""); setStep("details"); setPwOpen(false); setNewLink(null); setOpen(true);
   };
@@ -311,41 +312,57 @@ export function UserSheet(p: Props) {
             {role?.tier === 1 ? (
               <p className="flex items-center gap-2 rounded-control bg-sunken px-3 py-2 text-small text-ink-2"><ShieldAlert size={14} aria-hidden />The super admin has every module.</p>
             ) : (
-              <p className="qd-help">Switch on the areas they use. Inside each one they can do only what their role allows, shown under it.</p>
+              <p className="qd-help">{t("Every area their role allows is on at each of their {location_plural}. Untick an area to switch it off at one {location}. Their role stays the limit.")}</p>
             )}
-            {p.canEdit && role?.tier !== 1 ? <input type="hidden" name="modules_sent" value="1" /> : null}
-            {!role ? <p className="text-table text-ink-3">Choose a role on the Details step first.</p> : (
-              <div className="grid gap-2 tablet:grid-cols-2">
-                {moduleGroups.map((g) => {
-                  const Icon = ICONS[g.icon];
-                  const allowed = g.items.filter((i) => held.has(i.key));
-                  const on = role.tier === 1 || onMods.includes(g.id);
-                  const can = allowed.length > 0;
-                  return (
-                    <div key={g.id} className={`flex flex-col gap-2 rounded-panel border p-3 transition-colors ${on && can ? "border-brand/40 bg-surface" : "border-line bg-sunken/40"}`}>
-                      <label className={`flex items-start gap-3 ${can && role.tier !== 1 && p.canEdit ? "cursor-pointer" : ""}`}>
-                        <span className={`flex size-8 shrink-0 items-center justify-center rounded-control ${on && can ? "bg-brand-subtle text-brand-text" : "bg-sunken text-ink-4"}`}><Icon size={16} aria-hidden /></span>
-                        <span className="min-w-0 flex-1">
-                          <span className={`block font-semibold ${can ? "text-ink" : "text-ink-3"}`}>{g.title}</span>
-                          <span className="block text-caption text-ink-3">{can ? g.summary : "Their role allows nothing here."}</span>
-                        </span>
-                        {role.tier === 1 ? <Lock size={14} aria-hidden className="mt-1 text-ink-4" /> : (
-                          <input type="checkbox" name="modules" value={g.id} checked={on && can} disabled={!can || !p.canEdit}
-                            onChange={(e) => setMods(toggle(onMods, g.id, e.target.checked))} aria-label={g.title} />
-                        )}
-                      </label>
-                      {can ? (
-                        <ul className={`flex flex-wrap gap-1 ${on ? "" : "opacity-50"}`}>
-                          {allowed.map((i) => (
-                            <li key={i.key} className={`inline-flex min-h-5 items-center rounded-full px-2 text-caption ${i.sensitive ? "bg-warn-bg text-warn" : "bg-sunken text-ink-2"}`}>{i.label}</li>
+            {p.canEdit && role?.tier !== 1 ? effectiveLocs.map((l) => <input key={l} type="hidden" name="xmod_locs" value={l} />) : null}
+            {!role ? <p className="text-table text-ink-3">Choose a role on the Details step first.</p> : !effectiveLocs.length ? (
+              <p className="text-table text-ink-3">{t("Tick their {location_plural} on the Where step first.")}</p>
+            ) : (
+              <div className="overflow-x-auto rounded-panel border border-line">
+                <table className="w-full text-table">
+                  <thead>
+                    <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">
+                      <th className="px-3 py-2 font-semibold">Module</th>
+                      {effectiveLocs.map((l) => {
+                        const loc = p.locations.find((x) => x.id === l);
+                        return <th key={l} className="px-3 py-2 text-center font-semibold">{loc ? `${loc.code} ${loc.name}` : ""}</th>;
+                      })}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {moduleGroups.map((g) => {
+                      const Icon = ICONS[g.icon];
+                      const allowed = g.items.filter((i) => held.has(i.key));
+                      const can = allowed.length > 0;
+                      return (
+                        <tr key={g.id} className="border-b border-line align-top last:border-0">
+                          <td className="px-3 py-2">
+                            <span className="flex items-start gap-2">
+                              <Icon size={16} aria-hidden className={`mt-0.5 shrink-0 ${can ? "text-ink-2" : "text-ink-4"}`} />
+                              <span className="min-w-0">
+                                <span className={`block font-semibold ${can ? "text-ink" : "text-ink-3"}`}>{g.title}</span>
+                                <span className="block text-caption text-ink-3">{can ? allowed.map((i) => i.label).join(", ") : "Their role allows nothing here."}</span>
+                              </span>
+                            </span>
+                          </td>
+                          {effectiveLocs.map((l) => (
+                            <td key={l} className="px-3 py-2 text-center">
+                              {role.tier === 1 ? <Lock size={14} aria-hidden className="mx-auto text-ink-4" /> : (
+                                <>
+                                  <input type="checkbox" checked={can && isOn(l, g.id)} disabled={!can || !p.canEdit}
+                                    onChange={(e) => setOn(l, g.id, e.target.checked)} aria-label={`${g.title}, ${p.locations.find((x) => x.id === l)?.name ?? ""}`}
+                                    data-module={g.id} />
+                                  {/* What is sent is the exclusions; a module the role cannot use keeps its saved state. */}
+                                  {!isOn(l, g.id) ? <input type="hidden" name={`xmod_${l}`} value={g.id} /> : null}
+                                </>
+                              )}
+                            </td>
                           ))}
-                        </ul>
-                      ) : null}
-                      {/* A module the role cannot use keeps its saved state. */}
-                      {!can && on && role.tier !== 1 ? <input type="hidden" name="modules" value={g.id} /> : null}
-                    </div>
-                  );
-                })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
             {role && roleGroups.some((g) => g.items.some((i) => held.has(i.key))) ? (

@@ -147,13 +147,17 @@ export async function listClosedDates(location: string, from: string): Promise<{
   return (data ?? []) as { date: string; reason: string }[];
 }
 
-/** Modules switched on per user (D-0138), for the given users. */
-export async function userModules(ids: string[]): Promise<Map<string, string[]>> {
-  const m = new Map<string, string[]>();
+/** Modules switched off per user and {location} (D-0150), for the given users: user → location → modules. */
+export async function userExclusions(ids: string[]): Promise<Map<string, Record<string, string[]>>> {
+  const m = new Map<string, Record<string, string[]>>();
   if (!ids.length) return m;
   const db = await supabaseServer();
-  const { data } = await db.from("user_modules").select("user_id, module_key").in("user_id", ids).limit(20000);
-  for (const r of (data ?? []) as { user_id: string; module_key: string }[]) m.set(r.user_id, [...(m.get(r.user_id) ?? []), r.module_key]);
+  const { data } = await db.from("user_location_module_exclusions").select("user_id, location_id, module_key").in("user_id", ids).limit(20000);
+  for (const r of (data ?? []) as { user_id: string; location_id: string; module_key: string }[]) {
+    const byLoc = m.get(r.user_id) ?? {};
+    byLoc[r.location_id] = [...(byLoc[r.location_id] ?? []), r.module_key];
+    m.set(r.user_id, byLoc);
+  }
   return m;
 }
 
