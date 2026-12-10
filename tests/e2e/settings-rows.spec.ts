@@ -26,12 +26,14 @@ test("Day rules show switches and plain names, never raw values", async ({ page 
     if (scope === "location") {
       const nightly = page.getByRole("switch", { name: /at 11:59 PM/ });
       await expect(nightly).toBeChecked();
-      await page.getByRole("group", { name: /Create .* of each type/ }).scrollIntoViewIfNeeded();
+      // A live settings refresh (an earlier spec's save broadcasts settings.changed) can swap
+      // the DOM nodes mid-scroll, so scrolling retries until the node is stable.
+      await expect(async () => { await page.getByRole("group", { name: /Create .* of each type/ }).scrollIntoViewIfNeeded({ timeout: 2_000 }); }).toPass({ timeout: 15_000 });
       await page.screenshot({ path: "test-results/screens/day-rules-counter-types.png" });
-      await nightly.scrollIntoViewIfNeeded();
+      await expect(async () => { await nightly.scrollIntoViewIfNeeded({ timeout: 2_000 }); }).toPass({ timeout: 15_000 });
       await page.screenshot({ path: "test-results/screens/day-rules-nightly-checkout.png" });
     } else {
-      await page.getByText("Example:").scrollIntoViewIfNeeded();
+      await expect(async () => { await page.getByText("Example:").scrollIntoViewIfNeeded({ timeout: 2_000 }); }).toPass({ timeout: 15_000 });
       await page.screenshot({ path: "test-results/screens/day-rules-organisation.png" });
     }
   }
