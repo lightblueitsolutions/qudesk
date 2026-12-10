@@ -6,6 +6,8 @@ import { requestCode, signInWithPassword, verifyCode, type SignInState } from "@
 import { CodeInput } from "./code-input";
 
 const RESEND_AFTER = 30;
+/** OTPs per attempt: the first send and two resends. The server allows 3 per account per 5 minutes. */
+const MAX_SENDS = 3;
 const METHODS_HINT = "Choose how to get a one-time password (OTP).";
 const FORGOT_HINT = "Forgot your password? Sign in with a one-time password (OTP), then change it in My profile.";
 
@@ -59,15 +61,16 @@ export function SignInForm({ notice }: { notice?: string }) {
   const [reveal, setReveal] = useState(false);
   const [hint, setHint] = useState(METHODS_HINT);
   const [wait, setWait] = useState(0);
+  const [sends, setSends] = useState(0);
 
   const [pwState, pwAction, pwPending] = useActionState(async (prev: SignInState, fd: FormData) => {
     const r = await signInWithPassword(prev, fd);
-    if (r.step === "code") { setFrom("password"); setView("code"); }
+    if (r.step === "code") { setFrom("password"); setView("code"); setSends(1); }
     return r;
   }, { step: "password" } as SignInState);
   const [reqState, reqAction, reqPending] = useActionState(async (prev: SignInState, fd: FormData) => {
     const r = await requestCode(prev, fd);
-    if (r.step === "code") setView("code");
+    if (r.step === "code") { setView("code"); setSends((n) => n + 1); }
     return r;
   }, { step: "request_code" } as SignInState);
   const [codeState, codeAction, codePending] = useActionState(async (prev: SignInState, fd: FormData) => {
@@ -111,26 +114,34 @@ export function SignInForm({ notice }: { notice?: string }) {
     return (
       <form action={codeAction}>
         <div>
-          <h2 className="font-display text-h2 font-bold text-ink">Enter your code</h2>
+          <h2 className="font-display text-h2 font-bold text-ink">Enter the OTP</h2>
           <p className="qd-signin__note mt-1">{sent.info}{sent.email ? ` Sent to ${sent.email}.` : ""}</p>
         </div>
         <div>
-          <span className="qd-signin__label">6-digit code</span>
+          <span className="qd-signin__label">6-digit OTP</span>
           <CodeInput name="code" autoFocus />
           {codeState.step === "code" && codeState.error ? <p className="qd-signin__error" role="alert">{codeState.error}</p> : null}
+          {reqState.step === "request_code" && reqState.error ? <p className="qd-signin__error" role="alert">{reqState.error}</p> : null}
         </div>
         <button type="submit" className="qd-signin__submit" disabled={codePending}>Sign in</button>
-        <button
-          type="submit"
-          formAction={reqAction}
-          formNoValidate
-          name="identifier"
-          value={identifier}
-          className="qd-signin__link"
-          disabled={wait > 0 || reqPending || !identifier}
-        >
-          {wait > 0 ? `Send a new code (${wait} s)` : "Send a new code"}
-        </button>
+        {sends < MAX_SENDS ? (
+          <button
+            type="submit"
+            formAction={reqAction}
+            formNoValidate
+            name="identifier"
+            value={identifier}
+            className="qd-signin__link"
+            disabled={wait > 0 || reqPending || !identifier}
+          >
+            {wait > 0 ? `Resend OTP in ${wait} s` : "Resend OTP"}
+          </button>
+        ) : (
+          <p className="qd-signin__note text-center">
+            That was the last resend.{" "}
+            <button type="button" className="text-brand underline" onClick={() => { setSends(0); openMethods(METHODS_HINT); }}>Start again</button>
+          </p>
+        )}
         <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => setView(from)}>
           <ArrowLeft size={16} aria-hidden /> Back
         </button>
@@ -148,7 +159,7 @@ export function SignInForm({ notice }: { notice?: string }) {
         <ul className="flex flex-col gap-3" aria-label="Ways to sign in">
           {OTP_CHANNELS.map((c) => (
             <li key={c.key}>
-              <button type="button" className="qd-signin__method" onClick={() => { setChannel(c.key); setView("request"); }}>
+              <button type="button" className="qd-signin__method" onClick={() => { setChannel(c.key); setSends(0); setView("request"); }}>
                 <span className="qd-signin__method-icon" aria-hidden>{c.icon}</span>
                 <span className="qd-signin__method-text">
                   <span className="qd-signin__method-title">{c.title}</span>
