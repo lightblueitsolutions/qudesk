@@ -75,3 +75,24 @@ describe("usernames (v4.1 §5.1)", () => {
     expect(a.rows[0].n).toBe(1);
   });
 });
+
+describe("currency and default state (D-0152)", () => {
+  it("saves the default state and currency on the organisation, and a currency override on a location", async () => {
+    await as(org.adminId, (c) => c.query(`select public.update_organisation($1, $2::jsonb)`, [cid(), { default_region: "IN-KL", default_currency: "inr" }]), { commit: true });
+    const e = (await (await db()).query(`select default_region, default_currency from public.entities where id = $1`, [org.entityId])).rows[0];
+    expect(e).toEqual({ default_region: "IN-KL", default_currency: "INR" });
+    await as(org.adminId, (c) => c.query(`select public.update_location($1, $2, $3::jsonb)`, [cid(), org.locationId, { currency: "AED" }]), { commit: true });
+    expect((await (await db()).query(`select currency from public.locations where id = $1`, [org.locationId])).rows[0].currency).toBe("AED");
+    await as(org.adminId, (c) => c.query(`select public.update_location($1, $2, $3::jsonb)`, [cid(), org.locationId, { currency: "" }]), { commit: true });
+    expect((await (await db()).query(`select currency from public.locations where id = $1`, [org.locationId])).rows[0].currency).toBeNull();
+  });
+
+  it("refuses a currency that is not an ISO 4217 code", async () => {
+    expect(await errorOf(as(org.adminId, (c) => c.query(`select public.update_organisation($1, $2::jsonb)`, [cid(), { default_currency: "RUPEES" }])))).not.toBe("no error");
+  });
+
+  it("a front desk user cannot change a location's currency", async () => {
+    const desk = await makeUser(org, "front_desk");
+    expect(await errorOf(as(desk, (c) => c.query(`select public.update_location($1, $2, $3::jsonb)`, [cid(), org.locationId, { currency: "USD" }])))).toBe("forbidden");
+  });
+});

@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { saveLocationAction, type ActionState } from "@/app/actions/admin";
 import { Field, TextInput } from "@/components/ui/field";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { AddressFields } from "@/components/ui/address-fields";
 import { countries, countryName } from "@/lib/regions/countries";
+import { currencies, currencyFor } from "@/lib/regions/currencies";
 import { createT, type Labels } from "@/lib/labels/format";
 import { DATE_FORMATS, zoneOptions } from "@/lib/time/zones";
 import { SaveBar, useDirty } from "./save-bar";
@@ -13,7 +14,7 @@ import { SaveBar, useDirty } from "./save-bar";
 export interface LocationValues {
   id?: string; location_code?: string; name?: string; day_start_hour?: number; token_start?: number;
   address_line1?: string | null; address_line2?: string | null; city?: string | null; region?: string | null; postal_code?: string | null;
-  address_country?: string; country?: string | null; country_code?: string | null; time_zone?: string | null; time_format?: string | null; date_format?: string | null;
+  address_country?: string; country?: string | null; country_code?: string | null; time_zone?: string | null; time_format?: string | null; date_format?: string | null; currency?: string | null;
   phone?: string | null; local_name?: string | null; short_name?: string | null;
   email?: string | null; head_user_id?: string | null; address_line3?: string | null;
 }
@@ -21,7 +22,7 @@ export interface LocationValues {
 /** The organisation's regional defaults, shown as what an inheriting field resolves to (v4.1 §3.4). */
 export interface OrgRegional {
   default_country: string; default_country_code: string; default_time_zone: string; default_time_format: string; default_date_format: string;
-  default_region?: string | null;
+  default_region?: string | null; default_currency: string;
 }
 
 /** Which tab of the {location} page the form is on; "all" for the Add sheet. */
@@ -45,7 +46,9 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
   labels: Labels; countryCode?: string; part?: LocationPart; org: OrgRegional; users: { id: string; full_name: string }[];
   loc: LocationValues; canDetails: boolean; canRegional: boolean; idLabel: string; onSaved?: () => void;
 }) {
-  const [state, action, pending] = useActionState(saveLocationAction, {} as ActionState);
+  const [state, action, saving] = useActionState(saveLocationAction, {} as ActionState);
+  const [submitting, startSubmit] = useTransition();
+  const pending = saving || submitting;
   const [cid, setCid] = useState(() => crypto.randomUUID());
   const ref = useRef<HTMLFormElement>(null);
   const { dirty, discard } = useDirty(ref, state.at);
@@ -58,7 +61,13 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
   const canSave = (show("details") || show("address")) ? canDetails || (show("regional") && canRegional) : canRegional;
 
   return (
-    <form ref={ref} action={(f) => { action(f); setCid(crypto.randomUUID()); }} onReset={() => setResetKey((k) => k + 1)} className="flex flex-col gap-4">
+    // Submitted by hand so a refused save keeps what was typed (a form action resets every field).
+    <form ref={ref} onReset={() => setResetKey((k) => k + 1)} className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        startSubmit(() => { action(f); setCid(crypto.randomUUID()); });
+      }}>
       <input type="hidden" name="cid" value={cid} />
       {loc.id ? <input type="hidden" name="id" value={loc.id} /> : null}
 
@@ -117,7 +126,7 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
   );
 }
 
-const REGIONAL = ["country", "country_code", "time_zone", "time_format", "date_format"] as const;
+const REGIONAL = ["country", "country_code", "time_zone", "time_format", "date_format", "currency"] as const;
 type RegionalKey = (typeof REGIONAL)[number];
 
 /**
@@ -144,14 +153,14 @@ function RegionalPart({ loc, org, disabled, t }: { loc: LocationValues; org: Org
           <span className="font-semibold text-ink">{t("This {location} uses a different format")}</span>
           <span className="qd-help block">
             {own ? t("Change only what differs; a field left at the {organisation}'s value keeps following it.")
-              : t("Off: this {location} uses the {organisation}'s country ({country}, {code}), time zone, clock and date format.", { country: countryName(org.default_country), code: org.default_country_code })}
+              : t("Off: this {location} uses the {organisation}'s country ({country}, {code}), time zone, clock, date format and currency ({currency}).", { currency: org.default_currency, country: countryName(org.default_country), code: org.default_country_code })}
           </span>
         </span>
       </label>
       {own ? (
         <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2">
           <Field label="Country" help={note("country")}>
-            <select name="country" value={vals.country} onChange={(e) => set("country", e.target.value)} className="qd-select">
+            <select name="country" value={vals.country} onChange={(e) => { set("country", e.target.value); const c = currencyFor(e.target.value); if (c) set("currency", c); }} className="qd-select">
               {countries().map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
             </select>
           </Field>
@@ -167,6 +176,11 @@ function RegionalPart({ loc, org, disabled, t }: { loc: LocationValues; org: Org
             <select name="time_format" value={vals.time_format} onChange={(e) => set("time_format", e.target.value)} className="qd-select">
               <option value="12h">12-hour (2:30 pm)</option>
               <option value="24h">24-hour (14:30)</option>
+            </select>
+          </Field>
+          <Field label="Currency" help={note("currency")}>
+            <select name="currency" value={vals.currency} onChange={(e) => set("currency", e.target.value)} className="qd-select">
+              {currencies(vals.currency).map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
             </select>
           </Field>
           <Field label="Date format" help={note("date_format")}>
