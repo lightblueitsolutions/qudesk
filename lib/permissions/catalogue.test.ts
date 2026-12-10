@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PERMISSIONS } from "./catalogue";
+import { REPORT_ORDER, reportKey } from "./reports";
 import { ROLE_TEMPLATES } from "./templates";
 
 const SPEC_04_KEYS = `bookings.view bookings.create bookings.edit bookings.cancel bookings.no_mobile
@@ -16,9 +17,13 @@ describe("permission catalogue", () => {
     for (const k of keys) expect(k).toMatch(/^[a-z_]+(\.[a-z_]+)+$/);
   });
 
-  it("covers every key in spec 04 §2 (users.manage is split into finer keys, D-0010)", () => {
+  it("covers every key in spec 04 §2 (users.manage and reports.export are split into finer keys, D-0010, D-0151)", () => {
     const keys = new Set(PERMISSIONS.map((p) => p.key));
-    const split: Record<string, string[]> = { "users.manage": ["users.view", "users.create", "users.edit", "users.deactivate"] };
+    const split: Record<string, string[]> = {
+      "users.manage": ["users.view", "users.create", "users.edit", "users.deactivate"],
+      // One export key per report (D-0151).
+      "reports.export": REPORT_ORDER.map((id) => reportKey(id, "export")),
+    };
     for (const k of SPEC_04_KEYS) {
       if (split[k]) for (const s of split[k]) expect(keys.has(s), s).toBe(true);
       else expect(keys.has(k), k).toBe(true);

@@ -81,7 +81,7 @@ describe("sign-in", () => {
   });
 });
 
-describe("sign in with a mobile number (D-0151)", () => {
+describe("sign in with a mobile number (D-0153)", () => {
   const resolve = (id: string) => anon<{ r: string }>(`select public.auth_resolve_identifier($1, $2) as r`, [SERVER_SECRET, id]);
 
   it("refuses callers without the server secret", async () => {

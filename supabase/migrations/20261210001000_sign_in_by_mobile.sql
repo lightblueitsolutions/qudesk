@@ -1,4 +1,4 @@
--- Sign in with a mobile number (owner request 2026-12-10; decision-log D-0151).
+-- Sign in with a mobile number (owner request 2026-12-10; decision-log D-0153).
 --
 -- The first sign-in field now takes a username, an email or a mobile number. This function
 -- turns a mobile number into the username it belongs to, so the existing lookup

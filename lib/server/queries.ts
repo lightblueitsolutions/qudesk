@@ -5,7 +5,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 
 /** Reads for the phase 1 admin screens. Row-level security scopes every one. */
 
-export interface RoleRow { id: string; name: string; tier: number; template_key: string | null; description: string; updated_at: string; location_scope: "assigned" | "all" }
+export interface RoleRow { id: string; name: string; tier: number; template_key: string | null; description: string; updated_at: string; location_scope: "assigned" | "all"; permissions_saved_at: string }
 export interface UserRow {
   id: string; username: string; full_name: string; email: string; phone: string | null; employee_id: string | null;
   role_id: string; status: string; landing_page: string | null; last_sign_in_at: string | null;
@@ -22,8 +22,15 @@ export interface LocationRow {
 
 export const listRoles = cache(async (): Promise<RoleRow[]> => {
   const db = await supabaseServer();
-  const { data } = await db.from("roles").select("id, name, tier, template_key, description, updated_at, location_scope").is("deleted_at", null).order("tier").order("name").limit(200);
+  const { data } = await db.from("roles").select("id, name, tier, template_key, description, updated_at, location_scope, permissions_saved_at").is("deleted_at", null).order("tier").order("name").limit(200);
   return (data ?? []) as RoleRow[];
+});
+
+/** When each catalogue key was added, for the role editor's "New" badges (D-0151). */
+export const catalogueAddedAt = cache(async (): Promise<Map<string, string>> => {
+  const db = await supabaseServer();
+  const { data } = await db.from("permission_catalogue").select("key, added_at").limit(2000);
+  return new Map(((data ?? []) as { key: string; added_at: string }[]).map((r) => [r.key, r.added_at]));
 });
 
 export async function rolePermissions(): Promise<Map<string, string[]>> {

@@ -4,6 +4,11 @@
  * Role names use placeholders so they follow the tenant's words ("{Location} manager").
  */
 import { PERMISSION_KEYS } from "./catalogue";
+import { REPORT_ORDER, reportKey } from "./reports";
+
+/** Every report, to see or to see and export (D-0151): explicit keys, so reports added later stay off. */
+const SEE_REPORTS = REPORT_ORDER.map((id) => reportKey(id, "view"));
+const EXPORT_REPORTS = REPORT_ORDER.map((id) => reportKey(id, "export"));
 
 export interface RoleTemplate {
   key: string;
@@ -32,7 +37,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
       "providers.manage", "shifts.manage", "pipelines.manage", "displays.manage", "booking_links.manage",
       "templates.manage", "users.view", "users.create", "users.edit", "users.deactivate", "users.landing_page",
       "roles.view", "settings.view", "settings.manage", "labels.manage",
-      "live.view", "reports.view", "reports.compare_locations", "reports.export",
+      "live.view", "reports.view", "reports.compare_locations", ...SEE_REPORTS, ...EXPORT_REPORTS,
     ],
   },
   { key: "front_desk", name: "{Counter_type.front_desk}", description: "Book, check in, {walk_in_plural}, {checkout}, reprint, {tag_plural}.", permissions: [...FRONT_DESK] },
@@ -70,7 +75,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
     key: "viewer",
     name: "Viewer",
     description: "Reports and the live view, read only, with no names or phone numbers.",
-    permissions: ["live.view", "reports.view", "reports.compare_locations"],
+    permissions: ["live.view", "reports.view", "reports.compare_locations", ...SEE_REPORTS],
   },
 ];
 

@@ -49,7 +49,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_otp_can_try` | anon + signed in | server RPC secret | auth support |
 | `auth_otp_request` | anon + signed in | server RPC secret; rate limited | auth support |
 | `auth_otp_result` | anon + signed in | server RPC secret; audited | auth support |
-| `auth_resolve_identifier` | anon + signed in | server RPC secret; returns a username only to the server, never says whether a number exists | mobile-number sign-in (D-0151) |
+| `auth_resolve_identifier` | anon + signed in | server RPC secret; returns a username only to the server, never says whether a number exists | mobile-number sign-in (D-0153) |
 | `auth_signed_out` | signed in | audited | auth support |
 | `auth_trust_device` | anon + signed in | server RPC secret | auth support |
 | `auth_username_available` | anon + signed in | server RPC secret; rate limited | auth support |

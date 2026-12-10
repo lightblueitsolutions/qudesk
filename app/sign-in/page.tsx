@@ -9,7 +9,7 @@ const NOTICES: Record<string, string> = {
   password_set: "Your password is set. Sign in with your username and new password.",
 };
 
-/** Sign in (ux-spec §10.17; split layout D-0151). Also where a signed-out visitor lands from the root address. */
+/** Sign in (ux-spec §10.17; split layout D-0153). Also where a signed-out visitor lands from the root address. */
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
   const reason = (await searchParams).reason;
   return (

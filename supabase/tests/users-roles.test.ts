@@ -149,7 +149,7 @@ describe("granular access (D-0109, D-0110)", () => {
   });
 
   it("editing a role clears landing pages it no longer allows", async () => {
-    const r = await save(org.adminId, `Reader ${cid().slice(0, 6)}`, ["reports.view", "live.view"]);
+    const r = await save(org.adminId, `Reader ${cid().slice(0, 6)}`, ["reports.wait.view", "live.view"]);
     const c = await db();
     const u = await makeUser(org, "viewer");
     await c.query(`update public.users set role_id = $1 where id = $2`, [r.rows[0].r.id, u]);
