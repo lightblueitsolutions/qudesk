@@ -1,0 +1,168 @@
+/* Sign-in page, split layout (D-0154). The only screen that shows QuDesk's own brand
+   rather than the tenant's (ux-spec §14). Owner-approved exception to ux-spec §2 rule 3 for
+   this page only: a QuDesk-indigo gradient on the brand panel and the main button, a soft
+   card shadow and a thin white frame around the logo (8 px, radius following the logo's
+   own corner so it reads as a frame, not part of the mark). Colours come from the QuDesk indigo scale only. */
+
+.qd-signin {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* Left: the form side, kept very light. */
+.qd-signin__main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-12) var(--space-8);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--qd-signin-wash) 100%);
+}
+.qd-signin__inner { width: 100%; max-width: 460px; }
+.qd-signin__eyebrow {
+  font: 700 13px/16px var(--font-sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--qd-signin-accent);
+}
+.qd-signin__title {
+  margin-top: var(--space-4);
+  font: 800 44px/52px var(--font-display);
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.qd-signin__lead { margin-top: var(--space-3); font: 400 18px/28px var(--font-sans); color: var(--text-secondary); }
+
+.qd-signin__card {
+  margin-top: var(--space-8);
+  padding: var(--space-8) var(--space-8) var(--space-6);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 24px 48px -24px rgba(79, 70, 229, 0.25), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+.qd-signin__card form { display: flex; flex-direction: column; gap: var(--space-5); }
+
+/* "Sign in another way": one row per way to get a one-time password. */
+.qd-signin__method {
+  width: 100%; min-height: 72px;
+  display: flex; align-items: center; gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
+  background: var(--surface); text-align: left;
+  transition: border-color .12s, background .12s;
+}
+.qd-signin__method:hover { border-color: var(--qd-signin-accent); background: var(--qd-signin-wash); }
+.qd-signin__method:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 0; }
+.qd-signin__method-icon { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: var(--radius-lg); background: var(--qd-indigo-50); color: var(--qd-indigo-600); }
+.qd-signin__method-icon svg { width: 22px; height: 22px; }
+.qd-signin__method-text { flex: 1; display: flex; flex-direction: column; }
+.qd-signin__method-title { font: 600 16px/22px var(--font-sans); color: var(--text); }
+.qd-signin__method-help { font: 400 14px/20px var(--font-sans); color: var(--text-secondary); }
+.qd-signin__method-go { width: 20px; height: 20px; flex: none; color: var(--text-muted); }
+
+.qd-signin__label { display: block; margin-bottom: var(--space-2); font: 600 15px/22px var(--font-sans); color: var(--text); }
+.qd-signin__control { position: relative; }
+.qd-signin__control > svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; color: var(--text-muted); pointer-events: none; }
+.qd-signin .qd-signin__input { height: 52px; padding-left: 48px; padding-right: 16px; border-radius: var(--radius-lg); border-color: var(--border-strong); font-size: 16px; }
+.qd-signin .qd-signin__input--eye { padding-right: 52px; }
+.qd-signin__eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--radius-md); color: var(--text-secondary); }
+.qd-signin__eye:hover { background: var(--surface-hover); color: var(--text); }
+.qd-signin__eye:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 0; }
+.qd-signin__eye svg { width: 20px; height: 20px; }
+.qd-signin__error { margin-top: var(--space-2); font: 500 14px/20px var(--font-sans); color: var(--danger); }
+.qd-signin__note { font: 400 14px/20px var(--font-sans); color: var(--text-secondary); }
+.qd-signin__notice { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--qd-indigo-50); color: var(--qd-indigo-800); font: 500 14px/20px var(--font-sans); }
+
+.qd-signin__submit {
+  height: 56px;
+  width: 100%;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(90deg, var(--qd-indigo-700) 0%, var(--qd-indigo-600) 50%, var(--qd-indigo-500) 100%);
+  color: var(--text-on-qd-brand);
+  font: 700 17px/24px var(--font-sans);
+  box-shadow: 0 12px 24px -12px rgba(79, 70, 229, 0.6);
+  transition: filter .12s, transform .12s;
+}
+.qd-signin__submit:hover { filter: brightness(1.06); }
+.qd-signin__submit:active { transform: translateY(1px); }
+.qd-signin__submit:disabled { filter: saturate(0.6); opacity: 0.7; cursor: progress; }
+.qd-signin__submit:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
+
+.qd-signin__link { align-self: center; font: 500 15px/22px var(--font-sans); color: var(--text-secondary); }
+.qd-signin__link:hover { color: var(--qd-signin-accent); text-decoration: underline; }
+.qd-signin__link:disabled { opacity: 0.6; text-decoration: none; cursor: default; }
+.qd-signin__or { display: flex; align-items: center; gap: var(--space-3); font: 500 13px/16px var(--font-sans); color: var(--text-muted); }
+.qd-signin__or::before, .qd-signin__or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.qd-signin__alt {
+  height: 48px; width: 100%;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--qd-indigo-200);
+  background: var(--qd-signin-wash);
+  color: var(--qd-signin-accent);
+  font: 600 15px/22px var(--font-sans);
+}
+.qd-signin__alt:hover { background: var(--qd-indigo-100); }
+.qd-signin__alt svg { width: 18px; height: 18px; }
+.qd-signin__alt:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 0; }
+.qd-signin__foot { margin-top: var(--space-6); text-align: center; font: 400 13px/18px var(--font-sans); color: var(--text-muted); }
+
+/* Right: QuDesk brand panel. */
+.qd-signin__brand {
+  position: relative;
+  overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: var(--space-12);
+  background: linear-gradient(150deg, var(--qd-indigo-700) 0%, var(--qd-indigo-600) 45%, var(--qd-indigo-400) 100%);
+  color: var(--text-on-qd-brand);
+  text-align: center;
+}
+.qd-signin__brand::before, .qd-signin__brand::after {
+  content: ""; position: absolute; border-radius: var(--radius-pill); pointer-events: none;
+  background: rgba(255, 255, 255, 0.08);
+}
+.qd-signin__brand::before { width: 520px; height: 520px; right: -180px; top: -200px; }
+.qd-signin__brand::after { width: 380px; height: 380px; left: -140px; bottom: -160px; background: rgba(255, 255, 255, 0.06); }
+.qd-signin__tile {
+  position: relative;
+  width: 216px; height: 216px;
+  display: grid; place-items: center;
+  background: var(--neutral-0);
+  border-radius: 56px;
+  box-shadow: 0 32px 64px -24px rgba(30, 27, 75, 0.55);
+}
+.qd-signin__tile img { width: 200px; height: 200px; }
+.qd-signin__name { position: relative; margin-top: var(--space-10); font: 800 64px/72px var(--font-display); letter-spacing: -0.02em; }
+.qd-signin__tagline { position: relative; margin-top: var(--space-3); font: 500 22px/30px var(--font-sans); color: var(--qd-indigo-100); }
+
+.qd-signin { --qd-signin-accent: var(--qd-indigo-600); --qd-signin-wash: var(--qd-indigo-50); }
+[data-theme="dark"] .qd-signin { --qd-signin-accent: var(--qd-indigo-300); --qd-signin-wash: var(--surface); }
+
+/* Tablet: narrower panel. */
+@media (max-width: 1100px) {
+  .qd-signin { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .qd-signin__tile { width: 166px; height: 166px; border-radius: 43px; }
+  .qd-signin__tile img { width: 154px; height: 154px; }
+  .qd-signin__name { font-size: 48px; line-height: 56px; }
+  .qd-signin__tagline { font-size: 18px; line-height: 26px; }
+}
+
+/* Phone: the brand panel becomes a short band above the form. */
+@media (max-width: 760px) {
+  .qd-signin { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .qd-signin__brand { order: -1; flex-direction: row; gap: var(--space-4); justify-content: flex-start; padding: var(--space-6) var(--space-5); text-align: left; }
+  .qd-signin__brand::before { width: 260px; height: 260px; right: -90px; top: -130px; }
+  .qd-signin__brand::after { display: none; }
+  .qd-signin__tile { width: 64px; height: 64px; border-radius: 17px; flex: none; box-shadow: 0 12px 24px -12px rgba(30, 27, 75, 0.55); }
+  .qd-signin__tile img { width: 58px; height: 58px; }
+  .qd-signin__name { margin-top: 0; font-size: 28px; line-height: 34px; }
+  .qd-signin__tagline { margin-top: 2px; font-size: 14px; line-height: 20px; }
+  .qd-signin__main { align-items: flex-start; padding: var(--space-8) var(--space-5) var(--space-10); }
+  .qd-signin__eyebrow { font-size: 12px; }
+  .qd-signin__title { font-size: 32px; line-height: 40px; }
+  .qd-signin__lead { font-size: 16px; line-height: 24px; }
+  .qd-signin__card { margin-top: var(--space-6); padding: var(--space-6) var(--space-5) var(--space-5); }
+}
