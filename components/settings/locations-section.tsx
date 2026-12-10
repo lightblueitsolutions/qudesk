@@ -31,7 +31,7 @@ export async function LocationsSection({ ctx, id, tab, q }: { ctx: ShellContext;
   // Only the regional defaults go to the browser forms.
   const regional = {
     default_country: org.default_country, default_country_code: org.default_country_code, default_time_zone: org.default_time_zone,
-    default_time_format: org.default_time_format, default_date_format: org.default_date_format, default_region: org.default_region,
+    default_time_format: org.default_time_format, default_date_format: org.default_date_format, default_region: org.default_region, default_currency: org.default_currency,
   };
   const idLabel = t("{Location} ID");
   const open = id ? locations.find((l) => l.id === id) : undefined;
