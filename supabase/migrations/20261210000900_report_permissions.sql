@@ -69,24 +69,25 @@ security definer
 set search_path = ''
 as $$
   -- reports.all stands for every report key, including reports added later (D-0151).
-  with base as (
-    select case when (select private.is_super_admin()) then
-        (select array_agg(key) from public.permission_catalogue)
-      else
-        coalesce((select array_agg(rp.permission_key)
-          from public.users u
-          join public.role_permissions rp on rp.role_id = u.role_id
-          join public.roles r on r.id = u.role_id and r.deleted_at is null
-          where u.id = (select auth.uid()) and u.entity_id = (select private.current_entity_id())
-            and (private.permission_module(rp.permission_key) is null
-                 or exists (select 1 from unnest(private.my_location_ids()) l
-                            where not private.module_excluded(u.id, l, private.permission_module(rp.permission_key))))), '{}'::text[])
-      end as k
-  )
-  select case when 'reports.all' = any (b.k)
-      then array(select x from unnest(b.k) x union select c.key from public.permission_catalogue c where c.key like 'reports.%.%')
-      else b.k end
-  from base b
+  -- A user with no module exclusions (the usual case) skips the per-location check.
+  select case when (select private.is_super_admin()) then
+      (select array_agg(key) from public.permission_catalogue)
+    else (
+      select case when 'reports.all' = any (s.k)
+          then array(select x from unnest(s.k) x union select c.key from public.permission_catalogue c where c.key like 'reports.%.%')
+          else s.k end
+      from (
+        select coalesce(array_agg(rp.permission_key), '{}'::text[]) as k
+        from public.users u
+        join public.role_permissions rp on rp.role_id = u.role_id
+        join public.roles r on r.id = u.role_id and r.deleted_at is null
+        where u.id = (select auth.uid()) and u.entity_id = (select private.current_entity_id())
+          and (not exists (select 1 from public.user_location_module_exclusions x where x.user_id = u.id)
+               or private.permission_module(rp.permission_key) is null
+               or exists (select 1 from unnest(private.my_location_ids()) l
+                          where not private.module_excluded(u.id, l, private.permission_module(rp.permission_key))))
+      ) s)
+    end
 $$;
 
 -- ---------------------------------------------------------------- reports check the one report
