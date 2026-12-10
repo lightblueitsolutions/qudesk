@@ -53,7 +53,7 @@ function Input(props: InputHTMLAttributes<HTMLInputElement>) {
  * asks for the username, email or mobile number. Accounts that need a second factor still
  * get the code step after the password. Server logic is unchanged.
  */
-export function SignInForm({ notice }: { notice?: string }) {
+export function SignInForm() {
   const [view, setView] = useState<View>("password");
   const [from, setFrom] = useState<"password" | "request">("password");
   const [channel, setChannel] = useState<Channel>("email");
@@ -197,7 +197,6 @@ export function SignInForm({ notice }: { notice?: string }) {
 
   return (
     <form action={pwAction}>
-      {notice ? <p className="qd-signin__notice">{notice}</p> : null}
       {identifierField()}
       <SignInField id="password" label="Password" icon={<Lock aria-hidden />} error={pwState.error}>
         <Input

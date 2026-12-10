@@ -4,17 +4,15 @@ import { SignInLayout } from "@/components/auth/sign-in-layout";
 
 export const metadata: Metadata = { title: "Sign in · QuDesk" };
 
-const NOTICES: Record<string, string> = {
-  idle: "You were signed out after 8 hours without activity.",
-  password_set: "Your password is set. Sign in with your username and new password.",
-};
-
-/** Sign in (ux-spec §10.17; split layout D-0154). Also where a signed-out visitor lands from the root address. */
-export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
-  const reason = (await searchParams).reason;
+/**
+ * Sign in (ux-spec §10.17; split layout D-0154). Also where a signed-out visitor lands from
+ * the root address. The page never says why someone was signed out: after any sign-out,
+ * everyone sees the same page (owner rule, D-0154).
+ */
+export default function SignInPage() {
   return (
     <SignInLayout>
-      <SignInForm notice={typeof reason === "string" ? NOTICES[reason] : undefined} />
+      <SignInForm />
     </SignInLayout>
   );
 }

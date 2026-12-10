@@ -34,7 +34,7 @@ export async function checkSession(request: NextRequest, response: NextResponse)
     const seen = Number(await unsign(request.cookies.get(IDLE_COOKIE)?.value, secret));
     if (!seen || now - seen > IDLE_LIMIT_SECONDS) {
       await supabase.auth.signOut({ scope: "local" });
-      const to = NextResponse.redirect(new URL("/sign-in?reason=idle", request.url));
+      const to = NextResponse.redirect(new URL("/sign-in", request.url));
       for (const c of out.cookies.getAll()) to.cookies.set(c);
       for (const c of request.cookies.getAll()) if (c.name.startsWith("sb-")) to.cookies.delete(c.name);
       to.cookies.delete(IDLE_COOKIE);
