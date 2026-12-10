@@ -126,6 +126,12 @@ async function seedOrg(c: Client, plan: string, slug: string, log: (m: string) =
   const ctx = { entityId: String(r.entity_id), locationId: String(r.location_id), adminId: String(r.user_id) };
   // As the provisioning job would after the account is made; the auth account comes later.
   await c.query(`update public.users set status = 'active' where id = $1`, [ctx.adminId]);
+  // The details the first-login setup asks for (v4.1 §2.5, D-0148), so the demo opens straight in. Synthetic.
+  await c.query(
+    `update public.entities set support_name = 'Demo help desk', support_email = 'help@example.invalid', support_phone = '+914840000100',
+       address_line1 = '1 Demo Road', city = 'Kochi', region = 'IN-KL', postal_code = '682001', address_country = 'IN', setup_completed_at = now()
+     where id = $1`, [ctx.entityId]);
+  await c.query(`update public.locations set phone = coalesce(phone, '+914840000101'), email = coalesce(email, 'centre@example.invalid') where entity_id = $1`, [ctx.entityId]);
   await setup(ctx);
   log(`${slug}: created`);
   return ctx;

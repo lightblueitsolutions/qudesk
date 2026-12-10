@@ -136,6 +136,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `delete_master` | signed in | the master's own manage permission; location in scope; refuses when any record names it; audited | mark inactive (D-0147) |
 | `reactivate_master` | signed in | the master's own manage permission; location in scope; audited | mark inactive (D-0147) |
 | `list_inactive_masters` | signed in | the master's own manage permission; location in scope | mark inactive (D-0147) |
+| `setup_status` | signed in | Super Admin only; read only | setup wizard (D-0148) |
+| `complete_setup` | signed in | Super Admin only; refuses while details are missing; audited | setup wizard (D-0148) |
 | `my_landing_page` | signed in | member; only the caller's own row; returns the page only while their role allows it | roles scope and landing |
 | `my_halls` | signed in | permission `calls.manage`; location in scope | calling |
 | `my_workspaces` | signed in | permission `calls.manage`, `has counters.manage`; location in scope | touchpoints pipelines checkout |
