@@ -12,7 +12,7 @@ const METHODS_HINT = "Choose how to get a one-time password (OTP).";
 const FORGOT_HINT = "Forgot your password? Sign in with a one-time password (OTP), then change it in My profile.";
 
 /**
- * Ways to get a one-time password (D-0153). Only email exists today: the list is shown even
+ * Ways to get a one-time password (D-0154). Only email exists today: the list is shown even
  * with one entry so SMS or WhatsApp can be added as rows later. An OTP goes only to the
  * matching contact already on the account.
  */
@@ -29,7 +29,7 @@ const OTP_CHANNELS = [
 type Channel = (typeof OTP_CHANNELS)[number]["key"];
 type View = "password" | "methods" | "request" | "code";
 
-/** A large sign-in field with a leading icon (D-0153). */
+/** A large sign-in field with a leading icon (D-0154). */
 function SignInField({ id, label, icon, error, children }: { id: string; label: string; icon: ReactNode; error?: string; children: ReactNode }) {
   return (
     <div>
@@ -48,7 +48,7 @@ function Input(props: InputHTMLAttributes<HTMLInputElement>) {
 }
 
 /**
- * Sign in (ux-spec §10.17, D-0153): username, email or mobile number and the password on
+ * Sign in (ux-spec §10.17, D-0154): username, email or mobile number and the password on
  * one card. "Sign in another way" lists the ways to get a one-time password; choosing one
  * asks for the username, email or mobile number. Accounts that need a second factor still
  * get the code step after the password. Server logic is unchanged.

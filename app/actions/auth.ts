@@ -13,7 +13,7 @@ import { serverRpcSecret, supabaseAnon, supabaseServer } from "@/lib/supabase/se
 /**
  * Sign-in (07 §3.2; decision-log D-0019, D-0020).
  *
- * Password: resolve username, email or mobile number (D-0153) → check lockout → if the account needs a second
+ * Password: resolve username, email or mobile number (D-0154) → check lockout → if the account needs a second
  * factor and this device is not trusted, check the password without keeping a session,
  * then email a code; otherwise sign in. Every refusal shows the same message.
  * Code: Supabase Auth emails and checks the code; QuDesk limits requests and wrong tries.
@@ -59,7 +59,7 @@ async function sendCode(email: string, uid: string, purpose: Pending["purpose"])
 }
 
 /**
- * A mobile number typed in the sign-in field becomes the username it belongs to (D-0153);
+ * A mobile number typed in the sign-in field becomes the username it belongs to (D-0154);
  * anything else comes back unchanged. Runs only on the server; the browser never learns
  * whether a number is registered.
  */

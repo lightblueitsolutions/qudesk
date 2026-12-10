@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 // The commit this build came from. Vercel sets VERCEL_GIT_COMMIT_SHA at build
 // time; locally we fall back to "local" so the version banner never fires.
@@ -26,4 +27,13 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Error monitoring (D-0153). Source maps upload only when SENTRY_AUTH_TOKEN is set in the
+// build environment; without it the build is unchanged and maps are not uploaded.
+export default withSentryConfig(nextConfig, {
+  org: "light-blue-it-solutions",
+  project: "qudesk",
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  telemetry: false,
+  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN, delete: true },
+});

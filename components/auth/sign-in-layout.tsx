@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /**
- * Sign-in page layout (D-0153): form on the left, QuDesk brand panel on the right.
+ * Sign-in page layout (D-0154): form on the left, QuDesk brand panel on the right.
  * On a phone the panel becomes a short band above the form. No navigation: the page is
  * also what a signed-out visitor sees at the root address.
  */
