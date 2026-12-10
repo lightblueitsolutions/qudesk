@@ -78,11 +78,11 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
               <TextInput name="location_code" defaultValue={loc.location_code} disabled={d} className="figures uppercase" maxLength={10} />
             </Field>
           </Group>
-          <Group title="Contact">
-            <Field label="Contact number" help={t("Printed on {token_plural} and slips, so {person_plural} can call this {location}.")}>
+          <Group title={t("Reach this {location}")}>
+            <Field label="Phone number" help={t("Printed on {token_plural} and slips, so {person_plural} can call this {location}.")}>
               <PhoneInput key={`p${resetKey}`} defaultValue={loc.phone} defaultCode={loc.country_code ?? countryCode ?? org.default_country_code} required disabled={d} />
             </Field>
-            <Field label="Contact email">
+            <Field label="Email">
               <TextInput name="email" type="email" defaultValue={loc.email ?? ""} required maxLength={254} disabled={d} />
             </Field>
             <Field label={t("{Location_head}")} help={t("A {user} of your {organisation}. Can stay empty until they have an account.")}>

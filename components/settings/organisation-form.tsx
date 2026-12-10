@@ -103,11 +103,11 @@ export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: 
         <Example><span className="figures text-ink">{idExamples(v.format, v.width)}</span></Example>
       </SettingsCard>
 
-      <SettingsCard title="Support contact" description={t("Who your team and {person_plural} contact for help. Shown on every {user}'s profile page.")} flush>
+      <SettingsCard title="Support desk" description={t("Who your team and {person_plural} reach for help. Shown on every {user}'s profile page.")} flush>
         <div className="grid grid-cols-1 gap-4 p-4 tablet:grid-cols-3">
           <Field label="Support name" help="A person or a team."><TextInput name="support_name" defaultValue={org.support_name ?? ""} required minLength={2} maxLength={120} disabled={d} /></Field>
           <Field label="Support email"><TextInput name="support_email" type="email" defaultValue={org.support_email ?? ""} required maxLength={254} disabled={d} /></Field>
-          <Field label="Support contact number"><PhoneInput key={`p${resetKey}`} name="support_phone" ccName="support_phone_cc" defaultValue={org.support_phone} defaultCode={org.default_country_code} required disabled={d} /></Field>
+          <Field label="Support phone"><PhoneInput key={`p${resetKey}`} name="support_phone" ccName="support_phone_cc" defaultValue={org.support_phone} defaultCode={org.default_country_code} required disabled={d} /></Field>
         </div>
       </SettingsCard>
 

@@ -49,10 +49,10 @@ export default async function ProfilePage() {
             <div><dt className="text-caption text-ink-3">Password</dt><dd><Link href="/set-password" className="text-brand underline">Change my password</Link></dd></div>
           </dl>
         </Panel>
-        <Panel title="Need help?" meta={t("Your {organisation}'s support contact")} className="narrow:col-span-4 narrow:col-start-9">
+        <Panel title="Need help?" meta={t("Your {organisation}'s support desk")} className="narrow:col-span-4 narrow:col-start-9">
           {support?.support_name ? (
             <dl className="flex flex-col gap-3 text-table" data-testid="support-contact">
-              <div><dt className="text-caption text-ink-3">Contact</dt><dd>{support.support_name}</dd></div>
+              <div><dt className="text-caption text-ink-3">Name</dt><dd>{support.support_name}</dd></div>
               {support.support_email ? <div><dt className="text-caption text-ink-3">Email</dt><dd><a href={`mailto:${support.support_email}`} className="text-brand underline">{support.support_email}</a></dd></div> : null}
               {support.support_phone ? <div><dt className="text-caption text-ink-3">Phone</dt><dd><a href={`tel:${support.support_phone}`} className="figures text-brand underline">{phoneText(support.support_phone)}</a></dd></div> : null}
             </dl>
