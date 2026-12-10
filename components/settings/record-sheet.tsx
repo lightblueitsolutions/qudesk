@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import type { ActionState } from "@/app/actions/admin";
+import { deleteMasterAction, masterUsageAction, type MasterKind } from "@/app/actions/masters";
 import { FormStatus } from "@/components/ui/form-status";
 import { SideSheet } from "@/components/ui/side-sheet";
 
@@ -11,13 +12,16 @@ type Action = (prev: ActionState, f: FormData) => Promise<ActionState>;
  * Add / Edit side sheet for one setup record (ux-spec §10.15): the record's fields come in
  * as children (plain inputs), Save calls the record's server action. An optional remove
  * action shows a secondary button at the bottom, never the primary one.
+ *
+ * For a master (`master` set, D-0147) the remove action is "Mark inactive": the sheet shows
+ * how many records name it, and offers Delete for good only when none do (v4.1 §12.2).
  */
 export function RecordSheet({
   title, triggerLabel, triggerClass = "qd-btn qd-btn--ghost qd-btn--sm", id, locationId, save, remove, removeLabel = "Remove",
-  removeReason = false, canEdit = true, children,
+  removeReason = false, canEdit = true, master, children,
 }: {
   title: string; triggerLabel: ReactNode; triggerClass?: string; id?: string | null; locationId?: string | null;
-  save: Action; remove?: Action; removeLabel?: string; removeReason?: boolean; canEdit?: boolean; children: ReactNode;
+  save: Action; remove?: Action; removeLabel?: string; removeReason?: boolean; canEdit?: boolean; master?: MasterKind; children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [cids, setCids] = useState({ save: "", del: "" });
@@ -32,6 +36,19 @@ export function RecordSheet({
     if (r.ok) setOpen(false);
     return r;
   }, {} as ActionState);
+  const [goneState, goneAction, gonePending] = useActionState(async (prev: ActionState, f: FormData) => {
+    const r = await deleteMasterAction(master!, prev, f);
+    if (r.ok) setOpen(false);
+    return r;
+  }, {} as ActionState);
+  const [usage, setUsage] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open || !master || !id || !remove || !canEdit) return;
+    let live = true;
+    masterUsageAction(master, id).then((u) => { if (live) setUsage(u ? u.records : null); }, () => null);
+    return () => { live = false; };
+  }, [open, master, id, remove, canEdit]);
+  const label = master ? "Mark inactive" : removeLabel;
 
   return (
     <>
@@ -59,15 +76,31 @@ export function RecordSheet({
           </form>
         ) : null}
         {open && id && remove && canEdit ? (
-          <form action={delAction} className="mt-8 flex flex-col gap-2 border-t border-line pt-4">
-            <input type="hidden" name="cid" value={cids.del} />
-            <input type="hidden" name="id" value={id} />
-            {removeReason ? <input name="reason" className="qd-input" placeholder="Reason" required minLength={3} maxLength={200} aria-label="Reason" /> : null}
-            <div className="flex items-center gap-3">
-              <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={delPending}>{removeLabel}</button>
-              <FormStatus state={delState} />
+          <div className="mt-8 flex flex-col gap-2 border-t border-line pt-4">
+            {master ? (
+              <p className="text-small text-ink-2" data-testid="master-usage">
+                {usage === null ? "Checking where this is used…"
+                  : usage > 0 ? `In use on ${usage.toLocaleString("en-IN")} record${usage === 1 ? "" : "s"}. Mark it inactive instead: it leaves every list you pick from and stays on those records.`
+                  : "Not used on any record yet. Delete it for good, or mark it inactive to keep it for later."}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-3">
+              <form action={delAction} className="contents">
+                <input type="hidden" name="cid" value={cids.del} />
+                <input type="hidden" name="id" value={id} />
+                {removeReason ? <input name="reason" className="qd-input" placeholder="Reason" required minLength={3} maxLength={200} aria-label="Reason" /> : null}
+                <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={delPending}>{label}</button>
+              </form>
+              {master && usage === 0 ? (
+                <form action={goneAction} className="contents">
+                  <input type="hidden" name="cid" value={cids.del} />
+                  <input type="hidden" name="id" value={id} />
+                  <button type="submit" className="qd-btn qd-btn--danger qd-btn--sm" disabled={gonePending}>Delete for good</button>
+                </form>
+              ) : null}
+              <FormStatus state={delState.error ? delState : goneState} />
             </div>
-          </form>
+          </div>
         ) : null}
       </SideSheet>
     </>

@@ -132,6 +132,10 @@ These controls apply to every row below. Each one is proved by a database test t
 | `my_counters` | signed in | location in scope | branch structure |
 | `my_sign_ins` | signed in | only the caller's own rows (last 20) | sign-in history (D-0146) |
 | `my_subscription` | signed in | permission `settings.view`; read only | Subscription page (D-0146) |
+| `master_usage` | signed in | the master's own manage permission; location in scope; counts only | mark inactive (D-0147) |
+| `delete_master` | signed in | the master's own manage permission; location in scope; refuses when any record names it; audited | mark inactive (D-0147) |
+| `reactivate_master` | signed in | the master's own manage permission; location in scope; audited | mark inactive (D-0147) |
+| `list_inactive_masters` | signed in | the master's own manage permission; location in scope | mark inactive (D-0147) |
 | `my_landing_page` | signed in | member; only the caller's own row; returns the page only while their role allows it | roles scope and landing |
 | `my_halls` | signed in | permission `calls.manage`; location in scope | calling |
 | `my_workspaces` | signed in | permission `calls.manage`, `has counters.manage`; location in scope | touchpoints pipelines checkout |

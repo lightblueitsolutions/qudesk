@@ -1,4 +1,5 @@
 import { deleteRecordAction, saveRecordAction, savePipelineAction, deletePipelineAction } from "@/app/actions/setup";
+import { InactiveMasters } from "./inactive-masters";
 import type { ShellContext } from "@/lib/context/types";
 import { createT, type T } from "@/lib/labels/format";
 import { listLocations, storedSettings } from "@/lib/server/queries";
@@ -73,12 +74,13 @@ export async function HallsSection({ ctx }: { ctx: ShellContext }) {
               <Td className="text-ink-2">{opsOf(h.id).map((u) => u.full_name).join(", ") || "Everyone"}</Td>
               <Td className="text-ink-2">{tvs.map((d) => d.name).join(", ") || "—"}</Td>
               <Td><RowActions>
-                <RecordSheet title={hallName(h)} triggerLabel="Edit" id={h.id} locationId={loc.id} save={save} remove={h.is_default ? undefined : remove}>{fields(h)}</RecordSheet>
+                <RecordSheet title={hallName(h)} triggerLabel="Edit" id={h.id} locationId={loc.id} save={save} master="hall" remove={h.is_default ? undefined : remove}>{fields(h)}</RecordSheet>
               </RowActions></Td>
             </tr>
           );
         })}
       </Table>
+      <InactiveMasters ctx={ctx} kind="hall" locationId={loc.id} fallbackName={t.word("hall")} />
       </SettingsCard>
     </SettingsPage>
   );
@@ -140,11 +142,12 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
                 : hallOpts.find((h) => h.id === c.default_hall_id)?.label ?? "—"}</Td>
               <Td className="text-ink-2">{people.length ? people.map((u) => userName.get(u)).filter(Boolean).join(", ") : "Everyone"}</Td>
               <Td className="text-ink-2">{tv?.name ?? "—"}</Td>
-              <Td><RowActions><RecordSheet title={c.name} triggerLabel="Edit" id={c.id} locationId={loc.id} save={save} remove={remove}>{fields(c)}</RecordSheet></RowActions></Td>
+              <Td><RowActions><RecordSheet title={c.name} triggerLabel="Edit" id={c.id} locationId={loc.id} save={save} master="counter" remove={remove}>{fields(c)}</RecordSheet></RowActions></Td>
             </tr>
           );
         })}
       </Table>
+      <InactiveMasters ctx={ctx} kind="counter" locationId={loc.id} />
       </SettingsCard>
     </SettingsPage>
   );
@@ -208,10 +211,11 @@ export async function PipelinesSection({ ctx }: { ctx: ShellContext }) {
             </Td>
             <Td className="text-ink-2">{(entry.get(p.id) ?? []).map((c) => counterName.get(c)).filter(Boolean).join(", ") || "—"}</Td>
             <Td mono>{p.capacity ?? "—"}</Td>
-            <Td><RowActions><RecordSheet title={p.name} triggerLabel="Edit" id={p.id} locationId={loc.id} save={savePipelineAction} remove={deletePipelineAction}>{fields(p)}</RecordSheet></RowActions></Td>
+            <Td><RowActions><RecordSheet title={p.name} triggerLabel="Edit" id={p.id} locationId={loc.id} save={savePipelineAction} master="pipeline" remove={deletePipelineAction}>{fields(p)}</RecordSheet></RowActions></Td>
           </tr>
         ))}
       </Table>
+      <InactiveMasters ctx={ctx} kind="pipeline" locationId={loc.id} />
       </SettingsCard>
     </SettingsPage>
   );
@@ -254,10 +258,11 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
             <Td mono>{p.display_prefix ?? "—"}</Td>
             <Td mono>{(provLocs.get(p.id) ?? []).map((l) => locCode.get(l)).filter(Boolean).join(", ") || "—"}</Td>
             <Td className="text-ink-2">{userOpts.find((u) => u.id === p.user_id)?.label ?? "—"}</Td>
-            <Td><RowActions><RecordSheet title={p.name} triggerLabel="Edit" id={p.id} save={save} remove={remove}>{fields(p)}</RecordSheet></RowActions></Td>
+            <Td><RowActions><RecordSheet title={p.name} triggerLabel="Edit" id={p.id} save={save} master="provider" remove={remove}>{fields(p)}</RecordSheet></RowActions></Td>
           </tr>
         ))}
       </Table>
+      <InactiveMasters ctx={ctx} kind="provider" />
       </SettingsCard>
     </SettingsPage>
   );
@@ -418,10 +423,11 @@ export async function TagsSection({ ctx }: { ctx: ShellContext }) {
           <tr key={g.id}>
             <Td><span className="flex items-center gap-2.5"><span className={`block size-3 shrink-0 rounded-xs ${SWATCH[g.colour] ?? "bg-tag-grey"}`} aria-hidden /><Primary>{g.name}</Primary></span></Td>
             <Td mono>—</Td>
-            <Td><RowActions><RecordSheet title={g.name} triggerLabel="Edit" id={g.id} save={save} remove={remove}>{fields(g)}</RecordSheet></RowActions></Td>
+            <Td><RowActions><RecordSheet title={g.name} triggerLabel="Edit" id={g.id} save={save} master="tag" remove={remove}>{fields(g)}</RecordSheet></RowActions></Td>
           </tr>
         ))}
       </Table>
+      <InactiveMasters ctx={ctx} kind="tag" />
       </SettingsCard>
     </SettingsPage>
   );
