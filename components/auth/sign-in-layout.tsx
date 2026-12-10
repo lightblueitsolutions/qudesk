@@ -14,7 +14,6 @@ export function SignInLayout({ children }: { children: ReactNode }) {
           <h1 className="qd-signin__title">Welcome to QuDesk</h1>
           <p className="qd-signin__lead">Sign in to run your day.</p>
           <div className="qd-signin__card">{children}</div>
-          <p className="qd-signin__foot">QuDesk · {new Date().getFullYear()}</p>
         </div>
       </section>
       <aside className="qd-signin__brand" aria-label="QuDesk">
