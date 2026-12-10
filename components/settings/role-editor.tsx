@@ -293,11 +293,11 @@ export function RoleEditor({ role, groups, labels, canEdit, canAllScope, people,
             confirmDelete ? (
               <form action={delAction} className="flex items-center gap-2">
                 <input type="hidden" name="id" value={role.id} />
-                <span className="text-small text-ink-2">Delete this role?</span>
-                <button type="submit" className="qd-btn qd-btn--danger qd-btn--sm" disabled={deleting}>Delete</button>
+                <span className="text-small text-ink-2">{t("Mark this role inactive? It leaves the role list and stays on the history of {user_plural} who had it.")}</span>
+                <button type="submit" className="qd-btn qd-btn--danger qd-btn--sm" disabled={deleting}>Mark inactive</button>
                 <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setConfirmDelete(false)}>Keep</button>
               </form>
-            ) : <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => setConfirmDelete(true)} disabled={people.length > 0} title={people.length ? t("Move its {user_plural} to another role first") : undefined}>Delete role</button>
+            ) : <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => setConfirmDelete(true)} disabled={people.length > 0} title={people.length ? t("Move its {user_plural} to another role first") : undefined}>Mark inactive</button>
           ) : null}
           <button type="button" className="qd-btn qd-btn--secondary" disabled={!dirty} onClick={() => { setHeld(new Set(initial)); setScope(role.scope); }}>Undo changes</button>
           <button type="submit" form="role-form" className="qd-btn qd-btn--primary" disabled={pending || (!dirty && !!role.id)}>{role.id ? "Save role" : "Create role"}</button>

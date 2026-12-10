@@ -10,6 +10,7 @@ import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { PeopleTabs } from "./people-tabs";
 import { RoleEditor, type EditorGroup, type EditorRole } from "./role-editor";
+import { InactiveMasters } from "./inactive-masters";
 
 const ALL_KEYS = PERMISSIONS.map((p) => p.key);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -124,6 +125,7 @@ export async function RolesSection({ ctx, view }: {
           </Table>
         </SettingsCard>
       </form>
+      {can("roles.manage") ? <InactiveMasters ctx={ctx} kind="role" card /> : null}
 
       {can("roles.manage") ? (
         <SettingsCard title="Start from a template" description="Ready-made roles for the usual jobs. Each opens as a new role you can rename and adjust.">
