@@ -16,7 +16,8 @@ import { PageFrame } from "@/components/shell/page-frame";
 import { Forbidden } from "@/components/shell/forbidden";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
-import { MOVED_SECTIONS, canSee, settingsGroupTitle, settingsSections, type SettingsGroup } from "@/lib/nav/settings";
+import { MOVED_SECTIONS, SETTINGS_GROUPS, canSee, settingsGroupTitle, settingsSections, type SettingsGroup } from "@/lib/nav/settings";
+import { SubscriptionSection } from "@/components/settings/subscription-section";
 import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -25,6 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+const uuid = (v: string) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : undefined);
 
 /** Settings (template E): sub-nav on the left, the section on the right. */
 export default async function SettingsPage({ params, searchParams }: PageProps<"/settings/[section]">) {
@@ -64,6 +66,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   else if (section === "messaging") body = <MessagingSection ctx={ctx} />;
   else if (section === "tags") body = <TagsSection ctx={ctx} />;
   else if (section === "privacy") body = <PrivacySection ctx={ctx} page={page} />;
+  else if (section === "subscription") body = <SubscriptionSection ctx={ctx} />;
   else if (section === "words") body = <WordsSection ctx={ctx} scope={one(sp.scope) === "location" ? "location" : "organisation"} q={one(sp.q).slice(0, 40)} />;
   else if (section === "audit") {
     const day = (v: string, end = false) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T${end ? "23:59:59" : "00:00:00"}Z` : undefined);
@@ -74,12 +77,13 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
         filters={{
           from: day(one(sp.from)), to: day(one(sp.to), true), action: one(sp.action).slice(0, 80) || undefined,
           resource_type: one(sp.resource_type).slice(0, 40) || undefined, resource_id: one(sp.resource_id).slice(0, 80) || undefined,
+          about_user: uuid(one(sp.about_user)), actor_user_id: uuid(one(sp.actor_user_id)), location_id: uuid(one(sp.location_id)),
         }}
       />
     );
   }
 
-  const groupTitles = Object.fromEntries((["organisation", "location", "people", "visitors", "records"] as SettingsGroup[]).map((g) => [g, settingsGroupTitle(t, g)])) as Record<SettingsGroup, string>;
+  const groupTitles = Object.fromEntries(SETTINGS_GROUPS.map((g) => [g, settingsGroupTitle(t, g)])) as Record<SettingsGroup, string>;
 
   return (
     <PageFrame ctx={ctx} crumb={current.organisationLevel || !ctx.currentLocation ? "Settings" : `Settings · ${ctx.currentLocation.shortName}`} title={current.label}>
