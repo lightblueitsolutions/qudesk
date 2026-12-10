@@ -9,7 +9,6 @@ export function BareCard({ children, showProduct = false }: { children: ReactNod
         <img src="/brand/qudesk-lockup-horizontal.svg" alt="QuDesk" height={28} className="h-7 w-auto" />
       ) : null}
       <div className="w-full max-w-100 rounded-dialog border border-line bg-surface p-6">{children}</div>
-      {showProduct ? <p className="text-caption text-ink-4">QuDesk · {new Date().getFullYear()}</p> : null}
     </main>
   );
 }
