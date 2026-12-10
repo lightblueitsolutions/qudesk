@@ -26,14 +26,15 @@ export function generatePassword(): string {
 }
 
 /**
- * Password box with show and generate, and the "change at first sign-in" tick (D-0135).
- * `optional` leaves the box empty-able: with no password the person signs in with a
- * one-time code instead.
+ * Password box with show and generate, a confirm box (v4.1 §5.2) and the "Must change password
+ * at first sign-in" tick (D-0135, D-0149). `optional` leaves the box empty-able.
  */
 export function PasswordFields({ optional, error }: { optional?: boolean; error?: string }) {
   const [value, setValue] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [shown, setShown] = useState(false);
   const [force, setForce] = useState(true);
+  const mismatch = !!value && !!confirm && value !== confirm;
   return (
     <div className="flex flex-col gap-3">
       <Field
@@ -52,15 +53,23 @@ export function PasswordFields({ optional, error }: { optional?: boolean; error?
           <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setShown((s) => !s)} aria-label={shown ? "Hide password" : "Show password"} aria-pressed={shown}>
             {shown ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
           </button>
-          <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => { setValue(generatePassword()); setShown(true); }}>
+          <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => { const g = generatePassword(); setValue(g); setConfirm(g); setShown(true); }}>
             <WandSparkles size={16} aria-hidden />Generate
           </button>
         </div>
       </Field>
+      <Field label="Confirm password" error={mismatch ? "The two passwords do not match." : undefined}>
+        <input
+          name="password_confirm" type={shown ? "text" : "password"} value={confirm} onChange={(e) => setConfirm(e.target.value)}
+          autoComplete="new-password" spellCheck={false} autoCapitalize="none" required={!optional || !!value} maxLength={PASSWORD_MAX}
+          pattern={value ? value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : undefined} title="Type the same password again"
+          className="qd-input figures"
+        />
+      </Field>
       <label className={`flex items-start gap-2 text-table ${optional && !value ? "text-ink-4" : ""}`}>
         <input type="checkbox" name="force_reset" className="qd-check mt-0.5" checked={force || (optional && !value)} disabled={optional && !value} onChange={(e) => setForce(e.target.checked)} />
         <span>
-          Force password reset on first sign-in
+          Must change password at first sign-in
           <span className="qd-help block">
             {force || (optional && !value) ? "They choose their own password the first time they sign in." : "They sign in straight away with this password. Share it with them privately."}
           </span>

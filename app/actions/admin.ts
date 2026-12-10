@@ -1,6 +1,6 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
@@ -25,7 +25,7 @@ import { TEXT_MAX, TOKEN_SWITCHES } from "@/lib/print/token-fields";
  * `cid` is the screen's client_event_id, so a double press is recorded once.
  */
 
-export interface ActionState { ok?: boolean; error?: string; field?: string; at?: number; id?: string }
+export interface ActionState { ok?: boolean; error?: string; field?: string; at?: number; id?: string; link?: string; linkFor?: string }
 
 // A settings change reaches the whole shell at once: sidebar, header, menus and buttons
 // all read from the root layout, so the root layout is revalidated, not just the page.
@@ -97,12 +97,15 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
     const extra = await saveModulesAndDesks(id, f);
     return extra ?? done("/settings/users");
   }
-  // An optional first password (D-0135): checked here, hashed here, and only the hash goes on.
-  const password = typeof f.get("password") === "string" ? String(f.get("password")) : "";
+  // First password (v4.1 §5.2, D-0149): an invite link by default; or the admin types it twice.
+  // Checked here, hashed here, and only the hash goes on.
+  const route = str(f, "first_password") === "set" ? "set" : "invite";
+  const password = route === "set" && typeof f.get("password") === "string" ? String(f.get("password")) : "";
   let hash: string | null = null;
-  if (password) {
+  if (route === "set") {
     const pw = PasswordRule.safeParse(password);
     if (!pw.success) return failed("invalid_password", "password");
+    if (password !== String(f.get("password_confirm") ?? "")) return failed("password_mismatch", "password");
     hash = await hashPassword(pw.data);
   }
   const r = await rpc<{ id: string }>("create_user", {
@@ -112,7 +115,32 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
   kickJob("/api/jobs/provision");
   const newId = r.data?.id;
   const extra = newId ? await saveModulesAndDesks(newId, f) : null;
-  return extra ?? done("/settings/users");
+  if (extra) return extra;
+  if (route === "invite" && newId) {
+    const link = await makeInviteLink(newId);
+    if (!link.ok) return link;
+    return { ...done("/settings/users"), link: link.link, linkFor: p.full_name ? String(p.full_name) : undefined, id: newId };
+  }
+  return done("/settings/users");
+}
+
+/** A single-use invite link (v4.1 §1.6): 32 random bytes; only the SHA-256 goes to the database. */
+async function makeInviteLink(userId: string): Promise<ActionState & { link?: string }> {
+  const raw = randomBytes(32).toString("base64url");
+  const r = await rpc("create_user_invite", { p_user_id: userId, p_token_hash: createHash("sha256").update(raw).digest("hex") });
+  if (!r.ok) return failed(r.code);
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+  const base = process.env.NEXT_PUBLIC_APP_URL ?? `${h.get("x-forwarded-proto") ?? "https"}://${host}`;
+  return { ok: true, link: `${base.replace(/\/$/, "")}/invite/${raw}` };
+}
+
+/** A new invite link for someone who has not signed in yet; the old link stops working. */
+export async function inviteLinkAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const id = str(f, "id");
+  if (!uuid.safeParse(id).success) return failed("not_found");
+  const link = await makeInviteLink(id);
+  return link.ok ? { ok: true, at: Date.now(), link: link.link } : link;
 }
 
 /**
@@ -156,6 +184,7 @@ export async function forceResetAction(_: ActionState, f: FormData): Promise<Act
 export async function setUserPasswordAction(_: ActionState, f: FormData): Promise<ActionState> {
   const pw = PasswordRule.safeParse(f.get("password"));
   if (!pw.success) return failed("invalid_password", "password");
+  if (pw.data !== String(f.get("password_confirm") ?? "")) return failed("password_mismatch", "password");
   const r = await rpc("set_user_password", {
     p_client_event_id: cidOf(f), p_user_id: str(f, "id"), p_password_hash: await hashPassword(pw.data), p_force_reset: f.get("force_reset") === "on",
   });

@@ -22,6 +22,8 @@ export const secureCookie = (maxAge: number) => ({
 export function isPublicPath(pathname: string): boolean {
   return (
     pathname === "/sign-in" ||
+    // Invite links (D-0149): the person has no password yet.
+    pathname.startsWith("/invite/") ||
     pathname.startsWith("/sign-in/") ||
     pathname.startsWith("/api/version") ||
     pathname.startsWith("/api/jobs/") ||

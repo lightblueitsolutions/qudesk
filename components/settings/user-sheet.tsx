@@ -5,8 +5,10 @@ import {
   ArrowLeft, ArrowRight, BookUser, Building2, Calendar, ChartColumn, Check, DoorOpen, Globe, House, KeyRound, Lock, MapPin,
   Megaphone, Route, ScrollText, ShieldAlert, SlidersHorizontal, TriangleAlert, UserCog, UserRound, Users, type LucideIcon,
 } from "lucide-react";
-import { forceResetAction, saveUserAction, setUserPasswordAction, setUserStatusAction, type ActionState } from "@/app/actions/admin";
+import { forceResetAction, inviteLinkAction, saveUserAction, setUserPasswordAction, setUserStatusAction, type ActionState } from "@/app/actions/admin";
 import { PasswordFields } from "@/components/settings/password-fields";
+import { FirstPassword, InviteLinkPanel } from "@/components/settings/invite-link";
+import { SuperAdminHandover } from "@/components/settings/super-admin-handover";
 import { UsernameField } from "@/components/settings/username-field";
 import { Field, TextInput } from "@/components/ui/field";
 import { FormStatus } from "@/components/ui/form-status";
@@ -83,13 +85,17 @@ export function UserSheet(p: Props) {
   const [mods, setMods] = useState<string[] | null>(u ? u.modules : null);
   const [landing, setLanding] = useState(u?.landing_page ?? "");
   const [cids, setCids] = useState<Record<string, string>>({});
+  const [newLink, setNewLink] = useState<{ link: string; name?: string } | null>(null);
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
     const r = await saveUserAction(prev, f);
-    if (r.ok && !u) setOpen(false);
+    // A new user with an invite link stays open on the link, which is shown only once.
+    if (r.ok && !u && !r.link) setOpen(false);
+    if (r.ok && !u && r.link) setNewLink({ link: r.link, name: r.linkFor });
     if (r.ok) setCids((c) => ({ ...c, save: newCid(), rename: newCid() }));
     return r;
   }, {} as ActionState);
   const [statusState, statusAction] = useActionState(setUserStatusAction, {} as ActionState);
+  const [inviteState, inviteAction, invitePending] = useActionState(inviteLinkAction, {} as ActionState);
   const [resetState, resetAction] = useActionState(forceResetAction, {} as ActionState);
   const [pwOpen, setPwOpen] = useState(false);
   const [pwState, pwAction, pwPending] = useActionState(async (prev: ActionState, f: FormData) => {
@@ -120,7 +126,8 @@ export function UserSheet(p: Props) {
   const auto = !role ? "" : role.tier === 1 || effectiveLocs.length > 1 ? t("All {location_plural}")
     : myDesks.length === 1 ? myDesks[0]!.name : myDesks.length > 1 ? t("Pick a {counter} each day")
     : effective.has("reports.view") ? "Today" : "My profile";
-  const roleOptions = p.roles.filter((r) => r.tier === 2 || p.isSuperAdmin);
+  // The Super Admin role is given only through Make Super Admin (v4.1 §5.6, D-0149).
+  const roleOptions = p.roles.filter((r) => r.tier === 2 || r.id === u?.role_id);
   const steps: { id: Step; label: string; icon: LucideIcon }[] = [
     { id: "details", label: "Details", icon: UserRound },
     { id: "where", label: "Where they work", icon: MapPin },
@@ -136,7 +143,7 @@ export function UserSheet(p: Props) {
     setCids({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid(), rename: newCid() });
     setRoleId(u?.role_id ?? ""); setLocIds(initialLocs); setMods(u ? u.modules : null);
     setDeskIds(u ? p.desks.filter((d) => d.assignees.includes(u.id)).map((d) => d.id) : []); setHallIds(u?.hall_ids ?? []);
-    setLanding(u?.landing_page ?? ""); setStep("details"); setPwOpen(false); setOpen(true);
+    setLanding(u?.landing_page ?? ""); setStep("details"); setPwOpen(false); setNewLink(null); setOpen(true);
   };
 
   return (
@@ -156,13 +163,14 @@ export function UserSheet(p: Props) {
             {stepIndex < steps.length - 1 ? (
               <button type="button" className={`qd-btn ${u ? "qd-btn--secondary" : "qd-btn--primary"}`} onClick={() => setStep(steps[stepIndex + 1]!.id)}>Next<ArrowRight size={16} aria-hidden /></button>
             ) : null}
-            {editable && (u || stepIndex === steps.length - 1) ? (
+            {editable && (u || stepIndex === steps.length - 1) && !newLink ? (
               <button type="submit" form={formId} className="qd-btn qd-btn--primary" disabled={pending}>{u ? "Save" : t("Add {user}")}</button>
             ) : null}
           </>
         }
       >
-        <ol className="mb-5 grid grid-cols-4 gap-2" aria-label="Steps">
+        {newLink ? <div className="mb-5"><InviteLinkPanel link={newLink.link} name={newLink.name} /></div> : null}
+        <ol className="mb-5 grid grid-cols-4 gap-2" aria-label="Steps" hidden={!!newLink}>
           {steps.map((s, i) => {
             const Icon = s.icon;
             const active = s.id === step;
@@ -188,8 +196,9 @@ export function UserSheet(p: Props) {
           // Submitted by hand, not with action={...}: React resets a form after its action,
           // which moved the role and {location_plural} on screen away from the state (D-0136).
           onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }}
-          onInvalidCapture={() => setStep("details")}
+          onInvalidCapture={(e) => { if (!(e.target as HTMLElement).closest?.("[data-step='signin']")) setStep("details"); }}
           className="flex flex-col gap-4"
+          hidden={!!newLink}
         >
           <input type="hidden" name="cid" value={cids.save ?? ""} />
           {u ? <input type="hidden" name="id" value={u.id} /> : null}
@@ -353,11 +362,11 @@ export function UserSheet(p: Props) {
           </div>
 
           {/* ------------------------------------------------ 4. Sign-in */}
-          <div hidden={step !== "signin"} className="flex flex-col gap-4">
+          <div hidden={step !== "signin"} data-step="signin" className="flex flex-col gap-4">
             {!u ? (
               <section className="flex flex-col gap-3 rounded-panel border border-line p-4">
                 <h3 className="flex items-center gap-2 text-h3 font-semibold"><KeyRound size={16} aria-hidden className="text-ink-3" />Password</h3>
-                <PasswordFields optional error={state.field === "password" ? state.error : undefined} />
+                <FirstPassword error={state.field === "password" ? state.error : undefined} />
               </section>
             ) : null}
             <section className="flex flex-col gap-2 rounded-panel border border-line p-4">
@@ -416,6 +425,15 @@ export function UserSheet(p: Props) {
                     <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm">Require</button>
                   </form>
                 </ActionRow>
+                {u.status === "invited" ? (
+                  <ActionRow title="Invite link" text="A new link for them to set their own password. Works once, for 3 days; any older link stops working.">
+                    <form action={inviteAction}>
+                      <input type="hidden" name="id" value={u.id} />
+                      <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={invitePending}>Make a link</button>
+                    </form>
+                  </ActionRow>
+                ) : null}
+                {inviteState.link ? <div className="px-4 pb-4"><InviteLinkPanel link={inviteState.link} name={u.full_name} /></div> : null}
               </section>
             ) : null}
             {p.canStatus ? (
@@ -444,7 +462,10 @@ export function UserSheet(p: Props) {
                 ))}
               </section>
             ) : null}
-            <FormStatus state={pwState.error || pwState.ok ? pwState : statusState.error || statusState.ok ? statusState : resetState} savedText={pwState.ok ? "Password saved." : undefined} />
+            {p.isSuperAdmin && u.status === "active" && p.roles.find((r) => r.id === u.role_id)?.tier !== 1 ? (
+              <SuperAdminHandover userId={u.id} name={u.full_name} roles={p.roles.filter((r) => r.tier === 2).map((r) => ({ id: r.id, name: r.name }))} />
+            ) : null}
+            <FormStatus state={inviteState.error ? inviteState : pwState.error || pwState.ok ? pwState : statusState.error || statusState.ok ? statusState : resetState} savedText={pwState.ok ? "Password saved." : undefined} />
           </div>
         ) : null}
       </SideSheet>

@@ -6,6 +6,7 @@ export const metadata: Metadata = { title: "Sign in · QuDesk" };
 
 const NOTICES: Record<string, string> = {
   idle: "You were signed out after 8 hours without activity.",
+  password_set: "Your password is set. Sign in with your username and new password.",
 };
 
 /** Sign in (template J, ux-spec §10.17). */

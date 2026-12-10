@@ -1,12 +1,13 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { DEVICE_COOKIE, IDLE_COOKIE, IDLE_LIMIT_SECONDS, PENDING_COOKIE, PENDING_TTL_SECONDS, secureCookie } from "@/lib/auth/cookies";
 import { readPayload, sign, signPayload } from "@/lib/auth/signed";
 import { PASSWORD_RULE_TEXT, PasswordRule } from "@/lib/validation/password";
+import { hashPassword } from "@/lib/auth/hash-password";
 import { serverRpcSecret, supabaseAnon, supabaseServer } from "@/lib/supabase/server";
 
 /**
@@ -167,6 +168,24 @@ export async function setPassword(_: PasswordState, form: FormData): Promise<Pas
   if (error) return { error: "The new password could not be saved. Try a different one." };
   await supabase.rpc("password_changed");
   redirect("/");
+}
+
+/**
+ * Sets the first password from an invite link (v4.1 §5.2, D-0149). The link's hash is looked up;
+ * the password is hashed here and only the hash goes to the database. Then the person signs in.
+ */
+export async function acceptInvite(_: PasswordState, form: FormData): Promise<PasswordState> {
+  const token = String(form.get("token") ?? "");
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return { error: "This link no longer works. Ask for a new one." };
+  const pw = PasswordRule.safeParse(form.get("password"));
+  if (!pw.success) return { error: PASSWORD_RULE_TEXT };
+  if (form.get("password") !== form.get("confirm")) return { error: "The two entries do not match." };
+  const { data } = await supabaseAnon().rpc("auth_invite_accept", {
+    p_secret: serverRpcSecret(), p_token_hash: createHash("sha256").update(token).digest("hex"), p_password_hash: await hashPassword(pw.data),
+  });
+  const r = (data ?? {}) as { ok?: boolean };
+  if (!r.ok) return { error: "This link no longer works. Ask for a new one." };
+  redirect("/sign-in?reason=password_set");
 }
 
 /** Sign out (07 §3.4): a POST server action, no confirmation, session ended on the server. */
