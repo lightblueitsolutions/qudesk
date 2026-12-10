@@ -20,7 +20,7 @@ export function SignInLayout({ children }: { children: ReactNode }) {
       <aside className="qd-signin__brand" aria-label="QuDesk">
         <div className="qd-signin__tile">
           {/* eslint-disable-next-line @next/next/no-img-element -- static SVG asset from the design system */}
-          <img src="/brand/qudesk-icon.svg" alt="" width={136} height={136} />
+          <img src="/brand/qudesk-icon.svg" alt="" width={200} height={200} />
         </div>
         <div>
           <p className="qd-signin__name">QuDesk</p>
