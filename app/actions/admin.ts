@@ -148,10 +148,13 @@ export async function inviteLinkAction(_: ActionState, f: FormData): Promise<Act
  * when the editor could change them; each call checks users.edit again in the database.
  */
 async function saveModulesAndDesks(userId: string, f: FormData): Promise<ActionState | null> {
-  if (f.has("modules_sent")) {
-    const mods = z.array(z.string().regex(/^[a-z_]{1,40}$/)).max(20).safeParse(f.getAll("modules").map(String));
-    if (!mods.success) return failed("invalid_setting");
-    const m = await rpc("set_user_modules", { p_client_event_id: randomUUID(), p_user_id: userId, p_modules: [...new Set(mods.data)] });
+  // Modules switched off per {location} (v4.1 §6.4, D-0150): sent only when the editor could change them.
+  const xLocs = z.array(uuid).max(500).safeParse(f.getAll("xmod_locs").map(String));
+  if (!xLocs.success) return failed("invalid_setting");
+  for (const loc of new Set(xLocs.data)) {
+    const off = z.array(z.string().regex(/^[a-z_]{1,40}$/)).max(20).safeParse(f.getAll(`xmod_${loc}`).map(String));
+    if (!off.success) return failed("invalid_setting");
+    const m = await rpc("set_user_location_modules", { p_client_event_id: randomUUID(), p_user_id: userId, p_location_id: loc, p_excluded: [...new Set(off.data)] });
     if (!m.ok) return failed(m.code);
   }
   const locs = z.array(uuid).max(500).safeParse(f.getAll("ws_locs").map(String));

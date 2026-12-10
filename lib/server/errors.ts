@@ -8,6 +8,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   location_forbidden: "You do not have access to that {location}.",
   scope_forbidden: "You do not have access to that record.",
   not_found: "That record no longer exists.",
+  module_excluded: "That area is switched off for you at this {location}. Ask your administrator.",
   password_mismatch: "The two passwords do not match.",
   invite_not_needed: "This {user} has already signed in, so an invite link is not needed. Set a password instead.",
   super_admin_handover_required: "The Super Admin role can only be given through Make Super Admin, confirmed with a code by both people.",

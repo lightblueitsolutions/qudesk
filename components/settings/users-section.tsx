@@ -9,7 +9,7 @@ import { landingRecords, listLocations, listRoles, listUsers, rolePermissions, s
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { UserSheet, type SheetGroup, type SheetRole } from "./user-sheet";
-import { userHalls, userModules } from "@/lib/server/setup-queries";
+import { userExclusions, userHalls } from "@/lib/server/setup-queries";
 import { PeopleTabs } from "./people-tabs";
 
 const STATUS_TONE = { active: "ok", invited: "info", suspended: "warn", deactivated: "neutral" } as const;
@@ -32,7 +32,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
     listUsers(page, q, { roleId: roleFilter || undefined, status: statusFilter || undefined, locationId: atFilter || undefined }), listRoles(), rolePermissions(), listLocations(),
     userHalls(), landingRecords(), seesAllLocations(ctx.user.id), userStatusCounts(),
   ]);
-  const modsByUser = await userModules(rows.map((u) => u.id));
+  const exclByUser = await userExclusions(rows.map((u) => u.id));
   const name = (n: string) => formatText(n, ctx.labels);
   const locName = new Map(locations.map((l) => [l.id, l.name]));
   const locCode = new Map(locations.map((l) => [l.id, l.short_name ?? l.location_code]));
@@ -153,7 +153,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
                 <Td><RowActions>
                   <UserSheet
                     {...common}
-                    user={{ ...u, location_ids: userLocs.get(u.id) ?? [], modules: modsByUser.get(u.id) ?? [], hall_ids: hallsByUser.get(u.id) ?? [] }}
+                    user={{ ...u, location_ids: userLocs.get(u.id) ?? [], exclusions: exclByUser.get(u.id) ?? {}, hall_ids: hallsByUser.get(u.id) ?? [] }}
                     title={u.full_name}
                     triggerLabel={can("users.edit") ? "Edit" : "View"}
                     triggerClass="qd-btn qd-btn--ghost qd-btn--sm"

@@ -36,7 +36,8 @@ test("add a user step by step, with a module switched off", async ({ page }) => 
   await shot("2-where-desk");
 
   await sheet.getByRole("button", { name: "Next" }).click();
-  const bookings = sheet.locator('input[name="modules"][value="bookings"]');
+  // One column per {location}: untick the first one's bookings module (D-0150).
+  const bookings = sheet.locator('input[data-module="bookings"]').first();
   await shot("3-modules");
   const hadBookings = await bookings.isChecked().catch(() => false);
   if (hadBookings) await bookings.uncheck();
@@ -53,10 +54,10 @@ test("add a user step by step, with a module switched off", async ({ page }) => 
   const db = new Client({ connectionString: E2E.dbUrl });
   await db.connect();
   try {
-    const r = await db.query(`select array_agg(um.module_key) m from public.user_modules um join public.users u on u.id = um.user_id where u.username = $1`, [username]);
-    const mods = (r.rows[0]?.m ?? []) as string[];
-    expect(mods.length).toBeGreaterThan(0);
-    if (hadBookings) expect(mods).not.toContain("bookings");
+    const r = await db.query(`select array_agg(x.module_key) m from public.user_location_module_exclusions x join public.users u on u.id = x.user_id where u.username = $1`, [username]);
+    const off = (r.rows[0]?.m ?? []) as string[];
+    if (hadBookings) expect(off).toContain("bookings");
+    else expect(off).toEqual([]);
   } finally {
     await db.end();
   }
