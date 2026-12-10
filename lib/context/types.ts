@@ -15,7 +15,13 @@ export interface ShellLocation {
   /** The location's short name for compact places (D-0129); the full name when none is set. */
   shortName: string;
   timeZone: string;
+  /** The location's phone country code: its own override, else the organisation's (v4.1 §12.4). */
+  countryCode: string;
 }
+
+/** The country code every phone field starts from: the current location's, else the organisation's (v4.1 §12.4). */
+export const phoneCodeOf = (ctx: { currentLocation: ShellLocation | null; organisation: { countryCode: string } }) =>
+  ctx.currentLocation?.countryCode ?? ctx.organisation.countryCode;
 
 /** " · <short name>" for page titles, or nothing with no current location (D-0129: no organisation name). */
 export const placeSuffix = (ctx: { currentLocation: ShellLocation | null }) => (ctx.currentLocation ? ` · ${ctx.currentLocation.shortName}` : "");

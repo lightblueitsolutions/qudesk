@@ -12,6 +12,10 @@ import { rpc } from "@/lib/server/rpc";
 import { hashPassword } from "@/lib/auth/hash-password";
 import { PasswordRule } from "@/lib/validation/password";
 import { isValidUsername, normaliseUsername, USERNAME_RE } from "@/lib/validation/username";
+import { parseAddress } from "@/lib/validation/address";
+import { isCountryCode } from "@/lib/regions/countries";
+import { regionOk } from "@/lib/regions/subdivisions";
+import { getOrganisation } from "@/lib/server/queries";
 import { withNeeds } from "@/lib/permissions/groups";
 import { TEXT_MAX, TOKEN_SWITCHES } from "@/lib/print/token-fields";
 
@@ -41,9 +45,9 @@ const str = (f: FormData, k: string) => {
   const v = f.get(k);
   return typeof v === "string" ? v.trim() : "";
 };
-const phoneOf = (f: FormData) => {
-  const cc = str(f, "phone_cc").replace(/[^+0-9]/g, "");
-  const num = str(f, "phone").replace(/[^0-9]/g, "");
+const phoneOf = (f: FormData, name = "phone") => {
+  const cc = str(f, `${name}_cc`).replace(/[^+0-9]/g, "");
+  const num = str(f, name).replace(/[^0-9]/g, "");
   if (!num) return "";
   return `${cc.startsWith("+") ? cc : `+${cc}`}${num.replace(/^0+/, "")}`;
 };
@@ -307,20 +311,54 @@ const pick = (f: FormData, keys: string[]) => {
 };
 
 export async function saveOrganisationAction(_: ActionState, f: FormData): Promise<ActionState> {
-  const p = pick(f, ["name", "location_word", "location_word_plural", "location_id_format", "location_id_width",
-    "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour"]);
+  const p: Record<string, string> = pick(f, ["name", "location_word", "location_word_plural", "location_id_format", "location_id_width",
+    "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour", "default_region"]);
   if (p.theme_colour && !/^#[0-9a-fA-F]{6}$/.test(p.theme_colour)) return failed("invalid_setting", "theme_colour");
+  if (p.default_country && !isCountryCode(p.default_country)) return failed("invalid_country", "default_country");
+  if (p.default_region && p.default_country && !regionOk(p.default_country, p.default_region)) return failed("invalid_region", "default_region");
+  // v4.1 §2.3: support contact and registered address, required whenever the form sends them.
+  if (f.has("support_name")) {
+    const support = { support_name: str(f, "support_name"), support_email: str(f, "support_email").toLowerCase(), support_phone: phoneOf(f, "support_phone") };
+    if (support.support_name.length < 2 || !z.email().safeParse(support.support_email).success || !support.support_phone) return failed("support_required");
+    Object.assign(p, support);
+  }
+  if (f.has("address_line1")) {
+    const a = parseAddress((k) => str(f, k), true);
+    if (!a.ok) return failed(a.code);
+    Object.assign(p, a.value);
+  }
   const r = await rpc("update_organisation", { p_client_event_id: cidOf(f), p });
   return r.ok ? done("/settings/locations") : failed(r.code);
 }
 
-const LOCATION_KEYS = ["name", "location_code", "day_start_hour", "token_start", "address_line1", "address_line2", "city", "region",
-  "postal_code", "address_country", "local_name", "short_name", "country", "country_code", "time_zone", "time_format", "date_format"];
+const LOCATION_KEYS = ["name", "location_code", "day_start_hour", "token_start", "local_name", "short_name", "head_user_id",
+  "country", "country_code", "time_zone", "time_format", "date_format"];
 
 export async function saveLocationAction(_: ActionState, f: FormData): Promise<ActionState> {
   const id = str(f, "id");
   const p: Record<string, unknown> = pick(f, LOCATION_KEYS);
-  if (f.has("phone")) p.phone = phoneOf(f) || null;
+  if (typeof p.head_user_id === "string" && p.head_user_id && !uuid.safeParse(p.head_user_id).success) return failed("invalid_location_head");
+  // v4.1 §3.3: contact number and email are required on the details part.
+  if (f.has("phone")) {
+    p.phone = phoneOf(f) || null;
+    p.email = str(f, "email").toLowerCase();
+    if (!p.phone || !z.email().safeParse(p.email).success) return failed("location_contact_required");
+  }
+  if (f.has("address_line1")) {
+    const a = parseAddress((k) => str(f, k), true);
+    if (!a.ok) return failed(a.code);
+    Object.assign(p, a.value);
+  }
+  // "This location uses a different format" off: every regional field inherits (v4.1 §3.4).
+  // On: a value equal to the organisation's is stored as "inherit", so later organisation changes flow through.
+  if (f.has("own_format")) {
+    const own = str(f, "own_format") === "on";
+    const org = own ? await getOrganisation() : null;
+    for (const k of ["country", "country_code", "time_zone", "time_format", "date_format"] as const) {
+      if (!own || (org && p[k] === org[`default_${k}`])) p[k] = "";
+    }
+  }
+  if (typeof p.country === "string" && p.country && !isCountryCode(p.country)) return failed("invalid_country", "country");
   for (const k of ["day_start_hour", "token_start"]) if (typeof p[k] === "string") p[k] = p[k] === "" ? undefined : Number(p[k]);
   if (id) {
     if (typeof p.location_code === "string") p.location_code = p.location_code.trim().toUpperCase() || undefined;

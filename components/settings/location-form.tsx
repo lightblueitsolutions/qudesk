@@ -4,6 +4,8 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { saveLocationAction, type ActionState } from "@/app/actions/admin";
 import { Field, TextInput } from "@/components/ui/field";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { AddressFields } from "@/components/ui/address-fields";
+import { countries, countryName } from "@/lib/regions/countries";
 import { createT, type Labels } from "@/lib/labels/format";
 import { DATE_FORMATS, zoneOptions } from "@/lib/time/zones";
 import { SaveBar, useDirty } from "./save-bar";
@@ -13,6 +15,13 @@ export interface LocationValues {
   address_line1?: string | null; address_line2?: string | null; city?: string | null; region?: string | null; postal_code?: string | null;
   address_country?: string; country?: string | null; country_code?: string | null; time_zone?: string | null; time_format?: string | null; date_format?: string | null;
   phone?: string | null; local_name?: string | null; short_name?: string | null;
+  email?: string | null; head_user_id?: string | null; address_line3?: string | null;
+}
+
+/** The organisation's regional defaults, shown as what an inheriting field resolves to (v4.1 §3.4). */
+export interface OrgRegional {
+  default_country: string; default_country_code: string; default_time_zone: string; default_time_format: string; default_date_format: string;
+  default_region?: string | null;
 }
 
 /** Which tab of the {location} page the form is on; "all" for the Add sheet. */
@@ -32,8 +41,8 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
  * organisation's value). On the {location} page each tab shows one part; the save action only
  * changes the fields it receives. Fields the user may not change are disabled.
  */
-export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, labels, countryCode, part = "all" }: {
-  labels: Labels; countryCode?: string; part?: LocationPart;
+export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, labels, countryCode, part = "all", org, users }: {
+  labels: Labels; countryCode?: string; part?: LocationPart; org: OrgRegional; users: { id: string; full_name: string }[];
   loc: LocationValues; canDetails: boolean; canRegional: boolean; idLabel: string; onSaved?: () => void;
 }) {
   const [state, action, pending] = useActionState(saveLocationAction, {} as ActionState);
@@ -42,14 +51,14 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
   const { dirty, discard } = useDirty(ref, state.at);
   useEffect(() => { if (state.ok) onSaved?.(); }, [state, onSaved]);
   const t = createT(labels);
-  const orgDefault = t("{Organisation} default");
   const d = !canDetails;
+  const [resetKey, setResetKey] = useState(0);
   const r = !canRegional;
   const show = (p: LocationPart) => part === "all" || part === p;
   const canSave = (show("details") || show("address")) ? canDetails || (show("regional") && canRegional) : canRegional;
 
   return (
-    <form ref={ref} action={(f) => { action(f); setCid(crypto.randomUUID()); }} className="flex flex-col gap-4">
+    <form ref={ref} action={(f) => { action(f); setCid(crypto.randomUUID()); }} onReset={() => setResetKey((k) => k + 1)} className="flex flex-col gap-4">
       <input type="hidden" name="cid" value={cid} />
       {loc.id ? <input type="hidden" name="id" value={loc.id} /> : null}
 
@@ -69,10 +78,21 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
               <TextInput name="location_code" defaultValue={loc.location_code} disabled={d} className="figures uppercase" maxLength={10} />
             </Field>
           </Group>
-          <Group title={t("Phone and the {location}'s day")}>
-            {loc.id ? <Field label="Phone number" help={t("Printed on {token_plural} and slips, so {person_plural} can call this {location}.")}>
-              {d ? <TextInput defaultValue={loc.phone ?? ""} disabled className="figures" /> : <PhoneInput defaultValue={loc.phone} defaultCode={countryCode ?? "+91"} />}
-            </Field> : null}
+          <Group title={t("Reach this {location}")}>
+            <Field label="Phone number" help={t("Printed on {token_plural} and slips, so {person_plural} can call this {location}.")}>
+              <PhoneInput key={`p${resetKey}`} defaultValue={loc.phone} defaultCode={loc.country_code ?? countryCode ?? org.default_country_code} required disabled={d} />
+            </Field>
+            <Field label="Email">
+              <TextInput name="email" type="email" defaultValue={loc.email ?? ""} required maxLength={254} disabled={d} />
+            </Field>
+            <Field label={t("{Location_head}")} help={t("A {user} of your {organisation}. Can stay empty until they have an account.")}>
+              <select name="head_user_id" defaultValue={loc.head_user_id ?? ""} className="qd-select" disabled={d}>
+                <option value="">Not set</option>
+                {users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+              </select>
+            </Field>
+          </Group>
+          <Group title={t("The {location}'s day")}>
             <Field label="Day starts at (hour, 0 to 12)" help={t("{Visit_plural} before this hour count towards the previous day.")}>
               <TextInput name="day_start_hour" type="number" min={0} max={12} defaultValue={loc.day_start_hour ?? 4} disabled={d} />
             </Field>
@@ -85,43 +105,77 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
 
       {show("address") ? (
         <Group title="Address">
-          <Field label="Address line 1" help="Building and street."><TextInput name="address_line1" defaultValue={loc.address_line1 ?? ""} maxLength={200} disabled={d} /></Field>
-          <Field label="Address line 2" help="Area or landmark. Optional."><TextInput name="address_line2" defaultValue={loc.address_line2 ?? ""} maxLength={200} disabled={d} /></Field>
-          <Field label="City"><TextInput name="city" defaultValue={loc.city ?? ""} maxLength={100} disabled={d} /></Field>
-          <Field label="State or region"><TextInput name="region" defaultValue={loc.region ?? ""} maxLength={100} disabled={d} /></Field>
-          <Field label="Postal code (PIN)"><TextInput name="postal_code" defaultValue={loc.postal_code ?? ""} maxLength={20} disabled={d} className="figures" /></Field>
-          <Field label="Country" help="Two letters, for example IN."><TextInput name="address_country" defaultValue={loc.address_country ?? "IN"} pattern="[A-Z]{2}" maxLength={2} disabled={d} className="uppercase" /></Field>
+          <AddressFields key={`a${resetKey}`} value={loc} defaultCountry={loc.address_country ?? org.default_country} defaultRegion={org.default_region} disabled={d} />
           {part !== "all" ? <p className="text-caption text-ink-3 tablet:col-span-2">{t("Choose which of these lines print at the top of each {token} on the Printing tab.")}</p> : null}
         </Group>
       ) : null}
 
-      {show("regional") ? (
-        <Group title={t("Regional · empty uses the {organisation}'s value")}>
-          <Field label="Time zone">
-            <select name="time_zone" defaultValue={loc.time_zone ?? ""} className="qd-select" disabled={r}>
-              <option value="">{orgDefault}</option>
-              {zoneOptions(loc.time_zone).map((z) => <option key={z} value={z}>{z}</option>)}
+      {show("regional") ? <RegionalPart key={`r${resetKey}`} loc={loc} org={org} disabled={r} t={t} /> : null}
+
+      {canSave ? <SaveBar dirty={dirty} pending={pending} state={state} onDiscard={discard} saveLabel={loc.id ? "Save changes" : t("Add {location}")} /> : null}
+    </form>
+  );
+}
+
+const REGIONAL = ["country", "country_code", "time_zone", "time_format", "date_format"] as const;
+type RegionalKey = (typeof REGIONAL)[number];
+
+/**
+ * "This {location} uses a different format" (LBIT v4.1 §3.4): off, every regional value is
+ * the organisation's. On, each field starts at the organisation's value; a field left at that
+ * value is saved as "inherit", so later organisation changes still reach this {location}.
+ */
+function RegionalPart({ loc, org, disabled, t }: { loc: LocationValues; org: OrgRegional; disabled: boolean; t: ReturnType<typeof createT> }) {
+  const orgOf = (k: RegionalKey) => org[`default_${k}`];
+  const [own, setOwn] = useState(REGIONAL.some((k) => !!loc[k]));
+  const [vals, setVals] = useState(() => Object.fromEntries(REGIONAL.map((k) => [k, loc[k] || orgOf(k)])) as Record<RegionalKey, string>);
+  const set = (k: RegionalKey, v: string) => setVals((x) => ({ ...x, [k]: v }));
+  const inherited = (k: RegionalKey) => vals[k] === orgOf(k);
+  const note = (k: RegionalKey) => inherited(k)
+    ? <span>{t("Inherited from {organisation}")} ({k === "country" ? countryName(orgOf(k)) : orgOf(k)})</span>
+    : <button type="button" className="text-caption font-semibold text-brand-text underline-offset-2 hover:underline" onClick={() => set(k, orgOf(k))} disabled={disabled}>{t("Reset to {organisation} default")}</button>;
+  return (
+    <fieldset className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-4" disabled={disabled}>
+      <legend className="qd-group-title">Regional</legend>
+      <input type="hidden" name="own_format" value={own ? "on" : "off"} />
+      <label className="flex items-start gap-3">
+        <input type="checkbox" className="qd-check mt-0.5" checked={own} onChange={(e) => setOwn(e.target.checked)} />
+        <span>
+          <span className="font-semibold text-ink">{t("This {location} uses a different format")}</span>
+          <span className="qd-help block">
+            {own ? t("Change only what differs; a field left at the {organisation}'s value keeps following it.")
+              : t("Off: this {location} uses the {organisation}'s country ({country}, {code}), time zone, clock and date format.", { country: countryName(org.default_country), code: org.default_country_code })}
+          </span>
+        </span>
+      </label>
+      {own ? (
+        <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2">
+          <Field label="Country" help={note("country")}>
+            <select name="country" value={vals.country} onChange={(e) => set("country", e.target.value)} className="qd-select">
+              {countries().map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
             </select>
           </Field>
-          <Field label="Clock">
-            <select name="time_format" defaultValue={loc.time_format ?? ""} className="qd-select" disabled={r}>
-              <option value="">{orgDefault}</option>
+          <Field label="Phone country code" help={note("country_code")}>
+            <TextInput name="country_code" value={vals.country_code} onChange={(e) => set("country_code", e.target.value)} pattern="\+[1-9][0-9]{0,3}" className="figures" />
+          </Field>
+          <Field label="Time zone" help={note("time_zone")}>
+            <select name="time_zone" value={vals.time_zone} onChange={(e) => set("time_zone", e.target.value)} className="qd-select">
+              {zoneOptions(vals.time_zone).map((z) => <option key={z} value={z}>{z}</option>)}
+            </select>
+          </Field>
+          <Field label="Clock" help={note("time_format")}>
+            <select name="time_format" value={vals.time_format} onChange={(e) => set("time_format", e.target.value)} className="qd-select">
               <option value="12h">12-hour (2:30 pm)</option>
               <option value="24h">24-hour (14:30)</option>
             </select>
           </Field>
-          <Field label="Date format">
-            <select name="date_format" defaultValue={loc.date_format ?? ""} className="qd-select" disabled={r}>
-              <option value="">{orgDefault}</option>
+          <Field label="Date format" help={note("date_format")}>
+            <select name="date_format" value={vals.date_format} onChange={(e) => set("date_format", e.target.value)} className="qd-select">
               {DATE_FORMATS.map((x) => <option key={x} value={x}>{x}</option>)}
             </select>
           </Field>
-          <Field label="Country"><TextInput name="country" defaultValue={loc.country ?? ""} pattern="[A-Z]{2}" maxLength={2} disabled={r} className="uppercase" placeholder={orgDefault} /></Field>
-          <Field label="Phone country code"><TextInput name="country_code" defaultValue={loc.country_code ?? ""} pattern="\+[1-9][0-9]{0,3}" disabled={r} className="figures" placeholder={orgDefault} /></Field>
-        </Group>
+        </div>
       ) : null}
-
-      {canSave ? <SaveBar dirty={dirty} pending={pending} state={state} onDiscard={discard} saveLabel={loc.id ? "Save changes" : t("Add {location}")} /> : null}
-    </form>
+    </fieldset>
   );
 }

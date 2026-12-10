@@ -50,6 +50,7 @@ export const GENERIC_PACK = {
   checkout: { singular: "Check out", plural: "Check out" },
   tag: { singular: "Tag", plural: "Tags" },
   user: { singular: "User", plural: "Users" },
+  location_head: { singular: "Location head", plural: "Location heads" },
   capture: { singular: "Onward visits", plural: "Onward visits" },
 } as const satisfies Record<string, LabelForms>;
 

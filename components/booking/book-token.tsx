@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneBox } from "@/components/ui/phone-input";
 import { Footprints, MessageCircle, Plus } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -443,6 +444,8 @@ function Confirmed({ t, booked, props, phone, personName, time, onClose }: {
   t: T; booked: Booked; props: BookTokenProps; phone: string | null; personName: string; time: (iso: string) => string; onClose: () => void;
 }) {
   const [other, setOther] = useState<string | null>(null);
+  const [otherCc, setOtherCc] = useState(props.countryCode);
+  const otherE164 = other === null ? "" : `${otherCc}${other.replace(/\D/g, "").replace(/^0+/, "")}`;
   const template = typeof booked.template === "string" && booked.template !== "provided"
     ? booked.template : PROVIDED_TEMPLATES["messages.booking_reference_template"];
   const text = fillTemplate(template, props.labels, {
@@ -450,7 +453,7 @@ function Confirmed({ t, booked, props, phone, personName, time, onClose }: {
     date: formatBusinessDate(booked.business_date), bracket: time(booked.bracket_start), provider: booked.provider_name,
   });
   const masked = phone ? `••••••${phone.slice(-4)}` : "";
-  const otherValid = other !== null && /^\+[1-9][0-9]{6,14}$/.test(other.replace(/\s/g, ""));
+  const otherValid = other !== null && /^\+[1-9][0-9]{6,14}$/.test(otherE164);
   return (
     <Modal
       open
@@ -461,10 +464,10 @@ function Confirmed({ t, booked, props, phone, personName, time, onClose }: {
         <>
           <button type="button" className="qd-btn qd-btn--ghost" onClick={onClose}>{"Don't send"}</button>
           {other === null ? (
-            <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setOther(props.countryCode)}>Send to another number</button>
+            <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setOther("")}>Send to another number</button>
           ) : (
             <a className={`qd-btn qd-btn--secondary ${otherValid ? "" : "pointer-events-none opacity-50"}`} aria-disabled={!otherValid}
-              href={otherValid ? waMeLink(other.replace(/\s/g, ""), text) : undefined} target="_blank" rel="noreferrer" onClick={onClose}>
+              href={otherValid ? waMeLink(otherE164, text) : undefined} target="_blank" rel="noreferrer" onClick={onClose}>
               Send to this number
             </a>
           )}
@@ -490,8 +493,8 @@ function Confirmed({ t, booked, props, phone, personName, time, onClose }: {
         {booked.no_mobile ? <span className="text-caption text-warn">{t("Flagged: {booking} without a mobile number.")}</span> : null}
         {other !== null ? (
           <label className="qd-field w-full text-left">
-            <span className="qd-label">Other number, with country code</span>
-            <input value={other} onChange={(e) => setOther(e.target.value)} className="qd-input figures" inputMode="tel" autoFocus />
+            <span className="qd-label">Other number</span>
+            <PhoneBox dial={otherCc} onDial={setOtherCc} value={other} onValue={setOther} autoFocus />
           </label>
         ) : null}
       </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/phone-input";
 import { useActionState, useState } from "react";
 import { onboardAction, type OnboardState } from "@/app/actions/platform";
 import { Field, TextInput } from "@/components/ui/field";
@@ -77,10 +78,7 @@ export function OnboardForm({ plans }: { plans: { id: string; name: string }[] }
           <Field label="Email"><TextInput name="admin_email" type="email" required /></Field>
           <Field label="Employee ID (optional)"><TextInput name="admin_employee_id" maxLength={40} /></Field>
           <Field label="Mobile (optional)">
-            <div className="flex gap-2">
-              <TextInput name="admin_phone_cc" defaultValue="+91" className="figures w-20" pattern="\+[1-9][0-9]{0,3}" aria-label="Country code" />
-              <TextInput name="admin_phone" inputMode="tel" className="figures flex-1" pattern="[0-9 ]{6,15}" />
-            </div>
+            <PhoneInput name="admin_phone" ccName="admin_phone_cc" defaultCode="+91" />
           </Field>
         </div>
       </Panel>

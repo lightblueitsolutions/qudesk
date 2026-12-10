@@ -6,7 +6,7 @@ let org: Org;
 let second: string;
 beforeAll(async () => {
   org = await makeOrg("words");
-  const r = await as(org.adminId, (c) => c.query(`select public.create_location($1, '{"name":"Second","location_code":"02","time_zone":"Asia/Dubai"}'::jsonb) as r`, [cid()]), { commit: true });
+  const r = await as(org.adminId, (c) => c.query(`select public.create_location($1, '{"name":"Second","location_code":"02","time_zone":"Asia/Dubai","phone":"+971500000001","email":"second@example.invalid"}'::jsonb) as r`, [cid()]), { commit: true });
   second = r.rows[0].r.id;
 });
 afterAll(closeDb);

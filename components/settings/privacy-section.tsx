@@ -1,4 +1,4 @@
-import type { ShellContext } from "@/lib/context/types";
+import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT } from "@/lib/labels/format";
 import { rpc } from "@/lib/server/rpc";
 import { Badge } from "@/components/ui/panel";
@@ -25,7 +25,7 @@ export async function PrivacySection({ ctx, page }: { ctx: ShellContext; page: n
       description={t("When a {person} asks to see, correct or remove what you hold about them, log it here. Each request is due within 30 days.")}
       scope="Every step is audited">
       <SettingsCard title="Log a new request" description="Search is by mobile number">
-        <OpenRequestForm countryCode={ctx.organisation.countryCode} />
+        <OpenRequestForm countryCode={phoneCodeOf(ctx)} />
         <p className="mt-4 border-t border-line pt-3 text-caption text-ink-3">
           {t("Access gives a file of everything held for the mobile. Correction is done with the normal edit in the register, then marked done here. Removal deletes the mobile and every name under it, its pending messages and notes, and cancels future {booking_plural}; {visit_plural} stay in the reports without a name. Removal cannot be undone.")}
         </p>

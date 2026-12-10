@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/phone-input";
 import { useActionState, useState } from "react";
 import type { ActionState } from "@/app/actions/admin";
 import {
@@ -18,7 +19,8 @@ function useCid() {
 }
 
 /** Paste keys, a number to test with, and Save and test. */
-export function ConnectionForm({ channel, providers, sender, connected }: {
+export function ConnectionForm({ channel, providers, sender, connected, countryCode }: {
+  countryCode: string;
   channel: "sms" | "whatsapp"; providers: { id: string; label: string; fields: { key: string; label: string; secret: boolean }[] }[];
   sender: boolean; connected: boolean;
 }) {
@@ -54,8 +56,8 @@ export function ConnectionForm({ channel, providers, sender, connected }: {
         ) : null}
         <label className="flex flex-col gap-1 text-table">
           <span className="font-semibold">Send a test to</span>
-          <input name="test_to" className="qd-input figures" placeholder="+91 98765 43210" required inputMode="tel" />
-          <span className="text-caption text-ink-3">Your own mobile, with the country code.</span>
+          <PhoneInput name="test_to" ccName="test_to_cc" defaultCode={countryCode} required />
+          <span className="text-caption text-ink-3">Your own mobile.</span>
         </label>
         <label className="flex flex-col gap-1 text-table">
           <span className="font-semibold">{channel === "sms" ? "Test flow ID" : "Test template name"}</span>

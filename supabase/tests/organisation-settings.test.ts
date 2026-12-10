@@ -34,7 +34,7 @@ describe("organisation settings", () => {
   });
 
   it("edits a location's own ID with format and uniqueness checks", async () => {
-    const r = await as(org.adminId, (c) => c.query(`select public.create_location($1, '{"name":"Second","location_code":"02"}'::jsonb) r`, [cid()]), { commit: true });
+    const r = await as(org.adminId, (c) => c.query(`select public.create_location($1, '{"name":"Second","location_code":"02","phone":"+914840000002","email":"second@example.invalid"}'::jsonb) r`, [cid()]), { commit: true });
     const second = r.rows[0].r.id as string;
     expect(await errorOf(as(org.adminId, (c) => c.query(`select public.update_location($1, $2, '{"location_code":"01"}'::jsonb)`, [cid(), second])))).toBe("location_code_taken");
     expect(await errorOf(as(org.adminId, (c) => c.query(`select public.update_location($1, $2, '{"location_code":"AB"}'::jsonb)`, [cid(), second])))).toBe("invalid_location_code");

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Globe, House } from "lucide-react";
-import type { ShellContext } from "@/lib/context/types";
+import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { landingOptions } from "@/lib/nav/landing";
 import { PERMISSIONS } from "@/lib/permissions/catalogue";
@@ -59,7 +59,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
   const common = {
     roles: sheetRoles, groups, locations: sheetLocs, landing,
     desks: records.counters.filter((c) => c.type !== "display").map((c) => ({ id: c.id, name: c.name, type: c.type, location_id: c.location_id, assignees: c.assignees })),
-    halls: records.halls.map((h) => ({ id: h.id, name: h.name ?? t.word("hall"), location_id: h.location_id })), labels: ctx.labels, countryCode: ctx.organisation.countryCode,
+    halls: records.halls.map((h) => ({ id: h.id, name: h.name ?? t.word("hall"), location_id: h.location_id })), labels: ctx.labels, countryCode: phoneCodeOf(ctx),
     canEdit: can("users.edit"), canStatus: can("users.deactivate"), canLanding: can("users.landing_page"),
     canAllScope: allScope, isSuperAdmin: ctx.user.isSuperAdmin,
   };

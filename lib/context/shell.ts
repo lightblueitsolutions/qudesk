@@ -34,7 +34,7 @@ export type ShellResult =
   | { kind: "product_admin"; fullName: string; username: string; labels: ShellContext["labels"] }
   | { kind: "tenant"; ctx: ShellContext; mustSetPassword: boolean; landingPage: string | null };
 
-const toLocation = (l: DbLocation): ShellLocation => ({ id: l.id, code: l.code, name: l.name, shortName: l.short_name?.trim() || l.name, timeZone: l.time_zone });
+const toLocation = (l: DbLocation): ShellLocation => ({ id: l.id, code: l.code, name: l.name, shortName: l.short_name?.trim() || l.name, timeZone: l.time_zone, countryCode: l.country_code });
 
 function labelsFrom(db: Record<string, [string, string]> | null | undefined, locationWord?: [string, string]) {
   const layer: LabelOverrides = {};
@@ -104,7 +104,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
 
 /** Synthetic shell for a local preview with no Supabase configured. */
 function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
-  const location = { id: "00000000-0000-0000-0000-000000000001", code: "01", name: "Location A", shortName: "Location A", timeZone: "Asia/Kolkata" };
+  const location = { id: "00000000-0000-0000-0000-000000000001", code: "01", name: "Location A", shortName: "Location A", timeZone: "Asia/Kolkata", countryCode: "+91" };
   return {
     kind: "tenant",
     mustSetPassword: false,
