@@ -556,7 +556,7 @@ function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggle
       </header>
       {isOpen ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[46rem] table-fixed border-collapse text-table">
+          <table className="w-full min-w-[52rem] table-fixed border-collapse text-table">
             <GridHead cols={cols} first="Area" />
             <tbody>
               <tr className="border-b border-line">
@@ -566,7 +566,8 @@ function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggle
                   const keys = rows.map((r) => r.cells[c.id]).filter((k): k is string => !!k);
                   return (
                     <td key={c.id} className="px-2 py-1.5 text-center">
-                      <TriBox state={triOf(keys, on)} disabled={!editable || !keys.length} label={`${c.label}: all of ${title}`} onChange={(v) => onColumn(rows, c.id, v)} />
+                      {keys.length ? <TriBox state={triOf(keys, on)} disabled={!editable} label={`${c.label}: all of ${title}`} onChange={(v) => onColumn(rows, c.id, v)} />
+                        : <span className="text-ink-4" aria-hidden>–</span>}
                     </td>
                   );
                 })}

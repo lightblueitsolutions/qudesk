@@ -72,7 +72,7 @@ export async function RolesSection({ ctx, view }: {
 
   return (
     <SettingsPage
-      title="Roles"
+      title="Role Master"
       description={t("What each kind of {user} may see and do, and where. Every {user} holds one role; their {location_plural} and {counter_plural} are set on their profile in {User_plural}.")}
       scope="Every change is audited"
       actions={can("roles.manage") ? <Link href="/settings/roles?role=new" className="qd-btn qd-btn--primary"><Plus size={16} aria-hidden /> New role</Link> : null}

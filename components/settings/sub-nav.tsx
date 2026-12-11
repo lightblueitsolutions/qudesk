@@ -47,9 +47,10 @@ export function SettingsSubNav({ sections, active }: { sections: SettingsSection
   });
 
   return (
-    <>
+    <div className="min-w-0 desktop:sticky desktop:top-0 desktop:self-start">
       {/* Below 1280 px: one picker, grouped the same way. */}
-      <label className="qd-field desktop:hidden">
+      <div className="desktop:hidden">
+      <label className="qd-field">
         <span className="sr-only">Settings screen</span>
         <select className="qd-input" value={active} onChange={(e) => router.push(`/settings/${e.target.value}`)}>
           {SETTINGS_MENU_HEADS.map((h) => SETTINGS_MENU_GROUPS.filter((g) => g.head === h.id).map((g) => {
@@ -62,9 +63,10 @@ export function SettingsSubNav({ sections, active }: { sections: SettingsSection
           }))}
         </select>
       </label>
+      </div>
 
       <nav aria-label="Settings" data-testid="settings-menu"
-        className="hidden desktop:sticky desktop:top-0 desktop:flex desktop:max-h-[calc(100dvh-7rem)] desktop:flex-col desktop:gap-3 desktop:self-start desktop:overflow-y-auto desktop:rounded-panel desktop:border desktop:border-line desktop:bg-surface desktop:p-3">
+        className="hidden desktop:flex desktop:max-h-[calc(100dvh-7rem)] desktop:flex-col desktop:gap-3 desktop:overflow-y-auto desktop:rounded-panel desktop:border desktop:border-line desktop:bg-surface desktop:p-3">
         <label className="relative block">
           <span className="sr-only">Search settings</span>
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-4" aria-hidden />
@@ -109,6 +111,6 @@ export function SettingsSubNav({ sections, active }: { sections: SettingsSection
           </div>
         ))}
       </nav>
-    </>
+    </div>
   );
 }

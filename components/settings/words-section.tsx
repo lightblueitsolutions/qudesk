@@ -21,7 +21,7 @@ export async function WordsSection({ ctx, scope, q }: { ctx: ShellContext; scope
 
   return (
     <SettingsPage
-      title="Words"
+      title="Terminology"
       description="Rename the words every screen, TV, print and message uses, so QuDesk speaks your language. Changes save when you leave the field."
       scope={loc ? t("{Location}: {name} · overrides the {organisation}'s words here only", { name: loc.name }) : "Every screen uses these words"}
     >
