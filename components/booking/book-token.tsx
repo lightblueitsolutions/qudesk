@@ -216,7 +216,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   const noShifts = (
     <span className="text-body text-ink-3" data-testid="no-shifts">
       {walk ? t("No {provider} is on {shift} now.") : t("No {provider} has a {shift} on this date.")}{" "}
-      <Link href="/settings/shifts" className="text-ink underline" onClick={p.onClose}>{t("Add {shift_plural} in Settings")}</Link>
+      <Link href="/shifts" className="text-ink underline" onClick={p.onClose}>{t("Add {shift_plural}")}</Link>
     </span>
   );
 

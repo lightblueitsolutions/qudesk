@@ -1,102 +1,90 @@
 /**
- * The role editor's grid (D-0140, v4.1 §6.3 in D-0151): each permission area (module) split
- * into the things a manager recognises, with Full access / View / Create / Edit / Delete /
- * Approve / Export columns and any further permissions under "More permissions". Reports
- * have their own section (lib/permissions/reports.ts). Every catalogue key appears exactly once (unit-tested), so
- * the grid is the whole catalogue in a shape that reads like a module × action table.
+ * The Role Master grid (v6 §8.6, D-0161; earlier D-0140, D-0151). Cards of rows a manager
+ * recognises, each with the columns Full | View | Create & edit | Delete | Other. Any further
+ * key of a row is a tick listed in its Other column. Day-to-day work comes first, then one
+ * card per Settings group in the menu's order (built from lib/settings/screens.ts), then the
+ * switches that follow the role alone, then Reports (lib/permissions/reports.ts). Every
+ * catalogue key appears exactly once (unit-tested), so the grid is the whole catalogue.
  *
- * Labels carry label placeholders and are resolved with the tenant's words at render time.
+ * Labels of day-to-day rows carry label placeholders, resolved with the tenant's words at
+ * render time; Settings rows use the fixed English screen names (v6 §8.2).
  */
-export type MatrixAction = "view" | "create" | "edit" | "delete" | "approve" | "export";
-export const MATRIX_ACTIONS: readonly MatrixAction[] = ["view", "create", "edit", "delete", "approve", "export"];
-export const MATRIX_ACTION_LABEL: Record<MatrixAction, string> = { view: "View", create: "Create", edit: "Edit", delete: "Delete", approve: "Approve", export: "Export" };
+import { SCREEN_GROUPS, SETTINGS_SCREENS, screenKey, type ScreenIcon } from "../settings/screens";
+import type { GroupIcon } from "./groups";
+
+export type MatrixColumn = "view" | "manage" | "delete";
+export const MATRIX_COLUMNS: readonly { id: MatrixColumn; label: string }[] = [
+  { id: "view", label: "View" }, { id: "manage", label: "Create & edit" }, { id: "delete", label: "Delete" },
+];
 
 export interface MatrixRow {
   label: string;
   view?: string;
-  create?: string;
-  edit?: string;
+  manage?: string;
   delete?: string;
-  approve?: string;
-  export?: string;
-  /** Access sub-permissions: grant something extra. Shown under "More permissions". */
-  subs?: readonly string[];
-  /** Behaviour limits: ticking one removes ability. Full access never ticks these. */
-  limits?: readonly string[];
+  /** Further permissions of this row, ticked in the Other column. */
+  other?: readonly string[];
 }
 
-/** Rows per permission group id (lib/permissions/groups.ts). */
-export const PERMISSION_MATRIX: Readonly<Record<string, readonly MatrixRow[]>> = {
-  bookings: [
-    { label: "{Booking_plural}", view: "bookings.view", create: "bookings.create", edit: "bookings.edit", delete: "bookings.cancel", subs: ["bookings.no_mobile"] },
-  ],
-  arrival: [
-    { label: "{Visit_plural}", view: "visits.view", create: "visits.create", subs: ["visits.walk_in", "visits.checkout", "visits.reprint"] },
-  ],
-  calling: [
-    { label: "Own {counter}", create: "calls.create", subs: ["direct_tokens.create"] },
-    { label: "{Queue_plural}", edit: "calls.manage", subs: ["calls.out_of_order", "transfers.create", "returning.create"] },
-  ],
-  stops: [
-    { label: "{Counter_type.touchpoint_plural}", create: "touches.create" },
-    { label: "{Counter_type.pipeline} jobs", create: "orders.create", edit: "orders.advance", subs: ["orders.otc_token"] },
-  ],
-  control: [
-    { label: "{Tag_plural}, limits and corrections", subs: ["tags.assign", "tags.manage", "caps.override", "events.correct"] },
-  ],
-  register: [
-    { label: "{Person} details", view: "contacts.view", edit: "contacts.manage", subs: ["contacts.phone_full"] },
-  ],
-  setup: [
-    { label: "{Location_plural}", view: "locations.view", edit: "locations.manage", subs: ["settings.location_regional.manage"] },
-    { label: "{Hall_plural}", edit: "halls.manage" },
-    { label: "{Counter_plural}", edit: "counters.manage" },
-    { label: "{Queue_plural}", edit: "queues.manage" },
-    { label: "{Provider_plural}", edit: "providers.manage" },
-    { label: "{Shift_plural}", view: "shifts.view", edit: "shifts.manage" },
-    { label: "{Counter_type.pipeline_plural}", edit: "pipelines.manage" },
-    { label: "{Counter_type.display_plural}", edit: "displays.manage" },
-    { label: "{Booking} links", edit: "booking_links.manage" },
-    { label: "SMS and WhatsApp", edit: "messaging.manage" },
-    { label: "Message and print templates", edit: "templates.manage" },
-  ],
-  access: [
-    { label: "{User_plural}", view: "users.view", create: "users.create", edit: "users.edit", delete: "users.deactivate", subs: ["users.landing_page"] },
-    { label: "Roles", view: "roles.view", edit: "roles.manage" },
-  ],
-  settings: [
-    { label: "Settings", view: "settings.view", edit: "settings.manage" },
-    { label: "Words", edit: "labels.manage" },
-  ],
-  monitoring: [
+export interface MatrixCard {
+  id: string;
+  /** Day-to-day cards take title, summary and icon from this permission group. */
+  groupId?: string;
+  title?: string;
+  icon?: GroupIcon | ScreenIcon;
+  rows: readonly MatrixRow[];
+}
+
+/** Daily work, in the order a visit runs. */
+export const DAY_CARDS: readonly MatrixCard[] = [
+  { id: "bookings", groupId: "bookings", rows: [
+    { label: "{Booking_plural}", view: "bookings.view", manage: "bookings.create", delete: "bookings.cancel", other: ["bookings.edit", "bookings.no_mobile"] },
+  ] },
+  { id: "arrival", groupId: "arrival", rows: [
+    { label: "{Visit_plural}", view: "visits.view", manage: "visits.create", other: ["visits.walk_in", "visits.checkout", "visits.reprint"] },
+  ] },
+  { id: "calling", groupId: "calling", rows: [
+    { label: "Own {counter}", manage: "calls.create", other: ["direct_tokens.create"] },
+    { label: "{Queue_plural}", manage: "calls.manage", other: ["calls.out_of_order", "transfers.create", "returning.create"] },
+  ] },
+  { id: "stops", groupId: "stops", rows: [
+    { label: "{Counter_type.touchpoint_plural}", manage: "touches.create" },
+    { label: "{Counter_type.pipeline} jobs", manage: "orders.create", other: ["orders.advance", "orders.otc_token"] },
+  ] },
+  { id: "register", groupId: "register", rows: [
+    { label: "{Person} details", view: "contacts.view", manage: "contacts.manage", other: ["contacts.phone_full"] },
+  ] },
+  { id: "shifts", title: "{Shift_plural}", icon: "calendar-clock", rows: [
+    { label: "{Shift_plural} board", view: "shifts.view", manage: "shifts.manage" },
+  ] },
+  { id: "monitoring", groupId: "monitoring", rows: [
     { label: "Live view", view: "live.view" },
-    { label: "Today", view: "reports.view", subs: ["reports.compare_locations"] },
+    { label: "Today", view: "reports.view", other: ["reports.compare_locations"] },
     { label: "Own statistics", view: "reports.own_stats" },
-  ],
-  oversight: [
-    { label: "Audit log", view: "audit.view", export: "audit.export" },
-    { label: "Data requests", edit: "privacy.manage" },
-  ],
-};
+  ] },
+];
 
-/**
- * Groups shown as "Other switches" cards after the module grid (v4.1 §6.3): permissions that
- * are not a module and follow the role alone (D-0138).
- */
-export const SWITCH_GROUPS: ReadonlySet<string> = new Set(["control"]);
+/** One card per Settings menu group, rows = its screens (v6 §8.6). */
+export const SETTINGS_CARDS: readonly MatrixCard[] = SCREEN_GROUPS.map((g) => ({
+  id: `settings-${g.id}`,
+  title: g.name,
+  icon: g.icon,
+  rows: SETTINGS_SCREENS.filter((s) => s.group === g.id).map((s) => ({
+    label: s.name,
+    view: screenKey(s, "view"),
+    manage: s.actions.includes("manage") ? screenKey(s, "manage") : undefined,
+    delete: s.actions.includes("delete") ? screenKey(s, "delete") : undefined,
+    other: s.extras,
+  })),
+})).filter((c) => c.rows.length);
 
-/** The group whose report keys are shown in the separate Reports section. */
-export const REPORTS_GROUP = "monitoring";
+/** The same Settings groups under their menu heading, for the editor's sub-headings. */
+export const SETTINGS_CARD_HEAD: Readonly<Record<string, string>> = Object.fromEntries(SCREEN_GROUPS.map((g) => [`settings-${g.id}`, g.head]));
 
-/** Every key a row holds, in column order then extras. */
+/** Switches that are not a module and follow the role alone (D-0138). */
+export const SWITCH_GROUP = "control";
+export const SWITCH_KEYS: readonly string[] = ["tags.assign", "caps.override", "events.correct"];
+
+/** Every key a row holds, in column order then Other. */
 export const rowKeys = (r: MatrixRow): string[] =>
-  [...MATRIX_ACTIONS.map((a) => r[a]), ...(r.subs ?? []), ...(r.limits ?? [])].filter((k): k is string => !!k);
-
-/** What Full access ticks: every column and every access sub-permission, never a limit. */
-export const fullKeys = (r: MatrixRow): string[] =>
-  [...MATRIX_ACTIONS.map((a) => r[a]), ...(r.subs ?? [])].filter((k): k is string => !!k);
-
-/** Keys in a View column: what "View only" turns on for a module. */
-export const VIEW_KEYS: ReadonlySet<string> = new Set(
-  Object.values(PERMISSION_MATRIX).flatMap((rows) => rows.map((r) => r.view).filter((k): k is string => !!k)),
-);
+  [r.view, r.manage, r.delete, ...(r.other ?? [])].filter((k): k is string => !!k);

@@ -1,21 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { PERMISSION_KEYS } from "./catalogue";
 import { PERMISSION_GROUPS } from "./groups";
-import { PERMISSION_MATRIX, REPORTS_GROUP, rowKeys } from "./matrix";
+import { DAY_CARDS, SETTINGS_CARDS, SWITCH_GROUP, SWITCH_KEYS, rowKeys } from "./matrix";
+import { SETTINGS_SCREENS } from "../settings/screens";
 import { REPORT_GROUPS, REPORT_ORDER, REPORT_PERMISSION_KEYS } from "./reports";
 import { REPORTS } from "../reports/catalogue";
 
-describe("permission matrix (D-0140)", () => {
-  it("holds every catalogue key exactly once, in the group it belongs to", () => {
-    const seen: string[] = [];
-    for (const g of PERMISSION_GROUPS) {
-      const keys = [...(PERMISSION_MATRIX[g.id] ?? []).flatMap(rowKeys), ...(g.id === REPORTS_GROUP ? REPORT_PERMISSION_KEYS : [])];
-      expect([...keys].sort()).toEqual([...g.keys].sort());
-      seen.push(...keys);
-    }
+describe("Role Master grid (D-0140, D-0161)", () => {
+  it("holds every catalogue key exactly once", () => {
+    const seen = [...DAY_CARDS, ...SETTINGS_CARDS].flatMap((c) => c.rows.flatMap(rowKeys));
+    seen.push(...SWITCH_KEYS, ...REPORT_PERMISSION_KEYS);
     expect(seen.length).toBe(new Set(seen).size);
     expect(new Set(seen)).toEqual(new Set(PERMISSION_KEYS));
-    expect(Object.keys(PERMISSION_MATRIX).sort()).toEqual(PERMISSION_GROUPS.map((g) => g.id).sort());
+  });
+
+  it("day-to-day cards name real permission groups", () => {
+    for (const c of DAY_CARDS) if (c.groupId) expect(PERMISSION_GROUPS.map((g) => g.id)).toContain(c.groupId);
+    expect(PERMISSION_GROUPS.find((g) => g.id === SWITCH_GROUP)!.keys).toEqual(expect.arrayContaining([...SWITCH_KEYS]));
+  });
+
+  it("gives every settings screen one row with its View key", () => {
+    expect(SETTINGS_CARDS.flatMap((c) => c.rows.map((r) => r.view))).toEqual(SETTINGS_SCREENS.map((s) => `${s.prefix}.view`));
   });
 
   it("puts every report in exactly one report group, with a view and an export key", () => {

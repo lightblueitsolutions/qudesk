@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Copy, GitCompareArrows, Globe, Lock, MapPin, Plus, Sparkles } from "lucide-react";
+import { Copy, GitCompareArrows, Globe, Lock, MapPin, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText, type T } from "@/lib/labels/format";
 import { PERMISSIONS } from "@/lib/permissions/catalogue";
@@ -24,7 +24,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  */
 export async function RolesSection({ ctx, view }: {
   ctx: ShellContext;
-  view: { role?: string; template?: string; from?: string; compare: string[]; diff: boolean };
+  view: { role?: string; template?: string; from?: string; compare: string[]; diff: boolean; remove?: boolean };
 }) {
   const t = createT(ctx.labels);
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
@@ -61,7 +61,7 @@ export async function RolesSection({ ctx, view }: {
       >
         <RoleEditor
           role={role} groups={editorGroups(t, ctx)} reportGroups={editorReportGroups(t)} labels={ctx.labels}
-          canEdit={can("roles.manage")} canAllScope={allScope}
+          canEdit={can("roles.manage")} canDelete={can("roles.delete")} askDelete={!!existing && !!view.remove} canAllScope={allScope}
           people={existing ? people.get(existing.id) ?? [] : []} basedOn={basedOn}
         />
       </SettingsPage>
@@ -72,7 +72,7 @@ export async function RolesSection({ ctx, view }: {
 
   return (
     <SettingsPage
-      title="Roles"
+      title="Role Master"
       description={t("What each kind of {user} may see and do, and where. Every {user} holds one role; their {location_plural} and {counter_plural} are set on their profile in {User_plural}.")}
       scope="Every change is audited"
       actions={can("roles.manage") ? <Link href="/settings/roles?role=new" className="qd-btn qd-btn--primary"><Plus size={16} aria-hidden /> New role</Link> : null}
@@ -85,44 +85,46 @@ export async function RolesSection({ ctx, view }: {
           description="Tick two to four roles to see them side by side."
           actions={<button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm"><GitCompareArrows size={16} aria-hidden /> Compare</button>}
         >
-          <Table head={["", "Role", "Modules and where", t("{User_plural}"), ""]}>
+          <Table head={["", "Role", "Permissions", t("Active {user_plural}"), ""]}>
             {roles.map((r) => {
-              const sens = keysOf(r).filter((k) => SENSITIVE.has(k)).length;
+              const keys = keysOf(r);
+              const sens = keys.filter((k) => SENSITIVE.has(k)).length;
               const scope: LocationScope = r.tier === 1 ? "all" : r.location_scope;
+              const count = people.get(r.id)?.length ?? 0;
+              const label = name(r.name);
               return (
                 <tr key={r.id}>
-                  <Td><input type="checkbox" name="compare" value={r.id} className="qd-check size-4.5" aria-label={`Compare ${name(r.name)}`} /></Td>
+                  <Td><input type="checkbox" name="compare" value={r.id} className="qd-tick" aria-label={`Compare ${label}`} /></Td>
                   <Td className="min-w-56">
                     <Primary sub={r.description ? name(r.description) : undefined}>
-                      <span className="inline-flex items-center gap-2">
-                        <Link href={`/settings/roles?role=${r.id}`} className="hover:underline">{name(r.name)}</Link>
-                        {r.tier === 1 ? <Badge tone="info"><Lock size={11} aria-hidden className="mr-1" />Everything</Badge> : r.template_key ? null : <Badge>Custom</Badge>}
+                      <span className="inline-flex flex-wrap items-center gap-2">
+                        <Link href={`/settings/roles?role=${r.id}`} className="hover:underline">{label}</Link>
+                        {r.tier === 1 ? <Badge tone="info"><Lock size={11} aria-hidden className="mr-1" />Everything</Badge> : r.template_key ? <Badge tone="info">Template</Badge> : <Badge>Custom</Badge>}
                       </span>
                     </Primary>
                   </Td>
                   <Td>
-                    {(() => {
-                      const mods = summarise(keysOf(r)).filter((g) => g.held);
-                      return (
-                        <span className="flex max-w-md flex-wrap gap-1">
-                          {mods.slice(0, 4).map((g) => (
-                            <span key={g.group} className={`inline-flex h-5 items-center rounded-full px-2 text-caption ${g.held === g.total ? "bg-brand-subtle font-semibold text-brand-text" : "bg-sunken text-ink-2"}`}>{t(g.title)}</span>
-                          ))}
-                          {mods.length > 4 ? <span className="inline-flex h-5 items-center px-1 text-caption text-ink-3">and {mods.length - 4} more</span> : null}
-                          {!mods.length ? <span className="text-caption text-ink-4">Nothing yet</span> : null}
-                        </span>
-                      );
-                    })()}
-                    <span className="mt-1 flex items-center gap-1 text-caption text-ink-3">
-                      {scope === "all" ? <Globe size={11} aria-hidden /> : <MapPin size={11} aria-hidden />}
-                      {scope === "all" ? t("Every {location}") : t("Own {location_plural}")}
-                      {sens ? <span className="text-warn">· {sens} sensitive</span> : null}
+                    <span className="flex flex-col gap-0.5">
+                      <span className="figures font-semibold text-ink">{keys.length} <span className="font-normal text-ink-3">of {ALL_KEYS.length}</span></span>
+                      <span className="flex items-center gap-1 text-caption text-ink-3">
+                        {scope === "all" ? <Globe size={11} aria-hidden /> : <MapPin size={11} aria-hidden />}
+                        {scope === "all" ? t("Every {location}") : t("Own {location_plural}")}
+                        {sens ? <span className="text-warn">· {sens} sensitive</span> : null}
+                      </span>
                     </span>
                   </Td>
-                  <Td mono>{people.get(r.id)?.length ?? 0}</Td>
+                  <Td mono>{count}</Td>
                   <Td><RowActions>
-                    {can("roles.manage") ? <Link href={`/settings/roles?role=new&from=${r.id}`} className="qd-btn qd-btn--ghost qd-btn--sm" title="Duplicate" aria-label={`Duplicate ${name(r.name)}`}><Copy size={14} aria-hidden /></Link> : null}
-                    <Link href={`/settings/roles?role=${r.id}`} className="qd-btn qd-btn--ghost qd-btn--sm">{can("roles.manage") && r.tier !== 1 ? "Edit" : "View"}</Link>
+                    {can("roles.manage") ? <Link href={`/settings/roles?role=new&from=${r.id}`} className="qd-btn qd-btn--ghost qd-btn--sm" style={{ padding: 0, width: 32 }} title="Copy" aria-label={`Copy ${label}`}><Copy size={15} aria-hidden /></Link> : null}
+                    <Link href={`/settings/roles?role=${r.id}`} className="qd-btn qd-btn--ghost qd-btn--sm" style={{ padding: 0, width: 32 }}
+                      title={can("roles.manage") && r.tier !== 1 ? "Edit" : "View"} aria-label={`${can("roles.manage") && r.tier !== 1 ? "Edit" : "View"} ${label}`}><Pencil size={15} aria-hidden /></Link>
+                    {can("roles.delete") && r.tier !== 1 ? (
+                      count ? (
+                        <span className="qd-btn qd-btn--ghost qd-btn--sm cursor-not-allowed opacity-40" style={{ padding: 0, width: 32 }} title={t("Move its {user_plural} to another role first")} aria-label={`${label}: ${t("move its {user_plural} to another role first")}`}><Trash2 size={15} aria-hidden /></span>
+                      ) : (
+                        <Link href={`/settings/roles?role=${r.id}&remove=1`} className="qd-btn qd-btn--ghost qd-btn--sm text-bad" style={{ padding: 0, width: 32 }} title="Mark inactive" aria-label={`Mark ${label} inactive`}><Trash2 size={15} aria-hidden /></Link>
+                      )
+                    ) : null}
                   </RowActions></Td>
                 </tr>
               );
@@ -130,7 +132,7 @@ export async function RolesSection({ ctx, view }: {
           </Table>
         </SettingsCard>
       </form>
-      {can("roles.manage") ? <InactiveMasters ctx={ctx} kind="role" card /> : null}
+      {can("roles.view") ? <InactiveMasters ctx={ctx} kind="role" card /> : null}
 
       {can("roles.manage") ? (
         <SettingsCard title="Start from a template" description="Ready-made roles for the usual jobs. Each opens as a new role you can rename and adjust.">

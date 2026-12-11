@@ -4,6 +4,7 @@
  */
 import type { T } from "@/lib/labels/format";
 import { firstReport } from "@/lib/permissions/reports";
+import { visibleScreens } from "@/lib/settings/screens";
 
 export type NavIcon =
   | "globe" | "home" | "layers" | "activity" | "calendar" | "book-user" | "chart-column" | "tv"
@@ -67,9 +68,8 @@ export function buildProductAdminMenu(): NavEntry[] {
   ];
 }
 
-/** True when the user may open Settings rather than only My profile (ux-spec §4.5). */
+/** True when the user may open Settings: they can see at least one settings screen (v6 §8.3). */
 export function canOpenSettings(permissions: ReadonlySet<string>, isSuperAdmin: boolean): boolean {
   if (isSuperAdmin) return true;
-  for (const p of permissions) if (p.endsWith(".manage") || p === "settings.manage") return true;
-  return false;
+  return visibleScreens((k) => permissions.has(k)).length > 0;
 }

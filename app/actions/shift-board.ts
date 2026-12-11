@@ -64,7 +64,6 @@ export async function applyShiftPlanAction(input: unknown): Promise<PlanResult> 
     results.push(r.ok ? { cid: c.cid, ok: true } : { cid: c.cid, ok: false, error: say(r.code) });
   }
   revalidatePath("/shifts");
-  revalidatePath("/settings/shifts");
   const failed = results.filter((r) => !r.ok).length;
   return { ok: failed === 0, results };
 }

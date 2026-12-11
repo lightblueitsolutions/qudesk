@@ -18,7 +18,7 @@ export interface AuditFilters { from?: string; to?: string; action?: string; res
  * {location}, record and action; 100 rows a page; the diff per row. Each search is audited.
  * `about_user` is one {user}'s activity: what they did and what was done to their account.
  */
-export async function AuditSection({ ctx, filters, page }: { ctx: ShellContext; filters: AuditFilters; page: number }) {
+export async function AuditSection({ ctx, filters, page, tabs }: { ctx: ShellContext; filters: AuditFilters; page: number; tabs?: React.ReactNode }) {
   const t = createT(ctx.labels);
   const db = await supabaseServer();
   const [r, { data: people }] = await Promise.all([
@@ -34,9 +34,10 @@ export async function AuditSection({ ctx, filters, page }: { ctx: ShellContext; 
   const qs = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), page: String(p) })}`;
 
   return (
-    <SettingsPage title={about ? `Activity: ${about.full_name}` : "Audit trail"}
+    <SettingsPage title={about ? `Activity: ${about.full_name}` : "Audit Trail"}
       description={t("Every change any {user} made, who made it and when. Entries can never be edited or removed.")}
       scope="Append-only, hash-chained">
+      {tabs}
       <SettingsCard flush>
       <form className="grid grid-cols-2 items-end gap-3 border-b border-line px-4 py-3 tablet:grid-cols-3 desktop:grid-cols-4" role="search">
         <label className="qd-field"><span className="qd-label">From</span><input type="date" name="from" defaultValue={filters.from?.slice(0, 10)} className="qd-input" /></label>

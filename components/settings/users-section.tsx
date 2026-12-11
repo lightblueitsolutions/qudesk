@@ -60,7 +60,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
     roles: sheetRoles, groups, locations: sheetLocs, landing,
     desks: records.counters.filter((c) => c.type !== "display").map((c) => ({ id: c.id, name: c.name, type: c.type, location_id: c.location_id, assignees: c.assignees })),
     halls: records.halls.map((h) => ({ id: h.id, name: h.name ?? t.word("hall"), location_id: h.location_id })), labels: ctx.labels, countryCode: phoneCodeOf(ctx),
-    canEdit: can("users.edit"), canStatus: can("users.deactivate"), canLanding: can("users.landing_page"),
+    canEdit: can("users.manage"), canStatus: can("users.delete"), canLanding: can("users.landing_page"),
     canAllScope: allScope, isSuperAdmin: ctx.user.isSuperAdmin,
   };
   const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.clock.timeZone }).format(new Date(iso)) : "Never");
@@ -85,7 +85,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
       scope={loc ? `${loc.name} · every change is audited` : "Every change is audited"}
       actions={
         <>
-          {can("users.create") ? <UserSheet {...common} user={null} title={t("Add {user}")} triggerLabel={t("Add {user}")} triggerClass="qd-btn qd-btn--primary" /> : null}
+          {can("users.manage") ? <UserSheet {...common} user={null} title={t("Add {user}")} triggerLabel={t("Add {user}")} triggerClass="qd-btn qd-btn--primary" /> : null}
         </>
       }
     >
@@ -155,7 +155,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
                     {...common}
                     user={{ ...u, location_ids: userLocs.get(u.id) ?? [], exclusions: exclByUser.get(u.id) ?? {}, hall_ids: hallsByUser.get(u.id) ?? [] }}
                     title={u.full_name}
-                    triggerLabel={can("users.edit") ? "Edit" : "View"}
+                    triggerLabel={can("users.manage") ? "Edit" : "View"}
                     triggerClass="qd-btn qd-btn--ghost qd-btn--sm"
                   />
                   {can("audit.view") ? <Link href={`/settings/audit?about_user=${u.id}`} className="qd-btn qd-btn--ghost qd-btn--sm" data-testid="user-activity">Activity</Link> : null}

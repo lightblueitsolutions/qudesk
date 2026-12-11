@@ -9,6 +9,7 @@
  */
 import { PERMISSIONS, PERMISSION_KEYS } from "./catalogue";
 import { ALL_REPORTS_KEY, REPORT_PERMISSION_KEYS, REPORT_ORDER, reportKey } from "./reports";
+import { SETTINGS_SCREENS, screenKey } from "../settings/screens";
 
 export type GroupIcon =
   | "calendar" | "door-open" | "megaphone" | "route" | "shield-alert" | "book-user"
@@ -46,7 +47,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
   {
     id: "control", title: "{Tag_plural}, limits and corrections", icon: "shield-alert",
     summary: "Exceptions to the normal flow. Every use is recorded and shows in the data discipline report.",
-    keys: ["tags.assign", "tags.manage", "caps.override", "events.correct"],
+    keys: ["tags.assign", "tags.view", "tags.manage", "tags.delete", "caps.override", "events.correct"],
   },
   {
     id: "register", title: "{Person} details", icon: "book-user",
@@ -57,20 +58,28 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
     id: "setup", title: "{Location} setup", icon: "building",
     summary: "How each {location} is built: {hall_plural}, {counter_plural}, {provider_plural}, {shift_plural} and {counter_type.display_plural}.",
     keys: [
-      "locations.view", "locations.manage", "settings.location_regional.manage", "halls.manage", "counters.manage", "queues.manage",
-      "providers.manage", "shifts.view", "shifts.manage", "pipelines.manage", "displays.manage", "booking_links.manage",
-      "messaging.manage", "templates.manage",
+      "locations.view", "locations.manage", "settings.location_regional.manage",
+      "halls.view", "halls.manage", "halls.delete", "counters.view", "counters.manage", "counters.delete", "queues.manage",
+      "providers.view", "providers.manage", "providers.delete", "shifts.view", "shifts.manage",
+      "pipelines.view", "pipelines.manage", "pipelines.delete", "displays.view", "displays.manage", "displays.delete",
+      "booking_links.view", "booking_links.manage", "booking_links.delete", "holidays.view", "holidays.manage", "holidays.delete",
+      "shift_patterns.view", "shift_patterns.manage", "shift_patterns.delete",
+      "messaging.view", "messaging.manage", "templates.view", "templates.manage",
     ],
   },
   {
     id: "access", title: "{User_plural} and roles", icon: "users",
     summary: "Who signs in, what they may do and where they start.",
-    keys: ["users.view", "users.create", "users.edit", "users.deactivate", "users.landing_page", "roles.view", "roles.manage"],
+    keys: ["users.view", "users.manage", "users.delete", "users.landing_page", "roles.view", "roles.manage", "roles.delete"],
   },
   {
     id: "settings", title: "Settings and words", icon: "sliders",
-    summary: "Behaviour switches and the words your {organisation} uses.",
-    keys: ["settings.view", "settings.manage", "labels.manage"],
+    summary: "The {organisation} profile, subscription, words and every Rule Settings screen.",
+    keys: [
+      "organisation.view", "organisation.manage", "subscription.view", "terminology.view", "terminology.manage",
+      "general_rules.view", "general_rules.manage", "retention.view", "retention.manage", "queue_rules.view", "queue_rules.manage",
+      "prompt_rules.view", "prompt_rules.manage", "checkout_rules.view", "checkout_rules.manage", "booking_rules.view", "booking_rules.manage",
+    ],
   },
   {
     id: "monitoring", title: "Live view and reports", icon: "chart-column",
@@ -92,7 +101,14 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
 export const ROLE_ONLY_GROUP = "control";
 
 /** A longer explanation shown under each permission. */
+const screenHelp = (name: string, a: string, list: boolean) =>
+  a === "view" ? `Open ${name} in Settings.`
+    : a === "delete" ? `Mark records on ${name} inactive. Nothing is erased.`
+      : list ? `Add and change records on ${name}.` : `Change ${name}.`;
+
 export const PERMISSION_HELP: Readonly<Record<string, string>> = {
+  // Defaults for every Settings screen key (v6 §8.5); the lines below override them.
+  ...Object.fromEntries(SETTINGS_SCREENS.flatMap((sc) => sc.actions.map((a) => [screenKey(sc, a), screenHelp(sc.name, a, sc.actions.includes("delete"))]))),
   "bookings.view": "Open the {booking_plural} screen and see who is booked for each {shift}.",
   "bookings.create": "Book a {token} for a future time or for later today.",
   "bookings.edit": "Move a {booking} to another time, {shift} or {provider}.",
@@ -127,23 +143,25 @@ export const PERMISSION_HELP: Readonly<Record<string, string>> = {
   "counters.manage": "Add and change {counter_plural}, and open any {counter}'s workspace.",
   "queues.manage": "Set up {queue_plural}.",
   "providers.manage": "Add {provider_plural} and their {service_plural}.",
-  "shifts.view": "See the {shift} plan.",
-  "shifts.manage": "Plan {shift_plural}, their limits and weekly patterns.",
+  "shifts.view": "See the {shift} plan on the {shift_plural} board.",
+  "shifts.manage": "Plan {shift_plural} and their limits on the {shift_plural} board.",
   "pipelines.manage": "Set up {counter_type.pipeline_plural} and their stages.",
   "displays.manage": "Pair TVs, choose their layout and voice, and preview them.",
-  "booking_links.manage": "Create public {booking} links and their codes.",
-  "messaging.manage": "Connect SMS and WhatsApp accounts. These cost money per message.",
+  "booking_links.manage": "Create public {booking} links and switch the one-time code on or off.",
+  "messaging.manage": "Connect SMS and WhatsApp accounts and change automatic messages. These cost money per message.",
   "templates.manage": "Change the wording of messages and printed slips.",
+  "holidays.manage": "Add days a {location} is closed.",
+  "shift_patterns.manage": "Create and change weekly {shift} patterns.",
   "users.view": "See the list of {user_plural}, their roles and {location_plural}.",
-  "users.create": "Add new {user_plural}. They can only be given roles that hold no more than the person adding them.",
-  "users.edit": "Change a {user}'s details, role, {location_plural} and {counter_plural}.",
-  "users.deactivate": "Suspend or deactivate a {user}. Their sessions end at once.",
+  "users.manage": "Add {user_plural} and change their details, role, {location_plural} and {counter_plural}. They can only be given roles that hold no more than the person adding them.",
+  "users.delete": "Suspend a {user} or mark them inactive. Their sessions end at once.",
   "users.landing_page": "Choose the page a {user} opens after signing in.",
   "roles.view": "See roles and what each one allows.",
-  "roles.manage": "Create, change and delete roles. Nobody can give a role more than they hold themselves.",
-  "settings.view": "See the {location}'s settings.",
-  "settings.manage": "Change the {location}'s settings.",
-  "labels.manage": "Rename the words everyone sees, such as {token} or {counter}.",
+  "roles.manage": "Create and change roles. Nobody can give a role more than they hold themselves.",
+  "roles.delete": "Mark roles inactive.",
+  "organisation.manage": "Change the {organisation}'s name, logo, colour, support contact and regional defaults.",
+  "subscription.view": "See the plan and this month's usage. Plans change only in the platform console.",
+  "terminology.manage": "Rename the words everyone sees, such as {token} or {counter}.",
   "live.view": "Watch every {queue} and {hall} as it happens.",
   "reports.view": "Open Today, the day so far at their {location}.",
   "reports.own_stats": "See their own numbers on their {counter} screen.",
@@ -161,7 +179,7 @@ export const PERMISSION_HELP: Readonly<Record<string, string>> = {
 /** Permissions the owner watches: they bend the normal flow, reveal personal data or control access. */
 export const SENSITIVE: ReadonlySet<string> = new Set([
   "bookings.no_mobile", "calls.out_of_order", "caps.override", "events.correct", "contacts.phone_full", "contacts.manage",
-  "messaging.manage", "users.create", "users.deactivate", "roles.manage", "audit.export", "privacy.manage",
+  "messaging.manage", "users.manage", "users.delete", "roles.manage", "audit.export", "privacy.manage", "organisation.manage",
   ...REPORT_ORDER.map((id) => reportKey(id, "export")),
 ]);
 
@@ -177,15 +195,12 @@ export const PERMISSION_NEEDS: Readonly<Record<string, readonly string[]>> = {
   "visits.reprint": ["visits.view"],
   "contacts.phone_full": ["contacts.view"],
   "contacts.manage": ["contacts.view"],
-  "locations.manage": ["locations.view"],
   "settings.location_regional.manage": ["locations.view"],
   "shifts.manage": ["shifts.view"],
-  "users.create": ["users.view"],
-  "users.edit": ["users.view"],
-  "users.deactivate": ["users.view"],
   "users.landing_page": ["users.view"],
-  "roles.manage": ["roles.view"],
-  "settings.manage": ["settings.view"],
+  "queues.manage": ["counters.view"],
+  // Every Settings screen: Create & edit and Delete need View (v6 §8.6).
+  ...Object.fromEntries(SETTINGS_SCREENS.flatMap((sc) => sc.actions.filter((a) => a !== "view").map((a) => [screenKey(sc, a), [screenKey(sc, "view")]]))),
   "reports.compare_locations": ["reports.view"],
   "audit.export": ["audit.view"],
   ...Object.fromEntries(REPORT_ORDER.map((id) => [reportKey(id, "export"), [reportKey(id, "view")]])),

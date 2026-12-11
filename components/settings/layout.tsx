@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 
 /**
@@ -117,5 +118,19 @@ export function EmptyNote({ children, action }: { children: ReactNode; action?: 
       <p className="text-table text-ink-3">{children}</p>
       {action}
     </div>
+  );
+}
+
+/** A row of tabs inside one settings screen; each tab is a link so it survives a reload. */
+export function SectionTabs({ tabs, active, label }: { tabs: { id: string; label: ReactNode; href: string }[]; active: string; label: string }) {
+  return (
+    <nav aria-label={label} className="-mt-1 flex gap-1 overflow-x-auto border-b border-line">
+      {tabs.map((x) => (
+        <Link key={x.id} href={x.href} aria-current={active === x.id ? "page" : undefined}
+          className={`-mb-px shrink-0 border-b-2 px-4 py-2 text-table ${active === x.id ? "border-brand font-semibold text-brand-text" : "border-transparent text-ink-2 hover:text-ink"}`}>
+          {x.label}
+        </Link>
+      ))}
+    </nav>
   );
 }

@@ -1,19 +1,20 @@
 import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { PROVIDER_FIELDS, testProviderAllowed, type ProviderKey } from "@/lib/messaging/adapter";
-import { MESSAGE_KINDS, PROVIDED_MESSAGES, templateFields, type MessageKind } from "@/lib/messaging/templates";
-import { listConnections, listMessageTemplates, outboxLog } from "@/lib/server/messaging-queries";
+import { MESSAGE_KINDS, type MessageKind } from "@/lib/messaging/templates";
+import { listConnections } from "@/lib/server/messaging-queries";
 import { storedSettings } from "@/lib/server/queries";
 import { SETTINGS } from "@/lib/settings/registry";
-import { Badge, Table, Td } from "@/components/ui/panel";
+import { Badge } from "@/components/ui/panel";
 import { OptionalCard, SettingsCard, SettingsPage } from "./layout";
-import { ChannelsForm, ChecklistForm, ConnectionForm, TemplateForm } from "./messaging-forms";
+import { ChannelsForm, ChecklistForm, ConnectionForm } from "./messaging-forms";
 import { SettingRow } from "./setting-row";
 
 /**
- * Settings, Messaging (03 §14, ux-spec §10.15): connections with a test send and the
- * DLT / Meta checklist, the channel for each automatic message, the automatic-message
- * switches, templates per visitor language with template IDs, and the delivery log.
+ * Settings, Messaging (03 §14, ux-spec §10.15; a Rule Settings screen under v6 §8, D-0156):
+ * connections with a test send and the DLT / Meta checklist, the channel for each automatic
+ * message and the automatic-message switches. Message texts and the delivery log are on
+ * Template Master (templates-section.tsx).
  */
 
 const FIELD_LABELS: Record<string, string> = {
@@ -47,16 +48,13 @@ export function kindLabels(t: ReturnType<typeof createT>): Record<MessageKind, s
 }
 
 const tone = (s: string) => (s === "active" ? "ok" : s === "failed" ? "bad" : "warn") as "ok" | "bad" | "warn";
-const when = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—");
 
 export async function MessagingSection({ ctx }: { ctx: ShellContext }) {
   const t = createT(ctx.labels);
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
   const manage = can("messaging.manage");
-  const [connections, templates, log, stored] = await Promise.all([
+  const [connections, stored] = await Promise.all([
     manage ? listConnections() : Promise.resolve([]),
-    listMessageTemplates(),
-    manage ? outboxLog(100) : Promise.resolve([]),
     storedSettings(),
   ]);
   const conn = (ch: "sms" | "whatsapp") => connections.find((c) => c.channel === ch);
@@ -135,53 +133,6 @@ export async function MessagingSection({ ctx }: { ctx: ShellContext }) {
         {setting("booking_links.require_code", "organisation", null)}
       </SettingsCard>
 
-      <OptionalCard title="Message texts" badge="Advanced" description={t("One per message and {person} language. Leave a text empty to use the provided one.")} flush>
-        {MESSAGE_KINDS.map((k) => (
-          <div key={k} className="grid grid-cols-1 gap-3 border-b border-line px-4 py-4 last:border-0 desktop:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)]">
-            <p className="text-table font-semibold">{kinds[k]}</p>
-            {(["en", "ml"] as const).map((lang) => {
-              const row = templates.find((x) => x.kind === k && x.language === lang);
-              const settingKey = lang === "en" ? (k === "booking_confirmation" ? "messages.booking_reference_template" : k === "token_issued" ? "messages.token_template" : null) : null;
-              const fromSetting = settingKey ? stored1(settingKey, "organisation", null)?.value : null;
-              const body = settingKey ? (typeof fromSetting === "string" && fromSetting !== "provided" ? fromSetting : "") : row?.body ?? "";
-              const provided = formatText(PROVIDED_MESSAGES[k][lang].replace(/\{\{/g, "[").replace(/\}\}/g, "]"), ctx.labels);
-              return (
-                <div key={lang} className="flex min-w-0 flex-col gap-1">
-                  <span className="text-caption font-semibold text-ink-3">{lang === "en" ? "English" : "മലയാളം"}</span>
-                  <TemplateForm kind={k} language={lang} body={body} provided={provided} templateId={row?.provider_template_id ?? ""}
-                    fields={templateFields(body || PROVIDED_MESSAGES[k][lang]).join(", ")} canEdit={can("templates.manage")} />
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </OptionalCard>
-
-      {manage ? (
-        <OptionalCard title="Delivery log" badge={`${log.length} recent`} description="The last 100 automatic messages. Numbers and names are never shown here." flush>
-          <Table head={["Queued", "Message", "Status", "Tries", "Sent"]} empty={log.length ? undefined : "Nothing sent yet."}>
-            {log.map((r) => (
-              <tr key={r.id}>
-                <Td mono>{when(r.created_at)}</Td>
-                <Td>
-                  <span className="flex flex-col">
-                    <span className="font-semibold text-ink">{kinds[r.kind as MessageKind] ?? r.kind}</span>
-                    <span className="text-caption text-ink-3">{r.channel === "sms" ? "SMS" : "WhatsApp"}{r.location_name ? ` · ${r.location_name}` : ""}</span>
-                  </span>
-                </Td>
-                <Td>
-                  <span className="flex flex-col items-start gap-0.5">
-                    <Badge tone={r.status === "sent" ? "ok" : r.status === "failed" || r.status === "dropped" ? "bad" : "neutral"}>{r.status}</Badge>
-                    {r.error ? <span className="text-caption text-ink-3">{r.error}</span> : null}
-                  </span>
-                </Td>
-                <Td mono>{r.attempts}</Td>
-                <Td mono>{when(r.sent_at)}</Td>
-              </tr>
-            ))}
-          </Table>
-        </OptionalCard>
-      ) : null}
     </SettingsPage>
   );
 }

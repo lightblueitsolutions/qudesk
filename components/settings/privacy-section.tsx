@@ -14,16 +14,17 @@ const RESULT: Record<string, string> = {
   file_given: "File given", corrected: "Corrected", removed: "Removed", no_record: "No record for this mobile", open_visit: "Refused: open {visit}",
 };
 
-/** Settings, Privacy (07 §5): the data requests log with a 30-day due date per request. */
-export async function PrivacySection({ ctx, page }: { ctx: ShellContext; page: number }) {
+/** Audit Trail, Privacy requests tab (07 §5; v6 §8, D-0156): the data requests log with a 30-day due date per request. */
+export async function PrivacySection({ ctx, page, tabs }: { ctx: ShellContext; page: number; tabs?: React.ReactNode }) {
   const t = createT(ctx.labels);
   const r = await rpc<{ rows: RequestRow[]; open: number }>("data_requests_list", { p_page: page - 1 });
   const rows = r.ok ? r.data.rows.slice(0, 50) : [];
   const more = r.ok && r.data.rows.length > 50;
   return (
-    <SettingsPage title="Privacy"
+    <SettingsPage title="Audit Trail"
       description={t("When a {person} asks to see, correct or remove what you hold about them, log it here. Each request is due within 30 days.")}
       scope="Every step is audited">
+      {tabs}
       <SettingsCard title="Log a new request" description="Search is by mobile number">
         <OpenRequestForm countryCode={phoneCodeOf(ctx)} />
         <p className="mt-4 border-t border-line pt-3 text-caption text-ink-3">
@@ -56,8 +57,8 @@ export async function PrivacySection({ ctx, page }: { ctx: ShellContext; page: n
         </div>
         <div className="flex items-center gap-2 border-t border-line px-4 py-3">
           <span className="flex-1 text-caption text-ink-3">Page {page}</span>
-          {page > 1 ? <a className="qd-btn qd-btn--secondary qd-btn--sm" href={`/settings/privacy?page=${page - 1}`}>Previous</a> : null}
-          {more ? <a className="qd-btn qd-btn--secondary qd-btn--sm" href={`/settings/privacy?page=${page + 1}`}>Next</a> : null}
+          {page > 1 ? <a className="qd-btn qd-btn--secondary qd-btn--sm" href={`/settings/audit?tab=privacy&page=${page - 1}`}>Previous</a> : null}
+          {more ? <a className="qd-btn qd-btn--secondary qd-btn--sm" href={`/settings/audit?tab=privacy&page=${page + 1}`}>Next</a> : null}
         </div>
       </SettingsCard>
     </SettingsPage>

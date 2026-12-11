@@ -7,7 +7,7 @@ import { useRef } from "react";
 const dateHref = (view: string, d: string) => `/shifts?view=${view}&date=${d}`; // words-ok: route path, not interface text
 
 /** Jump the Shifts board to any date (D-0133): a native date picker behind a small button. */
-export function DateJump({ view, date }: { view: "week" | "day"; date: string }) {
+export function DateJump({ view, date }: { view: "week" | "day" | "list"; date: string }) {
   const router = useRouter();
   const ref = useRef<HTMLInputElement>(null);
   return (
