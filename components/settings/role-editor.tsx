@@ -4,15 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowLeft, BookUser, Building2, Calendar, ChartColumn, Check, ChevronDown, ChevronRight, DoorOpen, FileChartColumn, Globe, Lock, MapPin,
-  Megaphone, Route, ScrollText, ShieldAlert, SlidersHorizontal, ToggleRight, TriangleAlert, Users, type LucideIcon,
+  ArrowLeft, BookUser, Building2, Calendar, CalendarClock, ChartColumn, Check, ChevronDown, ChevronRight, DoorOpen, FileChartColumn, Globe,
+  Languages, List, Lock, MapPin, Megaphone, MessageSquare, Route, ScrollText, ShieldAlert, ShieldCheck, SlidersHorizontal, ToggleRight,
+  TriangleAlert, Users, type LucideIcon,
 } from "lucide-react";
 import { deleteRoleAction, saveRoleAction, type ActionState } from "@/app/actions/admin";
 import { FormStatus } from "@/components/ui/form-status";
 import { Modal } from "@/components/ui/modal";
 import { createT, type Labels } from "@/lib/labels/format";
 import { withNeeds, withoutDependents, type GroupIcon, type LocationScope } from "@/lib/permissions/groups";
-import { MATRIX_ACTIONS, MATRIX_ACTION_LABEL, PERMISSION_MATRIX, SWITCH_GROUPS } from "@/lib/permissions/matrix";
+import { DAY_CARDS, MATRIX_COLUMNS, SETTINGS_CARDS, SETTINGS_CARD_HEAD, SWITCH_GROUP, SWITCH_KEYS, type MatrixCard } from "@/lib/permissions/matrix";
 import { ALL_REPORTS_KEY, REPORT_COLUMNS, REPORT_COLUMN_LABEL, expandReports } from "@/lib/permissions/reports";
 
 export interface EditorItem { key: string; label: string; help: string; sensitive: boolean; grantable: boolean }
@@ -25,43 +26,51 @@ export interface EditorRole {
   newKeys: string[];
 }
 
-const ICONS: Record<GroupIcon, LucideIcon> = {
+const ICONS: Record<GroupIcon, LucideIcon> & Record<string, LucideIcon | undefined> = {
   calendar: Calendar, "door-open": DoorOpen, megaphone: Megaphone, route: Route, "shield-alert": ShieldAlert, "book-user": BookUser,
   building: Building2, users: Users, sliders: SlidersHorizontal, "chart-column": ChartColumn, "scroll-text": ScrollText,
+  "building-2": Building2, languages: Languages, list: List, "calendar-clock": CalendarClock, "sliders-horizontal": SlidersHorizontal,
+  "message-square": MessageSquare, "shield-check": ShieldCheck,
 };
 
 type Tri = "none" | "some" | "all";
 interface Col { id: string; label: string }
-/** One grid row: a key per column (or none, shown disabled), access sub-permissions and behaviour limits. */
-interface GridRow { id: string; label: string; cells: Partial<Record<string, string>>; subs: string[]; limits: string[] }
+/** One grid row: a key per column (or none, shown disabled) and the further ticks of its Other column. */
+interface GridRow { id: string; label: string; cells: Partial<Record<string, string>>; other: string[] }
 
-const MODULE_COLS: Col[] = MATRIX_ACTIONS.map((a) => ({ id: a, label: MATRIX_ACTION_LABEL[a] }));
+const MODULE_COLS: Col[] = MATRIX_COLUMNS.map((c) => ({ id: c.id, label: c.label }));
 const REPORT_COLS: Col[] = REPORT_COLUMNS.map((c) => ({ id: c, label: REPORT_COLUMN_LABEL[c] }));
 
 const cellKeys = (r: GridRow) => Object.values(r.cells).filter((k): k is string => !!k);
-/** What Full access ticks: every column and access sub-permission, never a behaviour limit. */
-const fullOf = (r: GridRow) => [...cellKeys(r), ...r.subs];
-const allOf = (r: GridRow) => [...fullOf(r), ...r.limits];
+/** What Full access ticks: every column and every tick in Other. */
+const fullOf = (r: GridRow) => [...cellKeys(r), ...r.other];
+const allOf = fullOf;
 const triOf = (keys: string[], on: (k: string) => boolean): Tri => {
   const n = keys.filter(on).length;
   return n === 0 ? "none" : n === keys.length ? "all" : "some";
 };
 
 /**
- * The role editor (v4.1 §6.3, D-0151; earlier D-0109, D-0140). One component creates, edits,
- * copies and shows (read only) a role. New roles take two steps, Details then Access, with
- * Proceed and Cancel pinned to the bottom. Access is a grid per module group: Full access
- * (tri-state), View, Create, Edit, Delete, Approve, Export, then "More permissions". Ticking
- * anything in a row ticks its View; unticking View clears the row. Every group has Select all
- * per column, and the top card does the same across all groups. Switches that are not a
- * module follow as cards, then the Reports section with its all-reports switch.
+ * The role editor (Role Master, v6 §8.6, D-0161; earlier D-0109, D-0140, D-0151). One component
+ * creates, edits, copies and shows (read only) a role. New roles take two steps, Details then
+ * Access, with Proceed and Cancel pinned to the bottom. Access is one card per area: daily
+ * work first, then one card per Settings group, each a grid of Area | Full | View | Create &
+ * edit | Delete | Other, where Other lists the row's further ticks. Ticking anything in a row
+ * ticks its View (shown as a muted tick); unticking View clears the row. Every card has Select
+ * all per column, and the top card does the same across all of them. Switches that follow the
+ * role alone come next, then Reports with its all-reports switch. Every tick box here is a
+ * square tick, not a switch (owner, 2026-12-12).
  */
-export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canAllScope, people, basedOn }: {
+export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDelete, askDelete = false, canAllScope, people, basedOn }: {
   role: EditorRole;
   groups: EditorGroup[];
   reportGroups: EditorReportGroup[];
   labels: Labels;
   canEdit: boolean;
+  /** roles.delete: may mark the role inactive. */
+  canDelete: boolean;
+  /** Open the "mark inactive" question at once (the list's delete icon). */
+  askDelete?: boolean;
   canAllScope: boolean;
   people: string[];
   basedOn: string | null;
@@ -80,11 +89,10 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canAll
   const [name, setName] = useState(role.name);
   const [description, setDescription] = useState(role.description);
   const [step, setStep] = useState<1 | 2>(role.id || !editable ? 2 : 1);
-  const [openRows, setOpenRows] = useState<Set<string>>(new Set());
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [askDiscard, setAskDiscard] = useState(false);
   const [askEmpty, setAskEmpty] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(askDelete && canDelete && !locked && people.length === 0);
   const allowEmpty = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -136,20 +144,33 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canAll
   };
 
   // ------------------------------------------------------------ rows
-  const moduleGroups = groups.filter((g) => !SWITCH_GROUPS.has(g.id));
-  const switchGroups = groups.filter((g) => SWITCH_GROUPS.has(g.id));
-  const rowsOf = (g: EditorGroup): GridRow[] =>
-    (PERMISSION_MATRIX[g.id] ?? []).map((r, i) => ({
-      id: `${g.id}-${i}`, label: t(r.label),
-      cells: Object.fromEntries(MATRIX_ACTIONS.map((a) => [a, r[a]])),
-      subs: [...(r.subs ?? [])], limits: [...(r.limits ?? [])],
+  const groupById = new Map(groups.map((g) => [g.id, g]));
+  const cardOf = (c: MatrixCard, settings: boolean) => {
+    const g = c.groupId ? groupById.get(c.groupId) : undefined;
+    const rows = c.rows.map((r, i): GridRow => ({
+      id: `${c.id}-${i}`, label: settings ? r.label : t(r.label),
+      cells: { view: r.view, manage: r.manage, delete: r.delete }, other: [...(r.other ?? [])],
     })).filter((r) => allOf(r).some((k) => byKey.has(k)));
-  const moduleRows = moduleGroups.map((g) => ({ g, rows: rowsOf(g) }));
-  const everyModuleRow = moduleRows.flatMap((x) => x.rows);
+    const title = g?.title ?? (settings ? (c.title ?? "") : t(c.title ?? ""));
+    return { id: c.id, title, summary: g?.summary, icon: ICONS[g?.icon ?? c.icon ?? "sliders"] ?? SlidersHorizontal, rows };
+  };
+  const dayCards = DAY_CARDS.map((c) => cardOf(c, false)).filter((c) => c.rows.length);
+  const settingsCards = SETTINGS_CARDS.map((c) => cardOf(c, true)).filter((c) => c.rows.length);
+  const everyModuleRow = [...dayCards, ...settingsCards].flatMap((x) => x.rows);
+  const switchGroup = groupById.get(SWITCH_GROUP);
+  const switchItems = SWITCH_KEYS.map((k) => byKey.get(k)).filter((i): i is EditorItem => !!i);
   const reportRows = reportGroups.map((rg) => ({
     rg,
-    rows: rg.reports.map((r): GridRow => ({ id: `report-${r.id}`, label: r.title, cells: { view: `reports.${r.id}.view`, export: `reports.${r.id}.export` }, subs: [], limits: [] })),
+    rows: rg.reports.map((r): GridRow => ({ id: `report-${r.id}`, label: r.title, cells: { view: `reports.${r.id}.view`, export: `reports.${r.id}.export` }, other: [] })),
   }));
+  const card = (x: (typeof dayCards)[number]) => (
+    <GridCard
+      key={x.id} id={x.id} title={x.title} summary={x.summary} icon={x.icon} cols={MODULE_COLS} rows={x.rows}
+      isOpen={!closed.has(x.id)} onToggleOpen={() => setClosed((s) => toggled(s, x.id))}
+      on={on} canTick={canTick} editable={editable} byKey={byKey} fresh={fresh}
+      onTick={tick} onFull={setFull} onColumn={setColumn}
+    />
+  );
 
   // ------------------------------------------------------------ summary and changes
   const counted = allKeys.filter((k) => on(k));
@@ -257,7 +278,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canAll
               />
             </div>
           </fieldset>
-          {role.id && editable ? (
+          {role.id && canDelete && !locked ? (
             <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
               <span className="min-w-0 flex-1 text-small text-ink-3">
                 {people.length ? t("Move its {user_plural} to another role before marking it inactive.") : t("Marking it inactive takes it off the role list; it stays on the history of {user_plural} who had it.")}
@@ -279,22 +300,22 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canAll
           <div className="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_18rem]">
             <div className="flex min-w-0 flex-col gap-3">
               {/* Grid-wide Select all, per column, across every module group. */}
-              <section className="rounded-panel border border-line bg-surface" aria-label="Select all modules">
+              <section className="rounded-panel border border-line bg-surface" aria-label="Select all areas">
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[46rem] border-collapse text-table">
-                    <GridHead cols={MODULE_COLS} first="All modules" />
+                    <GridHead cols={MODULE_COLS} first="Every area" />
                     <tbody>
                       <tr>
                         <th scope="row" className="px-4 py-2 text-left text-caption font-semibold text-ink-3">Select all</th>
                         <td className="px-2 py-2 text-center">
-                          <TriBox state={triOf(everyModuleRow.flatMap(fullOf), on)} disabled={!editable} label="Full access to every module"
+                          <TriBox state={triOf(everyModuleRow.flatMap(fullOf), on)} disabled={!editable} label="Full access to every area"
                             onChange={(v) => setFull(everyModuleRow, v)} />
                         </td>
                         {MODULE_COLS.map((c) => {
                           const keys = everyModuleRow.map((r) => r.cells[c.id]).filter((k): k is string => !!k);
                           return (
                             <td key={c.id} className="px-2 py-2 text-center">
-                              {keys.length ? <TriBox state={triOf(keys, on)} disabled={!editable} label={`${c.label}: every module`} onChange={(v) => setColumn(everyModuleRow, c.id, v)} />
+                              {keys.length ? <TriBox state={triOf(keys, on)} disabled={!editable} label={`${c.label}: every area`} onChange={(v) => setColumn(everyModuleRow, c.id, v)} />
                                 : <TriBox state="none" disabled label={`${c.label}: not used`} onChange={() => {}} />}
                             </td>
                           );
@@ -306,37 +327,39 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canAll
                 </div>
               </section>
 
-              {moduleRows.map(({ g, rows }) => (
-                <GridCard
-                  key={g.id} id={g.id} title={g.title} summary={g.summary} icon={ICONS[g.icon]} cols={MODULE_COLS} rows={rows}
-                  isOpen={!closed.has(g.id)} onToggleOpen={() => setClosed((s) => toggled(s, g.id))}
-                  on={on} canTick={canTick} editable={editable} byKey={byKey} fresh={fresh}
-                  openRows={openRows} onToggleRow={(id) => setOpenRows((s) => toggled(s, id))}
-                  onTick={tick} onFull={setFull} onColumn={setColumn}
-                />
+              <h2 className="mt-2 text-h3 font-semibold text-ink">Daily work</h2>
+              {dayCards.map(card)}
+
+              <h2 className="mt-2 text-h3 font-semibold text-ink">Settings</h2>
+              {settingsCards.map((x, i) => (
+                <div key={x.id} className="flex flex-col gap-2">
+                  {i === 0 || SETTINGS_CARD_HEAD[x.id] !== SETTINGS_CARD_HEAD[settingsCards[i - 1]!.id] ? (
+                    <p className="mt-1 text-caption font-semibold uppercase tracking-wide text-ink-4">
+                      {SETTINGS_CARD_HEAD[x.id] === "master" ? "Master Settings" : SETTINGS_CARD_HEAD[x.id] === "rule" ? "Rule Settings" : "Audit Trail"}
+                    </p>
+                  ) : null}
+                  {card(x)}
+                </div>
               ))}
 
-              {switchGroups.length ? (
-                <h2 className="mt-2 text-h3 font-semibold text-ink">Other switches</h2>
-              ) : null}
-              {switchGroups.map((g) => {
-                const keys = g.items.map((i) => i.key);
-                const Icon = ICONS[g.icon];
-                return (
-                  <section key={g.id} className="rounded-panel border border-line bg-surface" aria-labelledby={`sw-${g.id}`}>
+              {switchGroup && switchItems.length ? (
+                <>
+                  <h2 className="mt-2 text-h3 font-semibold text-ink">Other switches</h2>
+                  <section className="rounded-panel border border-line bg-surface" aria-labelledby="sw-control">
                     <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-                      <TriBox state={triOf(keys, on)} disabled={!editable} label={`All of ${g.title}`} onChange={(v) => (v ? add(keys) : remove(keys))} />
-                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-control bg-brand-subtle text-brand-text"><Icon size={16} aria-hidden /></span>
+                      <TriBox state={triOf(switchItems.map((i) => i.key), on)} disabled={!editable} label={`All of ${switchGroup.title}`}
+                        onChange={(v) => (v ? add(switchItems.map((i) => i.key)) : remove(switchItems.map((i) => i.key)))} />
+                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-control bg-brand-subtle text-brand-text"><ShieldAlert size={16} aria-hidden /></span>
                       <div className="min-w-0 flex-1">
-                        <h3 id={`sw-${g.id}`} className="text-h3 font-semibold text-ink">{g.title}</h3>
-                        <p className="text-caption text-ink-3">{g.summary}</p>
+                        <h3 id="sw-control" className="text-h3 font-semibold text-ink">{switchGroup.title}</h3>
+                        <p className="text-caption text-ink-3">{switchGroup.summary}</p>
                       </div>
                     </header>
                     <ul className="grid grid-cols-1 gap-1 p-2 tablet:grid-cols-2">
-                      {g.items.map((i) => (
+                      {switchItems.map((i) => (
                         <li key={i.key}>
                           <label className={`flex items-start gap-3 rounded-control px-2 py-2 ${canTick(i.key) ? "cursor-pointer hover:bg-hover" : "cursor-not-allowed opacity-70"}`}>
-                            <input type="checkbox" className="qd-check mt-0.5 size-4.5 shrink-0" checked={on(i.key)} disabled={!canTick(i.key)}
+                            <input type="checkbox" className="qd-tick mt-0.5 shrink-0" checked={on(i.key)} disabled={!canTick(i.key)}
                               onChange={(e) => (e.target.checked ? add([i.key]) : remove([i.key]))} />
                             <span className="min-w-0">
                               <span className="flex flex-wrap items-center gap-1.5 text-table font-semibold text-ink">
@@ -350,13 +373,13 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canAll
                       ))}
                     </ul>
                   </section>
-                );
-              })}
+                </>
+              ) : null}
 
               <h2 className="mt-2 flex items-center gap-2 text-h3 font-semibold text-ink"><FileChartColumn size={16} aria-hidden /> Reports</h2>
               <section className="rounded-panel border border-line bg-surface">
                 <label className={`flex items-start gap-3 px-4 py-3 ${canTick(ALL_REPORTS_KEY) ? "cursor-pointer" : "cursor-not-allowed opacity-70"}`}>
-                  <input type="checkbox" className="qd-check mt-0.5 size-4.5 shrink-0" checked={allReports} disabled={!canTick(ALL_REPORTS_KEY)}
+                  <input type="checkbox" className="qd-tick mt-0.5 shrink-0" checked={allReports} disabled={!canTick(ALL_REPORTS_KEY)}
                     onChange={(e) => (e.target.checked ? add([ALL_REPORTS_KEY]) : remove([ALL_REPORTS_KEY]))} />
                   <span className="min-w-0">
                     <span className="flex flex-wrap items-center gap-1.5 text-table font-semibold text-ink">
@@ -376,7 +399,6 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canAll
                   key={rg.id} id={`rg-${rg.id}`} title={rg.title} icon={ChartColumn} cols={REPORT_COLS} rows={rows}
                   isOpen={!closed.has(`rg-${rg.id}`)} onToggleOpen={() => setClosed((s) => toggled(s, `rg-${rg.id}`))}
                   on={on} canTick={(k) => !allReports && canTick(k)} editable={editable && !allReports} byKey={byKey} fresh={fresh}
-                  openRows={openRows} onToggleRow={(id) => setOpenRows((s) => toggled(s, id))}
                   onTick={tick} onFull={setFull} onColumn={setColumn}
                 />
               ))}
@@ -495,23 +517,22 @@ const toggled = (s: Set<string>, id: string) => {
 function GridHead({ cols, first }: { cols: Col[]; first: string }) {
   return (
     <thead>
-      <tr className="border-b border-line bg-sunken text-caption font-semibold text-ink-3">
-        <th scope="col" className="px-4 py-1.5 text-left">{first}</th>
-        <th scope="col" className="w-20 px-2 py-1.5 text-center">Full access</th>
-        {cols.map((c) => <th key={c.id} scope="col" className="w-16 px-2 py-1.5 text-center">{c.label}</th>)}
-        <th scope="col" className="w-44 px-2 py-1.5 text-left">Others</th>
+      <tr className="border-b border-line bg-sunken text-caption font-semibold uppercase tracking-wide text-ink-3">
+        <th scope="col" className="w-[30%] px-4 py-2 text-left">{first}</th>
+        <th scope="col" className="w-16 px-2 py-2 text-center">Full</th>
+        {cols.map((c) => <th key={c.id} scope="col" className="w-24 whitespace-nowrap px-2 py-2 text-center">{c.label}</th>)}
+        <th scope="col" className="px-3 py-2 text-left">Other</th>
       </tr>
     </thead>
   );
 }
 
 /** One group card: heading with its tri-state, the column headers, Select all per column, then the rows. */
-function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggleOpen, on, canTick, editable, byKey, fresh, openRows, onToggleRow, onTick, onFull, onColumn }: {
+function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggleOpen, on, canTick, editable, byKey, fresh, onTick, onFull, onColumn }: {
   id: string; title: string; summary?: string; icon: LucideIcon; cols: Col[]; rows: GridRow[];
   isOpen: boolean; onToggleOpen: () => void;
   on: (k: string) => boolean; canTick: (k: string) => boolean; editable: boolean;
   byKey: Map<string, EditorItem>; fresh: Set<string>;
-  openRows: Set<string>; onToggleRow: (id: string) => void;
   onTick: (r: GridRow, key: string, v: boolean) => void;
   onFull: (rows: GridRow[], v: boolean) => void;
   onColumn: (rows: GridRow[], col: string, v: boolean) => void;
@@ -535,8 +556,8 @@ function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggle
       </header>
       {isOpen ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[46rem] border-collapse text-table">
-            <GridHead cols={cols} first="What" />
+          <table className="w-full min-w-[46rem] table-fixed border-collapse text-table">
+            <GridHead cols={cols} first="Area" />
             <tbody>
               <tr className="border-b border-line">
                 <th scope="row" className="px-4 py-1.5 text-left text-caption font-semibold text-ink-3">Select all</th>
@@ -552,70 +573,57 @@ function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggle
                 <td />
               </tr>
               {rows.map((r) => {
-                const more = [...r.subs, ...r.limits].filter((k) => byKey.has(k));
-                const open = openRows.has(r.id);
+                const other = r.other.filter((k) => byKey.has(k));
                 const isNew = allOf(r).some((k) => fresh.has(k));
-                return [
+                const viewKey = r.cells.view;
+                // View is implied when something else in the row needs it: shown as a muted tick.
+                const implied = !!viewKey && on(viewKey) && allOf(r).some((k) => k !== viewKey && on(k));
+                return (
                   <tr key={r.id} className="border-b border-line last:border-0">
-                    <th scope="row" className="px-4 py-2 text-left font-semibold text-ink">
+                    <th scope="row" className="px-4 py-2.5 text-left font-semibold text-ink">
                       <span className="flex flex-wrap items-center gap-1.5">{r.label}{isNew ? <NewBadge /> : null}</span>
                     </th>
-                    <td className="px-2 py-2 text-center">
-                      <TriBox state={triOf(fullOf(r), on)} disabled={!editable || !fullOf(r).some(canTick)} label={`${r.label}: Full access`} onChange={(v) => onFull([r], v)} />
+                    <td className="px-2 py-2.5 text-center">
+                      <TriBox state={triOf(fullOf(r), on)} disabled={!editable || !fullOf(r).some(canTick)} label={`${r.label}: Full`} onChange={(v) => onFull([r], v)} />
                     </td>
                     {cols.map((c) => {
                       const k = r.cells[c.id];
                       const item = k ? byKey.get(k) : undefined;
                       return (
-                        <td key={c.id} className="px-2 py-2 text-center">
+                        <td key={c.id} className="px-2 py-2.5 text-center">
                           {item ? (
                             <span className="relative inline-flex">
-                              <TriBox state={on(item.key) ? "all" : "none"} disabled={!canTick(item.key)} label={`${r.label}: ${c.label}`} title={`${item.label}. ${item.help}`}
+                              <TriBox state={on(item.key) ? "all" : "none"} implied={c.id === "view" && implied} disabled={!canTick(item.key)} label={`${r.label}: ${c.label}`} title={`${item.label}. ${item.help}`}
                                 onChange={(v) => onTick(r, item.key, v)} />
                               {item.sensitive ? <TriangleAlert size={11} aria-label="Sensitive" className="absolute -right-3.5 -top-1 text-warn" /> : null}
                             </span>
-                          ) : <TriBox state="none" disabled label={`${r.label}: ${c.label} does not apply`} onChange={() => {}} />}
+                          ) : <span className="text-ink-4" aria-label={`${r.label}: ${c.label} does not apply`}>–</span>}
                         </td>
                       );
                     })}
-                    <td className="px-2 py-2">
-                      {more.length ? (
-                        <button type="button" onClick={() => onToggleRow(r.id)} aria-expanded={open} className="inline-flex items-center gap-1 text-small font-semibold text-brand-text hover:underline">
-                          {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
-                          More permissions <span className="figures font-normal text-ink-3">{more.filter(on).length}/{more.length}</span>
-                        </button>
-                      ) : null}
-                    </td>
-                  </tr>,
-                  open && more.length ? (
-                    <tr key={`${r.id}-more`} className="border-b border-line bg-sunken/50">
-                      <td colSpan={cols.length + 3} className="px-4 py-2">
-                        <ul className="grid grid-cols-1 gap-1 tablet:grid-cols-2">
-                          {more.map((k) => {
+                    <td className="px-3 py-2">
+                      {other.length ? (
+                        <ul className="flex flex-col gap-1">
+                          {other.map((k) => {
                             const item = byKey.get(k)!;
-                            const limit = r.limits.includes(k);
                             return (
                               <li key={k}>
-                                <label className={`flex items-start gap-2 rounded-control px-2 py-1.5 ${canTick(k) ? "cursor-pointer hover:bg-hover" : "cursor-not-allowed opacity-70"}`} title={item.help}>
-                                  <input type="checkbox" className="qd-check mt-0.5 size-4 shrink-0" checked={on(k)} disabled={!canTick(k)} onChange={(e) => onTick(r, k, e.target.checked)} />
-                                  <span className="min-w-0">
-                                    <span className="flex flex-wrap items-center gap-1.5 text-small text-ink">
-                                      {item.label}
-                                      {limit ? <span className="rounded-full bg-warn-bg px-1.5 text-caption text-warn">Limit</span> : null}
-                                      {item.sensitive ? <TriangleAlert size={11} aria-label="Sensitive" className="text-warn" /> : null}
-                                      {fresh.has(k) ? <NewBadge /> : null}
-                                    </span>
-                                    <span className="block text-caption text-ink-3">{item.help}</span>
+                                <label className={`flex items-start gap-2 ${canTick(k) ? "cursor-pointer" : "cursor-not-allowed opacity-70"}`} title={item.help}>
+                                  <TriBox state={on(k) ? "all" : "none"} disabled={!canTick(k)} label={`${r.label}: ${item.label}`} title={item.help} onChange={(v) => onTick(r, k, v)} />
+                                  <span className="min-w-0 text-small leading-5 text-ink-2">
+                                    {item.label}
+                                    {item.sensitive ? <TriangleAlert size={11} aria-label="Sensitive" className="ml-1 inline text-warn" /> : null}
+                                    {fresh.has(k) ? <> <NewBadge /></> : null}
                                   </span>
                                 </label>
                               </li>
                             );
                           })}
                         </ul>
-                      </td>
-                    </tr>
-                  ) : null,
-                ];
+                      ) : <span className="text-ink-4">–</span>}
+                    </td>
+                  </tr>
+                );
               })}
             </tbody>
           </table>
@@ -625,13 +633,15 @@ function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggle
   );
 }
 
-/** A checkbox that can also show "some" (indeterminate). */
-function TriBox({ state, disabled, label, title, onChange }: { state: Tri; disabled: boolean; label: string; title?: string; onChange: (v: boolean) => void }) {
+/** A square tick box that can also show "some" (a dash) and an implied, muted tick. */
+function TriBox({ state, disabled, label, title, implied = false, onChange }: {
+  state: Tri; disabled: boolean; label: string; title?: string; implied?: boolean; onChange: (v: boolean) => void;
+}) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { if (ref.current) ref.current.indeterminate = state === "some"; }, [state]);
   return (
     <input
-      ref={ref} type="checkbox" className="qd-check size-4.5 disabled:cursor-not-allowed disabled:opacity-40" aria-label={label} title={title ?? label}
+      ref={ref} type="checkbox" className={`qd-tick shrink-0 ${implied ? "qd-tick--implied" : ""}`} aria-label={label} title={title ?? label}
       checked={state === "all"} aria-checked={state === "some" ? "mixed" : state === "all"} disabled={disabled}
       onChange={() => onChange(state !== "all")}
     />

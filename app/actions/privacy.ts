@@ -12,7 +12,7 @@ import { rpc } from "@/lib/server/rpc";
  * uses the normal edit, removal deletes the identity and cannot be undone.
  */
 
-const PATH = "/settings/privacy";
+const PATH = "/settings/audit";
 const uuid = z.uuid();
 const kind = z.enum(["access", "correction", "removal"]);
 const str = (f: FormData, k: string) => {

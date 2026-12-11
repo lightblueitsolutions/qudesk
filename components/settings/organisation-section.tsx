@@ -21,7 +21,7 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
   const [org, locations] = await Promise.all([getOrganisation(), listLocations()]);
   if (!org) return null;
-  const canEdit = can("settings.manage");
+  const canEdit = can("organisation.manage");
   const logo = logoUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", org.logo_path);
   const initials = org.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 

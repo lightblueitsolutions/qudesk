@@ -69,7 +69,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   invalid_counter_type: "Choose a {counter} type.",
   counter_number_taken: "Another {counter} at this {location} has that number.",
   counter_type_fixed: "A {counter}'s type cannot change after it is created.",
-  counter_type_off: "This {location} does not create {counter_plural} of that type. Turn the type on in Settings, Day rules.",
+  counter_type_off: "This {location} does not create {counter_plural} of that type. Turn the type on in Settings, Queue Rules.",
   invalid_counter: "Choose a {counter} at this {location}.",
   invalid_target: "Enter a target from 1 to 240 minutes.",
   invalid_prefix: "Use one letter A to Z.",

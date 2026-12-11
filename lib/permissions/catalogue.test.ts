@@ -17,10 +17,13 @@ describe("permission catalogue", () => {
     for (const k of keys) expect(k).toMatch(/^[a-z_]+(\.[a-z_]+)+$/);
   });
 
-  it("covers every key in spec 04 §2 (users.manage and reports.export are split into finer keys, D-0010, D-0151)", () => {
+  it("covers every key in spec 04 §2 (split into finer keys by D-0010, D-0151 and the v6 settings screens, D-0157)", () => {
     const keys = new Set(PERMISSIONS.map((p) => p.key));
     const split: Record<string, string[]> = {
-      "users.manage": ["users.view", "users.create", "users.edit", "users.deactivate"],
+      "users.manage": ["users.view", "users.manage", "users.delete"],
+      // v6 §8: one key set per settings screen (D-0157).
+      "settings.manage": ["organisation.manage", "general_rules.manage", "retention.manage", "queue_rules.manage", "prompt_rules.manage", "checkout_rules.manage", "booking_rules.manage"],
+      "labels.manage": ["terminology.view", "terminology.manage"],
       // One export key per report (D-0151).
       "reports.export": REPORT_ORDER.map((id) => reportKey(id, "export")),
     };

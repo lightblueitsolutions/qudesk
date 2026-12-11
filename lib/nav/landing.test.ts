@@ -68,7 +68,7 @@ describe("the database applies the same lists", () => {
   });
   it("for settings sections and their permissions", () => {
     for (const s of settingsSections(t)) {
-      const perms = (Array.isArray(s.permission) ? s.permission : [s.permission]).map((p) => `'${p}'`).join(", ");
+      const perms = s.permission.map((p) => `'${p}'`).join(", ");
       expect(sql, s.id).toContain(`when '${s.id}' then array[${perms}]`);
     }
   });

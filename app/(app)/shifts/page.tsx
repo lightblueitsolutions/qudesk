@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, List, SlidersHorizontal } from "lucide-react";
 import { CopyLastWeek, UploadShifts } from "@/components/settings/setup-client";
 import { Forbidden } from "@/components/shell/forbidden";
 import { PageFrame } from "@/components/shell/page-frame";
 import { ShiftBoard } from "@/components/shifts/shift-board";
+import { ShiftWeekList } from "@/components/settings/shifts-section";
+import { screenById } from "@/lib/settings/screens";
 import { DateJump } from "@/components/shifts/date-jump";
 import { ShiftTimesButton } from "@/components/shifts/shift-times";
 import { getShellContext } from "@/lib/context/shell";
@@ -26,7 +28,8 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 /**
  * Shifts (D-0122): the location's week (or one day) as a board of shift times by day. A
  * manager drags a provider onto a time and confirms; the weekly sheet upload and Copy last
- * week sit in the header. Limits, patterns and closed dates stay in Settings, Shifts.
+ * week sit in the header. The Limits view lists each shift with its booking limits (it was the
+ * Settings week grid, D-0158); patterns and closed dates are Settings, Shift Patterns and Holidays.
  */
 export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">) {
   const ctx = await getShellContext();
@@ -40,7 +43,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
   const p = zonedParts(new Date(), loc.timeZone);
   const today = `${p.year}-${p.month}-${p.day}`;
   const sp = await searchParams;
-  const view = one(sp.view) === "day" ? "day" : "week";
+  const view = one(sp.view) === "day" ? "day" : one(sp.view) === "list" ? "list" : "week";
   const asked = one(sp.date);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
   const monday = mondayOf(date);
@@ -74,6 +77,10 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
               className={`inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-table font-semibold ${view === "day" ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink"}`}>
               <CalendarDays className="size-4" aria-hidden />Day
             </Link>
+            <Link href={href("list", date)} aria-pressed={view === "list"} title={t("Each {shift} with its limits")}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-table font-semibold ${view === "list" ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink"}`}>
+              <List className="size-4" aria-hidden />Limits
+            </Link>
           </div>
           <div className="flex items-center gap-1">
             <Link className="qd-btn qd-btn--secondary qd-btn--sm" style={{ padding: 0, width: 32 }} href={href(view, addDays(date, -step))} aria-label={view === "day" ? "Previous day" : "Previous week"} title={view === "day" ? "Previous day" : "Previous week"}>
@@ -98,13 +105,13 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
                 <UploadShifts locationId={loc.id} messages={messages} sample={sampleShiftSheet(first, data.counters.map((c) => c.name), data.providers.map((x) => x.name))} />
               </>
             ) : null}
-            <Link className="qd-btn qd-btn--ghost" href="/settings/shifts" title={t("Weekly patterns, closed dates and {shift} limits in Settings")}>
-              <SlidersHorizontal className="size-4" aria-hidden />Limits and patterns
+            <Link className="qd-btn qd-btn--ghost" href="/settings/shift-patterns" title={`${screenById("shift-patterns")!.name} and ${screenById("holidays")!.name} in Settings`}>
+              <SlidersHorizontal className="size-4" aria-hidden />Patterns and holidays
             </Link>
           </div>
         </div>
       </div>
-      <ShiftBoard
+      {view === "list" ? <ShiftWeekList ctx={ctx} week={monday} /> : <ShiftBoard
         key={`${loc.id}|${first}|${view}`}
         labels={ctx.labels}
         locationId={loc.id}
@@ -113,7 +120,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
         timeFormat={ctx.clock.timeFormat}
         canEdit={canEdit}
         data={data}
-      />
+      />}
     </PageFrame>
   );
 }

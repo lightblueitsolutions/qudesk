@@ -1,16 +1,15 @@
-import Link from "next/link";
 import { deleteRecordAction, saveRecordAction } from "@/app/actions/setup";
 import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { ERROR_MESSAGES } from "@/lib/server/errors";
 import { listClosedDates, listCounters, listHalls, listPatterns, listProviders, listShifts, type PatternRow, type ShiftRow } from "@/lib/server/setup-queries";
-import { sampleShiftSheet } from "@/lib/shifts/sheet";
 import { Field, TextInput } from "@/components/ui/field";
 import { Table, Td } from "@/components/ui/panel";
-import { EmptyNote, OptionalCard, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
+import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { CapField, Select } from "./fields";
 import { RecordSheet } from "./record-sheet";
-import { ClosedDateForm, CopyLastWeek, UploadShifts } from "./setup-client";
+import { screenById } from "@/lib/settings/screens";
+import { ClosedDateForm } from "./setup-client";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
@@ -26,16 +25,18 @@ export function mondayOf(iso: string): string {
   return addDays(iso, -((d.getUTCDay() + 6) % 7));
 }
 
-/** Settings, Shifts (ux-spec §10.15): a week grid, Copy last week, Upload sheet, Patterns and closed dates. */
-export async function ShiftsSection({ ctx, week }: { ctx: ShellContext; week: string | null }) {
-  const loc = ctx.currentLocation;
+type Loc = NonNullable<ShellContext["currentLocation"]>;
+/** Fixed English screen name (v6 §8.2). */
+const PATTERNS_NAME = screenById("shift-patterns")!.name;
+
+/** Data and form fields shared by the week list (/shifts), Shift Patterns and Holidays. */
+async function shiftKit(ctx: ShellContext, loc: Loc, week: string | null) {
   const t = createT(ctx.labels);
-  if (!loc) return <SettingsCard><EmptyNote>{t("Choose a {location} in the top bar first.")}</EmptyNote></SettingsCard>;
   const tz = loc.timeZone ?? ctx.clock.timeZone;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
   const monday = mondayOf(week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week : today);
   const sunday = addDays(monday, 6);
-  const canEdit = ctx.user.isSuperAdmin || ctx.permissions.has("shifts.manage");
+  const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
 
   const [shifts, counters, halls, { rows: providers, locations: provLocs }, patterns, closed] = await Promise.all([
     listShifts(loc.id, monday, sunday), listCounters(loc.id), listHalls(loc.id), listProviders(), listPatterns(loc.id), listClosedDates(loc.id, today),
@@ -96,95 +97,125 @@ export async function ShiftsSection({ ctx, week }: { ctx: ShellContext; week: st
     </>
   );
 
-  const days = DAYS.map((d, i) => ({ label: d, date: addDays(monday, i) }));
-  const dayLabel = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
   const noSetup = !here.length || !service.length;
+  return { t, can, tz, today, monday, sunday, shifts, here, service, counterName, closed, patterns, time, caps, saveShift, cancelShift, savePattern, deletePattern, messages, shiftFields, patternFields, noSetup };
+}
 
+const dayLabel = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+const needLocation = (ctx: ShellContext) => <SettingsCard><EmptyNote>{createT(ctx.labels)("Choose a {location} in the top bar first.")}</EmptyNote></SettingsCard>;
+
+/**
+ * The week as a list of {shift_plural} with their limits (ux-spec §10.15). It was the Settings,
+ * Shifts week grid; under v6 §8 daily data stays out of Settings, so it is the List view of
+ * the {shift_plural} board (D-0158). Tap a {shift} to change its limits or cancel it.
+ */
+export async function ShiftWeekList({ ctx, week }: { ctx: ShellContext; week: string | null }) {
+  const loc = ctx.currentLocation;
+  if (!loc) return needLocation(ctx);
+  const k = await shiftKit(ctx, loc, week);
+  const { t, monday, today, here, closed, shifts, counterName, time, caps, saveShift, cancelShift, shiftFields, noSetup } = k;
+  const canEdit = k.can("shifts.manage");
+  const days = DAYS.map((d, i) => ({ label: d, date: addDays(monday, i) }));
   return (
-    <SettingsPage
-      title={t("{Shift_plural}")}
-      description={t("Who works at which {counter_type.service} and when, with the {booking} limits for each {shift}.")}
-      scope={`${loc.name} · every change is audited`}
-      actions={canEdit && !noSetup ? (
-        <>
-          <CopyLastWeek locationId={loc.id} week={monday} labels={{ button: "Copy last week" }} />
-          <UploadShifts locationId={loc.id} messages={messages} sample={sampleShiftSheet(monday, service.map((c) => c.name), here.map((x) => x.name))} />
-          <a href="#patterns" className="qd-btn qd-btn--secondary">Patterns</a>
-          <RecordSheet title={t("Add {shift}")} triggerLabel={t("Add {shift}")} triggerClass="qd-btn qd-btn--primary" locationId={loc.id} save={saveShift}>{shiftFields()}</RecordSheet>
-        </>
-      ) : null}
+    <SettingsCard
+      title={`Week of ${dayLabel(monday)}`}
+      description={t("Tap a {shift} to change or cancel it. Limits read pre-book / {walk_in} / online.")}
+      actions={
+        <div className="flex flex-wrap items-center gap-1">
+          {canEdit && !noSetup ? <RecordSheet title={t("Add {shift}")} triggerLabel={t("Add {shift}")} triggerClass="qd-btn qd-btn--primary qd-btn--sm" locationId={loc.id} save={saveShift}>{shiftFields()}</RecordSheet> : null}
+        </div>
+      }
+      flush
     >
-      <SettingsCard
-        title={`Week of ${dayLabel(monday)}`}
-        description={t("Tap a {shift} to change or cancel it. Limits read pre-book / {walk_in} / online.")}
-        actions={
-          <div className="flex items-center gap-1">
-            <Link className="qd-btn qd-btn--ghost qd-btn--sm" href={`?week=${addDays(monday, -7)}`} aria-label="Previous week">← Previous</Link>
-            <Link className="qd-btn qd-btn--secondary qd-btn--sm" href="?">This week</Link>
-            <Link className="qd-btn qd-btn--ghost qd-btn--sm" href={`?week=${addDays(monday, 7)}`} aria-label="Next week">Next →</Link>
-          </div>
-        }
-        flush
-      >
-        {noSetup ? (
-          <EmptyNote>{t("Add a {counter_type.service} and a {provider} at this {location} first.")}</EmptyNote>
-        ) : (
-          <Table head={[t("{Provider}"), ...days.map((d) => `${d.label} ${dayLabel(d.date)}`)]}>
-            {here.map((p) => (
-              <tr key={p.id} className="align-top">
-                <Td className="whitespace-nowrap"><Primary>{p.name}</Primary></Td>
-                {days.map((d) => (
-                  <Td key={d.date} className={`min-w-28 ${d.date === today ? "bg-brand-subtle/40" : ""}`}>
-                    <div className="flex flex-col gap-1">
-                      {closed.some((c) => c.date === d.date) ? <span className="text-caption text-ink-4">Closed</span> : null}
-                      {shifts.filter((s) => s.provider_id === p.id && s.business_date === d.date).map((s) => (
-                        <RecordSheet key={s.id} title={`${p.name} · ${d.label} ${dayLabel(d.date)}`} id={s.id} locationId={loc.id} save={saveShift} remove={cancelShift} removeLabel={t("Cancel {shift}")} removeReason canEdit={canEdit}
-                          triggerLabel={<>
-                            <span className="figures block whitespace-nowrap font-semibold text-ink">{time(s.starts_at)}–{time(s.ends_at)}</span>
-                            <span className="block whitespace-nowrap">{counterName.get(s.counter_id) ?? ""} · <span className="figures">{caps(s.prebook_cap, s.walkin_cap, s.online_cap)}</span></span>
-                          </>}
-                          triggerClass="w-full rounded-control border border-line bg-surface px-2 py-1 text-left text-caption text-ink-2 hover:border-line-strong hover:bg-hover">
-                          {shiftFields(s)}
-                        </RecordSheet>
-                      ))}
-                    </div>
-                  </Td>
-                ))}
+      {noSetup ? (
+        <EmptyNote>{t("Add a {counter_type.service} and a {provider} at this {location} first.")}</EmptyNote>
+      ) : (
+        <Table head={[t("{Provider}"), ...days.map((d) => `${d.label} ${dayLabel(d.date)}`)]}>
+          {here.map((p) => (
+            <tr key={p.id} className="align-top">
+              <Td className="whitespace-nowrap"><Primary>{p.name}</Primary></Td>
+              {days.map((d) => (
+                <Td key={d.date} className={`min-w-28 ${d.date === today ? "bg-brand-subtle/40" : ""}`}>
+                  <div className="flex flex-col gap-1">
+                    {closed.some((c) => c.date === d.date) ? <span className="text-caption text-ink-4">Closed</span> : null}
+                    {shifts.filter((s) => s.provider_id === p.id && s.business_date === d.date).map((s) => (
+                      <RecordSheet key={s.id} title={`${p.name} · ${d.label} ${dayLabel(d.date)}`} id={s.id} locationId={loc.id} save={saveShift} remove={cancelShift} removeLabel={t("Cancel {shift}")} removeReason canEdit={canEdit}
+                        triggerLabel={<>
+                          <span className="figures block whitespace-nowrap font-semibold text-ink">{time(s.starts_at)}–{time(s.ends_at)}</span>
+                          <span className="block whitespace-nowrap">{counterName.get(s.counter_id) ?? ""} · <span className="figures">{caps(s.prebook_cap, s.walkin_cap, s.online_cap)}</span></span>
+                        </>}
+                        triggerClass="w-full rounded-control border border-line bg-surface px-2 py-1 text-left text-caption text-ink-2 hover:border-line-strong hover:bg-hover">
+                        {shiftFields(s)}
+                      </RecordSheet>
+                    ))}
+                  </div>
+                </Td>
+              ))}
+            </tr>
+          ))}
+        </Table>
+      )}
+    </SettingsCard>
+  );
+}
+
+/** Shift Patterns (v6 §8.3, D-0156): each pattern makes one {shift} on its day, 12 weeks ahead. */
+export async function ShiftPatternsSection({ ctx }: { ctx: ShellContext }) {
+  const loc = ctx.currentLocation;
+  const t = createT(ctx.labels);
+  if (!loc) return <SettingsPage title={PATTERNS_NAME} description="">{needLocation(ctx)}</SettingsPage>;
+  const k = await shiftKit(ctx, loc, null);
+  const { here, patterns, counterName, caps, savePattern, deletePattern, patternFields, noSetup } = k;
+  const canEdit = k.can("shift_patterns.manage");
+  const canDelete = k.can("shift_patterns.delete");
+  return (
+    <SettingsPage title={PATTERNS_NAME} description={t("The weekly pattern of {shift_plural}. Each pattern makes one {shift} on its day, 12 weeks ahead, and keeps it topped up every night.")}
+      scope={`${loc.name} · every change is audited`}
+      actions={canEdit && !noSetup ? <RecordSheet title="Add pattern" triggerLabel="Add pattern" triggerClass="qd-btn qd-btn--primary" locationId={loc.id} save={savePattern}>{patternFields()}</RecordSheet> : null}>
+      <SettingsCard title="Weekly patterns" flush>
+        {noSetup ? <EmptyNote>{t("Add a {counter_type.service} and a {provider} at this {location} first.")}</EmptyNote> : (
+          <Table head={[t("{Provider}"), "When", t("{Counter}"), "Limits", "From", ""]} empty={patterns.length ? undefined : "No patterns yet."}>
+            {patterns.map((p) => (
+              <tr key={p.id}>
+                <Td><Primary>{here.find((x) => x.id === p.provider_id)?.name ?? "—"}</Primary></Td>
+                <Td nowrap>{DAYS[p.weekday - 1]} <span className="figures text-ink-2">{p.start_time.slice(0, 5)}–{p.end_time.slice(0, 5)}</span></Td>
+                <Td className="text-ink-2">{counterName.get(p.counter_id) ?? "—"}</Td>
+                <Td mono>{caps(p.caps.prebook_cap, p.caps.walkin_cap, p.caps.online_cap)}</Td>
+                <Td mono>{p.valid_from}{p.valid_to ? ` to ${p.valid_to}` : ""}</Td>
+                <Td><RowActions><RecordSheet title="Pattern" triggerLabel={canEdit ? "Edit" : "View"} id={p.id} locationId={loc.id} save={savePattern} remove={canDelete ? deletePattern : undefined} canEdit={canEdit}>{patternFields(p)}</RecordSheet></RowActions></Td>
               </tr>
             ))}
           </Table>
         )}
       </SettingsCard>
+    </SettingsPage>
+  );
+}
 
-      <SettingsCard id="patterns" title="Weekly patterns" description={t("Each pattern makes one {shift} on its day, 12 weeks ahead")}
-        actions={canEdit && !noSetup ? <RecordSheet title="Add pattern" triggerLabel="Add pattern" triggerClass="qd-btn qd-btn--secondary qd-btn--sm" locationId={loc.id} save={savePattern}>{patternFields()}</RecordSheet> : null}
-        flush>
-        <Table head={[t("{Provider}"), "When", t("{Counter}"), "Limits", "From", ""]} empty={patterns.length ? undefined : "No patterns yet."}>
-          {patterns.map((p) => (
-            <tr key={p.id}>
-              <Td><Primary>{here.find((x) => x.id === p.provider_id)?.name ?? "—"}</Primary></Td>
-              <Td nowrap>{DAYS[p.weekday - 1]} <span className="figures text-ink-2">{p.start_time.slice(0, 5)}–{p.end_time.slice(0, 5)}</span></Td>
-              <Td className="text-ink-2">{counterName.get(p.counter_id) ?? "—"}</Td>
-              <Td mono>{caps(p.caps.prebook_cap, p.caps.walkin_cap, p.caps.online_cap)}</Td>
-              <Td mono>{p.valid_from}{p.valid_to ? ` to ${p.valid_to}` : ""}</Td>
-              <Td><RowActions><RecordSheet title="Pattern" triggerLabel="Edit" id={p.id} locationId={loc.id} save={savePattern} remove={deletePattern} canEdit={canEdit}>{patternFields(p)}</RecordSheet></RowActions></Td>
-            </tr>
-          ))}
-        </Table>
-      </SettingsCard>
-
-      <OptionalCard title="Closed dates" badge={closed.length ? `${closed.length} ahead` : "None ahead"} description={t("Days this {location} is shut. Patterns skip them; {shift_plural} already made on them are removed.")} flush>
-        {canEdit ? <div className="border-b border-line px-4 py-3"><ClosedDateForm locationId={loc.id} closed label="Close a date" /></div> : null}
+/** Holidays (v6 §8.3, D-0156): days the {location} is shut. Patterns skip them. */
+export async function HolidaysSection({ ctx }: { ctx: ShellContext }) {
+  const loc = ctx.currentLocation;
+  const t = createT(ctx.labels);
+  if (!loc) return <SettingsPage title="Holidays" description="">{needLocation(ctx)}</SettingsPage>;
+  const k = await shiftKit(ctx, loc, null);
+  const { closed } = k;
+  const canAdd = k.can("holidays.manage");
+  const canReopen = k.can("holidays.delete");
+  return (
+    <SettingsPage title="Holidays" description={t("Days this {location} is shut. Patterns skip them; {shift_plural} already made on them are removed.")}
+      scope={`${loc.name} · every change is audited`}>
+      {canAdd ? <SettingsCard title="Close a date"><ClosedDateForm locationId={loc.id} closed label="Close a date" /></SettingsCard> : null}
+      <SettingsCard title="Closed dates ahead" actions={<span className="text-caption text-ink-3">{closed.length ? `${closed.length} ahead` : "None ahead"}</span>} flush>
         <Table head={["Date", "Reason", ""]} empty={closed.length ? undefined : "No closed dates ahead."}>
           {closed.map((c) => (
             <tr key={c.date}>
               <Td mono>{c.date}</Td>
               <Td className="text-ink-2">{c.reason || "—"}</Td>
-              <Td><RowActions>{canEdit ? <ClosedDateForm locationId={loc.id} date={c.date} closed={false} label="Reopen" /> : null}</RowActions></Td>
+              <Td><RowActions>{canReopen ? <ClosedDateForm locationId={loc.id} date={c.date} closed={false} label="Reopen" /> : null}</RowActions></Td>
             </tr>
           ))}
         </Table>
-      </OptionalCard>
+      </SettingsCard>
     </SettingsPage>
   );
 }

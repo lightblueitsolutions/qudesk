@@ -118,7 +118,7 @@ function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
       clock: { ...DEFAULT_CLOCK, timeZone: location.timeZone },
       theme,
       navCollapsed,
-      permissions: new Set(["reports.view", "live.view", "bookings.view", "contacts.view", "displays.manage", "settings.manage"]),
+      permissions: new Set(["reports.view", "live.view", "bookings.view", "contacts.view", "displays.view", "organisation.manage"]),
       brandColour: null,
       unreadNotifications: 0,
     },

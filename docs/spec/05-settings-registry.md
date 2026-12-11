@@ -2,6 +2,8 @@
 
 This list is **final**. There are 67 numbered customisations: 56 are settings a tenant can change, and 11 are fixed behaviour with no switch. Section 2 adds settings that come from other decisions and the platform standards. **Anything not listed in this file is fixed behaviour.** Do not add switches that are not listed here; if real use proves one is needed, log a decision first.
 
+**Settings menu (D-0155, LBIT v6 §8).** The settings below are unchanged; only where they are shown moved. The Settings menu has three headings (Master Settings, Rule Settings, Audit Trail), and each registry setting is edited on the one screen named by its permission (`lib/settings/registry.ts`, `lib/settings/screens.ts`).
+
 "Setting" means a tenant can change it. "Fixed" means it is built as stated and has no switch. The level says where the value is stored and which more specific level can override it.
 
 ## 1. The 67

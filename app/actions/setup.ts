@@ -53,11 +53,11 @@ const SPECS = {
   booking_link: { save: "save_booking_link", remove: "delete_booking_link", idArg: "p_link_id", byLocation: true, path: "/settings/booking-links", fields: { label: "text", provider_id: "uuid", active: "bool" } },
   tag: { save: "save_tag", remove: "delete_tag", idArg: "p_tag_id", byLocation: false, path: "/settings/tags", fields: { name: "text", colour: { kind: "enum", options: ["red", "amber", "blue", "green", "violet", "teal", "brown", "grey"] } } },
   shift: {
-    save: "save_shift", remove: "cancel_shift", idArg: "p_shift_id", byLocation: true, path: "/settings/shifts",
+    save: "save_shift", remove: "cancel_shift", idArg: "p_shift_id", byLocation: true, path: "/shifts",
     fields: { date: "date", start: "time", end: "time", counter_id: "uuid", provider_id: "uuid", hall_id: "uuid", prebook_cap: "cap", prebook_block: "block", walkin_cap: "cap", walkin_block: "block", online_cap: "cap", online_block: "block", overrun_minutes: "int" },
   },
   shift_pattern: {
-    save: "save_shift_pattern", remove: "delete_shift_pattern", idArg: "p_pattern_id", byLocation: true, path: "/settings/shifts",
+    save: "save_shift_pattern", remove: "delete_shift_pattern", idArg: "p_pattern_id", byLocation: true, path: "/settings/shift-patterns",
     fields: { provider_id: "uuid", counter_id: "uuid", hall_id: "uuid", weekday: "int", start: "time", end: "time", prebook_cap: "cap", prebook_block: "block", walkin_cap: "cap", walkin_block: "block", online_cap: "cap", online_block: "block", overrun_minutes: "int", valid_from: "date", valid_to: "date" },
   },
 } satisfies Record<string, RecordSpec>;
@@ -117,7 +117,7 @@ export async function saveRecordAction(kind: RecordKind, _: ActionState, f: Form
     }
   }
   revalidatePath(spec.path);
-  if (spec.path === "/settings/shifts") revalidatePath("/shifts");
+  if (spec.path === "/settings/shift-patterns") revalidatePath("/shifts");
   return { ok: true, at: Date.now() };
 }
 
@@ -208,7 +208,6 @@ export async function uploadShiftsAction(_: UploadState, f: FormData): Promise<U
     // Sheet rows are counted from the header, so data row 1 is sheet row 2.
     return { ok: false, at: Date.now(), error: messageFor("upload_rejected"), problems: (r.data.errors ?? []).map((e) => ({ ...e, row: e.row + 1 })) };
   }
-  revalidatePath("/settings/shifts");
   revalidatePath("/shifts");
   return { ok: true, at: Date.now(), saved: r.data.saved };
 }
@@ -220,7 +219,6 @@ export async function copyLastWeekAction(_: CopyState, f: FormData): Promise<Cop
   if (!week.success) return failed("invalid_date");
   const r = await rpc<{ copied: number; skipped: number }>("copy_last_week", { p_client_event_id: cidOf(f), p_location_id: str(f, "location_id"), p_week_start: week.data });
   if (!r.ok) return failed(r.code);
-  revalidatePath("/settings/shifts");
   revalidatePath("/shifts");
   return { ok: true, at: Date.now(), ...r.data };
 }
@@ -233,7 +231,7 @@ export async function setClosedDateAction(_: ActionState, f: FormData): Promise<
     p_closed: str(f, "closed") !== "false", p_reason: str(f, "reason").slice(0, 120),
   });
   if (!r.ok) return failed(r.code);
-  revalidatePath("/settings/shifts");
+  revalidatePath("/settings/holidays");
   revalidatePath("/shifts");
   return { ok: true, at: Date.now() };
 }

@@ -30,15 +30,16 @@ export function landingNeed(path: string): LandingNeed | null {
     case "/live": return { any: ["live.view"] };
     case "/bookings": return { any: ["bookings.view"] };
     case "/register": return { any: ["contacts.view"] };
-    case "/displays/preview": return { any: ["displays.manage"] };
+    case "/shifts": return { any: ["shifts.view", "shifts.manage"] };
+    case "/displays/preview": return { any: ["displays.view"] };
     case "/counter": case "/notifications": case "/profile": return { any: [] };
   }
   let m = /^\/reports\/([a-z_]+)$/.exec(path);
   if (m) return REPORTS.some((r) => r.id === m![1]) ? { any: [`reports.${m[1]}.view`, "reports.all"] } : null;
   m = /^\/settings\/([a-z-]+)$/.exec(path);
   if (m) {
-    const s = SETTINGS.find((x) => x.id === (MOVED_SECTIONS[m![1]!] ?? m![1]));
-    return s ? { any: Array.isArray(s.permission) ? s.permission : [s.permission] } : null;
+    const s = SETTINGS.find((x) => x.id === (MOVED_SECTIONS[m![1]!] ?? m![1])!.split("?")[0]);
+    return s ? { any: s.permission } : null;
   }
   if (new RegExp(`^/w/hall/${UUID}$`).test(path)) return { any: ["calls.manage"], record: "hall" };
   if (new RegExp(`^/w/${UUID}$`).test(path)) return { any: [], record: "counter" };
@@ -75,7 +76,7 @@ export interface LandingRecords {
 export function landingOptions(t: T, records: LandingRecords): LandingOption[] {
   const main: [string, string][] = [
     ["/all", t("All {location_plural}")], ["/today", "Today"], ["/live", "Live view"], ["/bookings", t("{Booking_plural}")],
-    ["/register", t("{Person_plural}")], ["/displays/preview", t("{Counter_type.display} preview")],
+    ["/register", t("{Person_plural}")], ["/shifts", t("{Shift_plural}")], ["/displays/preview", t("{Counter_type.display} preview")],
   ];
   const out: LandingOption[] = main.map(([path, label]) => ({ path, label, group: "Main", need: landingNeed(path)! }));
   for (const r of REPORTS) out.push({ path: `/reports/${r.id}`, label: t(r.title), detail: `Report ${r.n}`, group: "Reports", need: landingNeed(`/reports/${r.id}`)! });

@@ -4,6 +4,7 @@ import { ruleSettings, PRINTING_KEYS } from "./rules";
 import { TIME_ZONES, zoneOptions } from "@/lib/time/zones";
 import { MOVED_SECTIONS, settingsSections } from "@/lib/nav/settings";
 import { createT, GENERIC_LABELS } from "@/lib/labels/format";
+import { SETTINGS_SCREENS, screenKey } from "./screens";
 
 describe("settings revamp (D-0130)", () => {
   it("shows the IDs a format produces", () => {
@@ -28,7 +29,14 @@ describe("settings revamp (D-0130)", () => {
 
   it("keeps old section links working", () => {
     const ids = settingsSections(createT(GENERIC_LABELS)).map((s) => s.id);
-    for (const to of Object.values(MOVED_SECTIONS)) expect(ids).toContain(to);
+    for (const to of Object.values(MOVED_SECTIONS)) expect(ids).toContain(to.split("?")[0]);
     for (const from of Object.keys(MOVED_SECTIONS)) expect(ids).not.toContain(from);
+  });
+
+  it("puts every Day rules row on exactly one Rule Settings screen (v6 §8, D-0156)", () => {
+    const manageKeys = new Set(SETTINGS_SCREENS.filter((s) => s.actions.includes("manage")).map((s) => screenKey(s, "manage")));
+    for (const s of ruleSettings()) expect(manageKeys, s.key).toContain(s.permission);
+    const owners = new Set(ruleSettings().map((s) => s.permission));
+    expect([...owners].sort()).toEqual(["booking_rules.manage", "checkout_rules.manage", "general_rules.manage", "prompt_rules.manage", "queue_rules.manage", "retention.manage"]);
   });
 });

@@ -40,7 +40,7 @@ export async function HallsSection({ ctx }: { ctx: ShellContext }) {
   const loc = ctx.currentLocation;
   if (!loc) return <NoLocation ctx={ctx} />;
   const t = createT(ctx.labels);
-  const editOps = can(ctx, "users.edit");
+  const editOps = can(ctx, "users.manage");
   const [halls, counters, displays, users, byUser] = await Promise.all([listHalls(loc.id), listCounters(loc.id), listDisplays(loc.id), locationUsers(loc.id), userHalls()]);
   const hallName = (h: { name: string | null }) => h.name ?? t.word("hall");
   const userOpts = users.map((u) => ({ id: u.id, label: u.full_name }));

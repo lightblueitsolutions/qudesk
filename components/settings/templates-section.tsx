@@ -1,0 +1,95 @@
+import type { ShellContext } from "@/lib/context/types";
+import { createT, formatText } from "@/lib/labels/format";
+import { MESSAGE_KINDS, PROVIDED_MESSAGES, templateFields, type MessageKind } from "@/lib/messaging/templates";
+import { listMessageTemplates, outboxLog } from "@/lib/server/messaging-queries";
+import { storedSettings } from "@/lib/server/queries";
+import { Badge, Table, Td } from "@/components/ui/panel";
+import { SectionTabs, SettingsCard, SettingsPage } from "./layout";
+import { kindLabels } from "./messaging-section";
+import { TemplateForm } from "./messaging-forms";
+
+const when = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—");
+
+/**
+ * Template Master (v6 §8.3, D-0156): the text of every automatic message, one per message and
+ * {person} language, and a Delivery log tab with the last 100 sends. The log needs
+ * messaging.manage, as before; names and numbers never show in it.
+ */
+export async function TemplatesSection({ ctx, tab }: { ctx: ShellContext; tab: string }) {
+  const t = createT(ctx.labels);
+  const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
+  const canLog = can("messaging.manage");
+  const active = tab === "log" && canLog ? "log" : "texts";
+  const kinds = kindLabels(t);
+  const tabs = [
+    { id: "texts", label: "Message texts", href: "/settings/templates" },
+    ...(canLog ? [{ id: "log", label: "Delivery log", href: "/settings/templates?tab=log" }] : []),
+  ];
+
+  return (
+    <SettingsPage title="Template Master" description={t("The words of every automatic message to {person_plural}. Leave a text empty to use the provided one.")}
+      scope="Every change is audited">
+      {tabs.length > 1 ? <SectionTabs label="Template Master" tabs={tabs} active={active} /> : null}
+      {active === "log" ? <DeliveryLog kinds={kinds} /> : <MessageTexts ctx={ctx} kinds={kinds} canEdit={can("templates.manage")} />}
+    </SettingsPage>
+  );
+}
+
+async function MessageTexts({ ctx, kinds, canEdit }: { ctx: ShellContext; kinds: Record<MessageKind, string>; canEdit: boolean }) {
+  const t = createT(ctx.labels);
+  const [templates, stored] = await Promise.all([listMessageTemplates(), storedSettings()]);
+  const stored1 = (key: string) => stored.find((s) => s.key === key && s.level === "organisation" && (s.scope_id ?? null) === null);
+  return (
+    <SettingsCard title="Message texts" description={t("One per message and {person} language.")} flush>
+      {MESSAGE_KINDS.map((k) => (
+        <div key={k} className="grid grid-cols-1 gap-3 border-b border-line px-4 py-4 last:border-0 desktop:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)]">
+          <p className="text-table font-semibold">{kinds[k]}</p>
+          {(["en", "ml"] as const).map((lang) => {
+            const row = templates.find((x) => x.kind === k && x.language === lang);
+            const settingKey = lang === "en" ? (k === "booking_confirmation" ? "messages.booking_reference_template" : k === "token_issued" ? "messages.token_template" : null) : null;
+            const fromSetting = settingKey ? stored1(settingKey)?.value : null;
+            const body = settingKey ? (typeof fromSetting === "string" && fromSetting !== "provided" ? fromSetting : "") : row?.body ?? "";
+            const provided = formatText(PROVIDED_MESSAGES[k][lang].replace(/\{\{/g, "[").replace(/\}\}/g, "]"), ctx.labels);
+            return (
+              <div key={lang} className="flex min-w-0 flex-col gap-1">
+                <span className="text-caption font-semibold text-ink-3">{lang === "en" ? "English" : "മലയാളം"}</span>
+                <TemplateForm kind={k} language={lang} body={body} provided={provided} templateId={row?.provider_template_id ?? ""}
+                  fields={templateFields(body || PROVIDED_MESSAGES[k][lang]).join(", ")} canEdit={canEdit} />
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </SettingsCard>
+  );
+}
+
+async function DeliveryLog({ kinds }: { kinds: Record<MessageKind, string> }) {
+  const log = await outboxLog(100);
+  return (
+    <SettingsCard title="Delivery log" description="The last 100 automatic messages. Numbers and names are never shown here."
+      actions={<Badge tone="neutral">{`${log.length} recent`}</Badge>} flush>
+      <Table head={["Queued", "Message", "Status", "Tries", "Sent"]} empty={log.length ? undefined : "Nothing sent yet."}>
+        {log.map((r) => (
+          <tr key={r.id}>
+            <Td mono>{when(r.created_at)}</Td>
+            <Td>
+              <span className="flex flex-col">
+                <span className="font-semibold text-ink">{kinds[r.kind as MessageKind] ?? r.kind}</span>
+                <span className="text-caption text-ink-3">{r.channel === "sms" ? "SMS" : "WhatsApp"}{r.location_name ? ` · ${r.location_name}` : ""}</span>
+              </span>
+            </Td>
+            <Td>
+              <span className="flex flex-col items-start gap-0.5">
+                <Badge tone={r.status === "sent" ? "ok" : r.status === "failed" || r.status === "dropped" ? "bad" : "neutral"}>{r.status}</Badge>
+                {r.error ? <span className="text-caption text-ink-3">{r.error}</span> : null}
+              </span>
+            </Td>
+            <Td mono>{r.attempts}</Td>
+            <Td mono>{when(r.sent_at)}</Td>
+          </tr>
+        ))}
+      </Table>
+    </SettingsCard>
+  );
+}

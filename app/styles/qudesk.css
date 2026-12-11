@@ -122,3 +122,38 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   input[type="checkbox"], input[type="checkbox"]::after { transition: none; }
 }
+
+/*
+ * Role Master tick boxes (owner, 2026-12-12; D-0161): the one place a checkbox is a square
+ * tick box, not a switch. Off is an empty rounded square; on is filled with the brand colour
+ * and a white tick; a part-ticked row or column (indeterminate) shows a white dash; a View
+ * that something else in the row needs (.qd-tick--implied) is a muted grey tick.
+ */
+input[type="checkbox"].qd-tick {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--border-control);
+}
+input[type="checkbox"].qd-tick::after {
+  top: 4px;
+  left: 3.5px;
+  width: 10px;
+  height: 5.5px;
+  border-radius: 0;
+  background: transparent;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  box-shadow: none;
+  opacity: 0;
+  transform: rotate(-45deg);
+  transition: opacity .1s;
+}
+input[type="checkbox"].qd-tick:checked,
+input[type="checkbox"].qd-tick:indeterminate { background: var(--tenant-brand); box-shadow: none; }
+input[type="checkbox"].qd-tick:checked::after { opacity: 1; transform: rotate(-45deg); }
+input[type="checkbox"].qd-tick:indeterminate::after { opacity: 1; top: 7.5px; left: 4px; height: 0; border-left: 0; transform: none; }
+input[type="checkbox"].qd-tick.qd-tick--implied:checked { background: var(--text-disabled); }
+input[type="checkbox"].qd-tick:hover:not(:disabled):not(:checked):not(:indeterminate) { box-shadow: inset 0 0 0 1.5px var(--tenant-brand); }
+input[type="checkbox"].qd-tick:disabled { opacity: .35; }

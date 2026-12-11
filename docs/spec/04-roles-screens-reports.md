@@ -21,6 +21,12 @@ Organisations copy a template and rename or adjust its permissions. Tier 1 canno
 
 ## 2. Permission catalogue (static in code)
 
+> **Changed by D-0157 (LBIT v6 §8, 2026-12-11).** Settings screens now have their own keys,
+> `<thing>.view`, `<thing>.manage` (create and edit) and `<thing>.delete`, listed per screen in
+> `lib/settings/screens.ts`. `settings.view`, `settings.manage`, `labels.manage`, `users.create`,
+> `users.edit` and `users.deactivate` are retired; existing roles were converted key for key.
+> The list below is the original; `lib/permissions/catalogue.ts` is the live catalogue.
+
 ```
 bookings.view  bookings.create  bookings.edit  bookings.cancel  bookings.no_mobile
 visits.view  visits.create (check-in)  visits.walk_in  visits.checkout  visits.reprint

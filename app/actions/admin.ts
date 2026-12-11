@@ -146,7 +146,7 @@ export async function inviteLinkAction(_: ActionState, f: FormData): Promise<Act
 
 /**
  * The user sheet's modules and, per {location}, desks and waiting areas (D-0138). Sent only
- * when the editor could change them; each call checks users.edit again in the database.
+ * when the editor could change them; each call checks users.manage again in the database.
  */
 async function saveModulesAndDesks(userId: string, f: FormData): Promise<ActionState | null> {
   // Modules switched off per {location} (v4.1 §6.4, D-0150): sent only when the editor could change them.
@@ -208,7 +208,7 @@ export async function usernameAvailableAction(username: string): Promise<"availa
   const shell = await loadShell();
   if (shell.kind !== "tenant") return "busy";
   const { user, permissions } = shell.ctx;
-  if (!user.isSuperAdmin && !permissions.has("users.create") && !permissions.has("users.edit")) return "busy";
+  if (!user.isSuperAdmin && !permissions.has("users.manage")) return "busy";
   const h = await headers();
   const ip = (h.get("x-forwarded-for") ?? h.get("x-real-ip") ?? "").split(",")[0]!.trim().slice(0, 64);
   const { data } = await supabaseAnon().rpc("auth_username_available", { p_secret: serverRpcSecret(), p_username: v, p_ip: ip });

@@ -8,15 +8,17 @@ import { MessagingSection } from "@/components/settings/messaging-section";
 import { PrivacySection } from "@/components/settings/privacy-section";
 import { RolesSection } from "@/components/settings/roles-section";
 import { BookingLinksSection, CountersSection, DisplaysSection, HallsSection, PipelinesSection, ProvidersSection, TagsSection } from "@/components/settings/setup-sections";
-import { ShiftsSection } from "@/components/settings/shifts-section";
+import { HolidaysSection, ShiftPatternsSection } from "@/components/settings/shifts-section";
+import { TemplatesSection } from "@/components/settings/templates-section";
+import { SectionTabs } from "@/components/settings/layout";
 import { UsersSection } from "@/components/settings/users-section";
 import { SettingsSubNav } from "@/components/settings/sub-nav";
 import { WordsSection } from "@/components/settings/words-section";
 import { PageFrame } from "@/components/shell/page-frame";
-import { Forbidden } from "@/components/shell/forbidden";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
-import { MOVED_SECTIONS, SETTINGS_GROUPS, canSee, settingsGroupTitle, settingsSections, type SettingsGroup } from "@/lib/nav/settings";
+import { MOVED_SECTIONS, canSee, settingsSections } from "@/lib/nav/settings";
+import { SHIFTS_MOVED_TO, headOf, screenById } from "@/lib/settings/screens";
 import { SubscriptionSection } from "@/components/settings/subscription-section";
 import { placeSuffix } from "@/lib/context/types";
 
@@ -28,12 +30,13 @@ export async function generateMetadata(): Promise<Metadata> {
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 const uuid = (v: string) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : undefined);
 
-/** Settings (template E): sub-nav on the left, the section on the right. */
+/** Settings (template E; v6 §8, D-0155): the grouped menu on the left, the screen on the right. */
 export default async function SettingsPage({ params, searchParams }: PageProps<"/settings/[section]">) {
   const { section } = await params;
   const sp = await searchParams;
   const ctx = await getShellContext();
-  // Moved sections keep their old links (D-0109, D-0130); the old {location} page opens the current one.
+  // Moved sections keep their old links (D-0109, D-0130, D-0155); the old {location} page opens the current one.
+  if (section === "shifts") redirect(SHIFTS_MOVED_TO);
   if (MOVED_SECTIONS[section]) {
     const to = MOVED_SECTIONS[section];
     redirect(to === "locations" && ctx.currentLocation ? `/settings/locations?id=${ctx.currentLocation.id}` : `/settings/${to}`);
@@ -44,36 +47,51 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   const visible = all.filter((s) => canSee(s, can));
   const current = all.find((s) => s.id === section);
   if (!current) notFound();
+  // v6 §8.4: a screen without View is not shown; a link to one opens the first screen the user can see.
+  if (!canSee(current, can)) redirect(visible[0] ? `/settings/${visible[0].id}` : "/profile");
   const page = Math.max(1, Number(one(sp.page)) || 1);
+  const screen = screenById(section)!;
+  const scope = one(sp.scope) === "organisation" || !ctx.currentLocation ? "organisation" : "location";
 
   let body: React.ReactNode;
-  if (!canSee(current, can)) body = <Forbidden ctx={ctx} />;
+  if (headOf(screen) === "rule" && section !== "messaging") body = <RulesSection ctx={ctx} screen={screen} scope={scope} />;
   else if (section === "organisation") body = <OrganisationSection ctx={ctx} />;
   else if (section === "locations") body = <LocationsSection ctx={ctx} id={one(sp.id).slice(0, 40)} tab={one(sp.tab).slice(0, 20)} q={one(sp.q).slice(0, 60)} />;
-  else if (section === "rules") body = <RulesSection ctx={ctx} scope={one(sp.scope) === "organisation" || !ctx.currentLocation ? "organisation" : "location"} />;
   else if (section === "users") body = <UsersSection ctx={ctx} page={page} q={one(sp.q).slice(0, 60)} role={one(sp.role).slice(0, 40)} status={one(sp.status).slice(0, 20)} at={one(sp.at).slice(0, 40)} />;
   else if (section === "roles") {
     const list = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => x.slice(0, 40));
-    body = <RolesSection ctx={ctx} view={{ role: one(sp.role).slice(0, 40) || undefined, template: one(sp.template).slice(0, 40) || undefined, from: one(sp.from).slice(0, 40) || undefined, compare: list(sp.compare), diff: one(sp.diff) === "1" }} />;
+    body = <RolesSection ctx={ctx} view={{ role: one(sp.role).slice(0, 40) || undefined, template: one(sp.template).slice(0, 40) || undefined, from: one(sp.from).slice(0, 40) || undefined, compare: list(sp.compare), diff: one(sp.diff) === "1", remove: one(sp.remove) === "1" }} />;
   }
   else if (section === "halls") body = <HallsSection ctx={ctx} />;
   else if (section === "counters") body = <CountersSection ctx={ctx} />;
   else if (section === "pipelines") body = <PipelinesSection ctx={ctx} />;
   else if (section === "providers") body = <ProvidersSection ctx={ctx} />;
-  else if (section === "shifts") body = <ShiftsSection ctx={ctx} week={one(sp.week) || null} />;
+  else if (section === "shift-patterns") body = <ShiftPatternsSection ctx={ctx} />;
+  else if (section === "holidays") body = <HolidaysSection ctx={ctx} />;
   else if (section === "displays") body = <DisplaysSection ctx={ctx} checkedAt={new Date().getTime()} />;
   else if (section === "booking-links") body = <BookingLinksSection ctx={ctx} />;
   else if (section === "messaging") body = <MessagingSection ctx={ctx} />;
+  else if (section === "templates") body = <TemplatesSection ctx={ctx} tab={one(sp.tab)} />;
   else if (section === "tags") body = <TagsSection ctx={ctx} />;
-  else if (section === "privacy") body = <PrivacySection ctx={ctx} page={page} />;
   else if (section === "subscription") body = <SubscriptionSection ctx={ctx} />;
   else if (section === "words") body = <WordsSection ctx={ctx} scope={one(sp.scope) === "location" ? "location" : "organisation"} q={one(sp.q).slice(0, 40)} />;
   else if (section === "audit") {
+    // Audit Trail: the change log, and a Privacy requests tab for privacy.manage (v6 §8, D-0156).
+    const canLog = can("audit.view");
+    const canPrivacy = can("privacy.manage");
+    const tab = (one(sp.tab) === "privacy" && canPrivacy) || !canLog ? "privacy" : "changes";
+    const tabs = canLog && canPrivacy ? (
+      <SectionTabs label="Audit Trail" active={tab} tabs={[
+        { id: "changes", label: "Changes", href: "/settings/audit" },
+        { id: "privacy", label: "Privacy requests", href: "/settings/audit?tab=privacy" },
+      ]} />
+    ) : null;
     const day = (v: string, end = false) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T${end ? "23:59:59" : "00:00:00"}Z` : undefined);
-    body = (
+    body = tab === "privacy" ? <PrivacySection ctx={ctx} page={page} tabs={tabs} /> : (
       <AuditSection
         ctx={ctx}
         page={page}
+        tabs={tabs}
         filters={{
           from: day(one(sp.from)), to: day(one(sp.to), true), action: one(sp.action).slice(0, 80) || undefined,
           resource_type: one(sp.resource_type).slice(0, 40) || undefined, resource_id: one(sp.resource_id).slice(0, 80) || undefined,
@@ -83,12 +101,10 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
     );
   }
 
-  const groupTitles = Object.fromEntries(SETTINGS_GROUPS.map((g) => [g, settingsGroupTitle(t, g)])) as Record<SettingsGroup, string>;
-
   return (
     <PageFrame ctx={ctx} crumb={current.organisationLevel || !ctx.currentLocation ? "Settings" : `Settings · ${ctx.currentLocation.shortName}`} title={current.label}>
       <div className="grid grid-cols-1 gap-4 desktop:grid-cols-[var(--subnav)_minmax(0,1fr)] desktop:gap-6">
-        <SettingsSubNav sections={visible} active={section} groupTitles={groupTitles} />
+        <SettingsSubNav sections={visible} active={section} />
         <div className="min-w-0">{body}</div>
       </div>
     </PageFrame>

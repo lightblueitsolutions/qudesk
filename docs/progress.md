@@ -197,3 +197,17 @@ Owner: "settings ux need a major revamp. organisation details main. then user ma
 **Next candidates for the same treatment:** {Counter_plural} + {Hall_plural} + {Counter_type.pipeline_plural} as one "{Location} setup" page with a visual map of the floor; Displays (pairing and health in one list); Words (search with a live preview of a screen); Messaging (connection status first, templates second).
 
 **Result (D-0130).** Built as planned. Try it: Settings → General → {Organisation}, {Location_plural} (open one, then Printing), Day rules; People → {User_plural}. Screenshots: project files `settings-revamp/`. Unit tests in `lib/settings/revamp.test.ts`; landing-page SQL kept in step by `lib/nav/landing.test.ts`.
+
+## Settings on the v6 Settings Standard (owner request, 2026-12-11)
+
+Owner: apply only §8 of the v6 draft (copied to `docs/spec/lbit-v6-settings-standard.md`). Mapping and a clickable prototype were shown first; the owner chose fixed English menu labels, the ShiftDesk-style organising and tick boxes in Role Master, then approved build and merge to production.
+
+| Slice | Delivers |
+| --- | --- |
+| Screens and keys | `lib/settings/screens.ts`: 16 Master, 7 Rule and the Audit Trail screen with their keys (D-0155, D-0157). |
+| Database | Migration `20261212000100_settings_v6`: new keys, roles converted key for key, saved landing pages moved, every check on the new keys. |
+| Menu | Search, three headings, groups with icon tiles that fold open along a tree line; a grouped picker below 1280 px. |
+| Screens | Day rules split into six Rule screens; Template Master (texts + Delivery log tab); Holidays; Shift Patterns; Audit Trail with a Privacy requests tab; the week grid moved to the {shift_plural} board as the Limits view (D-0158). |
+| Role Master | Roles table and the card grid with tick boxes (D-0161). |
+| Tests | Unit: every catalogue key once in the grid, every rule setting on one screen, landing list mirrors SQL. Database: `settings-v6.test.ts` (keys present, Delete and Holidays checks, rule keys, landing). |
+
