@@ -31,7 +31,7 @@ jobs:
             voice: ml/ml_IN/meera/medium/ml_IN-meera-medium
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Install Piper and ffmpeg
