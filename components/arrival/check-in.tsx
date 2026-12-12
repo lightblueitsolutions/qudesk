@@ -1,5 +1,6 @@
 "use client";
 
+import { TOP_BAR_BUTTON } from "@/components/shell/top-bar-button";
 import { LogIn, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -54,7 +55,7 @@ export function CheckIn(props: CheckInProps) {
 
   return (
     <>
-      <button type="button" className={`qd-btn ${variant === "top" ? "qd-btn--secondary" : "qd-btn--primary"}`}
+      <button type="button" className={`qd-btn ${variant === "top" ? `qd-btn--secondary qd-btn--sm ${TOP_BAR_BUTTON}` : "qd-btn--primary"}`}
         onClick={() => { setSession((s) => s + 1); setOpen(true); }} data-testid={variant === "top" ? "check-in-open" : "desk-check-in-open"}>
         <LogIn size={16} aria-hidden />
         <span className={variant === "top" ? "hidden tablet:inline" : undefined}>Check in</span>

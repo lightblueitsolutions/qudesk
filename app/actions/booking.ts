@@ -7,6 +7,7 @@ import { z } from "zod";
 import { readPayload, signPayload } from "@/lib/auth/signed";
 import { loadShell } from "@/lib/context/shell";
 import type { BracketInputs } from "@/lib/derivations/bracket-fill";
+import { toBracketInputs, type RawBracketInputs } from "@/lib/booking/bracket-inputs";
 import { formatText, GENERIC_LABELS } from "@/lib/labels/format";
 import { messageFor } from "@/lib/server/errors";
 import { kickOutbox } from "@/lib/jobs/auth";
@@ -70,28 +71,12 @@ export async function bookingDayAction(locationId: string, day: string): Promise
   return call("booking_day", { p_location_id: locationId, p_date: day });
 }
 
-interface RawInputs {
-  starts_at: string; ends_at: string; is_today: boolean; now: string; walkin_cap: number | null;
-  median_minutes: number | null; target_minutes: number; today_median_minutes: number | null; served_today: number;
-  late_start_minutes: number; show_up_rate: number; drift: Record<string, number> | null; walkins_history: number[] | null;
-  waiting_now: number; booked: { bracket_start: string; count: number }[];
-}
 /** The inputs for bracket fill; the browser runs the same pure derivation the tests check. */
 export async function bracketInputsAction(shiftId: string): Promise<Result<BracketInputs>> {
   if (!uuid.safeParse(shiftId).success) return fail("invalid_shift");
-  const r = await call<RawInputs>("bracket_inputs", { p_shift_id: shiftId });
+  const r = await call<RawBracketInputs>("bracket_inputs", { p_shift_id: shiftId });
   if (!r.ok) return r;
-  const x = r.data;
-  return {
-    ok: true,
-    data: {
-      startsAt: x.starts_at, endsAt: x.ends_at, isToday: x.is_today, now: x.now, walkinCap: x.walkin_cap,
-      medianMinutes: x.median_minutes, targetMinutes: x.target_minutes, todayMedianMinutes: x.today_median_minutes,
-      servedToday: x.served_today, lateStartMinutes: x.late_start_minutes, showUpRate: x.show_up_rate, drift: x.drift,
-      walkinsHistory: x.walkins_history, waitingNow: x.waiting_now,
-      booked: x.booked.map((b) => ({ bracketStart: b.bracket_start, count: b.count })),
-    },
-  };
+  return { ok: true, data: toBracketInputs(r.data) };
 }
 
 // ---------------------------------------------------------------- no-mobile countdown

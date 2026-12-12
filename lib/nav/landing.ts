@@ -75,7 +75,7 @@ export interface LandingRecords {
 /** Every page that could be a landing page, before filtering for one user. */
 export function landingOptions(t: T, records: LandingRecords): LandingOption[] {
   const main: [string, string][] = [
-    ["/all", t("All {location_plural}")], ["/today", "Today"], ["/live", "Live view"], ["/bookings", t("{Booking_plural}")],
+    ["/all", "Central dashboard"], ["/today", "Today"], ["/live", "Live view"], ["/bookings", t("{Booking_plural}")],
     ["/register", t("{Person_plural}")], ["/shifts", t("{Shift_plural}")], ["/displays/preview", t("{Counter_type.display} preview")],
   ];
   const out: LandingOption[] = main.map(([path, label]) => ({ path, label, group: "Main", need: landingNeed(path)! }));

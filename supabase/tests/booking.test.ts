@@ -220,3 +220,14 @@ describe("bookings screen and register", () => {
     expect(await errorOf(call(org.adminId, "merge_persons", [cid(), a.person_id, b.person_id]))).toBe("merge_other_mobile");
   });
 });
+
+describe("bracket inputs for many shifts in one call", () => {
+  it("matches bracket_inputs for each shift, in the order given", async () => {
+    const noNow = (r: Record<string, unknown>) => { const c = { ...r }; delete c.now; return c; }; // the clock differs between calls
+    const one = async (id: string) => noNow((await as(desk, (c) => c.query(`select public.bracket_inputs($1) r`, [id]))).rows[0].r);
+    const many = (await as(desk, (c) => c.query(`select public.bracket_inputs_many($1::uuid[]) r`, [[shiftHard, shiftSoft]]))).rows[0].r;
+    expect(many.map(noNow)).toEqual([await one(shiftHard), await one(shiftSoft)]);
+    const none = (await as(desk, (c) => c.query(`select public.bracket_inputs_many('{}'::uuid[]) r`))).rows[0].r;
+    expect(none).toEqual([]);
+  });
+});

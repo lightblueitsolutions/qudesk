@@ -1,5 +1,6 @@
 "use client";
 
+import { TOP_BAR_BUTTON } from "@/components/shell/top-bar-button";
 import { PhoneBox } from "@/components/ui/phone-input";
 import { Footprints, MessageCircle, Plus } from "lucide-react";
 import Link from "next/link";
@@ -66,7 +67,7 @@ export function BookToken(props: BookTokenProps) {
   }, [variant, openDialog]);
 
   const label = t("Book {token}");
-  const small = variant === "top" ? " qd-btn--sm" : "";
+  const small = variant === "top" ? ` qd-btn--sm ${TOP_BAR_BUTTON}` : "";
   return (
     <>
       {canWalkIn ? (
