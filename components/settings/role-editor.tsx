@@ -151,7 +151,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
     const g = c.groupId ? groupById.get(c.groupId) : undefined;
     const rows = c.rows.map((r, i): GridRow => ({
       id: `${c.id}-${i}`, label: settings ? r.label : t(r.label),
-      cells: { view: r.view, manage: r.manage, delete: r.delete }, other: [...(r.other ?? [])],
+      cells: { view: r.view, manage: r.manage, delete: r.delete, export: r.export }, other: [...(r.other ?? [])],
     })).filter((r) => allOf(r).some((k) => byKey.has(k)));
     const title = g?.title ?? (settings ? (c.title ?? "") : t(c.title ?? ""));
     return { id: c.id, title, summary: g?.summary, icon: ICONS[g?.icon ?? c.icon ?? "sliders"] ?? SlidersHorizontal, rows };
@@ -304,7 +304,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
               {/* Grid-wide Select all, per column, across every module group. */}
               <section className="rounded-panel border border-line bg-surface" aria-label="Select all areas">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[46rem] border-collapse text-table">
+                  <table className="w-full min-w-[52rem] border-collapse text-table">
                     <GridHead cols={MODULE_COLS} first="Every area" />
                     <tbody>
                       <tr>
@@ -558,7 +558,7 @@ function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggle
       </header>
       {isOpen ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[52rem] table-fixed border-collapse text-table">
+          <table className="w-full min-w-[58rem] table-fixed border-collapse text-table">
             <GridHead cols={cols} first="Area" />
             <tbody>
               <tr className="border-b border-line">
