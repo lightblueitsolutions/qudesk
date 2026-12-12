@@ -1,0 +1,43 @@
+name: Sentry poll
+
+# Turns production errors in Sentry into GitHub issues and keeps both in step (D-0242).
+# The free Sentry plan has no automatic GitHub issue creation, so this runs three times a
+# day: 08:00, 16:00 and 00:00 IST (02:30, 10:30 and 18:30 UTC), and by hand.
+# Repo secret (never in git): SENTRY_AUTH_TOKEN, an internal-integration or personal token
+# for org light-blue-it-solutions with scopes event:read, event:write and project:read.
+# Without it the job only prints a warning.
+on:
+  schedule:
+    - cron: "30 2,10,18 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print what would change"
+        type: boolean
+        default: false
+
+concurrency:
+  group: sentry-poll
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  poll:
+    name: Sync Sentry issues to GitHub
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx tsx scripts/sentry/poll.ts
