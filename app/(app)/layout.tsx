@@ -36,7 +36,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const initials = ctx.user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
   return (
-    <div className="grid h-dvh grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-page">
+    <div className="qd-shell grid h-dvh grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-page">
       <Sidebar
         entries={entries}
         workspaces={workspaces}

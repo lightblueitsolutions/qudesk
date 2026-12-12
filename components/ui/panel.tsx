@@ -33,7 +33,7 @@ export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "ok" 
 
 export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" tabIndex={0}>
       <table className="w-full border-collapse text-table">
         <thead>
           <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">

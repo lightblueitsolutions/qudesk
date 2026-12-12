@@ -72,7 +72,7 @@ export default async function TodayPage() {
 
       <div className="grid gap-4 mid:grid-cols-12">
         <Panel className="mid:col-span-8" title={t("{Provider_plural} on {shift}")} bodyClassName="">
-          <div className="hidden overflow-x-auto tablet:block">
+          <div className="hidden overflow-x-auto tablet:block" tabIndex={0}>
             <table className="w-full border-collapse text-table">
               <thead>
                 <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">
@@ -130,7 +130,7 @@ export default async function TodayPage() {
             </div>
             <div className="mt-1 flex gap-1 overflow-hidden">
               {d.half_hours.map((h, i) => (
-                <span key={h.start} className="figures w-5 shrink-0 text-caption text-ink-4">{i % 4 === 0 ? time(h.start).replace(/:00.*$/, "") : ""}</span>
+                <span key={h.start} className="figures w-5 shrink-0 text-caption text-ink-3">{i % 4 === 0 ? time(h.start).replace(/:00.*$/, "") : ""}</span>
               ))}
             </div>
           </div>
@@ -171,7 +171,7 @@ export default async function TodayPage() {
         </Panel>
 
         <Panel className="mid:col-span-12" title={t("{Capture} by {provider}, today")} bodyClassName="">
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
             <table className="w-full border-collapse text-table">
               <thead>
                 <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">

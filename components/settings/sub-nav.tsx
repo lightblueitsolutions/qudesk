@@ -75,7 +75,7 @@ export function SettingsSubNav({ sections, active }: { sections: SettingsSection
         {tree.length === 0 ? <p className="px-2 text-small text-ink-3">No screen matches.</p> : null}
         {tree.map((h) => (
           <div key={h.id} className="flex flex-col gap-1">
-            <p className="px-2 pt-1 text-caption font-semibold uppercase tracking-wide text-ink-4">{h.name}</p>
+            <p className="px-2 pt-1 text-caption font-semibold uppercase tracking-wide text-ink-3">{h.name}</p>
             {h.groups.map((g) => {
               const Icon = ICONS[g.icon];
               const open = term !== "" || !closed.has(g.id) || g.items.some((s) => s.id === active);

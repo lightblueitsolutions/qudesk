@@ -32,7 +32,7 @@ export async function PrivacySection({ ctx, page, tabs }: { ctx: ShellContext; p
         </p>
       </SettingsCard>
       <SettingsCard title="Requests" description={r.ok ? `${r.data.open} open` : undefined} flush>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0}>
           <table className="w-full border-collapse text-table">
             <thead>
               <tr className="h-10 border-b border-line bg-sunken text-left text-caption font-semibold text-ink-3">

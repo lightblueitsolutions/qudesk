@@ -157,3 +157,15 @@ input[type="checkbox"].qd-tick:indeterminate::after { opacity: 1; top: 7.5px; le
 input[type="checkbox"].qd-tick.qd-tick--implied:checked { background: var(--text-disabled); }
 input[type="checkbox"].qd-tick:hover:not(:disabled):not(:checked):not(:indeterminate) { box-shadow: inset 0 0 0 1.5px var(--tenant-brand); }
 input[type="checkbox"].qd-tick:disabled { opacity: .35; }
+
+/* Phone (v6.1 §9.1, D-0203): the menu is a drawer over the page, opened from the top bar. */
+@media (max-width: 767.98px) {
+  .qd-shell { grid-template-columns: minmax(0, 1fr); }
+  .qd-shell > nav[data-testid="sidebar"] {
+    position: fixed; inset: 0 auto 0 0; z-index: var(--z-drawer);
+    width: min(var(--sb-width), 85vw) !important;
+    transform: translateX(-100%); transition: transform var(--m-base) ease-out;
+  }
+  .qd-shell > nav[data-testid="sidebar"][data-open="true"] { transform: none; box-shadow: 0 12px 32px rgb(0 0 0 / 0.24); }
+  .qd-drawer-scrim { position: fixed; inset: 0; z-index: var(--z-drawer-scrim); background: rgb(0 0 0 / 0.4); }
+}

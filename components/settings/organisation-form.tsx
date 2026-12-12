@@ -12,6 +12,7 @@ import { createT, type Labels } from "@/lib/labels/format";
 import { DATE_FORMATS, zoneOptions } from "@/lib/time/zones";
 import { BRAND_HEX, DEFAULT_BRAND_HEX } from "@/lib/theme/brand-colour";
 import { idExamples } from "@/lib/settings/location-id";
+import { LOCATION_WORD_PRESETS, presetOf } from "@/lib/settings/location-words";
 import { FormRow, SettingsCard } from "./layout";
 import { SaveBar, useDirty } from "./save-bar";
 
@@ -90,7 +91,23 @@ export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: 
       </SettingsCard>
 
       <SettingsCard title={t("What you call a {location}")} description="Your word appears in every menu, role name, export and message" flush>
-        <FormRow label="Word for one" help="For example Branch, Office or Centre.">
+        <FormRow label="Common words" help="Pick one, or choose Your own word and type it below.">
+          <select className="qd-select" disabled={d} aria-label="Common words" value={presetOf(v.word, v.plural)}
+            onChange={(e) => {
+              const p = LOCATION_WORD_PRESETS.find((x) => x.word === e.target.value);
+              if (!p) { (ref.current?.elements.namedItem("location_word") as HTMLInputElement | null)?.select(); return; }
+              for (const [name, val] of [["location_word", p.word], ["location_word_plural", p.plural]] as const) {
+                const input = ref.current?.elements.namedItem(name) as HTMLInputElement | null;
+                if (!input) continue;
+                input.value = val;
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+              }
+            }}>
+            {LOCATION_WORD_PRESETS.map((p) => <option key={p.word} value={p.word}>{p.word}</option>)}
+            <option value="custom">Your own word</option>
+          </select>
+        </FormRow>
+        <FormRow label="Word for one" help="Any word except Brand.">
           <TextInput name="location_word" defaultValue={org.location_word} required maxLength={30} disabled={d} aria-label="Word for one" />
         </FormRow>
         <FormRow label="Word for many">

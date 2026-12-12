@@ -35,7 +35,7 @@ describe("demo organisation", () => {
     const labels = await q(`select key, singular from public.labels where entity_id = $1 order by key`, [e]);
     expect(Object.fromEntries(labels.map((r) => [r.key, r.singular]))).toMatchObject({ provider: "Advisor", person: "Customer", hall: "Lounge", ready: "Ready for collection" });
     expect((await q(`select seats from public.halls where entity_id = $1 and is_default`, [e]))[0].seats).toBe(40);
-    expect((await q(`select count(*)::int n from public.users where entity_id = $1`, [e]))[0].n).toBe(13);
+    expect((await q(`select count(*)::int n from public.users where entity_id = $1`, [e]))[0].n).toBe(14); // 13 + demo-desk, one user per template role (D-0207)
     expect((await q(`select count(*)::int n from public.displays where entity_id = $1`, [e]))[0].n).toBe(3);
     expect((await q(`select count(*)::int n from public.tags where entity_id = $1`, [e]))[0].n).toBe(3);
     expect((await q(`select username from public.users where id = $1`, [seeded.demo!.adminId]))[0].username).toBe("demo");
