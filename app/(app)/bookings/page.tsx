@@ -62,7 +62,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
           </label>
           <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm">Go</button>
           {chips.map((d) => (
-            <Link key={d} href={`/bookings?date=${d}`} className="qd-opt" aria-pressed={d === date}>
+            <Link key={d} href={`/bookings?date=${d}`} className="qd-opt" aria-current={d === date ? "date" : undefined}>
               <span>{d === today ? "Today" : formatBusinessDate(d)}</span>
             </Link>
           ))}

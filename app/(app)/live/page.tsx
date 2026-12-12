@@ -72,7 +72,7 @@ export default async function LivePage() {
 
       <div className="grid gap-4 mid:grid-cols-12">
         <Panel className="mid:col-span-7" title={t("{Queue_plural}")} bodyClassName="">
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
             <table className="w-full border-collapse text-table">
               <thead>
                 <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">
@@ -138,7 +138,7 @@ export default async function LivePage() {
         ) : null}
 
         <Panel className="mid:col-span-12" title="Event log" meta="Newest first · last 50" bodyClassName="">
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
             <table className="w-full border-collapse text-table">
               <thead>
                 <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">

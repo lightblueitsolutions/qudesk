@@ -5,7 +5,7 @@ import { E2E } from "./env";
 import { signIn, trustThisBrowser } from "./helpers";
 
 /**
- * v6.1 §9 (D-0203). Provider, touchpoint and monitoring screens work from 360 px wide
+ * v6.1 §9 (D-0203). Main screens fit 768 px; provider, touchpoint and monitoring screens work from 360 px wide
  * (owner decision 13: counter and settings screens are exempt), the menu opens as a drawer
  * on a phone, and every checked page passes the automatic accessibility rules (WCAG 2.1 A
  * and AA, serious and critical findings).
@@ -102,4 +102,22 @@ test("desktop pages pass the accessibility rules", async ({ page }) => {
   // On a desktop the menu is always shown and there is no menu button.
   await expect(page.getByRole("navigation", { name: "Main menu" })).toBeInViewport();
   await expect(page.getByTestId("menu-button")).toBeHidden();
+});
+
+test("main screens fit a 768 px tablet with no sideways scroll", async ({ page }) => {
+  test.setTimeout(120_000);
+  const email = "demo-owner@example.invalid";
+  const device = await trustThisBrowser(email);
+  await page.context().addCookies([{ name: "qd_device", value: device, url: E2E.appUrl }]);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await signIn(page, "demo", email);
+  const problems: string[] = [];
+  for (const href of [`/w/${await counterOf("service")}`, `/w/${await counterOf("touchpoint")}`, "/today", "/all", "/live", "/bookings", "/reports"]) {
+    await page.goto(href);
+    if (href === "/reports") await page.waitForURL(/\/reports\/[a-z_]+/);
+    await expect(page.locator("main")).toBeVisible();
+    await page.waitForLoadState("load").catch(() => {});
+    problems.push(...(await widthProblems(page, `${href} (768)`)));
+  }
+  expect(problems).toEqual([]);
 });
