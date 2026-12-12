@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ProfileForm } from "@/components/profile/profile-form";
+import { TwoFactorCard, type MyTwoFactor } from "@/components/profile/two-factor-card";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
@@ -20,10 +21,11 @@ export default async function ProfilePage() {
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const db = await supabaseServer();
-  const [{ data: me }, { data: support }, { data: signIns }] = await Promise.all([
+  const [{ data: me }, { data: support }, { data: signIns }, { data: twoFactor }] = await Promise.all([
     db.from("users").select("full_name, employee_id, username, email, phone, landing_page").eq("id", ctx.user.id).single(),
     db.from("entities").select("support_name, support_email, support_phone").single(),
     db.rpc("my_sign_ins"),
+    db.rpc("my_two_factor"),
   ]);
   const recent = ((signIns as SignInRow[] | null) ?? []).slice(0, 10);
   const when = (iso: string) => new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: ctx.clock.timeZone }).format(new Date(iso));
@@ -64,6 +66,11 @@ export default async function ProfilePage() {
             </dl>
           ) : <p className="text-table text-ink-3">{t("Not set yet. Your super admin adds it in Settings, {Organisation}.")}</p>}
         </Panel>
+        {twoFactor ? (
+          <Panel title="Two-factor sign-in" meta="A second step after your password" className="narrow:col-span-8">
+            <TwoFactorCard s={twoFactor as MyTwoFactor} />
+          </Panel>
+        ) : null}
         <Panel title="Recent sign-ins" meta="Your last ten. Not you? Change your password." className="narrow:col-span-8 narrow:row-start-2">
           {recent.length ? (
             <ul className="flex flex-col divide-y divide-line text-table" data-testid="recent-sign-ins">

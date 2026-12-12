@@ -94,7 +94,6 @@ This list is **final**. There are 67 numbered customisations: 56 are settings a 
 | TV announcement line, up to 140 characters (D-0102) | None | Display |
 | Logo per location for its TVs (D-0102) | None | Branch |
 | Nightly auto checkout: check out every open visit and close its open tokens at 11:59 PM branch time (D-0141) | On | Organisation, branch |
-| Two-factor sign-in: an emailed code after the password on a device not trusted yet (D-0174) | Off | Organisation |
 | Auto print token | On | Counter |
 | Day-start hour | 04:00 | Branch |
 | Time zone | Organisation default (Asia/Kolkata for India) | Branch |

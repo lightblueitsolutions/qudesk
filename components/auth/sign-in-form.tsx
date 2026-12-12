@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight, Eye, EyeOff, Lock, Mail, User } from "lucide-react";
-import { requestCode, signInWithPassword, verifyCode, type SignInState } from "@/app/actions/auth";
+import { ArrowLeft, ChevronRight, Eye, EyeOff, KeyRound, Lock, Mail, Smartphone, User } from "lucide-react";
+import { emailInstead, requestCode, signInWithPassword, verifyApp, verifyCode, type SignInState } from "@/app/actions/auth";
 import { CodeInput } from "./code-input";
 
 const RESEND_AFTER = 30;
@@ -27,7 +27,7 @@ const OTP_CHANNELS = [
 ] as const;
 
 type Channel = (typeof OTP_CHANNELS)[number]["key"];
-type View = "password" | "methods" | "request" | "code";
+type View = "password" | "methods" | "request" | "code" | "app" | "enrol";
 
 /** A large sign-in field with a leading icon (D-0154). */
 function SignInField({ id, label, icon, error, children }: { id: string; label: string; icon: ReactNode; error?: string; children: ReactNode }) {
@@ -63,9 +63,13 @@ export function SignInForm() {
   const [wait, setWait] = useState(0);
   const [sends, setSends] = useState(0);
 
+  // Second step (v6.1 §5.7): authenticator app, a backup code, or set up the app.
+  const [second, setSecond] = useState<SignInState>({ step: "app" });
+  const [backup, setBackup] = useState(false);
   const [pwState, pwAction, pwPending] = useActionState(async (prev: SignInState, fd: FormData) => {
     const r = await signInWithPassword(prev, fd);
     if (r.step === "code") { setFrom("password"); setView("code"); setSends(1); }
+    if (r.step === "app" || r.step === "enrol") { setSecond(r); setView(r.step); }
     return r;
   }, { step: "password" } as SignInState);
   const [reqState, reqAction, reqPending] = useActionState(async (prev: SignInState, fd: FormData) => {
@@ -76,8 +80,20 @@ export function SignInForm() {
   const [codeState, codeAction, codePending] = useActionState(async (prev: SignInState, fd: FormData) => {
     const r = await verifyCode(prev, fd);
     if (r.step === "request_code") { setFrom("request"); setView("request"); }
+    if (r.step === "app") { setSecond(r); setView("app"); }
     return r;
   }, { step: "code" } as SignInState);
+  const [appState, appAction, appPending] = useActionState(async (prev: SignInState, fd: FormData) => {
+    const r = await verifyApp(prev, fd);
+    if (r.step === "password") setView("password");
+    return r;
+  }, { step: "app" } as SignInState);
+  const [mailState, mailAction, mailPending] = useActionState(async () => {
+    const r = await emailInstead();
+    if (r.step === "code") { setFrom("password"); setView("code"); setSends(1); }
+    if (r.step === "password") setView("password");
+    return r;
+  }, { step: "app" } as SignInState);
 
   useEffect(() => {
     if (view !== "code") return;
@@ -110,7 +126,7 @@ export function SignInForm() {
   );
 
   if (view === "code") {
-    const sent = from === "password" ? pwState : reqState;
+    const sent = from === "password" ? (mailState.step === "code" ? mailState : pwState) : reqState;
     return (
       <form action={codeAction}>
         <div>
@@ -144,6 +160,61 @@ export function SignInForm() {
         )}
         <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => setView(from)}>
           <ArrowLeft size={16} aria-hidden /> Back
+        </button>
+      </form>
+    );
+  }
+
+  if (view === "app" || view === "enrol") {
+    const enrol = view === "enrol";
+    const qr = appState.qr ?? second.qr;
+    const key = appState.key ?? second.key;
+    const error = appState.error ?? mailState.error;
+    return (
+      <form action={appAction}>
+        <input type="hidden" name="kind" value={backup ? "backup" : "app"} />
+        <div>
+          <h2 className="font-display text-h2 font-bold text-ink">
+            {enrol ? "Set up your authenticator app" : backup ? "Enter a backup code" : "Enter the code from your authenticator app"}
+          </h2>
+          <p className="qd-signin__note mt-1">
+            {enrol ? "Your role asks for an authenticator app. Scan this QR code with the app (or type the key), then enter the 6-digit code it shows."
+              : backup ? "Each backup code works once. Type one of the 10-character codes you saved."
+              : "Open the authenticator app on your phone and type the 6-digit code it shows for QuDesk."}
+          </p>
+        </div>
+        {enrol && qr ? (
+          <div className="flex flex-col items-center gap-2">
+            <div className="rounded-control border border-line bg-white p-2" aria-label="QR code for the authenticator app" role="img" dangerouslySetInnerHTML={{ __html: qr }} />
+            {key ? <p className="figures select-all text-center text-small text-ink-2">Key: <span className="font-mono">{key}</span></p> : null}
+          </div>
+        ) : null}
+        <div>
+          {backup ? (
+            <SignInField id="backup" label="Backup code" icon={<KeyRound aria-hidden />} error={error}>
+              <Input id="backup" name="code" autoComplete="off" autoCapitalize="none" spellCheck={false} required minLength={10} maxLength={12} autoFocus />
+            </SignInField>
+          ) : (
+            <>
+              <span className="qd-signin__label">6-digit code</span>
+              <CodeInput name="code" autoFocus />
+              {error ? <p className="qd-signin__error" role="alert">{error}</p> : null}
+            </>
+          )}
+        </div>
+        <button type="submit" className="qd-signin__submit" disabled={appPending}>{enrol ? "Turn on and sign in" : "Sign in"}</button>
+        {!enrol && second.canEmail && !backup ? (
+          <button type="submit" formAction={mailAction} formNoValidate className="qd-signin__link inline-flex items-center gap-1" disabled={mailPending}>
+            <Mail size={16} aria-hidden /> Email me a code instead
+          </button>
+        ) : null}
+        {!enrol && second.canBackup ? (
+          <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => setBackup((b) => !b)}>
+            {backup ? <><Smartphone size={16} aria-hidden /> Use the authenticator app</> : <><KeyRound size={16} aria-hidden /> Use a backup code</>}
+          </button>
+        ) : null}
+        <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => { setBackup(false); setView("password"); }}>
+          <ArrowLeft size={16} aria-hidden /> Start again
         </button>
       </form>
     );

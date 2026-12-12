@@ -23,7 +23,7 @@ The first drill needs the production project, so it waits for the owner (see `do
 
 ## Rotating keys
 - Supabase secret key: create a new secret key in the Supabase dashboard, set `SUPABASE_SECRET_KEY` in Vercel, redeploy, then revoke the old key.
-- `SERVER_RPC_SECRET` (Vercel): make 64 random hex characters. Write its SHA-256 into `private.server_secrets` through a migration that replaces the row, and set the new value in Vercel in the same release. Calls with the old value fail from that moment.
+- `SERVER_RPC_SECRET` (Vercel): make 64 random hex characters. Write its SHA-256 into `private.server_secrets` through a migration that replaces the row, and set the new value in Vercel in the same release. Calls with the old value fail from that moment. Authenticator secrets are sealed with a key derived from it (D-0198): after a rotation, reset two-factor for users with an authenticator (they set it up again at their next sign-in), or re-seal the stored secrets with a one-off script before switching.
 - `CRON_SECRET` (Vercel): replace it in Vercel and redeploy. The database's own outbox kick uses its Vault token and is not affected.
 - `MESSAGING_KEYS_SECRET` (Vercel): decrypt-and-re-encrypt is needed. Until a rotation tool exists, ask each tenant to re-enter their SMS or WhatsApp keys after the change.
 - TV device secrets: unpair the TV in Settings, Displays (revokes at once), then pair it again.
@@ -53,3 +53,8 @@ The owner's lawyer confirms these duties and the notice wording before the first
 - A task that fails is recorded in `private.job_failures` (job, error, time) and as a WARNING in the database log; the other tasks still run. Check it with `select * from private.job_failures order by failed_at desc limit 20;`.
 - The other jobs keep their own schedules: forecast snapshot (15 min), report facts and link codes (hourly), shifts, retention and usernames (nightly).
 - User provisioning runs when an action kicks it, plus a Vercel Cron every 15 minutes as a safety net.
+
+
+## Email provider go-live (D-0200)
+
+When the email provider and the sending domain work, set `QD_AUTH_EMAIL_READY=1` in Vercel (production and preview) and redeploy. From then on a new organisation's Super Admin enters an emailed code at their first sign-in. Organisations that existed before 2026-12-12 stay off.

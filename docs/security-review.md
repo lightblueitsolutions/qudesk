@@ -11,7 +11,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | Tenant isolation | Every tenant table has `entity_id`, row-level security, a read policy built on `(select private.current_entity_id())`, and an `(entity_id, …)` index. No table grants insert, update or delete to `anon` or `authenticated`. | `isolation.test.ts` (every public table, two organisations, each role) |
 | Writes only through checked functions | Every write is a `security definer` function with `set search_path = ''`. It calls `private.require_permission` (an active member whose role holds the key) or `require_product_admin` before any read or write. | `users-roles.test.ts`, the permission cases in each feature test |
 | Location scope | A function that takes a location, counter or record id checks that it belongs to the caller's organisation and assigned locations (`require_location`, `require_counters_at`, `record_location`). Otherwise it refuses with `location_forbidden` or `not_found`. | the "other organisation" cases in each feature test |
-| What anon can run | `anon` can execute only the 23 functions listed below as "anon + signed in". All but `qr_open` also need the server RPC secret. That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
+| What anon can run | `anon` can execute only the 28 functions listed below as "anon + signed in". All but `qr_open` also need the server RPC secret. That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
 | Private helpers | Nothing in schema `private` can be run by `anon`. `authenticated` can run only the six policy helpers. | `exposure.test.ts` |
 | Job functions | Only `service_role` can run the provisioning job functions, and only after the route's job secret check. pg_cron jobs run inside the database. | `exposure.test.ts` |
 | Idempotency | Every write takes a client event id. A repeated call returns the first result and writes nothing again. | `receipt` cases in feature tests |
@@ -116,6 +116,18 @@ These controls apply to every row below. Each one is proved by a database test t
 | `job_provisioning_pending` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check; returns an admin-set bcrypt hash, cleared by `job_provisioning_done` | auth support, admin set password |
 | `link_confirm` | anon + signed in | server RPC secret; rate limited; idempotent (client event id); audited | booking links public |
 | `link_day` | anon + signed in | server RPC secret; rate limited | booking links public |
+| `auth_two_factor_state` | anon + signed in | server RPC secret; a user's two-factor state, no secrets | two-factor sign-in, D-0197 |
+| `auth_totp_get` | anon + signed in | server RPC secret; returns the sealed (AES-GCM) authenticator secret only to the app's server; refuses a locked account | D-0198 |
+| `auth_totp_result` | anon + signed in | server RPC secret; a used time step is refused (no replay); a wrong code counts as a failed sign-in | D-0198 |
+| `auth_totp_enrol` | anon + signed in | server RPC secret; only when no authenticator is set up yet, after the password and one right code; audited | D-0198 |
+| `auth_backup_code_use` | anon + signed in | server RPC secret; Super Admin roles with backup codes on; hash only; each code once; wrong counts as a failed sign-in; audited | D-0199 |
+| `my_two_factor` | signed in | own state only | D-0197 |
+| `set_my_two_factor` | signed in | own; role Optional; off only when the role lets users and they are not locked in; audited | D-0197 |
+| `save_my_authenticator` | signed in | own; role allows the app; the app's server checked one code first; ends trusted devices; audited | D-0198 |
+| `new_my_backup_codes` | signed in | own; Super Admin role with backup codes on; 10 hashes; cancels the old set; audited | D-0199 |
+| `set_role_two_factor` | signed in | roles.manage; the role's keys and scope grantable; the Super Admin role only by a Super Admin; audited with before and after | D-0197 |
+| `set_user_two_factor` | signed in | users.manage; user manageable by the caller; audited | D-0197 |
+| `reset_user_two_factor` | signed in | Super Admin only; removes authenticator, backup codes, trusted devices; audited; user notified | D-0200 |
 | `link_meta` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `link_request_code` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `link_verify_code` | anon + signed in | server RPC secret; rate limited | booking links public |

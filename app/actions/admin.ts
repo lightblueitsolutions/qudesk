@@ -95,7 +95,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
     }
     const r = await rpc("update_user", { p_client_event_id: cidOf(f), p_user_id: id, p: rest });
     if (!r.ok) return failed(r.code);
-    const extra = await saveModulesAndDesks(id, f);
+    const extra = (await saveModulesAndDesks(id, f)) ?? (await saveTwoFactor(id, f));
     return extra ?? done("/settings/users");
   }
   // First password (v4.1 §5.2, D-0149): an invite link by default; or the admin types it twice.
@@ -115,7 +115,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
   if (!r.ok) return failed(r.code);
   kickJob("/api/jobs/provision");
   const newId = r.data?.id;
-  const extra = newId ? await saveModulesAndDesks(newId, f) : null;
+  const extra = newId ? (await saveModulesAndDesks(newId, f)) ?? (await saveTwoFactor(newId, f)) : null;
   if (extra) return extra;
   if (route === "invite" && newId) {
     const link = await makeInviteLink(newId);
@@ -123,6 +123,14 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
     return { ...done("/settings/users"), link: link.link, linkFor: p.full_name ? String(p.full_name) : undefined, id: newId };
   }
   return done("/settings/users");
+}
+
+/** The user's two-factor switch and lock (v6.1 §5.7, D-0197), when the form showed them. */
+async function saveTwoFactor(userId: string, f: FormData): Promise<ActionState | null> {
+  if (!f.has("two_factor_present")) return null;
+  const on = f.get("two_factor_on") === "on";
+  const r = await rpc("set_user_two_factor", { p_client_event_id: cidOf(f, "cid_two_factor"), p_user_id: userId, p_on: on, p_locked: on && f.get("two_factor_locked") === "on" });
+  return r.ok ? null : failed(r.code);
 }
 
 /** A single-use invite link (v4.1 §1.6): 32 random bytes; only the SHA-256 goes to the database. */
