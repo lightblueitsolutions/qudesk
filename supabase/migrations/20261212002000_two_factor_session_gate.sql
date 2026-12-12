@@ -1,4 +1,4 @@
--- v6.1 §5.7 closed in the database (D-0211), and a prerequisite of §22 (AI connector).
+-- v6.1 §5.7 closed in the database (D-0219), and a prerequisite of §22 (AI connector).
 --
 -- Until now the second sign-in step was enforced by the app's server only: the first step's
 -- session is kept sealed and set only after the second step (D-0198). But Supabase's public

@@ -1,4 +1,4 @@
-/** v6.1 §5.7 in the database (D-0211): a password alone no longer opens a session. */
+/** v6.1 §5.7 in the database (D-0219): a password alone no longer opens a session. */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, asClaims, closeDb, db, errorOf, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
