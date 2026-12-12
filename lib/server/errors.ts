@@ -6,6 +6,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   not_signed_in: "Your session has ended. Sign in again.",
   session_ended: "This device was signed out. Sign in again.",
   no_sessions_ticked: "Tick at least one device first.",
+  template_unknown_field: "This text uses a field this message does not have. Use only the fields listed under the box.",
   forbidden: "Your role does not allow this.",
   location_forbidden: "You do not have access to that {location}.",
   scope_forbidden: "You do not have access to that record.",

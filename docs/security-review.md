@@ -203,7 +203,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `save_counter` | signed in | permission `counters.manage`; location in scope; idempotent (client event id); audited | branch structure |
 | `save_display` | signed in | permission `displays.manage`; location in scope; idempotent (client event id); audited | branch structure |
 | `save_hall` | signed in | permission `halls.manage`; location in scope; idempotent (client event id); audited | branch structure |
-| `save_message_template` | signed in | permission `templates.manage`; location in scope; idempotent (client event id); audited | messaging |
+| `save_message_template` | signed in | permission `templates.manage`; location in scope; only the message's own fields (D-0204); idempotent (client event id); audited | messaging |
 | `save_location_logo` | signed in | permission `locations.manage`; location in scope; path must be in the organisation's own folder (PNG, JPEG or WebP); idempotent (client event id); audited | tv branding |
 | `save_organisation_logo` | signed in | permission `settings.manage`; own organisation only; path must be in the organisation's own folder (PNG, JPEG or WebP); idempotent (client event id); audited | receipt head (D-0126) |
 | `save_messaging_checklist` | signed in | permission `messaging.manage`; idempotent (client event id) | messaging |
