@@ -3,7 +3,7 @@ import { SettingsLive } from "@/components/shell/settings-live";
 import { redirect } from "next/navigation";
 import { loadShell } from "@/lib/context/shell";
 import { createT, formatText } from "@/lib/labels/format";
-import { buildTenantMenu, canOpenSettings } from "@/lib/nav/menu";
+import { buildTenantMenu, canOpenSettings, centralLink } from "@/lib/nav/menu";
 import { canSee, settingsSections } from "@/lib/nav/settings";
 import { buildWorkspaces, type WorkspaceRow } from "@/lib/nav/workspaces";
 import { rpc } from "@/lib/server/rpc";
@@ -43,6 +43,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         homeHref="/today"
         // D-0131: the organisation's name sits under the logo; the top bar holds only the location selector.
         subtitle={ctx.organisation.name}
+        pinned={centralLink({ locationCount: ctx.locations.length, isSuperAdmin: ctx.user.isSuperAdmin })}
         settings={
           settingsOpen
             ? { href: firstSection ? `/settings/${firstSection.id}` : "/settings", label: "Settings", icon: "settings", segment: "settings" }
