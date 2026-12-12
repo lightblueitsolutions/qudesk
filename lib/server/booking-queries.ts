@@ -1,8 +1,7 @@
 import "server-only";
 
 import type { DayShift } from "@/app/actions/booking";
-import { bracketInputsAction } from "@/app/actions/booking";
-import type { BracketInputs } from "@/lib/derivations/bracket-fill";
+import { toBracketInputs, type RawBracketInputs } from "@/lib/booking/bracket-inputs";
 import { rpc } from "./rpc";
 
 export interface DayBooking {
@@ -20,11 +19,13 @@ export async function bookingsScreen(locationId: string, date: string) {
     rpc<string[]>("shift_dates", { p_location_id: locationId, p_from: date, p_count: 5 }),
   ]);
   const shiftList = shifts.ok ? shifts.data : [];
-  const inputs = await Promise.all(shiftList.map((s) => bracketInputsAction(s.shift_id)));
+  // One trip for every shift's forecast inputs, not one per shift (v6.1 §13.4).
+  const many = shiftList.length ? await rpc<RawBracketInputs[]>("bracket_inputs_many", { p_shift_ids: shiftList.map((s) => s.shift_id) }) : null;
+  const inputs = shiftList.map((_, i) => (many?.ok && many.data[i] ? toBracketInputs(many.data[i]!) : null));
   return {
     bookings: day.ok ? day.data.bookings : [],
     cancelled: day.ok ? day.data.cancelled_shifts : [],
-    shifts: shiftList.map((s, i) => ({ ...s, inputs: inputs[i]!.ok ? (inputs[i] as { data: BracketInputs }).data : null })),
+    shifts: shiftList.map((s, i) => ({ ...s, inputs: inputs[i] ?? null })),
     nextDates: dates.ok ? dates.data : [],
   };
 }
