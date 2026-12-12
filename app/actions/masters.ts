@@ -47,3 +47,33 @@ export async function deleteMasterAction(kind: MasterKind, _: ActionState, f: Fo
 export async function reactivateMasterAction(kind: MasterKind, _: ActionState, f: FormData): Promise<ActionState> {
   return run("reactivate_master", kind, f);
 }
+
+/* ------------------------------------------------------------------ {location} (v6.1 §8.5, §12.2, D-0195) */
+
+export interface LocationUsage { records: number; open_visits: number; upcoming_bookings: number; only_users: number }
+
+export async function locationUsageAction(id: string): Promise<LocationUsage | null> {
+  if (!uuid.safeParse(id).success) return null;
+  const r = await rpc<LocationUsage>("location_usage", { p_id: id });
+  if (!r.ok) return null;
+  const n = (v: unknown) => Number(v ?? 0);
+  return { records: n(r.data.records), open_visits: n(r.data.open_visits), upcoming_bookings: n(r.data.upcoming_bookings), only_users: n(r.data.only_users) };
+}
+
+async function runLocation(fn: "mark_location_inactive" | "reactivate_location", f: FormData): Promise<ActionState> {
+  const id = String(f.get("id") ?? "");
+  if (!uuid.safeParse(id).success) return failWith("not_found");
+  const r = await rpc(fn, { p_client_event_id: cidOf(f), p_id: id });
+  if (!r.ok) return failWith(r.code);
+  revalidatePath("/settings/locations");
+  revalidatePath("/", "layout");
+  return { ok: true, at: Date.now() };
+}
+
+export async function markLocationInactiveAction(_: ActionState, f: FormData): Promise<ActionState> {
+  return runLocation("mark_location_inactive", f);
+}
+
+export async function reactivateLocationAction(_: ActionState, f: FormData): Promise<ActionState> {
+  return runLocation("reactivate_location", f);
+}

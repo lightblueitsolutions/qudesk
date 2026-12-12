@@ -14,6 +14,8 @@ import { CheckList, Select, Toggle } from "./fields";
 import { CopyLink, PairDisplay } from "./setup-client";
 import { DisplayPreview, VoiceClips, VoiceTest } from "./display-tools";
 import { RecordSheet } from "./record-sheet";
+import { expiryBounds, linkExpiry } from "@/lib/booking/link-expiry";
+import { requestTime } from "@/lib/server/now";
 
 /**
  * Settings list sections for branch setup (ux-spec §10.15): a table of records with an
@@ -368,10 +370,19 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
   const here = providers.filter((p) => (provLocs.get(p.id) ?? []).includes(loc.id)).map((p) => ({ id: p.id, label: p.name }));
   const save = saveRecordAction.bind(null, "booking_link");
   const remove = deleteRecordAction.bind(null, "booking_link");
+  // Expiry (D-0196): each link closes at the end of its expiry date, in the {location}'s zone.
+  const tz = ctx.clock.timeZone;
+  const nowMs = await requestTime();
+  const bounds = expiryBounds(tz, nowMs);
+  const exp = new Map(links.map((l) => [l.id, linkExpiry(l.expires_at, tz, nowMs)]));
   const fields = (l?: (typeof links)[number]) => (
     <>
       <Field label="Label" help="Where you will share it, for example Website or Instagram bio."><TextInput name="label" defaultValue={l?.label ?? ""} required maxLength={60} /></Field>
       <Field label="Scope"><Select name="provider_id" options={here} value={l?.provider_id} blank={t("The whole {location}")} /></Field>
+      <Field label="Expires on" help="The link stops working after this day. Up to two years ahead; change it here to extend.">
+        <input type="date" name="expires_on" className="qd-input figures w-44" required min={bounds.min} max={bounds.max}
+          defaultValue={l && !exp.get(l.id)!.expired ? exp.get(l.id)!.expiresOn : bounds.aYear} />
+      </Field>
       <Toggle name="active" checked={l?.active ?? false} label="On" />
     </>
   );
@@ -379,14 +390,15 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
     <SettingsPage title={t("{Booking} links")} description={t("Public links {person_plural} use to book a {token} themselves. Share them on your website or social pages.")} scope={scopeNote(ctx)}
       actions={<RecordSheet title="Add link" triggerLabel="Add link" triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
       <SettingsCard flush>
-      <Table head={["Label", "Link", "Status", t("{Booking_plural} this month"), ""]} empty={links.length ? undefined : "No links yet."}>
+      <Table head={["Label", "Link", "Status", "Expires", t("{Booking_plural} this month"), ""]} empty={links.length ? undefined : "No links yet."}>
         {links.map((l) => {
           const path = `/b/${ctx.organisation.slug}/${l.code}`;
           return (
             <tr key={l.id}>
               <Td><Primary sub={here.find((p) => p.id === l.provider_id)?.label ?? t("The whole {location}")}>{l.label}</Primary></Td>
               <Td mono><CopyLink path={path} /></Td>
-              <Td nowrap><Badge tone={l.active ? "ok" : "neutral"}>{l.active ? "On" : "Off"}</Badge></Td>
+              <Td nowrap><Badge tone={exp.get(l.id)!.expired ? "warn" : l.active ? "ok" : "neutral"}>{exp.get(l.id)!.expired ? "Expired" : l.active ? "On" : "Off"}</Badge></Td>
+              <Td nowrap className="figures text-ink-2">{exp.get(l.id)!.shown}</Td>
               <Td mono>—</Td>
               <Td><RowActions><RecordSheet title={l.label} triggerLabel="Edit" id={l.id} locationId={loc.id} save={save} remove={remove}>{fields(l)}</RecordSheet></RowActions></Td>
             </tr>

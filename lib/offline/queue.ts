@@ -4,6 +4,8 @@
  * queues the check-in for replay, oldest first, one at a time.
  */
 
+import { escapeHtml } from "@/lib/format/escape";
+
 export interface OfflineShift { shift_id: string; provider_id: string; provider: string; counter: string | null; starts_at: string; ends_at: string }
 export interface Reservation {
   location_id: string;
@@ -73,7 +75,7 @@ export function replayPayload(p: PendingCheckIn, deviceKey: string, sourceCounte
 
 /** The local token print: number, provider, time and place only (no name, no phone). */
 export function tokenHtml(p: PendingCheckIn, res: Reservation, timeText: string, words: { token: string; provider: string }, nonce = ""): string {
-  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  const esc = escapeHtml;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(words.token)} ${p.token_number}</title>
 <style${nonce ? ` nonce="${esc(nonce)}"` : ""}>@page{size:80mm 120mm;margin:0}html{margin:0}body{width:72mm;margin:0 auto;padding:3mm 0;font-family:system-ui,sans-serif;text-align:center}
 .n{font-size:56px;font-weight:800;margin:8px 0}.s{font-size:13px}.r{border-top:1px dashed #000;margin:8px 0}</style></head>

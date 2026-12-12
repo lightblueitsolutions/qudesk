@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ProfileForm } from "@/components/profile/profile-form";
+import { TwoFactorCard, type MyTwoFactor } from "@/components/profile/two-factor-card";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
@@ -22,10 +23,11 @@ export default async function ProfilePage() {
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const db = await supabaseServer();
-  const [{ data: me }, { data: support }, { data: signIns }, { data: sessions }] = await Promise.all([
+  const [{ data: me }, { data: support }, { data: signIns }, { data: twoFactor }, { data: sessions }] = await Promise.all([
     db.from("users").select("full_name, employee_id, username, email, phone, landing_page").eq("id", ctx.user.id).single(),
     db.from("entities").select("support_name, support_email, support_phone").single(),
     db.rpc("my_sign_ins"),
+    db.rpc("my_two_factor"),
     db.rpc("my_sessions"),
   ]);
   const recent = ((signIns as SignInRow[] | null) ?? []).slice(0, 10);
@@ -67,11 +69,16 @@ export default async function ProfilePage() {
             </dl>
           ) : <p className="text-table text-ink-3">{t("Not set yet. Your super admin adds it in Settings, {Organisation}.")}</p>}
         </Panel>
-        <Panel title="Signed-in devices" meta="Where you are signed in now. Sign out any device you do not recognise." className="narrow:col-span-8 narrow:row-start-2">
+        {twoFactor ? (
+          <Panel title="Two-factor sign-in" meta="A second step after your password" className="narrow:col-span-8">
+            <TwoFactorCard s={twoFactor as MyTwoFactor} />
+          </Panel>
+        ) : null}
+        <Panel title="Signed-in devices" meta="Where you are signed in now. Sign out any device you do not recognise." className="narrow:col-span-8">
           <SessionList rows={toSessionViews(sessions as SessionRow[] | null, ctx.clock.timeZone)} mode="own"
             empty="Only this device. Others show here after their next page load." />
         </Panel>
-        <Panel title="Recent sign-ins" meta="Your last ten. Not you? Change your password." className="narrow:col-span-8 narrow:row-start-3">
+        <Panel title="Recent sign-ins" meta="Your last ten. Not you? Change your password." className="narrow:col-span-8">
           {recent.length ? (
             <ul className="flex flex-col divide-y divide-line text-table" data-testid="recent-sign-ins">
               {recent.map((s) => (

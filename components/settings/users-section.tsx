@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { hasLimit } from "@/lib/permissions/catalogue";
 import { Globe, House } from "lucide-react";
 import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
@@ -53,7 +54,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
   const groups: SheetGroup[] = PERMISSION_GROUPS.map((g) => ({
     id: g.id, title: t(g.title), summary: t(g.summary), icon: g.icon, module: g.id !== ROLE_ONLY_GROUP, items: g.keys.map((k) => ({ key: k, label: t(desc.get(k) ?? k), sensitive: SENSITIVE.has(k) })),
   }));
-  const sheetRoles: SheetRole[] = roles.map((r) => ({ id: r.id, name: name(r.name), tier: r.tier, scope: r.location_scope, permissions: perms.get(r.id) ?? [] }));
+  const sheetRoles: SheetRole[] = roles.map((r) => ({ id: r.id, name: name(r.name), tier: r.tier, scope: r.location_scope, permissions: perms.get(r.id) ?? [], twoFactor: r.two_factor }));
   const sheetLocs = locations.map((l) => ({ id: l.id, code: l.location_code, name: l.name }));
   const counterNamesOf = (userId: string) => records.counters.filter((c) => c.assignees.includes(userId)).map((c) => allCounterNames.get(c.id) ?? "");
   const common = {
@@ -62,6 +63,9 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
     halls: records.halls.map((h) => ({ id: h.id, name: h.name ?? t.word("hall"), location_id: h.location_id })), labels: ctx.labels, countryCode: phoneCodeOf(ctx),
     canEdit: can("users.manage"), canStatus: can("users.delete"), canLanding: can("users.landing_page"),
     canAllScope: allScope, isSuperAdmin: ctx.user.isSuperAdmin,
+    // v6.1 §5.2 behaviour limits on the person adding users (never on a Super Admin).
+    noAdminSetPassword: hasLimit(ctx.permissions, ctx.user.isSuperAdmin, "users.no_admin_set_password"),
+    noSkipForcedChange: hasLimit(ctx.permissions, ctx.user.isSuperAdmin, "users.no_skip_forced_change"),
   };
   const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.clock.timeZone }).format(new Date(iso)) : "Never");
   const total = Object.values(counts).reduce((a, b) => a + b, 0);

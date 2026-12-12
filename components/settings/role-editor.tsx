@@ -12,6 +12,7 @@ import { deleteRoleAction, saveRoleAction, type ActionState } from "@/app/action
 import { FormStatus } from "@/components/ui/form-status";
 import { Modal } from "@/components/ui/modal";
 import { createT, type Labels } from "@/lib/labels/format";
+import { BEHAVIOUR_LIMITS } from "@/lib/permissions/catalogue";
 import { withNeeds, withoutDependents, type GroupIcon, type LocationScope } from "@/lib/permissions/groups";
 import { DAY_CARDS, MATRIX_COLUMNS, SETTINGS_CARDS, SETTINGS_CARD_HEAD, SWITCH_GROUP, SWITCH_KEYS, type MatrixCard } from "@/lib/permissions/matrix";
 import { ALL_REPORTS_KEY, REPORT_COLUMNS, REPORT_COLUMN_LABEL, expandReports } from "@/lib/permissions/reports";
@@ -42,9 +43,10 @@ const MODULE_COLS: Col[] = MATRIX_COLUMNS.map((c) => ({ id: c.id, label: c.label
 const REPORT_COLS: Col[] = REPORT_COLUMNS.map((c) => ({ id: c, label: REPORT_COLUMN_LABEL[c] }));
 
 const cellKeys = (r: GridRow) => Object.values(r.cells).filter((k): k is string => !!k);
-/** What Full access ticks: every column and every tick in Other. */
-const fullOf = (r: GridRow) => [...cellKeys(r), ...r.other];
-const allOf = fullOf;
+/** What Full access ticks: every column and every tick in Other except behaviour limits (v6.1 §6.3). */
+const fullOf = (r: GridRow) => [...cellKeys(r), ...r.other.filter((k) => !BEHAVIOUR_LIMITS.has(k))];
+/** Everything in a row, limits included: unticking Full access or View clears them too. */
+const allOf = (r: GridRow) => [...cellKeys(r), ...r.other];
 const triOf = (keys: string[], on: (k: string) => boolean): Tri => {
   const n = keys.filter(on).length;
   return n === 0 ? "none" : n === keys.length ? "all" : "some";
@@ -149,7 +151,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
     const g = c.groupId ? groupById.get(c.groupId) : undefined;
     const rows = c.rows.map((r, i): GridRow => ({
       id: `${c.id}-${i}`, label: settings ? r.label : t(r.label),
-      cells: { view: r.view, manage: r.manage, delete: r.delete }, other: [...(r.other ?? [])],
+      cells: { view: r.view, manage: r.manage, delete: r.delete, export: r.export }, other: [...(r.other ?? [])],
     })).filter((r) => allOf(r).some((k) => byKey.has(k)));
     const title = g?.title ?? (settings ? (c.title ?? "") : t(c.title ?? ""));
     return { id: c.id, title, summary: g?.summary, icon: ICONS[g?.icon ?? c.icon ?? "sliders"] ?? SlidersHorizontal, rows };
@@ -302,7 +304,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
               {/* Grid-wide Select all, per column, across every module group. */}
               <section className="rounded-panel border border-line bg-surface" aria-label="Select all areas">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[46rem] border-collapse text-table">
+                  <table className="w-full min-w-[52rem] border-collapse text-table">
                     <GridHead cols={MODULE_COLS} first="Every area" />
                     <tbody>
                       <tr>
@@ -556,7 +558,7 @@ function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggle
       </header>
       {isOpen ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[52rem] table-fixed border-collapse text-table">
+          <table className="w-full min-w-[58rem] table-fixed border-collapse text-table">
             <GridHead cols={cols} first="Area" />
             <tbody>
               <tr className="border-b border-line">

@@ -11,6 +11,7 @@ import { FirstPassword, InviteLinkPanel } from "@/components/settings/invite-lin
 import { SuperAdminHandover } from "@/components/settings/super-admin-handover";
 import { UsernameField } from "@/components/settings/username-field";
 import { Field, TextInput } from "@/components/ui/field";
+import { ResetTwoFactor, UserTwoFactorFields } from "./user-two-factor";
 import { FormStatus } from "@/components/ui/form-status";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { SideSheet } from "@/components/ui/side-sheet";
@@ -21,12 +22,13 @@ import type { GroupIcon, LocationScope } from "@/lib/permissions/groups";
 export interface UserSheetUser {
   id: string; username: string; full_name: string; email: string; phone: string | null; employee_id: string | null;
   role_id: string; status: string; landing_page: string | null; location_ids: string[];
+  two_factor_on?: boolean; two_factor_locked?: boolean;
   /** Modules switched off for them, per {location} id (D-0150). */
   exclusions: Record<string, string[]>;
   /** Waiting areas they run as a queue operator. */
   hall_ids: string[];
 }
-export interface SheetRole { id: string; name: string; tier: number; scope: LocationScope; permissions: string[] }
+export interface SheetRole { id: string; name: string; tier: number; scope: LocationScope; permissions: string[]; twoFactor?: "off" | "optional" | "mandatory" }
 export interface SheetGroup { id: string; title: string; summary: string; icon: GroupIcon; module: boolean; items: { key: string; label: string; sensitive: boolean }[] }
 export interface SheetDesk { id: string; name: string; type: string; location_id: string; assignees: string[] }
 export interface SheetHall { id: string; name: string; location_id: string }
@@ -46,6 +48,9 @@ interface Props {
   canLanding: boolean;
   canAllScope: boolean;
   isSuperAdmin: boolean;
+  /** v6.1 §5.2 limits on the person using the sheet. */
+  noAdminSetPassword: boolean;
+  noSkipForcedChange: boolean;
   triggerLabel: string;
   triggerClass: string;
   title: string;
@@ -383,9 +388,10 @@ export function UserSheet(p: Props) {
             {!u ? (
               <section className="flex flex-col gap-3 rounded-panel border border-line p-4">
                 <h3 className="flex items-center gap-2 text-h3 font-semibold"><KeyRound size={16} aria-hidden className="text-ink-3" />Password</h3>
-                <FirstPassword error={state.field === "password" ? state.error : undefined} />
+                <FirstPassword error={state.field === "password" ? state.error : undefined} noAdminSet={p.noAdminSetPassword} lockForce={p.noSkipForcedChange} />
               </section>
             ) : null}
+            <UserTwoFactorFields mode={role?.twoFactor} on={!!u?.two_factor_on} locked={!!u?.two_factor_locked} disabled={!!u && !p.canEdit} />
             <section className="flex flex-col gap-2 rounded-panel border border-line p-4">
               <h3 className="flex items-center gap-2 text-h3 font-semibold"><House size={16} aria-hidden className="text-ink-3" />Start page</h3>
               {p.canLanding ? (
@@ -421,14 +427,16 @@ export function UserSheet(p: Props) {
             {p.canEdit ? (
               <section className="rounded-panel border border-line">
                 <h3 className="flex items-center gap-2 border-b border-line px-4 py-3 text-h3 font-semibold"><KeyRound size={16} aria-hidden className="text-ink-3" />Password</h3>
+                {!p.noAdminSetPassword ? (
                 <ActionRow title="Set a password" text="Type or generate a new password for them. Signs them out everywhere else.">
                   {!pwOpen ? <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setPwOpen(true)}>Set a password</button> : null}
                 </ActionRow>
-                {pwOpen ? (
+                ) : null}
+                {pwOpen && !p.noAdminSetPassword ? (
                   <form action={pwAction} className="flex flex-col gap-3 border-b border-line bg-sunken px-4 py-4">
                     <input type="hidden" name="cid" value={cids.password ?? ""} />
                     <input type="hidden" name="id" value={u.id} />
-                    <PasswordFields error={pwState.field === "password" ? pwState.error : undefined} />
+                    <PasswordFields error={pwState.field === "password" ? pwState.error : undefined} lockForce={p.noSkipForcedChange} />
                     <div className="flex justify-end gap-2">
                       <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setPwOpen(false)}>Cancel</button>
                       <button type="submit" className="qd-btn qd-btn--primary qd-btn--sm" disabled={pwPending}>Save password</button>
@@ -477,6 +485,13 @@ export function UserSheet(p: Props) {
                     </form>
                   </ActionRow>
                 ))}
+              </section>
+            ) : null}
+            {p.isSuperAdmin ? (
+              <section className="rounded-panel border border-line">
+                <ActionRow title="Reset two-factor" text="For someone who lost their phone or codes. Removes their authenticator, backup codes and remembered computers; they set it up again at their next sign-in.">
+                  <ResetTwoFactor userId={u.id} />
+                </ActionRow>
               </section>
             ) : null}
             {p.isSuperAdmin && u.status === "active" && p.roles.find((r) => r.id === u.role_id)?.tier !== 1 ? (

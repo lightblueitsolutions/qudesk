@@ -15,6 +15,8 @@ import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./la
 import { LocationForm, type OrgRegional } from "./location-form";
 import { LocationLogo } from "./location-logo";
 import { PrintingForm } from "./printing-form";
+import { InactiveLocations, LocationMarkInactive } from "./location-inactive";
+import { rpc } from "@/lib/server/rpc";
 
 export const LOCATION_TABS = ["details", "address", "printing", "regional"] as const;
 export type LocationTab = (typeof LOCATION_TABS)[number];
@@ -26,7 +28,9 @@ export type LocationTab = (typeof LOCATION_TABS)[number];
  */
 export async function LocationsSection({ ctx, id, tab, q }: { ctx: ShellContext; id: string; tab: string; q: string }) {
   const t = createT(ctx.labels);
-  const [org, locations, users] = await Promise.all([getOrganisation(), listLocations(), listUserNames()]);
+  const canDelete = ctx.user.isSuperAdmin || ctx.permissions.has("locations.delete");
+  const [org, locations, users, inactive] = await Promise.all([getOrganisation(), listLocations(), listUserNames(),
+    canDelete && !id ? rpc<{ id: string; name: string; inactive_at: string }[]>("list_inactive_locations", {}) : null]);
   if (!org) return null;
   // Only the regional defaults go to the browser forms.
   const regional = {
@@ -86,6 +90,10 @@ export async function LocationsSection({ ctx, id, tab, q }: { ctx: ShellContext;
             })}
           </Table>
         ) : <EmptyNote>{locations.length ? "No one matches." : t("No {location_plural} yet.")}</EmptyNote>}
+        {inactive?.ok ? (() => {
+          const fmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: ctx.clock.timeZone });
+          return <InactiveLocations rows={inactive.data.map((r) => ({ id: r.id, name: r.name, when: fmt.format(new Date(r.inactive_at)) }))} />;
+        })() : null}
       </SettingsCard>
     </SettingsPage>
   );
@@ -131,6 +139,19 @@ async function LocationPage({ ctx, loc, org, regional, users, tab, idLabel }: {
           <SettingsCard title="Logo" description={t("Shown on this {location}'s {counter_type.display_plural}, and can print at the top of its {token_plural}")}>
             <LocationLogo locationId={loc.id} url={logo} canEdit={can("locations.manage")}
               hint={t("Each {location} can have its own logo. PNG, JPEG or WebP up to 500 KB; a wide logo on a transparent background reads best.")} />
+          </SettingsCard>
+        ) : null}
+        {tab === "details" && can("locations.delete") ? (
+          <SettingsCard title="Mark inactive" description={t("For a {location} that has closed. Its records stay.")}>
+            <LocationMarkInactive id={loc.id} text={{
+              title: "Mark inactive",
+              intro: t("An inactive {location} leaves every list, every {user}'s {location_plural} and every screen. Its {counter_type.display_plural} are unpaired and its {booking} links switched off. You can reactivate it from the list of {location_plural}."),
+              records: t("In use on {n} {visit_plural} and {booking_plural}."),
+              openVisits: t("{n} open {visit_plural} here. Check them out first."),
+              upcoming: t("{n} upcoming {booking_plural} here. Cancel or move them first."),
+              onlyUsers: t("{n} {user_plural} work only here. They will see no {location} until you give them another."),
+              done: t("Marked inactive. Open All {location_plural} to reactivate it."),
+            }} />
           </SettingsCard>
         ) : null}
       </div>
