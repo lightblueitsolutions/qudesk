@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { ActionState } from "@/app/actions/admin";
-import { confirmAuthenticatorAction, newBackupCodesAction, setMyTwoFactorAction, startAuthenticatorAction, type AuthenticatorStart } from "@/app/actions/two-factor";
+import type { ActionState } from "@/lib/admin/actions";
+import { confirmAuthenticatorAction, newBackupCodesAction, setMyTwoFactorAction, startAuthenticatorAction, type AuthenticatorStart } from "@/lib/auth/two-factor-actions";
 import { CodeInput } from "@/components/auth/code-input";
 import { FormStatus } from "@/components/ui/form-status";
 

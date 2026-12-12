@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { ShieldCheck } from "lucide-react";
-import { sendHandoverCodeAction, startHandoverAction, type HandoverState } from "@/app/actions/handover";
+import { sendHandoverCodeAction, startHandoverAction, type HandoverState } from "@/lib/auth/handover-actions";
 import { FormStatus } from "@/components/ui/form-status";
 
 /**

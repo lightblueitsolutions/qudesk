@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { acceptInvite, type PasswordState } from "@/app/actions/auth";
+import { acceptInvite, type PasswordState } from "@/lib/auth/actions";
 import { NewPasswordPair } from "@/components/auth/new-password-pair";
 
 export function InviteForm({ token }: { token: string }) {

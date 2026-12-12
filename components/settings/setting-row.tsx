@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { resetSettingAction, saveSettingAction, type ActionState } from "@/app/actions/admin";
+import { resetSettingAction, saveSettingAction, type ActionState } from "@/lib/admin/actions";
 import { Badge } from "@/components/ui/panel";
 import type { SettingType } from "@/lib/settings/registry";
 import { CONTROLS, REF_DATE_PARTS, flagsValue, multiSelected, multiValue, refExample, refFormat, type RefFormat } from "@/lib/settings/controls";

@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent } from "react";
-import { applyShiftPlanAction, type BoardChange } from "@/app/actions/shift-board";
+import { applyShiftPlanAction, type BoardChange } from "@/lib/shifts/board-actions";
 import { createT, type Labels } from "@/lib/labels/format";
 import { bySlotTime, initials, overlaps, pickCounter, slotKey, type Placed, type Slot, type SlotCaps } from "@/lib/shifts/board";
-import type { ShiftBoardData } from "@/lib/server/shift-board";
+import type { ShiftBoardData } from "@/lib/shifts/board-data";
 import { CalendarCheck, Check, CircleDashed, GripVertical, Info, Lock, MousePointerClick, Move, Plus, Search, Ticket, Undo2, Users, X } from "lucide-react";
 
 /**

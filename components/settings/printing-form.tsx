@@ -2,7 +2,7 @@
 
 import "@/app/styles/receipt.css";
 import { useActionState, useRef, useState } from "react";
-import { savePrintingAction, type ActionState } from "@/app/actions/admin";
+import { savePrintingAction, type ActionState } from "@/lib/admin/actions";
 import { Field, TextInput } from "@/components/ui/field";
 import { ReceiptHead } from "@/components/print/receipt-head";
 import { createT, type Labels } from "@/lib/labels/format";

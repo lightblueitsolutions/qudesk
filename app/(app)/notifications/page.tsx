@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { markNotificationsReadAction } from "@/app/actions/admin";
+import { markNotificationsReadAction } from "@/lib/admin/actions";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { formatText } from "@/lib/labels/format";
-import { listNotifications } from "@/lib/server/queries";
+import { listNotifications } from "@/lib/admin/data";
 
 export const metadata: Metadata = { title: "Notifications" };
 

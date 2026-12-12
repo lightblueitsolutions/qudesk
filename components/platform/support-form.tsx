@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { supportViewAction, type SupportState } from "@/app/actions/platform";
+import { supportViewAction, type SupportState } from "@/lib/platform/actions";
 import { Field, TextInput } from "@/components/ui/field";
 import { FormStatus } from "@/components/ui/form-status";
 import { Panel, Table, Td } from "@/components/ui/panel";

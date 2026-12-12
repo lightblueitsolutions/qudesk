@@ -2,7 +2,7 @@ import Link from "next/link";
 import { OrgStatusButton } from "@/components/platform/org-status";
 import { PlatformFrame } from "@/components/platform/frame";
 import { Badge, Panel, Table, Td } from "@/components/ui/panel";
-import { platformOrganisations } from "@/lib/server/platform-queries";
+import { platformOrganisations } from "@/lib/platform/data";
 import { createT, GENERIC_LABELS } from "@/lib/labels/format";
 
 /** The platform console speaks in generic words; tenants rename theirs in Settings. */

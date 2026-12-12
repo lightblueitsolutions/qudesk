@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { ActionState } from "@/app/actions/admin";
-import { completeSetupAction } from "@/app/actions/setup-wizard";
+import type { ActionState } from "@/lib/admin/actions";
+import { completeSetupAction } from "@/lib/setup/wizard-actions";
 import { FormStatus } from "@/components/ui/form-status";
 
 export function FinishSetup({ ready }: { ready: boolean }) {

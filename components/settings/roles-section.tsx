@@ -6,7 +6,7 @@ import { PERMISSIONS } from "@/lib/permissions/catalogue";
 import { PERMISSION_GROUPS, PERMISSION_HELP, SENSITIVE, summarise, type LocationScope } from "@/lib/permissions/groups";
 import { REPORT_GROUPS, expandReports, reportTitle } from "@/lib/permissions/reports";
 import { ROLE_TEMPLATES } from "@/lib/permissions/templates";
-import { catalogueAddedAt, listRoles, rolePermissions, seesAllLocations, usersByRole, type RoleRow } from "@/lib/server/queries";
+import { catalogueAddedAt, listRoles, rolePermissions, seesAllLocations, usersByRole, type RoleRow } from "@/lib/admin/data";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { PeopleTabs } from "./people-tabs";

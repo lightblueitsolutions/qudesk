@@ -12,7 +12,7 @@ import { ShiftTimesButton } from "@/components/shifts/shift-times";
 import { getShellContext } from "@/lib/context/shell";
 import { createT, formatText } from "@/lib/labels/format";
 import { ERROR_MESSAGES } from "@/lib/server/errors";
-import { shiftBoard } from "@/lib/server/shift-board";
+import { shiftBoard } from "@/lib/shifts/board-data";
 import { addDays, mondayOf } from "@/lib/shifts/board";
 import { sampleShiftSheet } from "@/lib/shifts/sheet";
 import { zonedParts } from "@/lib/time/clock";

@@ -4,7 +4,7 @@ import { PageFrame } from "@/components/shell/page-frame";
 import { Panel, Table, Td } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
-import { listProviders, listShifts } from "@/lib/server/setup-queries";
+import { listProviders, listShifts } from "@/lib/setup/data";
 import { FrontDesk, type DeskView } from "@/components/arrival/front-desk";
 import { OfflineDesk } from "@/components/arrival/offline-desk";
 import { ProviderScreen } from "@/components/calling/provider-screen";

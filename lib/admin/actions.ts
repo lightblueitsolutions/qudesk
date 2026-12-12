@@ -17,7 +17,7 @@ import { isValidUsername, normaliseUsername, USERNAME_RE } from "@/lib/validatio
 import { parseAddress } from "@/lib/validation/address";
 import { isCountryCode } from "@/lib/regions/countries";
 import { regionOk } from "@/lib/regions/subdivisions";
-import { getOrganisation } from "@/lib/server/queries";
+import { getOrganisation } from "@/lib/admin/data";
 import { withNeeds } from "@/lib/permissions/groups";
 import { TEXT_MAX, TOKEN_SWITCHES } from "@/lib/print/token-fields";
 import { isCurrencyCode } from "@/lib/regions/currencies";

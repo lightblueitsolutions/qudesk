@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ShellContext } from "@/lib/context/types";
 import { GENERIC_PACK, LABEL_KEYS } from "@/lib/labels/generic-pack";
 import { createT } from "@/lib/labels/format";
-import { labelOverrides } from "@/lib/server/queries";
+import { labelOverrides } from "@/lib/admin/data";
 import { SettingsCard, SettingsPage } from "./layout";
 import { WordRow } from "./word-row";
 

@@ -1,11 +1,11 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { savePlanAction } from "@/app/actions/platform";
-import type { ActionState } from "@/app/actions/admin";
+import { savePlanAction } from "@/lib/platform/actions";
+import type { ActionState } from "@/lib/admin/actions";
 import { TextInput } from "@/components/ui/field";
 import { FormStatus } from "@/components/ui/form-status";
-import type { PlanRow } from "@/lib/server/platform-queries";
+import type { PlanRow } from "@/lib/platform/data";
 import { createT, GENERIC_LABELS } from "@/lib/labels/format";
 
 /** The platform console speaks in generic words; tenants rename theirs in Settings. */

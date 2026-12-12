@@ -5,7 +5,7 @@ import { createT } from "@/lib/labels/format";
 import { columnsFor, reportById, rowsFor, toCsv } from "@/lib/reports/catalogue";
 import { parseFilters, toRunParams } from "@/lib/reports/params";
 import { rpc } from "@/lib/server/rpc";
-import { runReport } from "@/lib/server/report-queries";
+import { runReport } from "@/lib/reports/data";
 
 /**
  * CSV export of one report table (04 5.1 Exports). The same filters as the screen; the

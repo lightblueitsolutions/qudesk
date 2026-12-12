@@ -2,7 +2,7 @@
 
 import { MessageCircle, Minus, Plus, Printer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { setHeadcountAction, type TokenView } from "@/app/actions/arrival";
+import { setHeadcountAction, type TokenView } from "@/lib/arrival/actions";
 import { Modal } from "@/components/ui/modal";
 import type { createT, Labels } from "@/lib/labels/format";
 import { fillTemplate, PROVIDED_TEMPLATES, waMeLink } from "@/lib/messaging/templates";

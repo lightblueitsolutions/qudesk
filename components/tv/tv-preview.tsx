@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { displayPreviewAction } from "@/app/actions/displays";
+import { displayPreviewAction } from "@/lib/displays/actions";
 import { TvBoard, type PairedFeed } from "./tv-screen";
 
 const stamp = () => Date.now();

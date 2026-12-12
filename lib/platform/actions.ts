@@ -7,7 +7,7 @@ import { kickJob } from "@/lib/jobs/auth";
 import { GENERIC_PACK, isLabelKey } from "@/lib/labels/generic-pack";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
-import type { ActionState } from "./admin";
+import type { ActionState } from "@/lib/admin/actions";
 
 /** Platform console actions (tier 0). Each database function checks is_product_admin again. */
 

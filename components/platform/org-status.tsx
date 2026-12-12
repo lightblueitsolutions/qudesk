@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { setOrgStatusAction } from "@/app/actions/platform";
-import type { ActionState } from "@/app/actions/admin";
+import { setOrgStatusAction } from "@/lib/platform/actions";
+import type { ActionState } from "@/lib/admin/actions";
 import { FormStatus } from "@/components/ui/form-status";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { Field, TextInput } from "@/components/ui/field";

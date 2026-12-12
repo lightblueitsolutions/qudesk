@@ -4,7 +4,7 @@ import { LogOut, PanelLeft } from "lucide-react";
 import { MenuLink } from "@/components/shell/menu-link";
 import { useSelectedLayoutSegments } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { signOutAction } from "@/app/actions/auth";
+import { signOutAction } from "@/lib/auth/actions";
 import type { NavEntry, NavLink } from "@/lib/nav/menu";
 import type { WorkspaceItem } from "@/lib/nav/workspaces";
 import { NavIcon } from "./nav-icon";

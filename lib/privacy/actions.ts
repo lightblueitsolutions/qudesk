@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import type { ActionState } from "@/app/actions/admin";
+import type { ActionState } from "@/lib/admin/actions";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
 

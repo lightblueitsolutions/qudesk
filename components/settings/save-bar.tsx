@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { setUnsaved } from "@/lib/ui/unsaved";
 import { Check, CircleDot } from "lucide-react";
-import type { ActionState } from "@/app/actions/admin";
+import type { ActionState } from "@/lib/admin/actions";
 
 /** The form's values as one string; idempotency ids (cid*) and files are left out. */
 function snapshot(form: HTMLFormElement | null): string {

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { checkoutAction, setTagAction, visitTrailAction, type Trail } from "@/app/actions/onward";
+import { checkoutAction, setTagAction, visitTrailAction, type Trail } from "@/lib/onward/actions";
 import { SideSheet } from "@/components/ui/side-sheet";
 import type { createT } from "@/lib/labels/format";
 import type { Labels } from "@/lib/labels/format";

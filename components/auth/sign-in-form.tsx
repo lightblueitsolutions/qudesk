@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { ArrowLeft, ChevronRight, Eye, EyeOff, KeyRound, Lock, Mail, Smartphone, User } from "lucide-react";
-import { emailInstead, requestCode, signInWithPassword, verifyApp, verifyCode, type SignInState } from "@/app/actions/auth";
+import { emailInstead, requestCode, signInWithPassword, verifyApp, verifyCode, type SignInState } from "@/lib/auth/actions";
 import { CodeInput } from "./code-input";
 
 const RESEND_AFTER = 30;

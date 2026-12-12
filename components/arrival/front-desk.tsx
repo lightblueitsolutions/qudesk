@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   checkInAction, declineSwitchAction, overrunCheckAction, walkInAction, type OverrunCheck, type TokenView,
-} from "@/app/actions/arrival";
-import { startNoMobileAction } from "@/app/actions/booking";
+} from "@/lib/arrival/actions";
+import { startNoMobileAction } from "@/lib/booking/actions";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "@/components/booking/mobile-person";
 import { LiveStrip, VisitSheet, type DeskLists } from "@/components/onward/desk-extras";

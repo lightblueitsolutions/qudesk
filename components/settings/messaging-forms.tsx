@@ -4,10 +4,10 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import { useActionState, useState } from "react";
 import type { Labels } from "@/lib/labels/format";
 import { ALLOWED_FIELDS, fillTemplate, SAMPLE_VALUES, smsLength, unknownFields, type MessageKind } from "@/lib/messaging/templates";
-import type { ActionState } from "@/app/actions/admin";
+import type { ActionState } from "@/lib/admin/actions";
 import {
   deleteConnectionAction, saveChannelsAction, saveChecklistAction, saveConnectionAction, saveTemplateAction,
-} from "@/app/actions/messaging";
+} from "@/lib/messaging/actions";
 
 function Note({ state, okText }: { state: ActionState; okText: string }) {
   if (state.error) return <p role="alert" className="text-table text-bad">{state.error}</p>;

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { signOutAction } from "@/app/actions/auth";
+import { signOutAction } from "@/lib/auth/actions";
 import { BareCard } from "@/components/auth/bare-card";
 
 export const metadata: Metadata = { title: "No access" };

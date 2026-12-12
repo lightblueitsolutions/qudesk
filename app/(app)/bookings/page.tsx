@@ -7,7 +7,7 @@ import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
-import { bookingsScreen } from "@/lib/server/booking-queries";
+import { bookingsScreen } from "@/lib/booking/data";
 import { formatBusinessDate, zonedParts } from "@/lib/time/clock";
 import { placeSuffix } from "@/lib/context/types";
 

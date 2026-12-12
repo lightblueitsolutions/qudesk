@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { offlineReviewDoneAction } from "@/app/actions/offline";
+import { offlineReviewDoneAction } from "@/lib/offline/actions";
 
 /** Marks one "Checked in offline" replay as reviewed by a manager (06 §5). */
 export function ReviewButton({ id }: { id: string }) {

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { loadShell } from "@/lib/context/shell";
 import { landingAllowed, landingNeed } from "@/lib/nav/landing";
-import { chosenCounter, myCounters } from "@/lib/server/counters";
+import { chosenCounter, myCounters } from "@/lib/calling/data";
 import { rpc } from "@/lib/server/rpc";
 
 /**

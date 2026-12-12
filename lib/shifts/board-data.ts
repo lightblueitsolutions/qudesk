@@ -2,7 +2,7 @@ import "server-only";
 
 import { supabaseServer } from "@/lib/supabase/server";
 import { addDays, boardSlots, usualCounters, type Slot, type SlotCaps } from "@/lib/shifts/board";
-import { listClosedDates, listCounters, listPatterns, listProviders, listShifts } from "./setup-queries";
+import { listClosedDates, listCounters, listPatterns, listProviders, listShifts } from "@/lib/setup/data";
 
 export interface BoardShift {
   id: string; providerId: string; counterId: string; hallId: string; date: string; start: string; end: string;

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
-import type { ActionState } from "./admin";
+import type { ActionState } from "@/lib/admin/actions";
 
 /**
  * Mark inactive, reactivate and delete for good (LBIT v4.1 §12.2, D-0147). "Mark inactive" is

@@ -2,8 +2,8 @@
 
 import { useActionState, useState } from "react";
 import { ShieldCheck } from "lucide-react";
-import type { ActionState } from "@/app/actions/admin";
-import { resetUserTwoFactorAction } from "@/app/actions/two-factor";
+import type { ActionState } from "@/lib/admin/actions";
+import { resetUserTwoFactorAction } from "@/lib/auth/two-factor-actions";
 import { FormStatus } from "@/components/ui/form-status";
 
 /**

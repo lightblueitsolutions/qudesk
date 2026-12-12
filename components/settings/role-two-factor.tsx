@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { ActionState } from "@/app/actions/admin";
-import { setRoleTwoFactorAction } from "@/app/actions/two-factor";
+import type { ActionState } from "@/lib/admin/actions";
+import { setRoleTwoFactorAction } from "@/lib/auth/two-factor-actions";
 import { FormStatus } from "@/components/ui/form-status";
 
 export interface RoleTwoFactorValue {

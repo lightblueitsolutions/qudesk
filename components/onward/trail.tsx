@@ -1,5 +1,5 @@
 "use client";
-import type { Trail } from "@/app/actions/onward";
+import type { Trail } from "@/lib/onward/actions";
 import { createT, type Labels } from "@/lib/labels/format";
 
 /** One-line label for a trail step kind (event kinds are neutral keys). */

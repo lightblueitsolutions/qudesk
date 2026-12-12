@@ -1,14 +1,14 @@
 import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { isNewKind, MESSAGE_KINDS, PROVIDED_MESSAGES, type MessageKind } from "@/lib/messaging/templates";
-import { listMessageTemplates, outboxLog } from "@/lib/server/messaging-queries";
-import { storedSettings } from "@/lib/server/queries";
+import { listMessageTemplates, outboxLog } from "@/lib/messaging/data";
+import { storedSettings } from "@/lib/admin/data";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { SectionTabs, SettingsCard, SettingsPage } from "./layout";
 import { kindLabels } from "./messaging-section";
 import { TemplateForm } from "./messaging-forms";
-import { setTemplateApprovalAction } from "@/app/actions/messaging";
-import type { TemplateRow } from "@/lib/server/messaging-queries";
+import { setTemplateApprovalAction } from "@/lib/messaging/actions";
+import type { TemplateRow } from "@/lib/messaging/data";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—");
 

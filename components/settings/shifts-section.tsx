@@ -1,8 +1,8 @@
-import { deleteRecordAction, saveRecordAction } from "@/app/actions/setup";
+import { deleteRecordAction, saveRecordAction } from "@/lib/setup/actions";
 import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { ERROR_MESSAGES } from "@/lib/server/errors";
-import { listClosedDates, listCounters, listHalls, listPatterns, listProviders, listShifts, type PatternRow, type ShiftRow } from "@/lib/server/setup-queries";
+import { listClosedDates, listCounters, listHalls, listPatterns, listProviders, listShifts, type PatternRow, type ShiftRow } from "@/lib/setup/data";
 import { Field, TextInput } from "@/components/ui/field";
 import { Table, Td } from "@/components/ui/panel";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";

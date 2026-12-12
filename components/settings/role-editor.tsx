@@ -9,7 +9,7 @@ import {
   Languages, List, Lock, MapPin, Megaphone, MessageSquare, Route, ScrollText, ShieldAlert, ShieldCheck, SlidersHorizontal, ToggleRight,
   TriangleAlert, Users, type LucideIcon,
 } from "lucide-react";
-import { deleteRoleAction, saveRoleAction, type ActionState } from "@/app/actions/admin";
+import { deleteRoleAction, saveRoleAction, type ActionState } from "@/lib/admin/actions";
 import { FormStatus } from "@/components/ui/form-status";
 import { Modal } from "@/components/ui/modal";
 import { createT, type Labels } from "@/lib/labels/format";

@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { ActionState } from "@/app/actions/admin";
-import { deleteMasterAction, reactivateMasterAction, type MasterKind } from "@/app/actions/masters";
+import type { ActionState } from "@/lib/admin/actions";
+import { deleteMasterAction, reactivateMasterAction, type MasterKind } from "@/lib/setup/master-actions";
 import { FormStatus } from "@/components/ui/form-status";
 
 export interface InactiveRow { id: string; name: string; inactive_at: string }

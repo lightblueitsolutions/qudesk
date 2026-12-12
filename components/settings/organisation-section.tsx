@@ -1,7 +1,7 @@
 import { Lock } from "lucide-react";
 import type { ShellContext } from "@/lib/context/types";
 import { createT } from "@/lib/labels/format";
-import { getOrganisation, listLocations } from "@/lib/server/queries";
+import { getOrganisation, listLocations } from "@/lib/admin/data";
 import { logoUrl } from "@/lib/tv/brand";
 import { CopyButton } from "./copy-button";
 import { SettingsCard, SettingsPage } from "./layout";

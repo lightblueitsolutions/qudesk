@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { removeLocationLogoAction, removeOrganisationLogoAction, uploadLocationLogoAction, uploadOrganisationLogoAction } from "@/app/actions/displays";
+import { removeLocationLogoAction, removeOrganisationLogoAction, uploadLocationLogoAction, uploadOrganisationLogoAction } from "@/lib/displays/actions";
 
 /**
  * A location's logo for its TVs (D-0102). Each location may have its own. PNG, JPEG or

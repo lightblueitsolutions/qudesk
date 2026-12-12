@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
-import type { ActionState } from "./admin";
+import type { ActionState } from "@/lib/admin/actions";
 
 /** Finishes the first-login setup (v4.1 §2.5, D-0148); the database checks nothing is missing. */
 export async function completeSetupAction(_: ActionState, f: FormData): Promise<ActionState> {

@@ -8,8 +8,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   bookAction, bookingDayAction, bracketInputsAction, shiftDatesAction, startNoMobileAction,
   type Booked, type DayShift,
-} from "@/app/actions/booking";
-import { overrunCheckAction, walkInAction, walkInSetupAction, type OverrunCheck, type TokenView, type WalkInSetup } from "@/app/actions/arrival";
+} from "@/lib/booking/actions";
+import { overrunCheckAction, walkInAction, walkInSetupAction, type OverrunCheck, type TokenView, type WalkInSetup } from "@/lib/arrival/actions";
 import { OverrunDialog } from "@/components/arrival/front-desk";
 import { TokenScreen } from "@/components/arrival/token-screen";
 import { computeBracketFill, type BracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";

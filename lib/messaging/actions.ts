@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import type { ActionState } from "@/app/actions/admin";
+import type { ActionState } from "@/lib/admin/actions";
 import { getShellContext } from "@/lib/context/shell";
 import { adapterFor, PROVIDER_FIELDS, testProviderAllowed, type ProviderKey } from "@/lib/messaging/adapter";
 import { hasMessagingKey, keyHint, sealKeys } from "@/lib/messaging/crypto";

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   checkInAction, checkInSetupAction, declineSwitchAction, overrunCheckAction, type CheckInSetup, type OverrunCheck, type TokenView,
-} from "@/app/actions/arrival";
+} from "@/lib/arrival/actions";
 import { HeadcountField } from "@/components/booking/mobile-person";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";

@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { closeRequestAction, openRequestAction, removeRequestAction } from "@/app/actions/privacy";
-import type { ActionState } from "@/app/actions/admin";
+import { closeRequestAction, openRequestAction, removeRequestAction } from "@/lib/privacy/actions";
+import type { ActionState } from "@/lib/admin/actions";
 import { Modal } from "@/components/ui/modal";
 import { PhoneInput } from "@/components/ui/phone-input";
 

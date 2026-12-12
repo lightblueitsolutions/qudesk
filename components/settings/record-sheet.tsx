@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useState, type ReactNode } from "react";
-import type { ActionState } from "@/app/actions/admin";
-import { deleteMasterAction, masterUsageAction, type MasterKind } from "@/app/actions/masters";
+import type { ActionState } from "@/lib/admin/actions";
+import { deleteMasterAction, masterUsageAction, type MasterKind } from "@/lib/setup/master-actions";
 import { FormStatus } from "@/components/ui/form-status";
 import { SideSheet } from "@/components/ui/side-sheet";
 

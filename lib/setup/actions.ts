@@ -9,7 +9,7 @@ import { messageFor } from "@/lib/server/errors";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
 import { parseCsv, parseShiftSheet } from "@/lib/shifts/sheet";
-import type { ActionState } from "./admin";
+import type { ActionState } from "@/lib/admin/actions";
 
 /**
  * Branch setup actions (phase 2). Each record kind declares its fields; the action
