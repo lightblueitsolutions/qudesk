@@ -1,6 +1,6 @@
 /**
  * The Role Master grid (v6 §8.6, D-0161; earlier D-0140, D-0151). Cards of rows a manager
- * recognises, each with the columns Full | View | Create & edit | Delete | Other. Any further
+ * recognises, each with the columns Full | View | Create & edit | Delete | Export | Other (D-0181). Any further
  * key of a row is a tick listed in its Other column. Day-to-day work comes first, then one
  * card per Settings group in the menu's order (built from lib/settings/screens.ts), then the
  * switches that follow the role alone, then Reports (lib/permissions/reports.ts). Every
@@ -12,9 +12,11 @@
 import { SCREEN_GROUPS, SETTINGS_SCREENS, screenKey, type ScreenIcon } from "../settings/screens";
 import type { GroupIcon } from "./groups";
 
-export type MatrixColumn = "view" | "manage" | "delete";
+export type MatrixColumn = "view" | "manage" | "delete" | "export";
 export const MATRIX_COLUMNS: readonly { id: MatrixColumn; label: string }[] = [
   { id: "view", label: "View" }, { id: "manage", label: "Create & edit" }, { id: "delete", label: "Delete" },
+  // Owner decision D-0181 (v6.1 §6.3): the D-0161 layout plus its own Export column.
+  { id: "export", label: "Export" },
 ];
 
 export interface MatrixRow {
@@ -22,6 +24,7 @@ export interface MatrixRow {
   view?: string;
   manage?: string;
   delete?: string;
+  export?: string;
   /** Further permissions of this row, ticked in the Other column. */
   other?: readonly string[];
 }
@@ -74,7 +77,8 @@ export const SETTINGS_CARDS: readonly MatrixCard[] = SCREEN_GROUPS.map((g) => ({
     view: screenKey(s, "view"),
     manage: s.actions.includes("manage") ? screenKey(s, "manage") : undefined,
     delete: s.actions.includes("delete") ? screenKey(s, "delete") : undefined,
-    other: s.extras,
+    export: s.extras.find((k) => k.endsWith(".export")),
+    other: s.extras.filter((k) => !k.endsWith(".export")),
   })),
 })).filter((c) => c.rows.length);
 
@@ -87,4 +91,4 @@ export const SWITCH_KEYS: readonly string[] = ["tags.assign", "caps.override", "
 
 /** Every key a row holds, in column order then Other. */
 export const rowKeys = (r: MatrixRow): string[] =>
-  [r.view, r.manage, r.delete, ...(r.other ?? [])].filter((k): k is string => !!k);
+  [r.view, r.manage, r.delete, r.export, ...(r.other ?? [])].filter((k): k is string => !!k);
