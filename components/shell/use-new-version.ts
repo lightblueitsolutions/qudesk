@@ -5,7 +5,7 @@ import { isNewBuild, VERSION_POLL_MS } from "@/lib/version/update";
 
 /**
  * Watches /api/version and returns true once a newer deployment is live. Checks on load,
- * every minute, and whenever the tab comes back into view or the network returns. The
+ * every minute while the tab is visible, and whenever the tab comes back into view or the network returns. The
  * poll never touches the session, so it does not count as user activity.
  */
 export function useNewVersion(builtSha: string): boolean {
@@ -16,7 +16,8 @@ export function useNewVersion(builtSha: string): boolean {
     let cancelled = false;
     let inFlight = false;
     const check = async () => {
-      if (inFlight || !navigator.onLine) return;
+      // Never in a hidden tab (v6 §13.3 A21): the visibility listener checks again on return.
+      if (inFlight || !navigator.onLine || document.visibilityState !== "visible") return;
       inFlight = true;
       try {
         const res = await fetch(`/api/version?t=${Date.now()}`, { cache: "no-store" });

@@ -4,7 +4,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { realtimeTokenAction } from "@/app/actions/calling";
-import { useSafetyRefresh } from "@/components/arrival/use-refresh";
+import { SAFETY_REFRESH_MS, useSafetyRefresh } from "@/components/arrival/use-refresh";
 
 export interface LiveMessage { topic: string; kind: string; payload: Record<string, unknown> }
 
@@ -15,7 +15,7 @@ export interface LiveMessage { topic: string; kind: string; payload: Record<stri
  */
 export function useLive(topics: string[], opts: { safetyMs?: number; onMessage?: (m: LiveMessage) => void } = {}) {
   const router = useRouter();
-  useSafetyRefresh(opts.safetyMs ?? 15_000);
+  useSafetyRefresh(opts.safetyMs ?? SAFETY_REFRESH_MS);
   const onMessage = useRef(opts.onMessage);
   useEffect(() => { onMessage.current = opts.onMessage; });
   const key = [...topics].sort().join("|");

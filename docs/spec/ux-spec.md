@@ -821,7 +821,7 @@ Circle, sizes 24, 36, 72 px. Photo `object-fit: cover`, 1 px `--line-2` border. 
 
 ## 7. Live data and feedback
 
-- Every screen re-reads on its realtime message and every 15 seconds (5 seconds on displays), as `06` requires. Re-reads never reset scroll, focus, typed text, open menus or selections.
+- Every screen re-reads on its realtime message and every 20 seconds while visible, as `06` requires (D-0162). Re-reads never reset scroll, focus, typed text, open menus or selections.
 - **Change flash.** When a re-read changes a row (new token, state change, count change), that row's background flashes `--primary-subtle` and fades over 1200 ms. New rows are inserted in sorted position; rows never animate their movement.
 - **Counts** in nav pills, tabs and KPI cells update in place without flashing.
 - **Optimistic UI is not used** for queue and token actions: the server confirms within the 500 ms budget, and the button shows its pending state meanwhile. (A wrong optimistic token number at a counter is worse than 300 ms of waiting.) The one exception is the offline front desk, which shows tokens from reserved numbers marked with a 12 px `--warn` "Offline" badge until replayed.
