@@ -7,7 +7,7 @@ import type { ActionState } from "@/app/actions/admin";
 import { getShellContext } from "@/lib/context/shell";
 import { adapterFor, PROVIDER_FIELDS, testProviderAllowed, type ProviderKey } from "@/lib/messaging/adapter";
 import { hasMessagingKey, keyHint, sealKeys } from "@/lib/messaging/crypto";
-import { MESSAGE_KINDS } from "@/lib/messaging/templates";
+import { MESSAGE_KINDS, unknownFields, type MessageKind } from "@/lib/messaging/templates";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
 import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
@@ -118,8 +118,11 @@ export async function saveTemplateAction(_: ActionState, f: FormData): Promise<A
   const kind = z.enum(MESSAGE_KINDS as [string, ...string[]]).safeParse(str(f, "kind"));
   const language = z.enum(["en", "ml"]).safeParse(str(f, "language"));
   if (!kind.success || !language.success) return failWith("invalid_value");
-  const body = str(f, "body");
+  // "Reset to provided text" saves an empty text, which means the provided one (§11.4).
+  const body = f.get("reset") === "1" ? "" : str(f, "body");
   if (body.length > 1000) return failWith("invalid_value", "body");
+  // v6.1 §11.4: only the message's own fields (the database checks again, D-0204).
+  if (unknownFields(kind.data as MessageKind, body).length) return failWith("template_unknown_field", "body");
   const templateId = str(f, "provider_template_id").slice(0, 120);
   const settingKey = language.data === "en"
     ? kind.data === "booking_confirmation" ? "messages.booking_reference_template" : kind.data === "token_issued" ? "messages.token_template" : null
