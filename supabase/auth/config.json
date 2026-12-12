@@ -4,8 +4,14 @@
   "mailer_autoconfirm": false,
   "mailer_otp_length": 6,
   "mailer_otp_exp": 600,
-  "mailer_subjects_magic_link": "QuDesk — your sign-in code: {{ .Token }}",
+  "mailer_subjects_magic_link": "QuDesk: your sign-in code {{ .Token }}",
   "password_min_length": 8,
   "password_required_characters": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789",
-  "jwt_exp": 3600
+  "jwt_exp": 3600,
+  "smtp_host": "smtp.resend.com",
+  "smtp_port": "465",
+  "smtp_user": "resend",
+  "smtp_admin_email": "no-reply@qudesk.in",
+  "smtp_sender_name": "QuDesk",
+  "rate_limit_email_sent": 60
 }

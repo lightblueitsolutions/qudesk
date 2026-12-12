@@ -19,7 +19,7 @@ Every variable is listed in `.env.example` with an empty value. Values live only
 | `SUPABASE_SECRET_KEY` | Vercel (server only) | Background jobs and the outbox sender only; never in a user request path |
 | `CRON_SECRET` | Vercel | Protects cron routes |
 | `MESSAGING_KEY_ENCRYPTION_KEY` | Vercel | Encrypts tenant messaging keys at rest |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Vercel | Empty until the owner provides an account (D-0016) |
+| `QD_AUTH_EMAIL_READY` | Vercel | `1` once Resend sends for qudesk.in (D-0200, D-0211). The Resend key itself lives only in the Supabase project's SMTP settings |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Vercel | Test keys until phase 8 |
 | `NEXT_PUBLIC_APP_URL` | Vercel | Base URL for links that leave the app |
 | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` | GitHub secrets | The migration workflow |

@@ -14,6 +14,8 @@ describe("seal (D-0198)", () => {
   it("refuses a wrong key or a changed text", () => {
     const s = seal("secret", key);
     expect(unseal(s, "x".repeat(40))).toBeNull();
-    expect(unseal(s.slice(0, -2) + "AA", key)).toBeNull();
+    // Change the last two characters to something they are not, so the text always differs.
+    const tail = s.slice(-2) === "AA" ? "BB" : "AA";
+    expect(unseal(s.slice(0, -2) + tail, key)).toBeNull();
   });
 });
