@@ -145,7 +145,7 @@ export const SETTINGS: readonly SettingDef[] = [
   { key: "regional.country_code", ref: "owner:D-0014", title: "Country code", type: { kind: "text", maxLength: 5 }, default: "+91", levels: ["organisation", "location"], permission: "general_rules.manage" },
   { key: "location.logo", ref: "owner:D-0102", title: "Logo for this location's TVs", type: { kind: "json" }, default: null, levels: ["location"], storedOn: "locations.logo_path", permission: "locations.manage" },
   { key: "display.announcement", ref: "owner:D-0102", title: "TV announcement line", type: { kind: "text", maxLength: 140 }, default: null, levels: ["display"], storedOn: "displays.announcement", permission: "displays.manage" },
-  { key: "checkout.day_end_enabled", ref: "owner:D-0141", title: "Auto {checkout} every {person} and close open {token_plural} at 11:59 PM", type: B, default: true, levels: ["organisation", "location"], permission: "checkout_rules.manage" },
+  { key: "checkout.day_end_enabled", ref: "owner:D-0141", title: "Auto {checkout} every {person} and close open {token_plural} at 11:59 PM", type: B, default: true, levels: ["location"], permission: "checkout_rules.manage" },
   { key: "security.two_factor_sign_in", ref: "owner:D-0174", title: "Two-factor sign-in: an emailed code after the password on a new device", type: B, default: false, levels: ["organisation"], permission: "general_rules.manage" },
 ];
 
