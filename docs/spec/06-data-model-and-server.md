@@ -144,7 +144,7 @@ Screens never write tables. Each staff action is one database function call that
 
 - After each write, the database function broadcasts a small message on narrow Supabase Realtime channels: `queue:<queue_id>`, `hall:<hall_id>`, `counter:<counter_id>`, `display:<display_id>`, `location:<location_id>:frontdesk`. A message holds only the kind and ids, never names or phones.
 - Screens re-read their data from the server when a message arrives.
-- Every screen also re-reads every 20 seconds while visible, as a safety net, and never while hidden (D-0162). Displays re-read on their realtime ping (D-0115).
+- Every screen also re-reads every 20 seconds while visible, as a safety net, and never while hidden (D-0162). Paired displays re-read on their realtime ping and every 5 seconds (D-0115).
 - Targets:
   - an action reaches every affected screen in under 2 seconds;
   - search-as-you-type answers in under 300 ms;
