@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Eye, EyeOff, WandSparkles } from "lucide-react";
 import { Field } from "@/components/ui/field";
-import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/validation/password";
+import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/validation/password-limits";
 
 // No look-alike characters (0/O, 1/l/I), so a password read out at the desk is typed right.
 const LETTERS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";

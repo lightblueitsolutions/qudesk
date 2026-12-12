@@ -68,7 +68,7 @@ Break none of these. If one seems to block you, write a decision-log row explain
 - **Reads:** screens call one read function per screen where possible; React `cache()` for shared loaders; independent reads in parallel.
 - **Writes:** a server action validates with Zod, then calls one `security definer` Postgres function, which checks permission, validates again, writes the event, updates projections, writes outbox rows, audits and broadcasts, in one transaction. Every write carries a `client_event_id` for idempotency.
 - **Projections:** `queue_entries`, `pipeline_orders`, visit state. Cached for speed, rebuildable from events, with a test proving rebuild equals cache.
-- **Live updates:** narrow Realtime channels carrying only kinds and ids; screens re-read on message, plus a 15-second safety re-read (5 seconds for displays).
+- **Live updates:** narrow Realtime channels carrying only kinds and ids; screens re-read on message, plus a 20-second safety re-read while visible (D-0162).
 - **Jobs:** pg_cron for display health, idle checkout, day-end sweep per branch, shift generation, retention, audit chain check, aggregates; a protected route for the outbox sender.
 - **Devices:** TVs pair with a code and hold a revocable secret; the TV page is a web page wrapped by a thin Android TV app. Printing is 80 mm HTML via Chrome kiosk printing.
 - **Offline:** only the front desk works offline, with 5 reserved token numbers per device and an IndexedDB replay queue.

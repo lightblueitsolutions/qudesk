@@ -15,10 +15,10 @@ import { Badge } from "@/components/ui/panel";
 import { createT, type Labels } from "@/lib/labels/format";
 import { printInFrame, tokenPrintUrl } from "@/lib/print/print-frame";
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { useLive } from "@/components/calling/use-live";
 import { CheckIn } from "./check-in";
 import { TokenScreen } from "./token-screen";
 import { UndoBar, type UndoItem } from "./undo-bar";
-import { useSafetyRefresh } from "./use-refresh";
 
 export interface DeskBooking {
   id: string; reference: string; person_name: string | null; phone: string | null; provider_name: string; provider_id: string;
@@ -63,7 +63,8 @@ const digits = (s: string) => s.replace(/\D/g, "");
 export function FrontDesk(p: Props) {
   const t = useMemo(() => createT(p.labels), [p.labels]);
   const router = useRouter();
-  useSafetyRefresh();
+  // Live updates (06 §3): a call, move or change anywhere at the location re-reads the desk at once; the safety re-read stays as the backup.
+  useLive([`location:${p.locationId}:frontdesk`, ...p.view.halls.map((h) => `hall:${h.id}`)]); // words-ok: Realtime topic key, never shown
   const time = (iso: string) => formatTimeOf(iso, p.timeZone, p.timeFormat);
   const [tab, setTab] = useState<Tab>("booked");
   const [q, setQ] = useState("");

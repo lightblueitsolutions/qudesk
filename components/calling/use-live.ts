@@ -1,10 +1,11 @@
 "use client";
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { RealtimeChannel } from "@supabase/realtime-js";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { realtimeTokenAction } from "@/app/actions/calling";
-import { useSafetyRefresh } from "@/components/arrival/use-refresh";
+import { SAFETY_REFRESH_MS, useSafetyRefresh } from "@/components/arrival/use-refresh";
+import { authorise, realtimeSocket } from "@/lib/realtime/client";
 
 export interface LiveMessage { topic: string; kind: string; payload: Record<string, unknown> }
 
@@ -15,48 +16,38 @@ export interface LiveMessage { topic: string; kind: string; payload: Record<stri
  */
 export function useLive(topics: string[], opts: { safetyMs?: number; onMessage?: (m: LiveMessage) => void } = {}) {
   const router = useRouter();
-  useSafetyRefresh(opts.safetyMs ?? 15_000);
+  useSafetyRefresh(opts.safetyMs ?? SAFETY_REFRESH_MS);
   const onMessage = useRef(opts.onMessage);
   useEffect(() => { onMessage.current = opts.onMessage; });
   const key = [...topics].sort().join("|");
 
   useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anon = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-    if (!url || !anon || !key) return;
-    let client: SupabaseClient | null = null;
+    if (!key) return;
     let stopped = false;
     let pending: ReturnType<typeof setTimeout> | null = null;
-    let renew: ReturnType<typeof setTimeout> | null = null;
+    const channels: RealtimeChannel[] = [];
     const refresh = () => {
       if (pending) return;
       pending = setTimeout(() => { pending = null; router.refresh(); }, 150);
     };
-    const auth = async () => {
-      const r = await realtimeTokenAction();
-      if (!r.ok || stopped || !client) return;
-      await client.realtime.setAuth(r.data.token);
-      const wait = Math.max(60_000, r.data.expiresAt - Date.now() - 120_000);
-      renew = setTimeout(() => void auth(), wait);
-    };
     (async () => {
-      client = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-      await auth();
+      const client = await realtimeSocket();
+      if (!client || stopped) return;
+      await authorise(realtimeTokenAction);
       if (stopped) return;
       for (const topic of key.split("|")) {
-        client.channel(topic, { config: { private: true } })
+        channels.push(client.channel(topic, { config: { private: true } })
           .on("broadcast", { event: "*" }, (msg) => {
             onMessage.current?.({ topic, kind: String(msg.event), payload: (msg.payload ?? {}) as Record<string, unknown> });
             refresh();
           })
-          .subscribe();
+          .subscribe());
       }
     })();
     return () => {
       stopped = true;
       if (pending) clearTimeout(pending);
-      if (renew) clearTimeout(renew);
-      if (client) void client.removeAllChannels();
+      void realtimeSocket().then((client) => { for (const ch of channels) void client?.removeChannel(ch); });
     };
   }, [key, router]);
 }

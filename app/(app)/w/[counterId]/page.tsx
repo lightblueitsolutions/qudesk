@@ -4,27 +4,29 @@ import { PageFrame } from "@/components/shell/page-frame";
 import { Panel, Table, Td } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
-import { myCounters } from "@/lib/server/counters";
 import { listProviders, listShifts } from "@/lib/server/setup-queries";
 import { FrontDesk, type DeskView } from "@/components/arrival/front-desk";
 import { OfflineDesk } from "@/components/arrival/offline-desk";
-import { rpc } from "@/lib/server/rpc";
 import { ProviderScreen } from "@/components/calling/provider-screen";
 import type { CounterView } from "@/components/calling/types";
 import { TouchpointScreen, type TouchpointView } from "@/components/onward/touchpoint-screen";
 import { PipelineScreen, type PipelineView } from "@/components/onward/pipeline-screen";
 import type { DeskLists } from "@/components/onward/desk-extras";
-import { HealthChips, type DisplayHealthRow } from "@/components/tv/health-chip";
+import { HealthChips } from "@/components/tv/health-chip";
 import { phoneCodeOf, placeSuffix } from "@/lib/context/types";
 import { HallDesk } from "@/components/calling/hall-desk";
-import type { HallView } from "@/components/calling/types";
 import { DeskTabs } from "@/components/arrival/desk-tabs";
-import { deskHalls } from "@/lib/server/counters";
+import { loadWorkspace } from "@/lib/server/workspace";
 
-export async function generateMetadata({ params }: PageProps<"/w/[counterId]">): Promise<Metadata> {
-  const { counterId } = await params;
+type Part<T> = { ok: true; data: T } | { ok: false; code: string };
+
+const hallOf = (tab: string | string[] | undefined) => (typeof tab === "string" && /^[0-9a-f-]{36}$/i.test(tab) ? tab : null);
+
+export async function generateMetadata({ params, searchParams }: PageProps<"/w/[counterId]">): Promise<Metadata> {
+  const [{ counterId }, { tab }] = await Promise.all([params, searchParams]);
   const ctx = await getShellContext();
-  const c = ctx.currentLocation ? (await myCounters(ctx.currentLocation.id)).find((x) => x.id === counterId) : undefined;
+  const w = ctx.currentLocation ? await loadWorkspace(ctx.currentLocation.id, counterId, hallOf(tab)) : null;
+  const c = w?.ok ? w.data.counter : null;
   return { title: `${c?.name ?? "Workspace"}${placeSuffix(ctx)}` };
 }
 
@@ -33,28 +35,30 @@ export async function generateMetadata({ params }: PageProps<"/w/[counterId]">):
  * screen (phase 5), touchpoints and pipelines (phase 6); a display counter shows today's shifts.
  */
 export default async function WorkspacePage({ params, searchParams }: PageProps<"/w/[counterId]">) {
-  const { counterId } = await params;
-  const tabParam = (await searchParams).tab;
+  const [{ counterId }, { tab: tabParam }] = await Promise.all([params, searchParams]);
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const loc = ctx.currentLocation;
   if (!loc) notFound();
-  const counter = (await myCounters(loc.id)).find((c) => c.id === counterId);
-  if (!counter) notFound();
+  // One call for the whole workspace (v6 §13.3 C5): the page reads in two waves, the shell then this.
+  const ws = await loadWorkspace(loc.id, counterId, hallOf(tabParam));
+  const w = ws.ok ? ws.data : null;
+  const counter = w?.counter;
+  if (!w || !counter) notFound();
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
-  const health = await rpc<{ displays: DisplayHealthRow[] }>("display_health", { p_location_id: loc.id });
-  const bound = health.ok ? health.data.displays.filter((d) => d.counter_ids.includes(counter.id)) : [];
+  const health = w.health;
+  const bound = health?.ok ? health.data.displays.filter((d) => d.counter_ids.includes(counter.id)) : [];
   const chips = <HealthChips displays={bound} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat} word={t("{Counter_type.display}")} />;
   if (counter.type === "front_desk") {
     // The waiting areas this desk runs (D-0139): a tab each, when the role can run a queue.
-    const halls = can("calls.manage") ? await deskHalls(counter.id, loc.id) : [];
+    const halls = w.halls ?? [];
     const hallTab = typeof tabParam === "string" ? halls.find((h) => h.id === tabParam) : undefined;
     const tabs = halls.length ? (
       <DeskTabs counterId={counter.id} active={hallTab?.id ?? null} deskLabel={counter.name}
         halls={halls.map((h) => ({ id: h.id, label: h.name ?? t.word("hall") }))} />
     ) : null;
-    if (hallTab) {
-      const hv = await rpc<HallView>("hall_desk_view", { p_hall_id: hallTab.id });
+    if (hallTab && w.hall_view) {
+      const hv = w.hall_view;
       return (
         <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.front_desk}")}`} title={counter.name}>
           {tabs}
@@ -65,10 +69,8 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
         </PageFrame>
       );
     }
-    const [view, lists] = await Promise.all([
-      rpc<DeskView>("front_desk_view", { p_location_id: loc.id, p_counter_id: counter.id }),
-      rpc<DeskLists>("front_desk_lists", { p_location_id: loc.id }),
-    ]);
+    const view = (w.view ?? { ok: false, code: "unexpected" }) as Part<DeskView>;
+    const lists = (w.lists ?? { ok: false, code: "unexpected" }) as Part<DeskLists>;
     return (
       <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.front_desk}")}`} title={counter.name}>
         {tabs}
@@ -91,10 +93,8 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
     );
   }
   if (counter.type === "service") {
-    const [view, pipes] = await Promise.all([
-      rpc<CounterView>("counter_view", { p_counter_id: counter.id }),
-      can("orders.create") ? rpc<PipelineView>("pipeline_view", { p_counter_id: counter.id }) : Promise.resolve(null),
-    ]);
+    const view = (w.view ?? { ok: false, code: "unexpected" }) as Part<CounterView>;
+    const pipes = w.pipes ?? null;
     const sendTo = pipes?.ok ? pipes.data.entry_for.map((p) => ({ id: p.id, name: p.name })) : [];
     // The provider's full name ("Dr. A Kumar" stays whole): never cut at a space or a dot.
     const first = view.ok ? view.data.shift?.provider_name.trim() : undefined;
@@ -108,7 +108,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
     );
   }
   if (counter.type === "touchpoint") {
-    const view = await rpc<TouchpointView>("touchpoint_view", { p_counter_id: counter.id });
+    const view = (w.view ?? { ok: false, code: "unexpected" }) as Part<TouchpointView>;
     const tz0 = loc.timeZone ?? ctx.clock.timeZone;
     const today0 = new Intl.DateTimeFormat("en-CA", { timeZone: tz0 }).format(new Date());
     const booking = can("bookings.create") ? {
@@ -125,7 +125,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
     );
   }
   if (counter.type === "pipeline") {
-    const view = await rpc<PipelineView>("pipeline_view", { p_counter_id: counter.id });
+    const view = (w.view ?? { ok: false, code: "unexpected" }) as Part<PipelineView>;
     return (
       <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.pipeline}")}`} title={counter.name}>
         {view.ok ? (

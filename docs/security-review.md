@@ -160,6 +160,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `overrun_check` | signed in | member; location in scope; read-only advisory figure | visits and tokens |
 | `password_changed` | signed in | audited | organisations users roles |
 | `pipeline_view` | signed in | permission `contacts.view`; location in scope | touchpoints pipelines checkout |
+| `workspace_view` | signed in (security invoker) | runs as the caller: `my_counters` scope, then each part's own checks (`counter_view`, `front_desk_view`, `pipeline_view`, `hall_view`, `display_health`) | counter workspace (D-0168) |
 | `platform_create_organisation` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
 | `platform_organisations` | signed in | product admin (tier 0) | organisations users roles |
 | `platform_set_organisation_status` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |

@@ -1,14 +1,9 @@
 import { z } from "zod";
+import { PASSWORD_MAX, PASSWORD_MIN } from "./password-limits";
 
-/**
- * The one password rule (07 §3.2): 8 to 72 characters with at least one letter and one
- * digit. 72 is bcrypt's limit, which Supabase Auth also enforces; a longer password would
- * be cut silently.
- */
-export const PASSWORD_MIN = 8;
-export const PASSWORD_MAX = 72;
-export const PASSWORD_RULE_TEXT = "Use 8 to 72 characters with at least one letter and one digit.";
+export { PASSWORD_MAX, PASSWORD_MIN, PASSWORD_RULE_TEXT } from "./password-limits";
 
+/** The one password rule (07 §3.2), checked on the server. Limits in `password-limits.ts`. */
 export const PasswordRule = z
   .string()
   .min(PASSWORD_MIN)

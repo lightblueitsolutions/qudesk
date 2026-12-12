@@ -303,8 +303,10 @@ describe("served data, messages and the hall desk", () => {
   });
 
   it("realtime topics cover only the user's own locations", async () => {
-    const mine = await as(manager, (c) => c.query(`select private.my_realtime_topics() t`)).catch(() => null);
-    if (mine) expect(mine.rows[0].t).toContain(`counter:${c1}`);
+    // Realtime runs the channel policy as the signed-in user, so they must be able to call it.
+    const mine = await as(manager, (c) => c.query(`select private.my_realtime_topics() t`));
+    expect(mine.rows[0].t).toContain(`counter:${c1}`);
+    expect(mine.rows[0].t).toContain(`location:${org.locationId}:frontdesk`);
     const theirs = (await (await db()).query(
       `select set_config('request.jwt.claims', $1, false), private.my_realtime_topics() t`, [JSON.stringify({ sub: other.adminId, role: "authenticated" })])).rows[0].t as string[];
     expect(theirs).not.toContain(`counter:${c1}`);

@@ -98,7 +98,7 @@ CI tests prove each template role can call exactly the actions in its row (`07-p
 
 **Every screen:**
 
-- refreshes live (realtime plus a 15-second safety re-read);
+- refreshes live (realtime plus a 20-second safety re-read);
 - shows the branch clock;
 - has the Refresh button;
 - works on a 1366 x 768 counter PC and on a 10-inch tablet.

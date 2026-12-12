@@ -72,7 +72,7 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
     >
       {/* Header */}
       <div className={`flex shrink-0 border-b border-line ${collapsed ? "flex-col items-center gap-2 py-2.5" : "h-top items-center gap-3 px-3"}`}>
-        <Link href={homeHref} className="flex min-w-0 flex-1 items-center gap-3" aria-label="Home" data-testid="logo">
+        <Link prefetch={false} href={homeHref} className="flex min-w-0 flex-1 items-center gap-3" aria-label="Home" data-testid="logo">
           {/* eslint-disable-next-line @next/next/no-img-element -- static SVG asset from the design system */}
           <img src="/brand/qudesk-icon.svg" alt="QuDesk" width={32} height={32} className="size-8 shrink-0" />
           {!collapsed ? (
@@ -108,7 +108,7 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
               )
             ) : (
               <li key={e.id}>
-                <Link
+                <Link prefetch={false}
                   href={e.href}
                   title={collapsed ? e.label : undefined}
                   aria-current={active === e.segment ? "page" : undefined}
@@ -132,7 +132,7 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
       {/* Footer: never scrolls */}
       <div className="shrink-0 border-t border-line p-2">
         {settings ? (
-          <Link
+          <Link prefetch={false}
             href={settings.href}
             title={collapsed ? settings.label : undefined}
             aria-current={active === settings.segment ? "page" : undefined}
@@ -147,7 +147,7 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
           className={collapsed ? "mt-1 flex flex-col items-center gap-1" : "mt-1 flex h-14 items-center gap-2 rounded-panel border border-line bg-sunken p-2"}
           data-testid="profile-row"
         >
-          <Link href="/profile" title="My profile" className="flex min-w-0 flex-1 items-center gap-2">
+          <Link prefetch={false} href="/profile" title="My profile" className="flex min-w-0 flex-1 items-center gap-2">
             {profile.avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element -- avatar served resized from storage
               <img src={profile.avatarUrl} alt="" className={`${collapsed ? "size-9" : "size-9.5"} shrink-0 rounded-full border border-line-strong object-cover`} />
