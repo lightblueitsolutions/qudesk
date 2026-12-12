@@ -56,7 +56,7 @@ export function BookingsTable({ labels, bookings, locationId, today, timeZone, t
   const head = ["Reference", t("{Person}"), "Mobile", t("{Provider}"), t("{Bracket}"), "Source", "Booked by", "Booked at", ""];
   return (
     <>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0}>
         <table className="w-full border-collapse text-table" data-testid="bookings-table">
           <thead>
             <tr className="sticky top-0 border-b border-line bg-sunken text-left text-caption text-ink-3">

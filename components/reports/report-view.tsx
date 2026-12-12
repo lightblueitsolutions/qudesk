@@ -7,7 +7,7 @@ const NUMERIC = new Set(["int", "min", "pct", "pts", "drift", "hours"]);
 export function ReportTable({ t, cols, rows, empty }: { t: T; cols: Column[]; rows: Row[]; empty: string }) {
   const medians = columnMedians(cols, rows);
   return (
-    <div className="max-h-[70vh] overflow-auto">
+    <div className="max-h-[70vh] overflow-auto" tabIndex={0}>
       <table className="w-full border-collapse text-table">
         <thead className="sticky top-0 z-10">
           <tr className="h-10 bg-sunken text-caption font-medium text-ink-3">

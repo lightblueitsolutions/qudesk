@@ -20,7 +20,7 @@ export function SettingsPage({ title, description, scope, actions, children }: {
         <div className="min-w-60 flex-1">
           <h2 className="text-h2 font-semibold text-ink">{title}</h2>
           <p className="mt-0.5 max-w-180 text-table text-ink-2">{description}</p>
-          {scope ? <p className="mt-1 text-caption text-ink-4">{scope}</p> : null}
+          {scope ? <p className="mt-1 text-caption text-ink-3">{scope}</p> : null}
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
       </header>

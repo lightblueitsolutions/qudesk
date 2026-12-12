@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { setUnsaved } from "@/lib/ui/unsaved";
 import {
   ArrowLeft, BookUser, Building2, Calendar, CalendarClock, ChartColumn, Check, ChevronDown, ChevronRight, DoorOpen, FileChartColumn, Globe,
   Languages, List, Lock, MapPin, Megaphone, MessageSquare, Route, ScrollText, ShieldAlert, ShieldCheck, SlidersHorizontal, ToggleRight,
@@ -181,6 +182,11 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
   const scopeChanged = !locked && scope !== role.scope;
   const textChanged = name !== role.name || description !== role.description;
   const dirty = added.length + removed.length > 0 || scopeChanged || textChanged;
+  const unsavedId = useId();
+  useEffect(() => {
+    setUnsaved(unsavedId, dirty && editable);
+    return () => setUnsaved(unsavedId, false);
+  }, [unsavedId, dirty, editable]);
   const sensitiveHeld = allKeys.filter((k) => on(k) && byKey.get(k)?.sensitive);
   const nameOk = name.trim().length >= 2;
 
@@ -336,7 +342,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
               {settingsCards.map((x, i) => (
                 <div key={x.id} className="flex flex-col gap-2">
                   {i === 0 || SETTINGS_CARD_HEAD[x.id] !== SETTINGS_CARD_HEAD[settingsCards[i - 1]!.id] ? (
-                    <p className="mt-1 text-caption font-semibold uppercase tracking-wide text-ink-4">
+                    <p className="mt-1 text-caption font-semibold uppercase tracking-wide text-ink-3">
                       {SETTINGS_CARD_HEAD[x.id] === "master" ? "Master Settings" : SETTINGS_CARD_HEAD[x.id] === "rule" ? "Rule Settings" : "Audit Trail"}
                     </p>
                   ) : null}
@@ -600,7 +606,7 @@ function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggle
                                 onChange={(v) => onTick(r, item.key, v)} />
                               {item.sensitive ? <TriangleAlert size={11} aria-label="Sensitive" className="absolute -right-3.5 -top-1 text-warn" /> : null}
                             </span>
-                          ) : <span className="text-ink-4" aria-label={`${r.label}: ${c.label} does not apply`}>–</span>}
+                          ) : <span className="text-ink-3" aria-label={`${r.label}: ${c.label} does not apply`}>–</span>}
                         </td>
                       );
                     })}
@@ -623,7 +629,7 @@ function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggle
                             );
                           })}
                         </ul>
-                      ) : <span className="text-ink-4">–</span>}
+                      ) : <span className="text-ink-3">–</span>}
                     </td>
                   </tr>
                 );

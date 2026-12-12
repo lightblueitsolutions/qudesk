@@ -58,7 +58,7 @@ export function CheckIn(props: CheckInProps) {
       <button type="button" className={`qd-btn ${variant === "top" ? `qd-btn--secondary qd-btn--sm ${TOP_BAR_BUTTON}` : "qd-btn--primary"}`}
         onClick={() => { setSession((s) => s + 1); setOpen(true); }} data-testid={variant === "top" ? "check-in-open" : "desk-check-in-open"}>
         <LogIn size={16} aria-hidden />
-        <span className={variant === "top" ? "hidden tablet:inline" : undefined}>Check in</span>
+        <span className={variant === "top" ? "sr-only tablet:not-sr-only" : undefined}>Check in</span>
       </button>
       {open ? <CheckInDialog key={session} {...props} t={t} onClose={() => setOpen(false)} onIssued={issued} /> : null}
       {token ? (

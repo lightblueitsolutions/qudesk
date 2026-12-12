@@ -132,7 +132,7 @@ export function VoiceClips({ clips, counters, labels }: {
         {clips.length === 0 ? (
           <p className="px-4 py-6 text-center text-table text-ink-3">No recordings yet. TVs use the built-in voice.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
             <table className="w-full border-collapse text-table">
               <thead><tr className="border-b border-line bg-sunken text-left text-caption text-ink-3"><th className="h-10 pl-4 pr-3 font-semibold">Clip</th><th className="px-3 font-semibold">Language</th><th className="px-3 font-semibold">Listen</th><th className="pr-4" /></tr></thead>
               <tbody>

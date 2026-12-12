@@ -62,4 +62,19 @@
     .qd-update { top: calc(var(--topbar) + var(--space-2)); }
     .qd-update__text { max-width: 52vw; overflow: hidden; text-overflow: ellipsis; }
   }
+
+  /* Unsaved changes: ask in the page before reloading (v6.1 §9.6). */
+  .qd-update__ask {
+    pointer-events: auto;
+    margin-top: var(--space-2);
+    display: flex; flex-direction: column; gap: var(--space-2);
+    max-width: min(320px, calc(100vw - 2 * var(--space-3)));
+    padding: var(--space-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
+    color: var(--text);
+    box-shadow: var(--shadow-3);
+    font: 500 13px/18px var(--font-sans);
+  }
 }

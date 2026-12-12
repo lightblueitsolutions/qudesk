@@ -22,7 +22,7 @@ export function WordRow({ k, generic, current, source, locationId }: {
     <tr>
       <td className="h-11.5 border-b border-line py-2 pl-4 pr-3">
         <span className="block font-semibold text-ink">{generic.singular} / {generic.plural}</span>
-        <span className="block font-mono text-caption text-ink-4">{k}</span>
+        <span className="block font-mono text-caption text-ink-3">{k}</span>
       </td>
       <td className="h-11.5 border-b border-line px-3 py-2">
         <form
