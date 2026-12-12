@@ -13,9 +13,9 @@ import { serverRpcSecret, supabaseAnon, supabaseServer } from "@/lib/supabase/se
 /**
  * Sign-in (07 §3.2; decision-log D-0019, D-0020).
  *
- * Password: resolve username, email or mobile number (D-0154) → check lockout → if the account needs a second
- * factor and this device is not trusted, check the password without keeping a session,
- * then email a code; otherwise sign in. Every refusal shows the same message.
+ * Password: resolve username, email or mobile number (D-0154) → check lockout → sign in. A right password
+ * is enough on its own; an emailed code is the other way in, never a second step (D-0172).
+ * Every refusal shows the same message.
  * Code: Supabase Auth emails and checks the code; QuDesk limits requests and wrong tries.
  */
 
@@ -92,27 +92,7 @@ export async function signInWithPassword(_: SignInState, form: FormData): Promis
     return { step: "password", error: WRONG };
   }
 
-  const jar = await cookies();
-  const device = jar.get(DEVICE_COOKIE)?.value;
-  let needsCode = false;
-  if (lookup.mfa_required) {
-    const { data: trusted } = await anon.rpc("auth_device_trusted", { p_secret: secret, p_user_id: lookup.user_id, p_device: device ?? null });
-    needsCode = !trusted;
-  }
-
-  if (needsCode) {
-    // Check the password without giving the browser a session, then ask for a code.
-    const probe = supabaseAnon();
-    const { error } = await probe.auth.signInWithPassword({ email: lookup.email, password });
-    await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: lookup.user_id, p_success: !error, p_ip: ip });
-    if (error) return { step: "password", error: WRONG };
-    await probe.auth.signOut({ scope: "local" });
-    const { data: req } = await anon.rpc("auth_otp_request", { p_secret: secret, p_identifier: lookup.email, p_purpose: "second_factor", p_ip: ip });
-    if (!(req as { ok?: boolean })?.ok) return { step: "password", error: LOCKED };
-    await sendCode(lookup.email, lookup.user_id, "second_factor");
-    return { step: "code", email: maskEmail(lookup.email), info: "We emailed a 6-digit code to confirm it is you." };
-  }
-
+  // Password alone signs in (owner decision D-0172): no emailed code after a right password.
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.signInWithPassword({ email: lookup.email, password });
   await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: lookup.user_id, p_success: !error, p_ip: ip });
