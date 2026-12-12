@@ -76,7 +76,7 @@ async function clientIp(): Promise<string> {
 const maskEmail = (e: string) => e.replace(/^(.)[^@]*(@.*)$/, "$1•••$2");
 
 /**
- * Ends a sign-in: vouches for the new session (v6.1 §5.7 in the database, D-0211: a session of a
+ * Ends a sign-in: vouches for the new session (v6.1 §5.7 in the database, D-0219: a session of a
  * user to whom two-factor applies is refused everywhere until this marks it complete), then
  * keeps the sign-in for the user's own history on their profile (v4.1 §10.3).
  */

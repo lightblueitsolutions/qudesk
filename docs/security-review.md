@@ -62,8 +62,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_otp_request` | anon + signed in | server RPC secret; rate limited | auth support |
 | `auth_otp_result` | anon + signed in | server RPC secret; audited | auth support |
 | `auth_resolve_identifier` | anon + signed in | server RPC secret; returns a username only to the server, never says whether a number exists | mobile-number sign-in (D-0154) |
-| `auth_session_check` | anon | server RPC secret; records the device on first sight only when Supabase holds the session and two-factor does not apply to the user (D-0211); applies revocation and the organisation auto sign-out; forced sign-outs audited | sessions (v6.1 §5.5, D-0201) |
-| `auth_session_complete` | anon | server RPC secret; called by the app at the end of every sign-in; marks that Supabase session complete (only for its own user) so the database accepts it where two-factor applies | sessions (v6.1 §5.7, D-0211) |
+| `auth_session_check` | anon | server RPC secret; records the device on first sight only when Supabase holds the session and two-factor does not apply to the user (D-0219); applies revocation and the organisation auto sign-out; forced sign-outs audited | sessions (v6.1 §5.5, D-0201) |
+| `auth_session_complete` | anon | server RPC secret; called by the app at the end of every sign-in; marks that Supabase session complete (only for its own user) so the database accepts it where two-factor applies | sessions (v6.1 §5.7, D-0219) |
 | `auth_signed_out` | signed in | audited; marks only the caller's own current session signed out | auth support, sessions (D-0201) |
 | `auth_trust_device` | anon + signed in | server RPC secret | auth support |
 | `auth_username_available` | anon + signed in | server RPC secret; rate limited | auth support |
