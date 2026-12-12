@@ -58,3 +58,11 @@ The owner's lawyer confirms these duties and the notice wording before the first
 ## Email provider go-live (D-0200)
 
 When the email provider and the sending domain work, set `QD_AUTH_EMAIL_READY=1` in Vercel (production and preview) and redeploy. From then on a new organisation's Super Admin enters an emailed code at their first sign-in. Organisations that existed before 2026-12-12 stay off.
+
+### How staff email is sent (D-0211)
+
+- The app sends no email itself. Every staff code (sign-in, step-up, first Super Admin code) is sent by Supabase Auth through custom SMTP: Resend, `smtp.resend.com:465`, user `resend`, from `QuDesk <no-reply@qudesk.in>`.
+- The domain `qudesk.in` is verified in Resend. Its DNS is at GoDaddy: `resend._domainkey` (DKIM TXT), `send` (MX and SPF TXT) and `_dmarc` (TXT). Removing any of them stops the codes.
+- The Resend API key is the SMTP password. It lives only in the Supabase dashboard (Authentication, SMTP). To rotate: create a new key in Resend, paste it there, then delete the old key in Resend.
+- `configure-auth.yml` applies the non-secret SMTP fields and `rate_limit_email_sent` (60 an hour) from `supabase/auth/config.json`; it never sends the password.
+- Resend's free plan stops at 100 emails a day. Check the Resend dashboard if codes stop arriving.
