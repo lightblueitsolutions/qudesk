@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import Link from "next/link";
+import { MenuLink } from "@/components/shell/menu-link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { WorkspaceItem } from "@/lib/nav/workspaces";
@@ -38,10 +38,10 @@ export function WorkspacesGroup({ label, items, collapsed }: { label: string; it
       <>
         {items.map((i) => (
           <li key={i.id}>
-            <Link prefetch={false} href={i.href} title={`${i.label} · ${i.sub}`} aria-current={activeId === i.id ? "page" : undefined}
+            <MenuLink href={i.href} title={`${i.label} · ${i.sub}`} aria-current={activeId === i.id ? "page" : undefined}
               className={`mx-auto flex size-10 items-center justify-center rounded-control font-mono text-caption font-semibold ${activeId === i.id ? "bg-brand-subtle text-brand-text" : "text-ink-2 hover:bg-sunken hover:text-ink"}`}>
               {i.code}
-            </Link>
+            </MenuLink>
           </li>
         ))}
       </>
@@ -62,7 +62,7 @@ export function WorkspacesGroup({ label, items, collapsed }: { label: string; it
           ) : null}
           {shown.map((i) => (
             <li key={i.id}>
-              <Link prefetch={false} href={i.href} aria-current={activeId === i.id ? "page" : undefined}
+              <MenuLink href={i.href} aria-current={activeId === i.id ? "page" : undefined}
                 className={`flex min-h-11.5 items-center gap-2.5 rounded-control px-2 py-1 ${activeId === i.id ? "bg-brand-subtle" : "hover:bg-sunken"}`}>
                 <NavIcon name={i.icon} size={16} className={activeId === i.id ? "text-brand-text" : "text-ink-3"} />
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -70,7 +70,7 @@ export function WorkspacesGroup({ label, items, collapsed }: { label: string; it
                   <span className="truncate text-caption text-ink-4">{i.sub}</span>
                 </span>
                 {i.count ? <span className="figures rounded-full border border-line bg-sunken px-1.5 text-caption text-ink-3">{i.count}</span> : null}
-              </Link>
+              </MenuLink>
             </li>
           ))}
         </ul>
