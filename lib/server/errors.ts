@@ -16,6 +16,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   handover_expired: "This offer has expired or was withdrawn. Ask for a new one.",
   setup_incomplete: "Some details are still missing. Fill in the steps marked to do, then finish.",
   in_use: "Records still name this one, so it cannot be deleted. Mark it inactive instead.",
+  invalid_expiry: "Choose an expiry date from tomorrow up to two years ahead.",
   reactivate_conflict: "An active record already uses that name or number. Rename one of them first.",
   open_visit: "This {person} has an open {visit}. Check them out first, then remove the record.",
   invalid_setting: "That value is not allowed here.",
