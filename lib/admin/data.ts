@@ -6,7 +6,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 /** Reads for the phase 1 admin screens. Row-level security scopes every one. */
 
 export interface RoleRow { id: string; name: string; tier: number; template_key: string | null; description: string; updated_at: string; location_scope: "assigned" | "all"; permissions_saved_at: string;
-  two_factor: "off" | "optional" | "mandatory"; two_factor_methods: ("email" | "app")[]; two_factor_remember_days: number; two_factor_self_off: boolean; two_factor_backup_codes: boolean }
+  two_factor: "off" | "optional" | "mandatory"; two_factor_methods: ("email" | "app")[]; two_factor_remember_days: number; two_factor_self_off: boolean; two_factor_backup_codes: boolean; ai_assistant: boolean }
 export interface UserRow {
   id: string; username: string; full_name: string; email: string; phone: string | null; employee_id: string | null;
   role_id: string; status: string; landing_page: string | null; last_sign_in_at: string | null;
@@ -24,7 +24,7 @@ export interface LocationRow {
 
 export const listRoles = cache(async (): Promise<RoleRow[]> => {
   const db = await supabaseServer();
-  const { data } = await db.from("roles").select("id, name, tier, template_key, description, updated_at, location_scope, permissions_saved_at, two_factor, two_factor_methods, two_factor_remember_days, two_factor_self_off, two_factor_backup_codes").is("deleted_at", null).order("tier").order("name").limit(200);
+  const { data } = await db.from("roles").select("id, name, tier, template_key, description, updated_at, location_scope, permissions_saved_at, two_factor, two_factor_methods, two_factor_remember_days, two_factor_self_off, two_factor_backup_codes, ai_assistant").is("deleted_at", null).order("tier").order("name").limit(200);
   return (data ?? []) as RoleRow[];
 });
 
