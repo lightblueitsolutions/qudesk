@@ -137,6 +137,10 @@ These controls apply to every row below. Each one is proved by a database test t
 | `delete_master` | signed in | the master's own manage permission; location in scope; refuses when any record names it; audited | mark inactive (D-0147) |
 | `reactivate_master` | signed in | the master's own manage permission; location in scope; audited | mark inactive (D-0147) |
 | `list_inactive_masters` | signed in | the master's own manage permission; location in scope | mark inactive (D-0147) |
+| `location_usage` | signed in | locations.delete and every {location} in scope | mark a {location} inactive (D-0195) |
+| `mark_location_inactive` | signed in | locations.delete and every {location} in scope; refuses the last active one, open visits, upcoming bookings; audited; idempotent | D-0195 |
+| `reactivate_location` | signed in | locations.delete and every {location} in scope; refuses a reused ID; audited; idempotent | D-0195 |
+| `list_inactive_locations` | signed in | locations.delete; empty unless every {location} is in scope | D-0195 |
 | `setup_status` | signed in | Super Admin only; read only | setup wizard (D-0148) |
 | `complete_setup` | signed in | Super Admin only; refuses while details are missing; audited | setup wizard (D-0148) |
 | `create_user_invite` | signed in | users.create or users.edit; manageable user; status invited; stores only the SHA-256; audited | invites and handover (D-0149) |

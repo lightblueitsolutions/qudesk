@@ -62,6 +62,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("subscription.view", "See the subscription and usage"),
   P("locations.view", "See {location} details"),
   P("locations.manage", "Create and edit {location_plural}"),
+  P("locations.delete", "Mark {location_plural} inactive"),
   P("settings.location_regional.manage", "Change a {location}'s regional settings"),
   P("users.view", "See {user_plural}"),
   P("users.manage", "Add and edit {user_plural}, their {location_plural} and {counter_plural}"),

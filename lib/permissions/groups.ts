@@ -58,7 +58,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
     id: "setup", title: "{Location} setup", icon: "building",
     summary: "How each {location} is built: {hall_plural}, {counter_plural}, {provider_plural}, {shift_plural} and {counter_type.display_plural}.",
     keys: [
-      "locations.view", "locations.manage", "settings.location_regional.manage",
+      "locations.view", "locations.manage", "locations.delete", "settings.location_regional.manage",
       "halls.view", "halls.manage", "halls.delete", "counters.view", "counters.manage", "counters.delete", "queues.manage",
       "providers.view", "providers.manage", "providers.delete", "shifts.view", "shifts.manage",
       "pipelines.view", "pipelines.manage", "pipelines.delete", "displays.view", "displays.manage", "displays.delete",
@@ -138,6 +138,7 @@ export const PERMISSION_HELP: Readonly<Record<string, string>> = {
   "contacts.manage": "Edit and merge {person} records.",
   "locations.view": "See each {location}'s details.",
   "locations.manage": "Add {location_plural} and change their name, address and logo.",
+  "locations.delete": "Mark a {location} inactive: it leaves every list and screen, its records stay. Needs every {location} in scope.",
   "settings.location_regional.manage": "Change a {location}'s time zone, day start, formats and country.",
   "halls.manage": "Add and change {hall_plural}.",
   "counters.manage": "Add and change {counter_plural}, and open any {counter}'s workspace.",
@@ -181,7 +182,7 @@ export const PERMISSION_HELP: Readonly<Record<string, string>> = {
 /** Permissions the owner watches: they bend the normal flow, reveal personal data or control access. */
 export const SENSITIVE: ReadonlySet<string> = new Set([
   "bookings.no_mobile", "calls.out_of_order", "caps.override", "events.correct", "contacts.phone_full", "contacts.manage",
-  "messaging.manage", "users.manage", "users.delete", "roles.manage", "audit.export", "privacy.manage", "organisation.manage",
+  "messaging.manage", "users.manage", "users.delete", "roles.manage", "locations.delete", "audit.export", "privacy.manage", "organisation.manage",
   ...REPORT_ORDER.map((id) => reportKey(id, "export")),
 ]);
 
