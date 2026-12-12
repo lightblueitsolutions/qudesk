@@ -237,7 +237,7 @@ function CompareTable({ rows, byId, t, b, period }: {
   const head = [t("{Location}"), t("{Visit_plural}"), "Waiting now", "Median wait", "90th pct", t("{Service_time}"), "Walked out", t("{Capture}"), "Flags", t("{Counter_type.display_plural}"), ""];
   const sorted = [...rows].sort((x, y) => (byId.get(x.location_id)?.name ?? "").localeCompare(byId.get(y.location_id)?.name ?? ""));
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" tabIndex={0}>
       <table className="w-full border-collapse text-table" data-testid="central-compare">
         <thead>
           <tr className="h-10 border-b border-line bg-sunken text-caption font-semibold text-ink-3">
@@ -291,7 +291,7 @@ function Matrix({ matrix, rows, shortOf, t }: {
 }) {
   if (!matrix.length) return <p className="p-6 text-center text-table text-ink-3">No calls in this period yet.</p>;
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" tabIndex={0}>
       <table className="w-full border-collapse text-table" data-testid="central-matrix">
         <thead>
           <tr className="h-10 border-b border-line bg-sunken text-caption font-semibold text-ink-3">
@@ -309,7 +309,7 @@ function Matrix({ matrix, rows, shortOf, t }: {
               </td>
               {rows.map((l) => {
                 const c = r.cells[l.location_id];
-                if (!c) return <td key={l.location_id} className="border-b border-line px-3 text-right text-caption text-ink-4">{t("not at this {location}")}</td>;
+                if (!c) return <td key={l.location_id} className="border-b border-line px-3 text-right text-caption text-ink-3">{t("not at this {location}")}</td>;
                 const tone = toneVs(c.n >= 5 ? c.median_min : null, r.org);
                 return (
                   <td key={l.location_id} className="border-b border-line px-3 text-right whitespace-nowrap">

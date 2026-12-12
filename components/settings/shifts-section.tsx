@@ -137,7 +137,7 @@ export async function ShiftWeekList({ ctx, week }: { ctx: ShellContext; week: st
               {days.map((d) => (
                 <Td key={d.date} className={`min-w-28 ${d.date === today ? "bg-brand-subtle/40" : ""}`}>
                   <div className="flex flex-col gap-1">
-                    {closed.some((c) => c.date === d.date) ? <span className="text-caption text-ink-4">Closed</span> : null}
+                    {closed.some((c) => c.date === d.date) ? <span className="text-caption text-ink-3">Closed</span> : null}
                     {shifts.filter((s) => s.provider_id === p.id && s.business_date === d.date).map((s) => (
                       <RecordSheet key={s.id} title={`${p.name} · ${d.label} ${dayLabel(d.date)}`} id={s.id} locationId={loc.id} save={saveShift} remove={cancelShift} removeLabel={t("Cancel {shift}")} removeReason canEdit={canEdit}
                         triggerLabel={<>

@@ -190,7 +190,8 @@
     font: 400 14px/20px var(--font-sans); text-align: left; cursor: pointer;
   }
   .qd-opt:hover:not(:disabled) { background: var(--surface-hover); }
-  .qd-opt[aria-pressed="true"] {
+  .qd-opt[aria-pressed="true"],
+  .qd-opt[aria-current] {
     border-color: var(--tenant-brand); background: var(--tenant-brand-subtle);
     box-shadow: inset 0 0 0 1px var(--tenant-brand);
   }
