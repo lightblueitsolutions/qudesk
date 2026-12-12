@@ -47,7 +47,7 @@ Do not add other services without a decision-log row. Every extra service is ano
 - A failed sign-in shows one message ("Sign-in details incorrect.", LBIT v4.1 §5.3, D-0143) that never says which field was wrong. Five failures in 10 minutes lock the account for 15 minutes, enforced in the database.
 - One-time code sign-in is mandatory for the platform admin's first access and for organisation onboarding, and it is the recovery path. The code is 6 digits from a cryptographic source, stored as a SHA-256 hash, valid for 10 minutes and single use. At most 3 code requests per user per 5 minutes; 3 wrong tries invalidate a code. Email is always available as a channel; SMS or WhatsApp only when configured. The wording never says "password". Email subject: "QuDesk — Your sign-in code: XXXXXX".
 - Sessions: an HttpOnly secure cookie, 7-day life with auto-refresh, sign-out after 8 hours idle, sign-out is server side. The session is checked once per request in middleware, not again in page code.
-- Sign-in is a password **or** an emailed one-time code, never both: a right password signs in on its own, for every role (owner decision, decision-log D-0172, replacing the earlier new-device code for org super-admins and branch managers).
+- Sign-in is a password **or** an emailed one-time code, never both: a right password signs in on its own, for every role (owner decision, decision-log D-0173, replacing the earlier new-device code for org super-admins and branch managers).
 
 ### 3.3 Roles
 

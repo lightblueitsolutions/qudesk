@@ -14,7 +14,7 @@ import { serverRpcSecret, supabaseAnon, supabaseServer } from "@/lib/supabase/se
  * Sign-in (07 §3.2; decision-log D-0019, D-0020).
  *
  * Password: resolve username, email or mobile number (D-0154) → check lockout → sign in. A right password
- * is enough on its own; an emailed code is the other way in, never a second step (D-0172).
+ * is enough on its own; an emailed code is the other way in, never a second step (D-0173).
  * Every refusal shows the same message.
  * Code: Supabase Auth emails and checks the code; QuDesk limits requests and wrong tries.
  */
@@ -92,7 +92,7 @@ export async function signInWithPassword(_: SignInState, form: FormData): Promis
     return { step: "password", error: WRONG };
   }
 
-  // Password alone signs in (owner decision D-0172): no emailed code after a right password.
+  // Password alone signs in (owner decision D-0173): no emailed code after a right password.
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.signInWithPassword({ email: lookup.email, password });
   await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: lookup.user_id, p_success: !error, p_ip: ip });
