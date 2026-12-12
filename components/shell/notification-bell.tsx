@@ -5,7 +5,7 @@ import Link from "next/link";
 export function NotificationBell({ unread }: { unread: number }) {
   const label = unread ? `Notifications, ${unread} unread` : "Notifications";
   return (
-    <Link
+    <Link prefetch={false}
       href="/notifications"
       aria-label={label}
       title="Notifications"
