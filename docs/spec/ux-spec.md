@@ -387,7 +387,7 @@ Top to bottom:
 
 1. **Header** (60 px, never scrolls, 1 px bottom border).
 2. **Navigation** (fills the remaining height, scrolls on its own with `overscroll-behavior: contain`, padding 10 px 8 px).
-3. **Footer** (never scrolls, 1 px top border, padding 8 px): Settings row, then the profile row, then the "Powered by QuDesk" line.
+3. **Footer** (never scrolls, 1 px top border, padding 8 px): Settings row, then the profile row. (The "Powered by QuDesk" line was removed, D-0231.)
 
 The sidebar background is `--surface` with a 1 px `--line` right border. It is the full height of the window.
 
@@ -472,7 +472,7 @@ Top to bottom, inside 8 px padding:
    - **Text block** (fills the width): first line the user's **first name** (the first word of `full_name`), 15 px 600 `--ink`, one line with ellipsis; second line the **employee ID**, mono 12 px 500 `--ink-3`. With no employee ID the second line shows the role name in Inter 12 px.
    - Photo and text block together are one link to `/profile`, tooltip "My profile".
    - **Sign out button** at the right: 32 px icon button, `log-out` icon in `--bad` (the door bracket on the left and the arrow pointing **right**, out of the door; never mirrored), tooltip "Sign out". Hover: background `--bad` light (`#FDECEA`), border `#F1B8B2`. It submits the sign-out server action immediately, with no confirmation (07 3.4). If the front desk device holds unsynced offline events, sign out is held and a dialog explains: "3 actions made offline are still sending. Stay signed in until they finish." with one button "Stay signed in" (this is the only case with a dialog).
-3. **Powered line**: "Powered by QuDesk", 12 px, `--ink-4`, centred, 6 px top padding. Hidden when collapsed.
+3. **Powered line**: removed at the owner's request (D-0231).
 
 Collapsed (64 px): Settings becomes an icon tile; the profile row becomes a column of the 36 px photo (link to profile) and the sign-out icon button below it, with no box.
 
@@ -1187,7 +1187,7 @@ Same shell, its own menu (section 4.3), same components. Organisations list (tem
 - **Masking**: "•••• 4821" (four bullets, a space, the last four digits).
 - **Empty states** say what is empty and what fills it: "No one waiting for Desk 2."
 - **Errors** say what happened and what to do: "Leena's walk-in limit of 8 is reached. Book her next shift instead."
-- The product name "QuDesk" appears only on the sign-in page, the "Powered by QuDesk" line and the document title suffix on the sign-in page. Everywhere else the tenant's identity leads.
+- The product name "QuDesk" appears only on the sign-in page, and the document title suffix on the sign-in page. Everywhere else the tenant's identity leads.
 
 ---
 
