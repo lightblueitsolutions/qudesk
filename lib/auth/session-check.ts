@@ -1,0 +1,82 @@
+/**
+ * The session answer used by the proxy (v6.1 §5.5, §13.3 A19).
+ *
+ * Full page loads and every non-GET request ask the database. In-app page reads (React
+ * Server Component requests, which carry the `rsc` header) may reuse an "ok" answer for up
+ * to 60 seconds, so a signed-out device can keep reading for at most a minute but can never
+ * write: every write is also refused in the database (private.require_entity).
+ */
+
+export type SessionAnswer = "ok" | "revoked" | "idle" | "daily";
+
+export const SESSION_CACHE_MS = 60_000;
+const MAX_ENTRIES = 5_000;
+
+const cache = new Map<string, number>();
+
+/** True when this request may reuse a cached "ok" answer. */
+export function mayUseCache(method: string, headers: Headers): boolean {
+  return method === "GET" && headers.get("rsc") === "1";
+}
+
+export function cachedOk(sessionId: string, nowMs: number): boolean {
+  const at = cache.get(sessionId);
+  if (at === undefined) return false;
+  if (nowMs - at > SESSION_CACHE_MS) {
+    cache.delete(sessionId);
+    return false;
+  }
+  return true;
+}
+
+export function rememberOk(sessionId: string, nowMs: number): void {
+  if (cache.size >= MAX_ENTRIES) cache.clear();
+  cache.set(sessionId, nowMs);
+}
+
+export function forget(sessionId: string): void {
+  cache.delete(sessionId);
+}
+
+/** Approximate place from the host's IP headers (Vercel), e.g. "Kochi, KL, IN". */
+export function placeFromHeaders(headers: Headers): string | null {
+  const dec = (v: string | null) => {
+    if (!v) return "";
+    try {
+      return decodeURIComponent(v).trim();
+    } catch {
+      return v.trim();
+    }
+  };
+  const parts = [dec(headers.get("x-vercel-ip-city")), dec(headers.get("x-vercel-ip-country-region")), dec(headers.get("x-vercel-ip-country"))]
+    .filter(Boolean);
+  return parts.length ? parts.join(", ").slice(0, 120) : null;
+}
+
+export function ipFromHeaders(headers: Headers): string | null {
+  const fwd = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return (fwd || headers.get("x-real-ip") || "").slice(0, 64) || null;
+}
+
+/** Asks the database (server-secret function). Any failure answers null: the caller lets the read through; writes are still checked in the database. */
+export async function askDatabase(
+  url: string, key: string, secret: string,
+  args: { sessionId: string; userId: string; userAgent: string | null; ip: string | null; place: string | null },
+): Promise<SessionAnswer | null> {
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/auth_session_check`, {
+      method: "POST",
+      headers: { apikey: key, "content-type": "application/json" },
+      body: JSON.stringify({
+        p_secret: secret, p_session: args.sessionId, p_user: args.userId,
+        p_user_agent: args.userAgent, p_ip: args.ip, p_place: args.place,
+      }),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const v = (await res.json()) as unknown;
+    return v === "ok" || v === "revoked" || v === "idle" || v === "daily" ? v : null;
+  } catch {
+    return null;
+  }
+}

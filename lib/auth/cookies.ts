@@ -3,8 +3,12 @@ export const IDLE_COOKIE = "qd_seen";
 export const PENDING_COOKIE = "qd_pending";
 export const DEVICE_COOKIE = "qd_device";
 
-/** Signed out after 8 hours without a request. */
-export const IDLE_LIMIT_SECONDS = 8 * 60 * 60;
+/**
+ * Outer bound only: signed out after 30 days without a request. The organisation's own
+ * auto sign-out (1 hour to 30 days, default 8 hours; v6.1 §5.5) is applied by the database
+ * session check in the proxy.
+ */
+export const IDLE_LIMIT_SECONDS = 30 * 24 * 60 * 60;
 /** The idle cookie is re-signed at most once a minute. */
 export const IDLE_REFRESH_SECONDS = 60;
 /** A pending one-time-code step lasts as long as the code (10 minutes). */

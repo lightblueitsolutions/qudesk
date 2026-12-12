@@ -86,7 +86,7 @@ export async function RolesSection({ ctx, view }: {
       scope="Every change is audited"
       actions={can("roles.manage") ? <Link href="/settings/roles?role=new" className="qd-btn qd-btn--primary"><Plus size={16} aria-hidden /> New role</Link> : null}
     >
-      {can("users.view") ? <PeopleTabs active="roles" usersLabel={t("{User_plural}")} /> : null}
+      {can("users.view") ? <PeopleTabs active="roles" usersLabel={t("{User_plural}")} showSessions={ctx.user.isSuperAdmin} /> : null}
       <form method="get" action="/settings/roles">
         <SettingsCard
           flush

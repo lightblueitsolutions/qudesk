@@ -93,7 +93,8 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
         </>
       }
     >
-      {can("roles.view") || can("roles.manage") ? <PeopleTabs active="users" usersLabel={t("{User_plural}")} /> : null}
+      {can("roles.view") || can("roles.manage") || ctx.user.isSuperAdmin
+        ? <PeopleTabs active="users" usersLabel={t("{User_plural}")} showRoles={can("roles.view") || can("roles.manage")} showSessions={ctx.user.isSuperAdmin} /> : null}
       <SettingsCard flush>
         <nav aria-label="Status" className="flex gap-1 overflow-x-auto border-b border-line px-3 pt-2">
           {([["", "All", total], ...STATUSES.map((x) => [x, x[0]!.toUpperCase() + x.slice(1), counts[x] ?? 0])] as [string, string, number][]).map(([key, label, n]) => (
@@ -163,6 +164,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
                     triggerClass="qd-btn qd-btn--ghost qd-btn--sm"
                   />
                   {can("audit.view") ? <Link href={`/settings/audit?about_user=${u.id}`} className="qd-btn qd-btn--ghost qd-btn--sm" data-testid="user-activity">Activity</Link> : null}
+                  {ctx.user.isSuperAdmin ? <Link href={`/settings/users?view=sessions&user=${u.id}`} className="qd-btn qd-btn--ghost qd-btn--sm" data-testid="user-sessions">Sessions</Link> : null}
                 </RowActions></Td>
               </tr>
             );

@@ -146,6 +146,9 @@ export const SETTINGS: readonly SettingDef[] = [
   { key: "location.logo", ref: "owner:D-0102", title: "Logo for this location's TVs", type: { kind: "json" }, default: null, levels: ["location"], storedOn: "locations.logo_path", permission: "locations.manage" },
   { key: "display.announcement", ref: "owner:D-0102", title: "TV announcement line", type: { kind: "text", maxLength: 140 }, default: null, levels: ["display"], storedOn: "displays.announcement", permission: "displays.manage" },
   { key: "checkout.day_end_enabled", ref: "owner:D-0141", title: "Auto {checkout} every {person} and close open {token_plural} at 11:59 PM", type: B, default: true, levels: ["location"], permission: "checkout_rules.manage" },
+  // v6.1 §5.5 organisation auto sign-out (D-0202). Whichever comes first applies.
+  { key: "security.auto_sign_out_idle_hours", ref: "owner:D-0202", title: "Sign out after this many hours without activity", type: int(1, 720, "hours"), default: 8, levels: ["organisation"], permission: "general_rules.manage" },
+  { key: "security.auto_sign_out_at", ref: "owner:D-0202", title: "Also sign everyone out every day at", type: en("off", "00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"), default: "off", levels: ["organisation"], permission: "general_rules.manage" },
 ];
 
 export const SETTINGS_BY_KEY: ReadonlyMap<string, SettingDef> = new Map(SETTINGS.map((s) => [s.key, s]));
