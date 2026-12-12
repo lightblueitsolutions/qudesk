@@ -19,7 +19,9 @@ Every variable is listed in `.env.example` with an empty value. Values live only
 | `SUPABASE_SECRET_KEY` | Vercel (server only) | Background jobs and the outbox sender only; never in a user request path |
 | `CRON_SECRET` | Vercel | Protects cron routes |
 | `MESSAGING_KEY_ENCRYPTION_KEY` | Vercel | Encrypts tenant messaging keys at rest |
-| `QD_AUTH_EMAIL_READY` | Vercel | `1` once Resend sends for qudesk.in (D-0200, D-0211). The Resend key itself lives only in the Supabase project's SMTP settings |
+| `QD_AUTH_EMAIL_READY` | Vercel | `1` once Resend sends for qudesk.in (D-0200, D-0211) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Vercel (production, preview; key sensitive) | The app's own Resend key and sender, used by `lib/email/send.ts` for every staff email (D-0243) |
+| `SEND_EMAIL_HOOK_SECRET` | Vercel (production, preview; sensitive) | The Supabase Send Email hook secret (`v1,whsec_...`), checked by `/api/auth/send-email` (D-0243) |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Vercel | Test keys until phase 8 |
 | `NEXT_PUBLIC_APP_URL` | Vercel | Base URL for links that leave the app |
 | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` | GitHub secrets | The migration workflow |

@@ -59,10 +59,18 @@ The owner's lawyer confirms these duties and the notice wording before the first
 
 When the email provider and the sending domain work, set `QD_AUTH_EMAIL_READY=1` in Vercel (production and preview) and redeploy. From then on a new organisation's Super Admin enters an emailed code at their first sign-in. Organisations that existed before 2026-12-12 stay off.
 
-### How staff email is sent (D-0211)
+### How staff email is sent (D-0243, was D-0211)
 
-- The app sends no email itself. Every staff code (sign-in, step-up, first Super Admin code) is sent by Supabase Auth through custom SMTP: Resend, `smtp.resend.com:465`, user `resend`, from `QuDesk <no-reply@qudesk.in>`.
+- Every staff code (sign-in, step-up, first Super Admin code) is made by Supabase Auth, which hands it to the app through the **Send Email hook** (Authentication, Hooks, HTTPS, URL `https://www.qudesk.in/api/auth/send-email`). The app checks the hook's signature with `SEND_EMAIL_HOOK_SECRET` and sends a code-only email through Resend with its own key (`RESEND_API_KEY`, `EMAIL_FROM`). Logs show the email type and outcome only.
+- While the hook is on, Supabase does not use its SMTP settings. They stay saved on purpose as the fallback below.
+- If Vercel or the route is down, nobody gets a code. **Fallback, one switch:** Supabase dashboard, Authentication, Hooks, Send Email hook, turn it off. Supabase sends through its saved SMTP settings again at once, with the code-only template. Turn the hook back on when the app is healthy.
+- To rotate the hook secret: in the hook's settings generate a new secret, paste it into Vercel `SEND_EMAIL_HOOK_SECRET` (production and preview), redeploy, then save the hook. Codes fail in between, so do it at a quiet hour or switch to the fallback first.
+- To rotate the app's Resend key: create a new key in Resend, put it in Vercel `RESEND_API_KEY`, redeploy, then delete the old key in Resend.
+
+### Fallback sender: Supabase SMTP (D-0211)
+
+- Used only while the Send Email hook is off: Resend, `smtp.resend.com:465`, user `resend`, from `QuDesk <no-reply@qudesk.in>`.
 - The domain `qudesk.in` is verified in Resend. Its DNS is at GoDaddy: `resend._domainkey` (DKIM TXT), `send` (MX and SPF TXT) and `_dmarc` (TXT). Removing any of them stops the codes.
-- The Resend API key is the SMTP password. It lives only in the Supabase dashboard (Authentication, SMTP). To rotate: create a new key in Resend, paste it there, then delete the old key in Resend.
+- The SMTP password is a separate Resend API key. It lives only in the Supabase dashboard (Authentication, SMTP). To rotate: create a new key in Resend, paste it there, then delete the old key in Resend.
 - `configure-auth.yml` applies the non-secret SMTP fields and `rate_limit_email_sent` (60 an hour) from `supabase/auth/config.json`; it never sends the password.
 - Resend's free plan stops at 100 emails a day. Check the Resend dashboard if codes stop arriving.
