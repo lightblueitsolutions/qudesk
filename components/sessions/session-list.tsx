@@ -32,7 +32,7 @@ export function SessionList({ rows, mode, userColumn, allFor, empty }: {
   if (!rows.length) return <p className="text-table text-ink-3">{empty}</p>;
   return (
     <form action={action} className="flex flex-col gap-3" data-testid={mode === "own" ? "my-sessions" : "sessions"}>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0}>
         <table className="w-full text-table">
           <thead>
             <tr className="text-left text-caption text-ink-3">

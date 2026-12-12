@@ -77,11 +77,11 @@ export async function LocationsSection({ ctx, id, tab, q }: { ctx: ShellContext;
                       </Primary>
                     </Link>
                   </Td>
-                  <Td className="text-ink-2">{place(l) || <span className="text-ink-4">Not set</span>}</Td>
-                  <Td nowrap className="figures text-ink-2">{l.phone ? phoneText(l.phone) : <span className="text-ink-4">Not set</span>}</Td>
+                  <Td className="text-ink-2">{place(l) || <span className="text-ink-3">Not set</span>}</Td>
+                  <Td nowrap className="figures text-ink-2">{l.phone ? phoneText(l.phone) : <span className="text-ink-3">Not set</span>}</Td>
                   <Td nowrap className="text-ink-2">
                     <Primary sub={<>Day starts <span className="figures">{String(l.day_start_hour).padStart(2, "0")}:00</span></>}>
-                      <span className="font-normal">{zoneOf(l)}{l.time_zone ? null : <span className="text-ink-4"> · default</span>}</span>
+                      <span className="font-normal">{zoneOf(l)}{l.time_zone ? null : <span className="text-ink-3"> · default</span>}</span>
                     </Primary>
                   </Td>
                   <Td><RowActions><Link href={href} className="qd-btn qd-btn--ghost qd-btn--sm gap-1">Open<ChevronRight size={14} aria-hidden /></Link></RowActions></Td>

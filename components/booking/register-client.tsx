@@ -15,7 +15,7 @@ export function RegisterTable({ labels, rows, canManage }: { labels: Labels; row
   const head = [t("{Person}"), "Mobile", t("{Household} size"), t("{Booking_plural}"), "Last date", t("Last {provider}"), t("{Location}")];
   return (
     <>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0}>
         <table className="w-full border-collapse text-table" data-testid="register-table">
           <thead>
             <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">

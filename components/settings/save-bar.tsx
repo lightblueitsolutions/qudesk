@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
+import { setUnsaved } from "@/lib/ui/unsaved";
 import { Check, CircleDot } from "lucide-react";
 import type { ActionState } from "@/app/actions/admin";
 
@@ -21,6 +22,12 @@ export function useDirty(ref: RefObject<HTMLFormElement | null>, savedAt: number
   const [dirty, setDirty] = useState(false);
   const saved = useRef("");
   const check = useCallback(() => setDirty(snapshot(ref.current) !== saved.current), [ref]);
+  const id = useId();
+  // The update pill asks before reloading while this form has unsaved changes (v6.1 §9.6).
+  useEffect(() => {
+    setUnsaved(id, dirty);
+    return () => setUnsaved(id, false);
+  }, [id, dirty]);
   // A new save (or the first render) resets the form to clean, during render, not in an effect.
   const [seen, setSeen] = useState(savedAt);
   if (seen !== savedAt) {

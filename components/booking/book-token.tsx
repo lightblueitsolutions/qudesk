@@ -73,7 +73,7 @@ export function BookToken(props: BookTokenProps) {
       {canWalkIn ? (
         <button type="button" className={`qd-btn qd-btn--secondary${small}`} onClick={() => openDialog("walk_in")} data-testid="walk-in-token">
           <Footprints size={16} aria-hidden />
-          <span className={variant === "top" ? "hidden tablet:inline" : undefined}>{t("{Walk_in} {token}")}</span>
+          <span className={variant === "top" ? "sr-only tablet:not-sr-only" : undefined}>{t("{Walk_in} {token}")}</span>
         </button>
       ) : null}
       <button
@@ -85,7 +85,7 @@ export function BookToken(props: BookTokenProps) {
         title={variant === "top" ? `${label} (B)` : undefined}
       >
         <Plus size={16} aria-hidden />
-        <span className={variant === "top" ? "hidden tablet:inline" : undefined}>{label}</span>
+        <span className={variant === "top" ? "sr-only tablet:not-sr-only" : undefined}>{label}</span>
       </button>
       {open ? <BookTokenDialog key={session} {...props} canWalkIn={canWalkIn} initialMode={open} t={t} onClose={() => setOpen(null)} /> : null}
     </>

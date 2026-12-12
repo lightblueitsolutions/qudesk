@@ -1,6 +1,6 @@
 import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
-import { MESSAGE_KINDS, PROVIDED_MESSAGES, templateFields, type MessageKind } from "@/lib/messaging/templates";
+import { isNewKind, MESSAGE_KINDS, PROVIDED_MESSAGES, type MessageKind } from "@/lib/messaging/templates";
 import { listMessageTemplates, outboxLog } from "@/lib/server/messaging-queries";
 import { storedSettings } from "@/lib/server/queries";
 import { Badge, Table, Td } from "@/components/ui/panel";
@@ -43,7 +43,11 @@ async function MessageTexts({ ctx, kinds, canEdit }: { ctx: ShellContext; kinds:
     <SettingsCard title="Message texts" description={t("One per message and {person} language.")} flush>
       {MESSAGE_KINDS.map((k) => (
         <div key={k} className="grid grid-cols-1 gap-3 border-b border-line px-4 py-4 last:border-0 desktop:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)]">
-          <p className="text-table font-semibold">{kinds[k]}</p>
+          <div className="flex flex-col items-start gap-1">
+            <p className="text-table font-semibold">{kinds[k]}</p>
+            {isNewKind(k, new Date()) ? <Badge tone="info">New</Badge> : null}
+            <TemplateStatus ids={(["en", "ml"] as const).map((lang) => templates.find((x) => x.kind === k && x.language === lang)?.provider_template_id ?? "")} />
+          </div>
           {(["en", "ml"] as const).map((lang) => {
             const row = templates.find((x) => x.kind === k && x.language === lang);
             const settingKey = lang === "en" ? (k === "booking_confirmation" ? "messages.booking_reference_template" : k === "token_issued" ? "messages.token_template" : null) : null;
@@ -53,8 +57,8 @@ async function MessageTexts({ ctx, kinds, canEdit }: { ctx: ShellContext; kinds:
             return (
               <div key={lang} className="flex min-w-0 flex-col gap-1">
                 <span className="text-caption font-semibold text-ink-3">{lang === "en" ? "English" : "മലയാളം"}</span>
-                <TemplateForm kind={k} language={lang} body={body} provided={provided} templateId={row?.provider_template_id ?? ""}
-                  fields={templateFields(body || PROVIDED_MESSAGES[k][lang]).join(", ")} canEdit={canEdit} />
+                <TemplateForm kind={k} language={lang} body={body} provided={provided} providedRaw={PROVIDED_MESSAGES[k][lang]}
+                  labels={ctx.labels} templateId={row?.provider_template_id ?? ""} canEdit={canEdit} />
               </div>
             );
           })}
@@ -62,6 +66,17 @@ async function MessageTexts({ ctx, kinds, canEdit }: { ctx: ShellContext; kinds:
       ))}
     </SettingsCard>
   );
+}
+
+/**
+ * Provider approval (v6.1 §11.4). SMS (DLT) and WhatsApp send only texts the provider has approved,
+ * named here by their template ID. wa.me taps need none.
+ */
+function TemplateStatus({ ids }: { ids: string[] }) {
+  const set = ids.filter(Boolean).length;
+  if (set === ids.length) return <Badge tone="ok">Template IDs set</Badge>;
+  if (set > 0) return <Badge tone="warn">{`Template ID set for ${set} of ${ids.length}`}</Badge>;
+  return <Badge tone="neutral">No template ID yet</Badge>;
 }
 
 async function DeliveryLog({ kinds }: { kinds: Record<MessageKind, string> }) {

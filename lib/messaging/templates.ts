@@ -65,3 +65,58 @@ export function waMeLink(phoneE164: string | null, text: string): string {
   const digits = (phoneE164 ?? "").replace(/\D/g, "");
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
+
+/**
+ * The {{fields}} each message can use (v6.1 §11.4): exactly the values the database puts on
+ * that message's outbox row, which are the fields of its provided texts. A saved text with
+ * any other field is refused, so a message never goes out with a blank where a value was meant.
+ */
+export const ALLOWED_FIELDS: Record<MessageKind, readonly string[]> = Object.fromEntries(
+  MESSAGE_KINDS.map((k) => [k, [...new Set([...templateFields(PROVIDED_MESSAGES[k].en), ...templateFields(PROVIDED_MESSAGES[k].ml)])]]),
+) as unknown as Record<MessageKind, readonly string[]>;
+
+/** The {{fields}} in a text that its message does not have. */
+export function unknownFields(kind: MessageKind, body: string): string[] {
+  const allowed = ALLOWED_FIELDS[kind];
+  return templateFields(body).filter((f) => !allowed.includes(f));
+}
+
+/** Made-up values for the preview beside the editor (§11.4). Never real data. */
+export const SAMPLE_VALUES: Record<string, string> = {
+  organisation: "Sample Service Centre", location: "Main Road", token: "A-012", reference: "BK-4821",
+  date: "Mon 14 Dec", bracket: "10:30 AM", provider: "Arjun", position: "3", counter: "Desk 1", code: "482913", display: "Hall TV",
+};
+
+/** Characters that fit the plain SMS alphabet (GSM 03.38); the extension set counts twice. */
+const GSM = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
+const GSM_EXT = "^{}\\[~]|€\f";
+
+/**
+ * Length of a text as SMS (§11.4): plain alphabet 160 characters in one message, 153 per part
+ * when longer; anything else (Malayalam, emoji) 70, then 67 per part.
+ */
+export function smsLength(text: string): { chars: number; segments: number; unicode: boolean } {
+  let units = 0;
+  let unicode = false;
+  for (const ch of text) {
+    if (GSM.includes(ch)) units += 1;
+    else if (GSM_EXT.includes(ch)) units += 2;
+    else { unicode = true; break; }
+  }
+  if (unicode) {
+    const chars = [...text].length;
+    return { chars, unicode, segments: chars === 0 ? 0 : chars <= 70 ? 1 : Math.ceil(chars / 67) };
+  }
+  return { chars: units, unicode, segments: units === 0 ? 0 : units <= 160 ? 1 : Math.ceil(units / 153) };
+}
+
+/** When each message joined the catalogue; a message is marked New for 30 days after (§11.3). */
+export const MESSAGE_KIND_ADDED: Record<MessageKind, string> = {
+  booking_confirmation: "2026-12-05", token_issued: "2026-12-05", places_away: "2026-12-05",
+  ready_for_pickup: "2026-12-05", link_code: "2026-12-05", tv_offline: "2026-12-05",
+};
+
+export function isNewKind(kind: MessageKind, now: Date): boolean {
+  const added = Date.parse(`${MESSAGE_KIND_ADDED[kind]}T00:00:00Z`);
+  return now.getTime() - added < 30 * 86_400_000;
+}

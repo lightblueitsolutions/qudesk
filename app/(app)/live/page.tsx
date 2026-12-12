@@ -72,7 +72,7 @@ export default async function LivePage() {
 
       <div className="grid gap-4 mid:grid-cols-12">
         <Panel className="mid:col-span-7" title={t("{Queue_plural}")} bodyClassName="">
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
             <table className="w-full border-collapse text-table">
               <thead>
                 <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">
@@ -90,7 +90,7 @@ export default async function LivePage() {
                     <td className="figures px-3.5 text-right">{formatCell("min", p.projected_wait_min)}</td>
                     <td className="figures px-3.5 text-right">{formatCell("min", p.median_min)}</td>
                     <td className={`figures px-3.5 text-right ${p.over_minutes > 0 ? "text-bad" : ""}`}>{time(p.projected_finish)}</td>
-                    <td className="px-3.5">{p.tv === null ? <span className="text-ink-4">—</span> : p.tv === "online" ? <Badge tone="ok">Online</Badge> : <Badge tone="bad">Offline</Badge>}</td>
+                    <td className="px-3.5">{p.tv === null ? <span className="text-ink-3">—</span> : p.tv === "online" ? <Badge tone="ok">Online</Badge> : <Badge tone="bad">Offline</Badge>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -138,7 +138,7 @@ export default async function LivePage() {
         ) : null}
 
         <Panel className="mid:col-span-12" title="Event log" meta="Newest first · last 50" bodyClassName="">
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
             <table className="w-full border-collapse text-table">
               <thead>
                 <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">

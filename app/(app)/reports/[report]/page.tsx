@@ -46,7 +46,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
         <div key={r.id}>
           <Link href={`/reports/${r.id}?${query}`} aria-current={r.id === def.id ? "page" : undefined}
             className={`flex h-10 items-center gap-2 rounded-sm px-2 text-table ${r.id === def.id ? "bg-brand-subtle font-medium text-brand-text" : "text-ink-2 hover:bg-hover"}`}>
-            <span className="figures w-5 text-caption text-ink-4">{r.n}</span>
+            <span className="figures w-5 text-caption text-ink-3">{r.n}</span>
             <span className="truncate">{t(r.title)}</span>
           </Link>
           {r.n === 2 ? <hr className="my-1 border-line" /> : null}

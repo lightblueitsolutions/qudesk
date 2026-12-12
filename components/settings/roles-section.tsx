@@ -244,7 +244,7 @@ function RoleCompare({ t, ctx, roles, keysOf, diff }: { t: T; ctx: ShellContext;
                         <td key={roles[i]!.id} className="px-3 py-2 text-center">
                           {s.has(k)
                             ? <span className="inline-flex size-6 items-center justify-center rounded-full bg-ok-bg text-ok" aria-label="Yes">✓</span>
-                            : <span className="text-ink-4" aria-label="No">–</span>}
+                            : <span className="text-ink-3" aria-label="No">–</span>}
                         </td>
                       ))}
                     </tr>
