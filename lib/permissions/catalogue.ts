@@ -62,11 +62,15 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("subscription.view", "See the subscription and usage"),
   P("locations.view", "See {location} details"),
   P("locations.manage", "Create and edit {location_plural}"),
+  P("locations.delete", "Mark {location_plural} inactive"),
   P("settings.location_regional.manage", "Change a {location}'s regional settings"),
   P("users.view", "See {user_plural}"),
   P("users.manage", "Add and edit {user_plural}, their {location_plural} and {counter_plural}"),
   P("users.delete", "Suspend or mark {user_plural} inactive"),
   P("users.landing_page", "Set a {user}'s default landing page"),
+  // Behaviour limits (v6.1 §5.2, §6.1): ticking one removes an ability. Never ticked by Full access.
+  P("users.no_admin_set_password", "Limit: cannot set a {user}'s password directly"),
+  P("users.no_skip_forced_change", "Limit: cannot turn off \"Must change password at first sign-in\""),
   P("roles.view", "See roles"),
   P("roles.manage", "Create and edit roles"),
   P("roles.delete", "Mark roles inactive"),
@@ -129,6 +133,16 @@ export const PERMISSIONS: readonly PermissionDef[] = [
 ];
 
 export type PermissionKey = string;
+
+/**
+ * Behaviour limits (v6.1 §6.1): phrased as a limit, ticking one removes ability. Full access never
+ * ticks them, and a Super Admin is never limited (the check layer allows everything).
+ */
+export const BEHAVIOUR_LIMITS: ReadonlySet<string> = new Set(["users.no_admin_set_password", "users.no_skip_forced_change"]);
+
+/** A limit applies to a non-Super Admin whose role holds it. */
+export const hasLimit = (permissions: readonly string[] | ReadonlySet<string>, isSuperAdmin: boolean, key: string): boolean =>
+  !isSuperAdmin && (permissions instanceof Set ? permissions.has(key) : (permissions as readonly string[]).includes(key));
 
 export const PERMISSION_KEYS: ReadonlySet<string> = new Set(PERMISSIONS.map((p) => p.key));
 

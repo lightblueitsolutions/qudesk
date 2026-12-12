@@ -254,6 +254,24 @@ describe("checkout", () => {
     await call(desk, "checkout", [cid(), fresh.visit_id, null]);
   });
 
+  it("the nightly checkout also runs at a location that inherits its organisation's time zone", async () => {
+    const c = await db();
+    const zone = (await c.query(`select time_zone from public.locations where id = $1`, [org.locationId])).rows[0].time_zone;
+    const ent = (await c.query(`select entity_id, (select default_time_zone from public.entities e where e.id = l.entity_id) z from public.locations l where l.id = $1`, [org.locationId])).rows[0];
+    await c.query(`update public.entities set default_time_zone = $2 where id = $1`, [ent.entity_id, zone]);
+    await c.query(`update public.locations set time_zone = null where id = $1`, [org.locationId]);
+    try {
+      const old = await walkIn();
+      await c.query(`update public.visits set checked_in_at = now() - interval '30 hours' where id = $1`, [old.visit_id]);
+      await c.query(`select private.job_minute()`);
+      expect((await visit(old.visit_id))).toMatchObject({ status: "closed", checkout_kind: "day_end" });
+      expect((await c.query(`select closed_at from public.queue_entries where id = $1`, [old.queue_entry_id])).rows[0].closed_at).not.toBeNull();
+    } finally {
+      await c.query(`update public.locations set time_zone = $2 where id = $1`, [org.locationId, zone]);
+      await c.query(`update public.entities set default_time_zone = $2 where id = $1`, [ent.entity_id, ent.z]);
+    }
+  });
+
   it("a location makes only the counter types it has on (#23)", async () => {
     await call(org.adminId, "set_setting", [cid(), "location", org.locationId, "counters.create_types", JSON.stringify(["service"])]);
     expect(await errorOf(call(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Extra stop", type: "touchpoint" }]))).toBe("counter_type_off");

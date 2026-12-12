@@ -53,6 +53,12 @@ describe("sign-in", () => {
     expect(until - Date.now()).toBeLessThanOrEqual(15 * 60_000 + 5_000);
     const audit = await (await db()).query(`select count(*)::int n from public.audit_logs where entity_id = $1 and action = 'auth.locked'`, [org.entityId]);
     expect(audit.rows[0].n).toBe(1);
+    // v6.1 §10.1: every failed sign-in is in the audit trail, by the account, with no identifier.
+    const failed = await (await db()).query(
+      `select actor_kind, diff from public.audit_logs where entity_id = $1 and action = 'auth.sign_in_failed' and resource_id = $2`,
+      [org.entityId, org.adminId]);
+    expect(failed.rows).toHaveLength(5);
+    expect(failed.rows[0]).toEqual({ actor_kind: "public", diff: { method: "password" } });
     await (await db()).query(`delete from private.account_locks where user_id = $1`, [org.adminId]);
     await (await db()).query(`delete from private.login_attempts where user_id = $1`, [org.adminId]);
   });

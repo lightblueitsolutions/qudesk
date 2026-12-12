@@ -21,8 +21,10 @@ export function InviteLinkPanel({ link, name }: { link: string; name?: string })
 }
 
 /** How a new user gets their first password (v4.1 §5.2): an invite link (default) or typed by the admin. */
-export function FirstPassword({ error }: { error?: string }) {
+export function FirstPassword({ error, noAdminSet = false, lockForce = false }: { error?: string; noAdminSet?: boolean; lockForce?: boolean }) {
   const [route, setRoute] = useState<"invite" | "set">("invite");
+  // v6.1 §5.2: a role limited to invite links gets only the link, nothing to choose.
+  if (noAdminSet) return <input type="hidden" name="first_password" value="invite" />;
   return (
     <div className="flex flex-col gap-3">
       <div role="radiogroup" aria-label="First password" className="flex flex-col gap-2">
@@ -35,7 +37,7 @@ export function FirstPassword({ error }: { error?: string }) {
           <span>Set the password myself <span className="qd-help block">Type it twice and give it to them privately.</span></span>
         </label>
       </div>
-      {route === "set" ? <PasswordFields error={error} /> : null}
+      {route === "set" ? <PasswordFields error={error} lockForce={lockForce} /> : null}
     </div>
   );
 }
