@@ -47,7 +47,7 @@ export const fullName = (n: number) => `${FIRST[n % FIRST.length]} ${SURNAME[Mat
 const STAFF_NAMES: Record<string, string> = {
   "demo-reception": "Divya Menon", "demo-arjun": "Arjun Nair", "demo-leena": "Leena Thomas", "demo-docs": "Suresh Kumar",
   "demo-setup": "Anil Joseph", "demo-issue": "Sneha Pillai", "demo-prep": "Mohammed Rafi", "demo-manager": "Lakshmi Narayanan",
-  "demo-analyst": "Karthik Rao",
+  "demo-analyst": "Karthik Rao", "demo-desk": "Priya Varghese",
 };
 
 /** More advisors for the demo centre, each at a desk of their own (D-0132). */
@@ -213,6 +213,8 @@ async function demoSetup(c: Client, ctx: Ctx) {
   const prepClerk = await staff(c, ctx, "demo-prep", "Preparation clerk", "pipeline_stage");
   await staff(c, ctx, "demo-manager", "Centre manager", "branch_manager");
   await staff(c, ctx, "demo-analyst", "Analyst", "viewer");
+  // One user for every template role, so the e2e menu check covers them all (v6.1 §18.1, D-0207).
+  await staff(c, ctx, "demo-desk", "Desk clerk", "front_desk");
 
   const counter = async (name: string, type: string, users: string[], extra: Row = {}) =>
     id(await call(c, A, "save_counter", [randomUUID(), L, null, { name, type, user_ids: users, ...extra }]));
