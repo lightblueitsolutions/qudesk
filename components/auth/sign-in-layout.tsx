@@ -5,14 +5,16 @@ import type { ReactNode } from "react";
  * On a phone the panel becomes a short band above the form. No navigation: the page is
  * also what a signed-out visitor sees at the root address.
  */
-export function SignInLayout({ children }: { children: ReactNode }) {
+export function SignInLayout({ children, eyebrow = "Secure sign-in", title = "Welcome to QuDesk", lead = "Sign in to run your day." }: {
+  children: ReactNode; eyebrow?: string; title?: string; lead?: ReactNode;
+}) {
   return (
     <main className="qd-signin">
       <section className="qd-signin__main">
         <div className="qd-signin__inner">
-          <p className="qd-signin__eyebrow">Secure sign-in</p>
-          <h1 className="qd-signin__title">Welcome to QuDesk</h1>
-          <p className="qd-signin__lead">Sign in to run your day.</p>
+          <p className="qd-signin__eyebrow">{eyebrow}</p>
+          <h1 className="qd-signin__title">{title}</h1>
+          <p className="qd-signin__lead">{lead}</p>
           <div className="qd-signin__card">{children}</div>
         </div>
       </section>

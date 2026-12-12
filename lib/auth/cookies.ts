@@ -2,6 +2,14 @@
 export const IDLE_COOKIE = "qd_seen";
 export const PENDING_COOKIE = "qd_pending";
 export const DEVICE_COOKIE = "qd_device";
+/** Where to go after signing in: only the AI connect page (v6.1 §22.2) uses it. */
+export const NEXT_COOKIE = "qd_next";
+export const NEXT_TTL_SECONDS = 15 * 60;
+
+/** The AI connect page with its authorization id, or null for anything else. */
+export function connectNext(pathname: string, search: string): string | null {
+  return pathname === "/connect-ai/allow" && /^\?authorization_id=[A-Za-z0-9_-]{8,200}$/.test(search) ? `${pathname}${search}` : null;
+}
 
 /**
  * Outer bound only: signed out after 30 days without a request. The organisation's own
@@ -36,6 +44,10 @@ export function isPublicPath(pathname: string): boolean {
     pathname === "/api/tv" ||
     pathname.startsWith("/b/") ||
     pathname.startsWith("/q/") ||
-    pathname === "/suspended"
+    pathname === "/suspended" ||
+    // The AI connector endpoint (v6.1 §22.1): AI apps call it with their own bearer token,
+    // and its OAuth discovery documents are public by design.
+    pathname === "/connect-ai" ||
+    pathname.startsWith("/.well-known/oauth-")
   );
 }

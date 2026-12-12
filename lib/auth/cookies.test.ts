@@ -12,3 +12,15 @@ describe("isPublicPath", () => {
     expect(isPublicPath("/api/tvx")).toBe(false);
   });
 });
+
+describe("AI connector paths (v6.1 §22)", () => {
+  it("leaves the endpoint and its OAuth documents public, the connect page behind sign-in", async () => {
+    const { connectNext } = await import("./cookies");
+    expect(isPublicPath("/connect-ai")).toBe(true);
+    expect(isPublicPath("/.well-known/oauth-protected-resource/connect-ai")).toBe(true);
+    expect(isPublicPath("/connect-ai/allow")).toBe(false);
+    expect(connectNext("/connect-ai/allow", "?authorization_id=abc_DEF-123")).toBe("/connect-ai/allow?authorization_id=abc_DEF-123");
+    expect(connectNext("/connect-ai/allow", "?authorization_id=x&next=//evil")).toBeNull();
+    expect(connectNext("/settings", "?authorization_id=abcdefgh")).toBeNull();
+  });
+});
