@@ -34,7 +34,7 @@ export type ShellResult =
   | { kind: "product_admin"; fullName: string; username: string; labels: ShellContext["labels"] }
   | { kind: "tenant"; ctx: ShellContext; mustSetPassword: boolean; landingPage: string | null };
 
-const toLocation = (l: DbLocation): ShellLocation => ({ id: l.id, code: l.code, name: l.name, shortName: l.short_name?.trim() || l.name, timeZone: l.time_zone, countryCode: l.country_code });
+const toLocation = (l: DbLocation): ShellLocation => ({ id: l.id, code: l.code, name: l.name, shortName: l.short_name?.trim() || l.name, timeZone: l.time_zone, countryCode: l.country_code, country: l.country });
 
 function labelsFrom(db: Record<string, [string, string]> | null | undefined, locationWord?: [string, string]) {
   const layer: LabelOverrides = {};
