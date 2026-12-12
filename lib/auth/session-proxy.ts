@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { IDLE_COOKIE, IDLE_LIMIT_SECONDS, IDLE_REFRESH_SECONDS, isPublicPath, secureCookie } from "./cookies";
+import { connectNext, IDLE_COOKIE, IDLE_LIMIT_SECONDS, IDLE_REFRESH_SECONDS, isPublicPath, NEXT_COOKIE, NEXT_TTL_SECONDS, secureCookie } from "./cookies";
 import { askDatabase, cachedOk, forget, ipFromHeaders, mayUseCache, placeFromHeaders, rememberOk } from "./session-check";
 import { sign, unsign } from "./signed";
 
@@ -60,6 +60,15 @@ export async function checkSession(request: NextRequest, response: NextResponse)
       return to;
     }
     if (now - seen > IDLE_REFRESH_SECONDS) out.cookies.set(IDLE_COOKIE, await sign(String(now), secret), secureCookie(IDLE_LIMIT_SECONDS));
+    // Back to the AI connect page after signing in (§22.2), once.
+    const next = path === "/" ? request.cookies.get(NEXT_COOKIE)?.value : undefined;
+    const nextUrl = next ? new URL(next, request.url) : null;
+    if (nextUrl && nextUrl.origin === request.nextUrl.origin && connectNext(nextUrl.pathname, nextUrl.search)) {
+      const to = NextResponse.redirect(nextUrl);
+      for (const c of out.cookies.getAll()) to.cookies.set(c);
+      to.cookies.delete(NEXT_COOKIE);
+      return to;
+    }
     if (path === "/sign-in") {
       const to = NextResponse.redirect(new URL("/", request.url));
       for (const c of out.cookies.getAll()) to.cookies.set(c);
@@ -71,6 +80,8 @@ export async function checkSession(request: NextRequest, response: NextResponse)
   if (!isPublicPath(path)) {
     const to = NextResponse.redirect(new URL("/sign-in", request.url));
     for (const c of out.cookies.getAll()) to.cookies.set(c);
+    const next = connectNext(path, request.nextUrl.search);
+    if (next) to.cookies.set(NEXT_COOKIE, next, secureCookie(NEXT_TTL_SECONDS));
     return to;
   }
   return out;
