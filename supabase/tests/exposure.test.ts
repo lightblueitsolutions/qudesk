@@ -12,7 +12,7 @@ afterAll(closeDb);
 // booking-link functions here, each with its own test.
 const ANON_ALLOWED = [
   "auth_device_trusted", "auth_invite_accept", "auth_invite_info", "auth_login_lookup", "auth_login_result", "auth_otp_can_try", "auth_otp_request",
-  "auth_otp_result", "auth_record_sign_in", "auth_resolve_identifier", "auth_trust_device", "auth_username_available",
+  "auth_otp_result", "auth_record_sign_in", "auth_resolve_identifier", "auth_session_check", "auth_trust_device", "auth_username_available",
   "display_feed", "display_heartbeat", "display_pair_start",
   "job_kick_ok", "link_confirm", "link_day", "link_meta", "link_request_code", "link_verify_code", "messaging_keys", "messaging_test_result", "outbox_done", "outbox_due_count", "outbox_take",
   "qr_open",

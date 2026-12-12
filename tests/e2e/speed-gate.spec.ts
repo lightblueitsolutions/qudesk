@@ -44,8 +44,11 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await db.end(); });
 
+// The proxy's session check (v6.1 §5.5, D-0201) is one more trip on every full page load,
+// before the render; it is counted apart so the budgets stay about the page itself.
 const trips = async () =>
-  Number((await db.query(`select coalesce(sum(calls), 0) n from extensions.pg_stat_statements where query like '%set_config%request.jwt.claims%'`)).rows[0].n);
+  Number((await db.query(`select coalesce(sum(calls), 0) n from extensions.pg_stat_statements where query like '%set_config%request.jwt.claims%'`)).rows[0].n)
+  - Number((await db.query(`select coalesce(sum(calls), 0) n from extensions.pg_stat_statements where query like '%auth_session_check%' and query not like '%pg_stat_statements%'`)).rows[0].n);
 
 async function counterId(name: string): Promise<string> {
   const r = await db.query(`select c.id from public.counters c join public.entities e on e.id = c.entity_id where e.slug = 'demo' and c.name = $1 limit 1`, [name]);

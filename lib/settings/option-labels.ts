@@ -17,6 +17,10 @@ export function settingOptionLabels(key: string, t: T): Record<string, string> {
       return { MMDD: "Month-day", DDMM: "Day-month", YYMMDD: "Year-month-day", none: "None" };
     case "privacy.retention_years":
       return { "1": "1 year", "2": "2 years", "3": "3 years" };
+    case "security.auto_sign_out_at":
+      // "23:00" reads "11:00 PM"; the stored value stays 24-hour.
+      return Object.fromEntries([["off", "Off"], ...Array.from({ length: 24 }, (_, h) =>
+        [`${String(h).padStart(2, "0")}:00`, `${h % 12 || 12}:00 ${h < 12 ? "AM" : "PM"}`])]);
     default:
       return {};
   }

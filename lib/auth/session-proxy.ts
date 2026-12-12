@@ -1,12 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { IDLE_COOKIE, IDLE_LIMIT_SECONDS, IDLE_REFRESH_SECONDS, isPublicPath, secureCookie } from "./cookies";
+import { askDatabase, cachedOk, forget, ipFromHeaders, mayUseCache, placeFromHeaders, rememberOk } from "./session-check";
 import { sign, unsign } from "./signed";
 
 /**
  * The one session check per request (07 §3.2): refreshes the Supabase session cookie,
- * verifies the token, enforces the 8-hour idle sign-out, and redirects signed-out
- * visitors to sign-in. Page code does not check the session again.
+ * verifies the token, checks the session row in the database (v6.1 §5.5: signed out by a
+ * Super Admin, by the user, or by the organisation's auto sign-out), and redirects
+ * signed-out visitors to sign-in. Page code does not check the session again.
  */
 export async function checkSession(request: NextRequest, response: NextResponse): Promise<NextResponse> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -32,7 +34,24 @@ export async function checkSession(request: NextRequest, response: NextResponse)
 
   if (signedIn) {
     const seen = Number(await unsign(request.cookies.get(IDLE_COOKIE)?.value, secret));
-    if (!seen || now - seen > IDLE_LIMIT_SECONDS) {
+    const sessionId = typeof data?.claims?.session_id === "string" ? data.claims.session_id : null;
+    let ended = !seen || now - seen > IDLE_LIMIT_SECONDS;
+    if (!ended && sessionId) {
+      const nowMs = Date.now();
+      if (!(mayUseCache(request.method, request.headers) && cachedOk(sessionId, nowMs))) {
+        const answer = await askDatabase(url, key, secret, {
+          sessionId, userId: String(data!.claims.sub),
+          userAgent: request.headers.get("user-agent")?.slice(0, 300) ?? null,
+          ip: ipFromHeaders(request.headers), place: placeFromHeaders(request.headers),
+        });
+        if (answer === "ok") rememberOk(sessionId, nowMs);
+        else if (answer) {
+          forget(sessionId);
+          ended = true;
+        }
+      }
+    }
+    if (ended) {
       await supabase.auth.signOut({ scope: "local" });
       const to = NextResponse.redirect(new URL("/sign-in", request.url));
       for (const c of out.cookies.getAll()) to.cookies.set(c);

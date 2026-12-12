@@ -10,6 +10,8 @@ import { landingNeed, landingOptions } from "@/lib/nav/landing";
 import { supabaseServer } from "@/lib/supabase/server";
 import { phoneText } from "@/lib/print/phone-text";
 import { describeUserAgent } from "@/lib/format/user-agent";
+import { SessionList } from "@/components/sessions/session-list";
+import { toSessionViews, type SessionRow } from "@/lib/sessions/view";
 
 interface SignInRow { at: string; method: "password" | "code"; ip: string | null; user_agent: string | null }
 
@@ -20,10 +22,11 @@ export default async function ProfilePage() {
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const db = await supabaseServer();
-  const [{ data: me }, { data: support }, { data: signIns }] = await Promise.all([
+  const [{ data: me }, { data: support }, { data: signIns }, { data: sessions }] = await Promise.all([
     db.from("users").select("full_name, employee_id, username, email, phone, landing_page").eq("id", ctx.user.id).single(),
     db.from("entities").select("support_name, support_email, support_phone").single(),
     db.rpc("my_sign_ins"),
+    db.rpc("my_sessions"),
   ]);
   const recent = ((signIns as SignInRow[] | null) ?? []).slice(0, 10);
   const when = (iso: string) => new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: ctx.clock.timeZone }).format(new Date(iso));
@@ -64,7 +67,11 @@ export default async function ProfilePage() {
             </dl>
           ) : <p className="text-table text-ink-3">{t("Not set yet. Your super admin adds it in Settings, {Organisation}.")}</p>}
         </Panel>
-        <Panel title="Recent sign-ins" meta="Your last ten. Not you? Change your password." className="narrow:col-span-8 narrow:row-start-2">
+        <Panel title="Signed-in devices" meta="Where you are signed in now. Sign out any device you do not recognise." className="narrow:col-span-8 narrow:row-start-2">
+          <SessionList rows={toSessionViews(sessions as SessionRow[] | null, ctx.clock.timeZone)} mode="own"
+            empty="Only this device. Others show here after their next page load." />
+        </Panel>
+        <Panel title="Recent sign-ins" meta="Your last ten. Not you? Change your password." className="narrow:col-span-8 narrow:row-start-3">
           {recent.length ? (
             <ul className="flex flex-col divide-y divide-line text-table" data-testid="recent-sign-ins">
               {recent.map((s) => (

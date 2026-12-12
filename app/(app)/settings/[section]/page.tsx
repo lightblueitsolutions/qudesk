@@ -12,6 +12,7 @@ import { HolidaysSection, ShiftPatternsSection } from "@/components/settings/shi
 import { TemplatesSection } from "@/components/settings/templates-section";
 import { SectionTabs } from "@/components/settings/layout";
 import { UsersSection } from "@/components/settings/users-section";
+import { SessionsSection } from "@/components/settings/sessions-section";
 import { SettingsSubNav } from "@/components/settings/sub-nav";
 import { WordsSection } from "@/components/settings/words-section";
 import { PageFrame } from "@/components/shell/page-frame";
@@ -57,6 +58,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   if (headOf(screen) === "rule" && section !== "messaging") body = <RulesSection ctx={ctx} screen={screen} scope={scope} />;
   else if (section === "organisation") body = <OrganisationSection ctx={ctx} />;
   else if (section === "locations") body = <LocationsSection ctx={ctx} id={one(sp.id).slice(0, 40)} tab={one(sp.tab).slice(0, 20)} q={one(sp.q).slice(0, 60)} />;
+  else if (section === "users" && one(sp.view) === "sessions" && ctx.user.isSuperAdmin) body = <SessionsSection ctx={ctx} userId={uuid(one(sp.user))} />;
   else if (section === "users") body = <UsersSection ctx={ctx} page={page} q={one(sp.q).slice(0, 60)} role={one(sp.role).slice(0, 40)} status={one(sp.status).slice(0, 20)} at={one(sp.at).slice(0, 40)} />;
   else if (section === "roles") {
     const list = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => x.slice(0, 40));
