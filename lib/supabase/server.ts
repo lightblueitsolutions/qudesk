@@ -41,3 +41,16 @@ export function serverRpcSecret(): string {
   if (!s || s.length < 32) throw new Error("SERVER_RPC_SECRET must be set (32+ characters)");
   return s;
 }
+
+/**
+ * A client that runs as the holder of one access token: an AI app's token on the AI
+ * connector endpoint (LBIT v6.1 §22.3). Never the service role: row-level security and every
+ * database check apply exactly as for the user on screen.
+ */
+export function supabaseAs(accessToken: string) {
+  const { url, key } = supabaseEnv();
+  return createClient(url, key, {
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
