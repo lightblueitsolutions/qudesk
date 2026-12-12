@@ -58,7 +58,7 @@ export function TopBar({ ctx, crumb, title, actions }: TopBarProps) {
         <NotificationBell unread={ctx.unreadNotifications} />
         <span className="hidden tablet:inline-flex"><Clock settings={ctx.clock} initial={initial} locationName={loc?.shortName ?? ""} /></span>
         {/* Profile menu with name, role, My profile and Sign out at every width (v6.1 §9.2, §9.3). */}
-        <ProfileMenu user={ctx.user} />
+        <ProfileMenu user={ctx.user} labels={ctx.labels} />
       </div>
     </header>
   );

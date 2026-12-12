@@ -2,6 +2,7 @@ import { LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
 import { signOutAction } from "@/app/actions/auth";
 import type { ShellUser } from "@/lib/context/types";
+import { formatText, type Labels } from "@/lib/labels/format";
 import { initials } from "@/lib/shifts/board";
 
 /**
@@ -9,14 +10,15 @@ import { initials } from "@/lib/shifts/board";
  * employee ID, a link to My profile, and Sign out. Shown at every width, so a phone always
  * has Sign out one tap from any page.
  */
-export function ProfileMenu({ user }: { user: ShellUser }) {
+export function ProfileMenu({ user, labels }: { user: ShellUser; labels: Labels }) {
+  const role = formatText(user.roleName, labels);
   return (
     <details className="relative" data-testid="profile-menu">
       <summary
         className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full hover:bg-hover tablet:size-9"
-        aria-label={`Profile: ${user.fullName}`}
         title={user.fullName}
       >
+        <span className="sr-only">{`Profile: ${user.fullName}`}</span>
         {user.avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- avatar served resized from storage
           <img src={user.avatarUrl} alt="" className="size-8 rounded-full border border-line-strong object-cover" />
@@ -29,7 +31,7 @@ export function ProfileMenu({ user }: { user: ShellUser }) {
       <div className="absolute right-0 z-[var(--z-tooltip)] mt-1 w-64 rounded-panel border border-line bg-surface p-1 shadow-menu">
         <div className="px-3 py-2">
           <p className="truncate text-body font-semibold text-ink" data-testid="profile-menu-name">{user.fullName}</p>
-          <p className="truncate text-caption text-ink-3" data-testid="profile-menu-role">{user.roleName}</p>
+          <p className="truncate text-caption text-ink-3" data-testid="profile-menu-role">{role}</p>
           {user.employeeId ? <p className="figures truncate text-caption text-ink-3">{user.employeeId}</p> : null}
         </div>
         <div className="my-1 border-t border-line" />
