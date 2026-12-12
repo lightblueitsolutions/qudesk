@@ -2,13 +2,12 @@ import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { readClock, zonedParts } from "@/lib/time/clock";
 import { CheckIn } from "@/components/arrival/check-in";
 import { BookToken } from "@/components/booking/book-token";
-import { LogOut } from "lucide-react";
-import { signOutAction } from "@/app/actions/auth";
 import { Clock } from "./clock";
 import { MenuButton } from "./menu-button";
 import { LiveStatus } from "./live-status";
 import { LocationPicker } from "./location-picker";
 import { NotificationBell } from "./notification-bell";
+import { ProfileMenu } from "./profile-menu";
 import { RefreshButton } from "./refresh-button";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -19,7 +18,7 @@ interface TopBarProps {
   actions?: React.ReactNode;
 }
 
-/** Top bar (ux-spec §4.6): title block on the left; actions, location, live, refresh, theme, bell, clock on the right. */
+/** Top bar (ux-spec §4.6): title block on the left; actions, location, live, refresh, theme, bell, clock and profile menu on the right. */
 export function TopBar({ ctx, crumb, title, actions }: TopBarProps) {
   const loc = ctx.currentLocation;
   const initial = readClock(new Date(), ctx.clock);
@@ -58,13 +57,8 @@ export function TopBar({ ctx, crumb, title, actions }: TopBarProps) {
         <ThemeToggle initial={ctx.theme} />
         <NotificationBell unread={ctx.unreadNotifications} />
         <span className="hidden tablet:inline-flex"><Clock settings={ctx.clock} initial={initial} locationName={loc?.shortName ?? ""} /></span>
-        {/* Phones: Sign out in the header too (v6.1 §9.3); from 768 px it sits at the foot of the menu. */}
-        <form action={signOutAction} className="tablet:hidden">
-          <button type="submit" aria-label="Sign out" title="Sign out" data-testid="header-sign-out"
-            className="inline-flex size-11 items-center justify-center rounded-control text-bad hover:bg-bad-bg">
-            <LogOut size={18} strokeWidth={1.75} />
-          </button>
-        </form>
+        {/* Profile menu with name, role, My profile and Sign out at every width (v6.1 §9.2, §9.3). */}
+        <ProfileMenu user={ctx.user} />
       </div>
     </header>
   );

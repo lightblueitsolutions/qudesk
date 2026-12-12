@@ -83,6 +83,12 @@ test("provider, touchpoint and monitoring screens work at 360 px with the phone 
   await page.getByTestId("menu-button").click();
   await page.getByTestId("menu-scrim").click({ position: { x: 340, y: 400 } });
   await expect(nav).not.toBeInViewport();
+
+  // The profile menu in the top bar shows the name and role and keeps Sign out one tap away (§9.2).
+  await page.getByTestId("profile-menu").locator("summary").click();
+  await expect(page.getByTestId("profile-menu-name")).toBeInViewport();
+  await expect(page.getByTestId("profile-menu-role")).not.toBeEmpty();
+  await expect(page.getByTestId("header-sign-out")).toBeInViewport();
 });
 
 test("desktop pages pass the accessibility rules", async ({ page }) => {
