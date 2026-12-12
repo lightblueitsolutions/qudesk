@@ -50,7 +50,7 @@ const SPECS = {
     save: "save_display", remove: "delete_display", idArg: "p_display_id", byLocation: true, path: "/settings/displays",
     fields: { name: "text", layout: { kind: "enum", options: ["calls_next_five", "columns_per_counter", "calls_only", "pipeline_board"] }, privacy: { kind: "enum", options: ["tokens_only", "masked_names"] }, voice_repeat: "int", hide_first_stage: "bool", counter_ids: "uuids", voice_languages: "languages", announcement: "note" },
   },
-  booking_link: { save: "save_booking_link", remove: "delete_booking_link", idArg: "p_link_id", byLocation: true, path: "/settings/booking-links", fields: { label: "text", provider_id: "uuid", active: "bool" } },
+  booking_link: { save: "save_booking_link", remove: "delete_booking_link", idArg: "p_link_id", byLocation: true, path: "/settings/booking-links", fields: { label: "text", provider_id: "uuid", active: "bool", expires_on: "date" } },
   tag: { save: "save_tag", remove: "delete_tag", idArg: "p_tag_id", byLocation: false, path: "/settings/tags", fields: { name: "text", colour: { kind: "enum", options: ["red", "amber", "blue", "green", "violet", "teal", "brown", "grey"] } } },
   shift: {
     save: "save_shift", remove: "cancel_shift", idArg: "p_shift_id", byLocation: true, path: "/shifts",

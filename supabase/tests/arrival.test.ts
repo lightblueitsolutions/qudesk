@@ -1,7 +1,7 @@
 /** Arrival and the event engine (08 phase 4 checks). */
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, type Org } from "./helpers";
+import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
 
 let org: Org;
 let desk: string;
@@ -244,9 +244,32 @@ describe("prints and privacy", () => {
     const t = (await c.query(`select id from public.visits where location_id = $1 and status = 'open' limit 1`, [org.locationId])).rows[0].id;
     const p = await call<{ qr_code: string }>(desk, "print_token", [t, false]);
     expect(p.qr_code).toMatch(/^[a-z0-9]{8}$/);
-    const open = await as(null, (cl) => cl.query(`select public.qr_open($1) r`, [p.qr_code]), { commit: true });
-    expect(open.rows[0].r).toBe("https://example.test/review");
+    const qr = (code: string, ip = "203.0.113.5") => as(null, (cl) => cl.query(`select public.qr_open($1, $2, $3) r`, [SERVER_SECRET, code, ip]), { role: "anon", commit: true }).then((r) => r.rows[0].r);
+    expect(await qr(p.qr_code)).toBe("https://example.test/review");
     const scans = await c.query(`select scans from public.qr_scans where location_id = $1`, [org.locationId]);
     expect(scans.rows[0].scans).toBe(1);
+    expect(await errorOf(as(null, (cl) => cl.query(`select public.qr_open('wrong', $1, '1.1.1.1')`, [p.qr_code]), { role: "anon" }))).toBe("forbidden");
+  });
+
+  it("a QR code lives 30 days, rotates a day before, and the old code still opens to its end (D-0196)", async () => {
+    const c = await db();
+    const t = (await c.query(`select id from public.visits where location_id = $1 and status = 'open' limit 1`, [org.locationId])).rows[0].id;
+    const first = (await call<{ qr_code: string }>(desk, "print_token", [t, false])).qr_code;
+    await c.query(`update public.qr_links set expires_at = now() + interval '12 hours' where location_id = $1`, [org.locationId]);
+    const second = (await call<{ qr_code: string }>(desk, "print_token", [t, true])).qr_code;
+    expect(second).not.toBe(first);
+    const qr = (code: string, ip = "203.0.113.6") => as(null, (cl) => cl.query(`select public.qr_open($1, $2, $3) r`, [SERVER_SECRET, code, ip]), { role: "anon", commit: true }).then((r) => r.rows[0].r);
+    expect(await qr(first)).toBe("https://example.test/review");
+    expect(await qr(second)).toBe("https://example.test/review");
+    await c.query(`update public.qr_links set previous_expires_at = now() - interval '1 second' where location_id = $1`, [org.locationId]);
+    expect(await qr(first)).toBeNull();
+  });
+
+  it("10 wrong QR codes in 15 minutes block the IP, even for the right code", async () => {
+    const c = await db();
+    const code = (await c.query(`select code from public.qr_links where location_id = $1`, [org.locationId])).rows[0].code;
+    const qr = (x: string) => as(null, (cl) => cl.query(`select public.qr_open($1, $2, '203.0.113.99') r`, [SERVER_SECRET, x]), { role: "anon", commit: true }).then((r) => r.rows[0].r);
+    for (let i = 0; i < 10; i++) expect(await qr(`zzzzzz${String(i).padStart(2, "0")}`)).toBeNull();
+    expect(await qr(code)).toBeNull();
   });
 });
