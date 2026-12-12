@@ -4,6 +4,7 @@ import { cache } from "react";
 import type { ReportData } from "@/lib/reports/catalogue";
 import { rpc, type RpcResult } from "@/lib/server/rpc";
 import { supabaseServer } from "@/lib/supabase/server";
+import type { CentralData, CentralPeriod } from "@/lib/derivations/central";
 
 /** Reads for Reports, Today and the live view (08 phase 9). Each is one database function. */
 
@@ -56,4 +57,9 @@ export interface LiveView {
 }
 export function liveView(locationId: string): Promise<RpcResult<LiveView>> {
   return rpc<LiveView>("live_view", { p_location_id: locationId });
+}
+
+/** Central dashboard (D-0230): every location the user can see, one period, one call. */
+export function centralDashboard(period: CentralPeriod): Promise<RpcResult<CentralData>> {
+  return rpc<CentralData>("central_dashboard", { p_period: period });
 }
