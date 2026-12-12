@@ -342,7 +342,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
               {settingsCards.map((x, i) => (
                 <div key={x.id} className="flex flex-col gap-2">
                   {i === 0 || SETTINGS_CARD_HEAD[x.id] !== SETTINGS_CARD_HEAD[settingsCards[i - 1]!.id] ? (
-                    <p className="mt-1 text-caption font-semibold uppercase tracking-wide text-ink-4">
+                    <p className="mt-1 text-caption font-semibold uppercase tracking-wide text-ink-3">
                       {SETTINGS_CARD_HEAD[x.id] === "master" ? "Master Settings" : SETTINGS_CARD_HEAD[x.id] === "rule" ? "Rule Settings" : "Audit Trail"}
                     </p>
                   ) : null}
@@ -606,7 +606,7 @@ function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggle
                                 onChange={(v) => onTick(r, item.key, v)} />
                               {item.sensitive ? <TriangleAlert size={11} aria-label="Sensitive" className="absolute -right-3.5 -top-1 text-warn" /> : null}
                             </span>
-                          ) : <span className="text-ink-4" aria-label={`${r.label}: ${c.label} does not apply`}>–</span>}
+                          ) : <span className="text-ink-3" aria-label={`${r.label}: ${c.label} does not apply`}>–</span>}
                         </td>
                       );
                     })}
@@ -629,7 +629,7 @@ function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggle
                             );
                           })}
                         </ul>
-                      ) : <span className="text-ink-4">–</span>}
+                      ) : <span className="text-ink-3">–</span>}
                     </td>
                   </tr>
                 );

@@ -67,7 +67,7 @@ export function WorkspacesGroup({ label, items, collapsed }: { label: string; it
                 <NavIcon name={i.icon} size={16} className={activeId === i.id ? "text-brand-text" : "text-ink-3"} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className={`truncate text-table ${activeId === i.id ? "font-medium text-brand-text" : "text-ink-2"}`}>{i.label}</span>
-                  <span className="truncate text-caption text-ink-4">{i.sub}</span>
+                  <span className="truncate text-caption text-ink-3">{i.sub}</span>
                 </span>
                 {i.count ? <span className="figures rounded-full border border-line bg-sunken px-1.5 text-caption text-ink-3">{i.count}</span> : null}
               </MenuLink>

@@ -130,7 +130,7 @@ export default async function TodayPage() {
             </div>
             <div className="mt-1 flex gap-1 overflow-hidden">
               {d.half_hours.map((h, i) => (
-                <span key={h.start} className="figures w-5 shrink-0 text-caption text-ink-4">{i % 4 === 0 ? time(h.start).replace(/:00.*$/, "") : ""}</span>
+                <span key={h.start} className="figures w-5 shrink-0 text-caption text-ink-3">{i % 4 === 0 ? time(h.start).replace(/:00.*$/, "") : ""}</span>
               ))}
             </div>
           </div>

@@ -90,7 +90,7 @@ export default async function LivePage() {
                     <td className="figures px-3.5 text-right">{formatCell("min", p.projected_wait_min)}</td>
                     <td className="figures px-3.5 text-right">{formatCell("min", p.median_min)}</td>
                     <td className={`figures px-3.5 text-right ${p.over_minutes > 0 ? "text-bad" : ""}`}>{time(p.projected_finish)}</td>
-                    <td className="px-3.5">{p.tv === null ? <span className="text-ink-4">—</span> : p.tv === "online" ? <Badge tone="ok">Online</Badge> : <Badge tone="bad">Offline</Badge>}</td>
+                    <td className="px-3.5">{p.tv === null ? <span className="text-ink-3">—</span> : p.tv === "online" ? <Badge tone="ok">Online</Badge> : <Badge tone="bad">Offline</Badge>}</td>
                   </tr>
                 ))}
               </tbody>

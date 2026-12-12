@@ -309,7 +309,7 @@ function Matrix({ matrix, rows, shortOf, t }: {
               </td>
               {rows.map((l) => {
                 const c = r.cells[l.location_id];
-                if (!c) return <td key={l.location_id} className="border-b border-line px-3 text-right text-caption text-ink-4">{t("not at this {location}")}</td>;
+                if (!c) return <td key={l.location_id} className="border-b border-line px-3 text-right text-caption text-ink-3">{t("not at this {location}")}</td>;
                 const tone = toneVs(c.n >= 5 ? c.median_min : null, r.org);
                 return (
                   <td key={l.location_id} className="border-b border-line px-3 text-right whitespace-nowrap">

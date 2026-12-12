@@ -25,26 +25,25 @@ async function counterOf(type: "service" | "touchpoint"): Promise<string> {
   }
 }
 
-/** Nothing on the page is wider than the screen (no sideways scrolling). */
-async function fitsWidth(page: Page) {
+/** Sideways scrolling, if the page is wider than the screen. Findings are gathered so one run lists them all. */
+async function widthProblems(page: Page, name: string): Promise<string[]> {
   const { scroll, width } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
-  expect(scroll, `page is ${scroll}px wide on a ${width}px screen`).toBeLessThanOrEqual(width + 1);
+  return scroll <= width + 1 ? [] : [`${name}: page is ${scroll}px wide on a ${width}px screen`];
 }
 
-async function accessible(page: Page, name: string) {
+async function axeProblems(page: Page, name: string): Promise<string[]> {
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  const bad = result.violations
+  return result.violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
     .map((v) => `${name}: ${v.id} (${v.impact}) on ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", ")}`);
-  expect(bad).toEqual([]);
 }
 
 test("sign-in page passes the accessibility rules at desktop and phone width", async ({ page }) => {
   await page.goto("/sign-in");
-  await accessible(page, "/sign-in");
+  const problems = await axeProblems(page, "/sign-in");
   await page.setViewportSize({ width: 360, height: 740 });
-  await fitsWidth(page);
-  await accessible(page, "/sign-in (360)");
+  problems.push(...(await widthProblems(page, "/sign-in (360)")), ...(await axeProblems(page, "/sign-in (360)")));
+  expect(problems).toEqual([]);
 });
 
 test("provider, touchpoint and monitoring screens work at 360 px with the phone menu", async ({ page }) => {
@@ -63,14 +62,15 @@ test("provider, touchpoint and monitoring screens work at 360 px with the phone 
     "/live",
     "/reports",
   ];
+  const problems: string[] = [];
   for (const href of screens) {
     await page.goto(href);
     if (href === "/reports") await page.waitForURL(/\/reports\/[a-z_]+/);
     await expect(page.locator("main")).toBeVisible();
     await page.waitForLoadState("load").catch(() => {});
-    await fitsWidth(page);
-    await accessible(page, `${href} (360)`);
+    problems.push(...(await widthProblems(page, `${href} (360)`)), ...(await axeProblems(page, `${href} (360)`)));
   }
+  expect(problems).toEqual([]);
 
   // The menu is hidden behind the top-bar button; it opens over the page and closes with Esc.
   const nav = page.getByRole("navigation", { name: "Main menu" });
@@ -91,12 +91,14 @@ test("desktop pages pass the accessibility rules", async ({ page }) => {
   const device = await trustThisBrowser(email);
   await page.context().addCookies([{ name: "qd_device", value: device, url: E2E.appUrl }]);
   await signIn(page, "demo", email);
+  const problems: string[] = [];
   for (const href of ["/today", "/live", "/bookings", "/profile", `/w/${await counterOf("service")}`]) {
     await page.goto(href);
     await expect(page.locator("main")).toBeVisible();
     await page.waitForLoadState("load").catch(() => {});
-    await accessible(page, href);
+    problems.push(...(await axeProblems(page, href)));
   }
+  expect(problems).toEqual([]);
   // On a desktop the menu is always shown and there is no menu button.
   await expect(page.getByRole("navigation", { name: "Main menu" })).toBeInViewport();
   await expect(page.getByTestId("menu-button")).toBeHidden();

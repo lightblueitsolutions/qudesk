@@ -104,9 +104,9 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
     >
       {/* Header */}
       <div className={`flex shrink-0 border-b border-line ${rail ? "flex-col items-center gap-2 py-2.5" : "h-top items-center gap-3 px-3"}`}>
-        <MenuLink href={homeHref} className="flex min-w-0 flex-1 items-center gap-3" aria-label="Home" data-testid="logo">
+        <MenuLink href={homeHref} className="flex min-w-0 flex-1 items-center gap-3" aria-label={rail ? "QuDesk, Home" : undefined} title="Home" data-testid="logo">
           {/* eslint-disable-next-line @next/next/no-img-element -- static SVG asset from the design system */}
-          <img src="/brand/qudesk-icon.svg" alt="QuDesk" width={32} height={32} className="size-8 shrink-0" />
+          <img src="/brand/qudesk-icon.svg" alt="" width={32} height={32} className="size-8 shrink-0" />
           {!rail ? (
             <span className="flex min-w-0 flex-col">
               <span className="font-display text-counter leading-5 font-extrabold text-ink">QuDesk</span>
@@ -136,7 +136,7 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
               rail ? (
                 <li key={e.id} aria-hidden className="mx-3 my-2 border-t border-line" />
               ) : (
-                <li key={e.id} className="pt-3 pb-1 pl-2 text-caption font-medium text-ink-4">{e.label}</li>
+                <li key={e.id} className="pt-3 pb-1 pl-2 text-caption font-medium text-ink-3">{e.label}</li>
               )
             ) : (
               <li key={e.id}>
