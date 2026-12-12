@@ -21,7 +21,7 @@ These need the owner's accounts, money or legal sign-off. Everything else is bui
 | A Supabase access token that also has `auth_config_write` (replaces the `SUPABASE_ACCESS_TOKEN` repository secret) so `configure-auth.yml` can set the 6-digit sign-in code email | Now | Asked 2026-12-05 |
 | Required status checks on `main`: "Lint, types, unit tests, guards, build", "Secret scan", "Database tests" | Before the first paying tenant | Open |
 | **Go-live blocker (D-0185):** a separate production Supabase project in Mumbai, with backups and point-in-time recovery, plus a restore drill | Before the first paying tenant | Open |
-| Sentry DSN in Vercel env `NEXT_PUBLIC_SENTRY_DSN` (production and preview), so error monitoring (D-0153) turns on | Before the first paying tenant | Open |
+| Sentry DSN in Vercel env `NEXT_PUBLIC_SENTRY_DSN` (production and preview), so error monitoring (D-0153) turns on | Before the first paying tenant | Done 2026-12-12 (D-0241) |
 | An edge rate limit of 100 requests per IP per minute (v6.1 §1.4), a Vercel Firewall rule on the owner's plan | Before the first paying tenant | Open |
 | Required checks also include "End-to-end tests" (v6.1 §18.2, the speed gate runs there) | Before the first paying tenant | Open |
 
