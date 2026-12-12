@@ -35,10 +35,17 @@ export interface MenuInput {
   hasWorkspaces?: boolean;
 }
 
-export function buildTenantMenu({ t, can, locationCount, isSuperAdmin, hasWorkspaces }: MenuInput): NavEntry[] {
+/**
+ * Central dashboard (D-0230): a fixed item at the foot of the menu, just above Settings, for
+ * anyone who sees two or more locations. It sits outside the scrolling list, so it never moves.
+ */
+export function centralLink({ locationCount, isSuperAdmin }: Pick<MenuInput, "locationCount" | "isSuperAdmin">): NavLink | null {
+  if (!isSuperAdmin && locationCount < 2) return null;
+  return { kind: "link", id: "all", label: "Central dashboard", href: "/all", icon: "globe", segment: "all" };
+}
+
+export function buildTenantMenu({ t, can, hasWorkspaces }: MenuInput): NavEntry[] {
   const out: NavEntry[] = [];
-  if (isSuperAdmin || locationCount > 1)
-    out.push({ kind: "link", id: "all", label: t("All {location_plural}"), href: "/all", icon: "globe", segment: "all" });
   if (can("reports.view")) out.push({ kind: "link", id: "today", label: "Today", href: "/today", icon: "home", segment: "today" });
   if (hasWorkspaces) out.push({ kind: "workspaces", id: "workspaces", label: "Workspaces" });
 
