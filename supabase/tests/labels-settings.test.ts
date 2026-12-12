@@ -60,6 +60,8 @@ describe("settings", () => {
     expect(await set("location", org.locationId, "queue.recall_limit", "11")).toBe("invalid_setting");
     expect(await set("organisation", null, "queue.recall_limit", "3")).toBe("setting_level_not_allowed");
     expect(await set("organisation", null, "booking.no_mobile_countdown_seconds", "12")).toBe("setting_level_not_allowed");
+    // D-0240: the nightly checkout switch is per location only.
+    expect(await set("organisation", null, "checkout.day_end_enabled", "false")).toBe("setting_level_not_allowed");
     const conn = (await (await db()).query(`select key, levels[1] as level from public.setting_definitions where needs_connection and type->>'kind' = 'boolean' limit 1`)).rows[0];
     if (conn) expect(await set(conn.level, conn.level === "organisation" ? null : org.locationId, conn.key, "true")).toBe("needs_connection");
   });
