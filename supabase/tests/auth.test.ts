@@ -25,7 +25,16 @@ describe("sign-in", () => {
     const email = r1.r.email as string;
     const r2 = await lookup(email.toUpperCase());
     expect(r2.r.user_id).toBe(org.adminId);
-    expect(r1.r.mfa_required).toBe(true); // super admin
+    expect(r1.r.mfa_required).toBe(false); // two-factor sign-in is off by default (D-0174)
+  });
+
+  it("asks for the emailed code after the password only when the tenant turns two-factor sign-in on", async () => {
+    await (await db()).query(
+      `insert into public.settings (entity_id, level, scope_id, key, value) values ($1, 'organisation', null, 'security.two_factor_sign_in', 'true'::jsonb)`,
+      [org.entityId]);
+    expect((await lookup(username)).r.mfa_required).toBe(true);
+    await (await db()).query(`delete from public.settings where entity_id = $1 and key = 'security.two_factor_sign_in'`, [org.entityId]);
+    expect((await lookup(username)).r.mfa_required).toBe(false);
   });
 
   it("gives an unknown identifier the same shape of refusal", async () => {

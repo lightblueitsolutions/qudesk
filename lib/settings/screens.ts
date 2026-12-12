@@ -102,7 +102,7 @@ export const SETTINGS_SCREENS: readonly SettingsScreen[] = [
     description: "Weekly patterns that make {shift_plural} 12 weeks ahead." },
   // Rule Settings.
   { id: "general-rules", name: "General Rules", group: "general-rules", icon: "sliders-horizontal", prefix: "general_rules", actions: VE, extras: [], organisationLevel: false,
-    description: "The clock, country, languages and notification channels." },
+    description: "The clock, country, languages, notification channels and two-factor sign-in." },
   { id: "data-retention", name: "Data Retention", group: "general-rules", icon: "archive", prefix: "retention", actions: VE, extras: [], organisationLevel: true,
     description: "How long {person} names and mobile numbers are kept." },
   { id: "queue-rules", name: "Queue Rules", group: "queue-rules", icon: "list-ordered", prefix: "queue_rules", actions: VE, extras: [], organisationLevel: false,
