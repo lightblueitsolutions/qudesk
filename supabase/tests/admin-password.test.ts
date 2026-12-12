@@ -118,3 +118,31 @@ describe("changing a username (D-0137)", () => {
     expect(await rename(b, a, `rn_${cid().slice(0, 8)}`)).toBe("forbidden");
   });
 });
+
+describe("behaviour limits on user creators (v6.1 §5.2)", () => {
+  const create = (actor: string, pwHash: string | null, force: boolean) => {
+    const short = cid().slice(0, 8);
+    return roleId(org.entityId, "front_desk").then((role) => asCommit(actor, (c) => c.query(`select public.create_user($1, $2, $3, $4) r`, [cid(), {
+      username: `lim_${short}`, full_name: "Limit Test", email: `lim-${short}@example.test`, role_id: role, location_ids: [org.locationId],
+    }, pwHash, force])));
+  };
+
+  it("refuses a typed password or a skipped forced change when the role holds the limit; a Super Admin is never limited", async () => {
+    const c = await db();
+    const managerRole = await roleId(org.entityId, "branch_manager");
+    const manager = await makeUser(org, "branch_manager");
+    // Without limits the manager may do both.
+    await create(manager, hash, false);
+    await c.query(`insert into public.role_permissions (entity_id, role_id, permission_key) values ($1, $2, 'users.no_skip_forced_change')`, [org.entityId, managerRole]);
+    expect(await errorOf(create(manager, hash, false))).toBe("forbidden");
+    await create(manager, hash, true);
+    await c.query(`insert into public.role_permissions (entity_id, role_id, permission_key) values ($1, $2, 'users.no_admin_set_password')`, [org.entityId, managerRole]);
+    expect(await errorOf(create(manager, hash, true))).toBe("forbidden");
+    await create(manager, null, true); // the invite link route stays open
+    const target = await newUser(null, true);
+    expect(await errorOf(asCommit(manager, (x) => x.query(`select public.set_user_password($1, $2, $3, true)`, [cid(), target, hash])))).toBe("forbidden");
+    // The Super Admin holds every key, limits included, and is never limited.
+    await create(org.adminId, hash, false);
+    await c.query(`delete from public.role_permissions where role_id = $1 and permission_key like 'users.no_%'`, [managerRole]);
+  });
+});

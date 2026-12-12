@@ -12,6 +12,7 @@ import { deleteRoleAction, saveRoleAction, type ActionState } from "@/app/action
 import { FormStatus } from "@/components/ui/form-status";
 import { Modal } from "@/components/ui/modal";
 import { createT, type Labels } from "@/lib/labels/format";
+import { BEHAVIOUR_LIMITS } from "@/lib/permissions/catalogue";
 import { withNeeds, withoutDependents, type GroupIcon, type LocationScope } from "@/lib/permissions/groups";
 import { DAY_CARDS, MATRIX_COLUMNS, SETTINGS_CARDS, SETTINGS_CARD_HEAD, SWITCH_GROUP, SWITCH_KEYS, type MatrixCard } from "@/lib/permissions/matrix";
 import { ALL_REPORTS_KEY, REPORT_COLUMNS, REPORT_COLUMN_LABEL, expandReports } from "@/lib/permissions/reports";
@@ -42,9 +43,10 @@ const MODULE_COLS: Col[] = MATRIX_COLUMNS.map((c) => ({ id: c.id, label: c.label
 const REPORT_COLS: Col[] = REPORT_COLUMNS.map((c) => ({ id: c, label: REPORT_COLUMN_LABEL[c] }));
 
 const cellKeys = (r: GridRow) => Object.values(r.cells).filter((k): k is string => !!k);
-/** What Full access ticks: every column and every tick in Other. */
-const fullOf = (r: GridRow) => [...cellKeys(r), ...r.other];
-const allOf = fullOf;
+/** What Full access ticks: every column and every tick in Other except behaviour limits (v6.1 §6.3). */
+const fullOf = (r: GridRow) => [...cellKeys(r), ...r.other.filter((k) => !BEHAVIOUR_LIMITS.has(k))];
+/** Everything in a row, limits included: unticking Full access or View clears them too. */
+const allOf = (r: GridRow) => [...cellKeys(r), ...r.other];
 const triOf = (keys: string[], on: (k: string) => boolean): Tri => {
   const n = keys.filter(on).length;
   return n === 0 ? "none" : n === keys.length ? "all" : "some";
