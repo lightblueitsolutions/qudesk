@@ -865,6 +865,8 @@ Each screen lists: template, regions in order, content, the big action, secondar
 
 ### 10.0 All {location_plural} (template C)
 
+> **Now "Central dashboard" (D-0230).** A fixed sidebar item just above Settings, period switch above the KPI strip, a "Needs attention" insight list, and the comparison table and counter matrix below. D-0230 wins where it differs from the text below.
+
 The home page for anyone who can see more than one location: the org super-admin, and any branch manager or viewer assigned to two or more locations. Nobody else sees it, in the menu or by URL (403 panel). It ignores the location selector: it always shows every location the user can see, side by side. The title is "All {location_plural}" and the breadcrumb is "{organisation} · {n} {location_plural}".
 
 1. **KPI strip** (6 cells, organisation-wide, today): Visits today (context "{n} {location_plural} · +9 vs last {weekday}"), Waiting now (context naming the location with the most waiting), Median wait (context "best {location short name} 11 min"), Walked out (context naming the location with the most), {capture} (context change vs 4 weeks), TVs online ("5 / 6", context naming any offline TV and for how long, in `--bad`).
