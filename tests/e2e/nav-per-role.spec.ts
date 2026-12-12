@@ -36,11 +36,16 @@ for (const role of ROLES) {
     // Sub-menus only for the sections this role has.
     const more: string[] = [];
     if (links.some((h) => h.startsWith("/settings"))) {
+      // /settings and /reports redirect to their first section; read the sub-menu there.
       await page.goto("/settings");
+      await page.waitForURL(/\/settings\/[a-z-]+/);
+      await page.locator('a[href^="/settings/"]').first().waitFor();
       more.push(...(await hrefs(page, 'a[href^="/settings/"]')));
     }
     if (links.some((h) => h.startsWith("/reports"))) {
       await page.goto("/reports");
+      await page.waitForURL(/\/reports\/[a-z_]+/);
+      await page.locator('main a[href^="/reports/"]').first().waitFor();
       more.push(...(await hrefs(page, 'main a[href^="/reports/"]')));
     }
 
