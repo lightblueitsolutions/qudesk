@@ -1,4 +1,4 @@
-import { LogOut, UserRound } from "lucide-react";
+import { Bot, LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
 import { signOutAction } from "@/lib/auth/actions";
 import type { ShellUser } from "@/lib/context/types";
@@ -7,7 +7,7 @@ import { initials } from "@/lib/shifts/board";
 
 /**
  * Profile menu in the top bar (v6.1 §9.2, D-0208): the signed-in user's name, role and
- * employee ID, a link to My profile, and Sign out. Shown at every width, so a phone always
+ * employee ID, a link to My profile, AI Assistant when the user may connect one (§22.6), and Sign out. Shown at every width, so a phone always
  * has Sign out one tap from any page.
  */
 export function ProfileMenu({ user, labels }: { user: ShellUser; labels: Labels }) {
@@ -39,6 +39,12 @@ export function ProfileMenu({ user, labels }: { user: ShellUser; labels: Labels 
           <UserRound size={16} strokeWidth={1.75} aria-hidden />
           My profile
         </Link>
+        {user.aiAssistant ? (
+          <Link href="/profile/ai-assistant" data-testid="profile-menu-ai" className="flex h-10 items-center gap-2 rounded-control px-3 text-table text-ink-2 hover:bg-hover">
+            <Bot size={16} strokeWidth={1.75} aria-hidden />
+            AI Assistant
+          </Link>
+        ) : null}
         <form action={signOutAction}>
           <button type="submit" data-testid="header-sign-out" className="flex h-10 w-full items-center gap-2 rounded-control px-3 text-left text-table text-bad hover:bg-bad-bg">
             <LogOut size={16} strokeWidth={1.75} aria-hidden />

@@ -37,6 +37,8 @@ export interface ShellUser {
   roleName: string;
   avatarUrl: string | null;
   isSuperAdmin: boolean;
+  /** The organisation switch is On, the plan allows it and the role allows it (v6.1 §22.6). */
+  aiAssistant: boolean;
 }
 
 export interface ShellContext {

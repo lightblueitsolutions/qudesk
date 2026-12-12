@@ -205,3 +205,18 @@ describe("AI Activity (§22.7)", () => {
     expect(all.some((r) => r.tool === "list_bookings" && r.action === "Viewed today's bookings")).toBe(true);
   });
 });
+
+describe("profile menu entry (§22.6)", () => {
+  it("the shell says AI Assistant only when the organisation and the role both allow it", async () => {
+    const org = await makeOrg("aim");
+    const desk = await makeUser(org, "front_desk");
+    const flag = (u: string) => as(u, async (c) => (await c.query(`select public.app_shell_context() s`)).rows[0].s.user.ai_assistant as boolean);
+    expect(await flag(org.adminId)).toBe(false);
+    await setTenant(org, true);
+    expect(await flag(org.adminId)).toBe(true);
+    expect(await flag(desk)).toBe(false);
+    const deskRole = await roleId(org.entityId, "front_desk");
+    await asCommit(org.adminId, (c) => c.query(`select public.set_role_ai_assistant($1, $2, true)`, [cid(), deskRole]));
+    expect(await flag(desk)).toBe(true);
+  });
+});
