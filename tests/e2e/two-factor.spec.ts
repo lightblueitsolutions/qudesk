@@ -55,7 +55,7 @@ test("a role with the authenticator app only: set up at first sign-in, then aske
   await expect(second.page.getByRole("button", { name: "Email me a code instead" })).toHaveCount(0);
   await typeCode(second.page, "000000");
   await second.page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(second.page.getByRole("alert")).toContainText("not right");
+  await expect(second.page.locator(".qd-signin__error")).toContainText("not right"); // Next.js also renders an empty route-announcer alert
   await typeCode(second.page, hotp(secret, stepAt(Date.now()) + 1));
   await second.page.getByRole("button", { name: "Sign in", exact: true }).click();
   await second.page.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
