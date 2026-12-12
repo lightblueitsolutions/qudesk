@@ -283,3 +283,35 @@ describe("booking links", () => {
     }
   });
 });
+
+describe("short codes expire and have a wrong-attempt limit (D-0196)", () => {
+  it("10 wrong link codes in 15 minutes block the IP, even for the right code; other IPs are fine", async () => {
+    const addr = "198.51.100.9";
+    for (let i = 0; i < 10; i++) expect((await server<{ reason: string }>("link_meta", [slug, `zz${i}x9`, addr])).reason).toBe("closed");
+    expect((await server<{ reason: string }>("link_meta", [slug, linkCode, addr])).reason).toBe("rate_limited");
+    expect((await server<{ reason?: string }>("link_day", [slug, linkCode, new Date().toISOString().slice(0, 10), addr])).reason).toBe("closed");
+    expect((await server<{ ok: boolean }>("link_meta", [slug, linkCode, "198.51.100.10"])).ok).toBe(true);
+  });
+
+  it("every link has an expiry; an expired link reads closed", async () => {
+    const c = await db();
+    const row = (await c.query(`select id, expires_at > now() + interval '360 days' far from public.booking_links where code = $1`, [linkCode])).rows[0];
+    expect(row.far).toBe(true);
+    await c.query(`update public.booking_links set expires_at = now() - interval '1 second' where id = $1`, [row.id]);
+    expect((await server<{ reason: string }>("link_meta", [slug, linkCode, "198.51.100.11"])).reason).toBe("closed");
+    await c.query(`update public.booking_links set expires_at = now() + interval '1 year' where id = $1`, [row.id]);
+  });
+
+  it("the expiry date is tomorrow at the earliest and two years ahead at the latest", async () => {
+    const c = await db();
+    const id = (await c.query(`select id from public.booking_links where code = $1`, [linkCode])).rows[0].id;
+    const day = (n: number) => { const d = new Date(Date.now() + n * 86_400_000); return d.toISOString().slice(0, 10); };
+    const save = (on: string) => as(org.adminId, (x) => x.query(`select public.save_booking_link($1, $2, $3, $4) r`, [cid(), org.locationId, id, { label: "Website", active: true, expires_on: on }]), { commit: true });
+    expect(await errorOf(save(day(-3)))).toBe("invalid_expiry");
+    expect(await errorOf(save(day(800)))).toBe("invalid_expiry");
+    await save(day(100));
+    const r = await c.query(`select expires_at between now() + interval '99 days' and now() + interval '102 days' ok from public.booking_links where id = $1`, [id]);
+    expect(r.rows[0].ok).toBe(true);
+  });
+});
+

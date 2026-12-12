@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { hasLimit } from "@/lib/permissions/catalogue";
 import { Globe, House } from "lucide-react";
 import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
@@ -62,6 +63,9 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
     halls: records.halls.map((h) => ({ id: h.id, name: h.name ?? t.word("hall"), location_id: h.location_id })), labels: ctx.labels, countryCode: phoneCodeOf(ctx),
     canEdit: can("users.manage"), canStatus: can("users.delete"), canLanding: can("users.landing_page"),
     canAllScope: allScope, isSuperAdmin: ctx.user.isSuperAdmin,
+    // v6.1 §5.2 behaviour limits on the person adding users (never on a Super Admin).
+    noAdminSetPassword: hasLimit(ctx.permissions, ctx.user.isSuperAdmin, "users.no_admin_set_password"),
+    noSkipForcedChange: hasLimit(ctx.permissions, ctx.user.isSuperAdmin, "users.no_skip_forced_change"),
   };
   const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.clock.timeZone }).format(new Date(iso)) : "Never");
   const total = Object.values(counts).reduce((a, b) => a + b, 0);

@@ -11,7 +11,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | Tenant isolation | Every tenant table has `entity_id`, row-level security, a read policy built on `(select private.current_entity_id())`, and an `(entity_id, …)` index. No table grants insert, update or delete to `anon` or `authenticated`. | `isolation.test.ts` (every public table, two organisations, each role) |
 | Writes only through checked functions | Every write is a `security definer` function with `set search_path = ''`. It calls `private.require_permission` (an active member whose role holds the key) or `require_product_admin` before any read or write. | `users-roles.test.ts`, the permission cases in each feature test |
 | Location scope | A function that takes a location, counter or record id checks that it belongs to the caller's organisation and assigned locations (`require_location`, `require_counters_at`, `record_location`). Otherwise it refuses with `location_forbidden` or `not_found`. | the "other organisation" cases in each feature test |
-| What anon can run | `anon` can execute only the 28 functions listed below as "anon + signed in". All but `qr_open` also need the server RPC secret. That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
+| What anon can run | `anon` can execute only the 23 functions listed below as "anon + signed in". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
 | Private helpers | Nothing in schema `private` can be run by `anon`. `authenticated` can run only the six policy helpers. | `exposure.test.ts` |
 | Job functions | Only `service_role` can run the provisioning job functions, and only after the route's job secret check. pg_cron jobs run inside the database. | `exposure.test.ts` |
 | Idempotency | Every write takes a client event id. A repeated call returns the first result and writes nothing again. | `receipt` cases in feature tests |
@@ -117,6 +117,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `job_provisioning_pending` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check; returns an admin-set bcrypt hash, cleared by `job_provisioning_done` | auth support, admin set password |
 | `link_confirm` | anon + signed in | server RPC secret; rate limited; idempotent (client event id); audited | booking links public |
 | `link_day` | anon + signed in | server RPC secret; rate limited | booking links public |
+| `link_meta` | anon + signed in | server RPC secret; rate limited; links expire; 10 wrong link codes per IP per 15 min (all five link functions) | booking links public, D-0196 |
 | `auth_two_factor_state` | anon + signed in | server RPC secret; a user's two-factor state, no secrets | two-factor sign-in, D-0197 |
 | `auth_totp_get` | anon + signed in | server RPC secret; returns the sealed (AES-GCM) authenticator secret only to the app's server; refuses a locked account | D-0198 |
 | `auth_totp_result` | anon + signed in | server RPC secret; a used time step is refused (no replay); a wrong code counts as a failed sign-in | D-0198 |
@@ -129,7 +130,6 @@ These controls apply to every row below. Each one is proved by a database test t
 | `set_role_two_factor` | signed in | roles.manage; the role's keys and scope grantable; the Super Admin role only by a Super Admin; audited with before and after | D-0197 |
 | `set_user_two_factor` | signed in | users.manage; user manageable by the caller; audited | D-0197 |
 | `reset_user_two_factor` | signed in | Super Admin only; removes authenticator, backup codes, trusted devices; audited; user notified | D-0200 |
-| `link_meta` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `link_request_code` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `link_verify_code` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `live_view` | signed in | permission `live.view`; location in scope | reports |
@@ -150,6 +150,10 @@ These controls apply to every row below. Each one is proved by a database test t
 | `delete_master` | signed in | the master's own manage permission; location in scope; refuses when any record names it; audited | mark inactive (D-0147) |
 | `reactivate_master` | signed in | the master's own manage permission; location in scope; audited | mark inactive (D-0147) |
 | `list_inactive_masters` | signed in | the master's own manage permission; location in scope | mark inactive (D-0147) |
+| `location_usage` | signed in | locations.delete and every {location} in scope | mark a {location} inactive (D-0195) |
+| `mark_location_inactive` | signed in | locations.delete and every {location} in scope; refuses the last active one, open visits, upcoming bookings; audited; idempotent | D-0195 |
+| `reactivate_location` | signed in | locations.delete and every {location} in scope; refuses a reused ID; audited; idempotent | D-0195 |
+| `list_inactive_locations` | signed in | locations.delete; empty unless every {location} is in scope | D-0195 |
 | `setup_status` | signed in | Super Admin only; read only | setup wizard (D-0148) |
 | `complete_setup` | signed in | Super Admin only; refuses while details are missing; audited | setup wizard (D-0148) |
 | `create_user_invite` | signed in | users.create or users.edit; manageable user; status invited; stores only the SHA-256; audited | invites and handover (D-0149) |
@@ -181,7 +185,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `platform_upsert_plan` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
 | `print_slip` | signed in | permission `orders.advance`; location in scope | touchpoints pipelines checkout |
 | `print_token` | signed in | permission `visits.view`, `has visits.reprint`; location in scope; audited | visits and tokens |
-| `qr_open` | anon + signed in | 8-character code; returns only an https destination; counts scans | visits and tokens |
+| `qr_open` | anon + signed in | server RPC secret; 8-character code that expires (30 days, old code kept to its end); 10 wrong codes per IP per 15 min; returns only an https destination; counts scans | visits and tokens, D-0196 |
 | `register_contact` | signed in | permission `contacts.view`, `has contacts.manage` | bookings screen and register |
 | `register_search` | signed in | permission `contacts.view`, `has contacts.phone_full` | bookings screen and register |
 | `rename_person` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event | bookings screen and register |

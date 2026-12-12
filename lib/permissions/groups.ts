@@ -58,7 +58,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
     id: "setup", title: "{Location} setup", icon: "building",
     summary: "How each {location} is built: {hall_plural}, {counter_plural}, {provider_plural}, {shift_plural} and {counter_type.display_plural}.",
     keys: [
-      "locations.view", "locations.manage", "settings.location_regional.manage",
+      "locations.view", "locations.manage", "locations.delete", "settings.location_regional.manage",
       "halls.view", "halls.manage", "halls.delete", "counters.view", "counters.manage", "counters.delete", "queues.manage",
       "providers.view", "providers.manage", "providers.delete", "shifts.view", "shifts.manage",
       "pipelines.view", "pipelines.manage", "pipelines.delete", "displays.view", "displays.manage", "displays.delete",
@@ -70,7 +70,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
   {
     id: "access", title: "{User_plural} and roles", icon: "users",
     summary: "Who signs in, what they may do and where they start.",
-    keys: ["users.view", "users.manage", "users.delete", "users.landing_page", "roles.view", "roles.manage", "roles.delete"],
+    keys: ["users.view", "users.manage", "users.delete", "users.landing_page", "users.no_admin_set_password", "users.no_skip_forced_change", "roles.view", "roles.manage", "roles.delete"],
   },
   {
     id: "settings", title: "Settings and words", icon: "sliders",
@@ -138,6 +138,7 @@ export const PERMISSION_HELP: Readonly<Record<string, string>> = {
   "contacts.manage": "Edit and merge {person} records.",
   "locations.view": "See each {location}'s details.",
   "locations.manage": "Add {location_plural} and change their name, address and logo.",
+  "locations.delete": "Mark a {location} inactive: it leaves every list and screen, its records stay. Needs every {location} in scope.",
   "settings.location_regional.manage": "Change a {location}'s time zone, day start, formats and country.",
   "halls.manage": "Add and change {hall_plural}.",
   "counters.manage": "Add and change {counter_plural}, and open any {counter}'s workspace.",
@@ -156,6 +157,8 @@ export const PERMISSION_HELP: Readonly<Record<string, string>> = {
   "users.manage": "Add {user_plural} and change their details, role, {location_plural} and {counter_plural}. They can only be given roles that hold no more than the person adding them.",
   "users.delete": "Suspend a {user} or mark them inactive. Their sessions end at once.",
   "users.landing_page": "Choose the page a {user} opens after signing in.",
+  "users.no_admin_set_password": "A limit: when ticked, this role can only send an invite link; it cannot type a {user}'s password.",
+  "users.no_skip_forced_change": "A limit: when ticked, \"Must change password at first sign-in\" stays on for every password this role sets.",
   "roles.view": "See roles and what each one allows.",
   "roles.manage": "Create and change roles. Nobody can give a role more than they hold themselves.",
   "roles.delete": "Mark roles inactive.",
@@ -179,7 +182,7 @@ export const PERMISSION_HELP: Readonly<Record<string, string>> = {
 /** Permissions the owner watches: they bend the normal flow, reveal personal data or control access. */
 export const SENSITIVE: ReadonlySet<string> = new Set([
   "bookings.no_mobile", "calls.out_of_order", "caps.override", "events.correct", "contacts.phone_full", "contacts.manage",
-  "messaging.manage", "users.manage", "users.delete", "roles.manage", "audit.export", "privacy.manage", "organisation.manage",
+  "messaging.manage", "users.manage", "users.delete", "roles.manage", "locations.delete", "audit.export", "privacy.manage", "organisation.manage",
   ...REPORT_ORDER.map((id) => reportKey(id, "export")),
 ]);
 
@@ -198,6 +201,8 @@ export const PERMISSION_NEEDS: Readonly<Record<string, readonly string[]>> = {
   "settings.location_regional.manage": ["locations.view"],
   "shifts.manage": ["shifts.view"],
   "users.landing_page": ["users.view"],
+  "users.no_admin_set_password": ["users.manage"],
+  "users.no_skip_forced_change": ["users.manage"],
   "queues.manage": ["counters.view"],
   // Every Settings screen: Create & edit and Delete need View (v6 §8.6).
   ...Object.fromEntries(SETTINGS_SCREENS.flatMap((sc) => sc.actions.filter((a) => a !== "view").map((a) => [screenKey(sc, a), [screenKey(sc, "view")]]))),

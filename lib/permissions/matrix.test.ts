@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PERMISSION_KEYS } from "./catalogue";
 import { PERMISSION_GROUPS } from "./groups";
-import { DAY_CARDS, SETTINGS_CARDS, SWITCH_GROUP, SWITCH_KEYS, rowKeys } from "./matrix";
+import { DAY_CARDS, MATRIX_COLUMNS, SETTINGS_CARDS, SWITCH_GROUP, SWITCH_KEYS, rowKeys } from "./matrix";
 import { SETTINGS_SCREENS } from "../settings/screens";
 import { REPORT_GROUPS, REPORT_ORDER, REPORT_PERMISSION_KEYS } from "./reports";
 import { REPORTS } from "../reports/catalogue";
@@ -21,6 +21,13 @@ describe("Role Master grid (D-0140, D-0161)", () => {
 
   it("gives every settings screen one row with its View key", () => {
     expect(SETTINGS_CARDS.flatMap((c) => c.rows.map((r) => r.view))).toEqual(SETTINGS_SCREENS.map((s) => `${s.prefix}.view`));
+  });
+
+  it("has a separate Export column holding every export key of the module grid (D-0181)", () => {
+    expect(MATRIX_COLUMNS.map((c) => c.label)).toEqual(["View", "Create & edit", "Delete", "Export"]);
+    const rows = [...DAY_CARDS, ...SETTINGS_CARDS].flatMap((c) => c.rows);
+    expect(rows.filter((r) => r.export).map((r) => r.export)).toEqual(["audit.export"]);
+    expect(rows.flatMap((r) => r.other ?? []).filter((k) => k.endsWith(".export"))).toEqual([]);
   });
 
   it("puts every report in exactly one report group, with a view and an export key", () => {
