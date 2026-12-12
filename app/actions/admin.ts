@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { kickJob } from "@/lib/jobs/auth";
 import { failWith } from "@/lib/server/fail";
@@ -430,6 +431,9 @@ export async function chooseLocationAction(f: FormData): Promise<void> {
   if (!r.ok) return;
   (await cookies()).set("qd_location", id.data, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
   revalidatePath("/", "layout");
+  // Central dashboard "Open" (D-0230): go on to a page of the chosen location. Same-site paths only.
+  const next = String(f.get("next") ?? "");
+  if (/^\/[a-z0-9_/-]*(\?[a-z0-9_=&-]*)?$/.test(next) && !next.startsWith("//")) redirect(next);
 }
 
 export async function markNotificationsReadAction(f: FormData): Promise<void> {

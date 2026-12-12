@@ -57,6 +57,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `booking_day` | signed in | permission `bookings.create`, `has bookings.view`; location in scope | register and booking |
 | `bookings_for_day` | signed in | permission `bookings.view`, `has contacts.view`; location in scope | bookings screen and register |
 | `bracket_inputs` | signed in | member; location in scope; read-only forecast inputs | register and booking |
+| `bracket_inputs_many` | signed in (security invoker) | runs as the caller and calls `bracket_inputs` for each shift id (at most 200), so the same checks apply | bookings screen |
 | `call_again` | signed in | `require_caller`: assigned to the counter and holds its call permission, as provider or operator per `counters.call_by`; idempotent (client event id) | calling |
 | `call_list` | signed in | permission `bookings.view`; location in scope | register and booking |
 | `call_next` | signed in | `require_caller` (as above); idempotent (client event id) | calling |
@@ -218,6 +219,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `shift_dates` | signed in | permission `bookings.create`, `has bookings.view`; location in scope | bookings screen and register |
 | `tap` | signed in | permission `touches.create`; idempotent (client event id); event | touchpoints pipelines checkout |
 | `today_summary` | signed in | permission `reports.view`; location in scope | reports |
+| `central_dashboard` | signed in | permission `reports.view`; `reports.compare_locations` when the caller sees more than one location; only `my_location_ids()` (first 50) | Central dashboard (D-0230) |
 | `token_view` | signed in | permission `visits.view`; location in scope | visits and tokens |
 | `touchpoint_view` | signed in | permission `contacts.view`; location in scope | touchpoints pipelines checkout |
 | `transfer` | signed in | permission `transfers.create`; location in scope; idempotent (client event id); audited; event | calling |
