@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { setUnsaved } from "@/lib/ui/unsaved";
 import {
   ArrowLeft, BookUser, Building2, Calendar, CalendarClock, ChartColumn, Check, ChevronDown, ChevronRight, DoorOpen, FileChartColumn, Globe,
   Languages, List, Lock, MapPin, Megaphone, MessageSquare, Route, ScrollText, ShieldAlert, ShieldCheck, SlidersHorizontal, ToggleRight,
@@ -181,6 +182,11 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
   const scopeChanged = !locked && scope !== role.scope;
   const textChanged = name !== role.name || description !== role.description;
   const dirty = added.length + removed.length > 0 || scopeChanged || textChanged;
+  const unsavedId = useId();
+  useEffect(() => {
+    setUnsaved(unsavedId, dirty && editable);
+    return () => setUnsaved(unsavedId, false);
+  }, [unsavedId, dirty, editable]);
   const sensitiveHeld = allKeys.filter((k) => on(k) && byKey.get(k)?.sensitive);
   const nameOk = name.trim().length >= 2;
 
