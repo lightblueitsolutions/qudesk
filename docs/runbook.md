@@ -46,3 +46,10 @@ A breach is any access to visitor or staff data by someone who should not have i
 4. **Fix and record.** Fix the cause with a test that would have caught it. Add a decision-log row. Keep the incident notes for 1 year.
 
 The owner's lawyer confirms these duties and the notice wording before the first paying tenant (see `docs/progress.md`).
+
+## Scheduled jobs (D-0163)
+
+- One every-minute job, `qudesk-minute` (`private.job_minute()`), runs day end, display health, the outbox kick and (every fifth minute) idle checkout, each only when work is due.
+- A task that fails is recorded in `private.job_failures` (job, error, time) and as a WARNING in the database log; the other tasks still run. Check it with `select * from private.job_failures order by failed_at desc limit 20;`.
+- The other jobs keep their own schedules: forecast snapshot (15 min), report facts and link codes (hourly), shifts, retention and usernames (nightly).
+- User provisioning runs when an action kicks it, plus a Vercel Cron every 15 minutes as a safety net.
