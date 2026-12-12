@@ -1,12 +1,12 @@
 import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { PROVIDER_FIELDS, testProviderAllowed, type ProviderKey } from "@/lib/messaging/adapter";
-import { MESSAGE_KINDS, type MessageKind } from "@/lib/messaging/templates";
+import { isNewKind, MESSAGE_KINDS, type MessageKind } from "@/lib/messaging/templates";
 import { listConnections } from "@/lib/server/messaging-queries";
 import { storedSettings } from "@/lib/server/queries";
 import { SETTINGS } from "@/lib/settings/registry";
 import { Badge } from "@/components/ui/panel";
-import { OptionalCard, SettingsCard, SettingsPage } from "./layout";
+import { OptionalCard, SectionTabs, SettingsCard, SettingsPage } from "./layout";
 import { ChannelsForm, ChecklistForm, ConnectionForm } from "./messaging-forms";
 import { SettingRow } from "./setting-row";
 
@@ -49,7 +49,7 @@ export function kindLabels(t: ReturnType<typeof createT>): Record<MessageKind, s
 
 const tone = (s: string) => (s === "active" ? "ok" : s === "failed" ? "bad" : "warn") as "ok" | "bad" | "warn";
 
-export async function MessagingSection({ ctx }: { ctx: ShellContext }) {
+export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?: string }) {
   const t = createT(ctx.labels);
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
   const manage = can("messaging.manage");
@@ -64,6 +64,7 @@ export async function MessagingSection({ ctx }: { ctx: ShellContext }) {
   const channels = channelsRaw && typeof channelsRaw === "object" && !Array.isArray(channelsRaw) ? (channelsRaw as Record<string, string>) : {};
   const kinds = kindLabels(t);
   const loc = ctx.currentLocation;
+  const byChannel = view === "channel";
 
   const setting = (key: string, level: "organisation" | "location", scope: string | null) => {
     const def = SETTINGS.find((s) => s.key === key)!;
@@ -123,7 +124,16 @@ export async function MessagingSection({ ctx }: { ctx: ShellContext }) {
 
       {manage ? (
         <SettingsCard title="Channels" description={t("Which channel each automatic message uses. A channel shows once it is connected.")} flush>
-          <ChannelsForm kinds={MESSAGE_KINDS.map((k) => ({ id: k, label: kinds[k] }))} value={channels} active={active} canEdit={manage} />
+          {/* v6.1 §11.5: the same choices seen by message or by channel. */}
+          <div className="px-4 pt-3">
+            <SectionTabs label="Channels view" active={byChannel ? "channel" : "message"} tabs={[
+              { id: "message", label: "By message", href: "/settings/messaging" },
+              { id: "channel", label: "By channel", href: "/settings/messaging?view=channel" },
+            ]} />
+          </div>
+          {byChannel ? <ChannelsByChannel kinds={kinds} value={channels} active={active} /> : (
+            <ChannelsForm kinds={MESSAGE_KINDS.map((k) => ({ id: k, label: kinds[k], isNew: isNewKind(k, new Date()) }))} value={channels} active={active} canEdit={manage} />
+          )}
         </SettingsCard>
       ) : null}
 
@@ -134,5 +144,32 @@ export async function MessagingSection({ ctx }: { ctx: ShellContext }) {
       </SettingsCard>
 
     </SettingsPage>
+  );
+}
+
+/** v6.1 §11.5, By channel: each channel and the messages that use it. Changes are made By message. */
+function ChannelsByChannel({ kinds, value, active }: {
+  kinds: Record<MessageKind, string>; value: Record<string, string>; active: { sms: boolean; whatsapp: boolean };
+}) {
+  const groups = [
+    { id: "sms", name: "SMS", state: active.sms ? "Connected" : "Not connected" },
+    { id: "whatsapp", name: "WhatsApp", state: active.whatsapp ? "Connected" : "Not connected" },
+    { id: "off", name: "wa.me tap only", state: "Always free" },
+  ];
+  return (
+    <div className="flex flex-col" data-testid="channels-by-channel">
+      {groups.map((g) => {
+        const list = MESSAGE_KINDS.filter((k) => (value[k] ?? "off") === g.id);
+        return (
+          <div key={g.id} className="grid grid-cols-[12rem_minmax(0,1fr)] gap-3 border-b border-line px-4 py-3 last:border-0">
+            <span className="flex flex-col">
+              <span className="text-table font-semibold">{g.name}</span>
+              <span className="text-caption text-ink-3">{g.state}</span>
+            </span>
+            <span className="text-table text-ink-2">{list.length ? list.map((k) => kinds[k]).join(", ") : "No messages"}</span>
+          </div>
+        );
+      })}
+    </div>
   );
 }

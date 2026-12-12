@@ -206,7 +206,7 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
 
         <section className="rounded-panel border border-line bg-surface">
           <h2 className="flex h-13 items-center border-b border-line px-4 text-h3 font-semibold">Served today at this {t("{counter}")}</h2>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Served today">
             <table className="w-full border-collapse text-table">
               <thead>
                 <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">

@@ -142,7 +142,7 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
           {live.qrOn ? <div className="qr flex items-center justify-center border border-dashed border-black text-[2.8mm]">QR</div> : null}
           {f.footer ? <div className="foot pre">{f.footer}</div> : null}
         </div>
-        <p className="max-w-[72mm] text-center text-caption text-ink-4">{t("Example {token}. Real {token_plural} show the real names and times.")}</p>
+        <p className="max-w-[72mm] text-center text-caption text-ink-3">{t("Example {token}. Real {token_plural} show the real names and times.")}</p>
       </aside>
     </form>
   );

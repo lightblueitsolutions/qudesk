@@ -36,7 +36,7 @@ export async function WordsSection({ ctx, scope, q }: { ctx: ShellContext; scope
           {ctx.currentLocation ? <Link href="?scope=location" role="tab" aria-selected={scope === "location"} className={`qd-btn qd-btn--sm ${scope === "location" ? "bg-surface text-ink shadow-xs" : "qd-btn--ghost text-ink-3"}`}>{t("This {location}")}</Link> : null}
         </div>
       </div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0}>
         <table className="w-full border-collapse text-table">
           <thead>
             <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">

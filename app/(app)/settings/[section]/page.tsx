@@ -72,7 +72,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   else if (section === "holidays") body = <HolidaysSection ctx={ctx} />;
   else if (section === "displays") body = <DisplaysSection ctx={ctx} checkedAt={new Date().getTime()} />;
   else if (section === "booking-links") body = <BookingLinksSection ctx={ctx} />;
-  else if (section === "messaging") body = <MessagingSection ctx={ctx} />;
+  else if (section === "messaging") body = <MessagingSection ctx={ctx} view={one(sp.view).slice(0, 20)} />;
   else if (section === "templates") body = <TemplatesSection ctx={ctx} tab={one(sp.tab)} />;
   else if (section === "tags") body = <TagsSection ctx={ctx} />;
   else if (section === "subscription") body = <SubscriptionSection ctx={ctx} />;

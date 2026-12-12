@@ -2,6 +2,8 @@
 
 import { PhoneInput } from "@/components/ui/phone-input";
 import { useActionState, useState } from "react";
+import type { Labels } from "@/lib/labels/format";
+import { ALLOWED_FIELDS, fillTemplate, SAMPLE_VALUES, smsLength, unknownFields, type MessageKind } from "@/lib/messaging/templates";
 import type { ActionState } from "@/app/actions/admin";
 import {
   deleteConnectionAction, saveChannelsAction, saveChecklistAction, saveConnectionAction, saveTemplateAction,
@@ -104,7 +106,7 @@ export function ChecklistForm({ channel, items, checked }: { channel: string; it
 
 /** #57: the channel for each automatic message; a channel shows only once connected. */
 export function ChannelsForm({ kinds, value, active, canEdit }: {
-  kinds: { id: string; label: string }[]; value: Record<string, string>; active: { sms: boolean; whatsapp: boolean }; canEdit: boolean;
+  kinds: { id: string; label: string; isNew?: boolean }[]; value: Record<string, string>; active: { sms: boolean; whatsapp: boolean }; canEdit: boolean;
 }) {
   const [state, save, saving] = useActionState(saveChannelsAction, {} as ActionState);
   const [cid, nextCid] = useCid();
@@ -113,7 +115,10 @@ export function ChannelsForm({ kinds, value, active, canEdit }: {
       <input type="hidden" name="cid" value={cid} />
       {kinds.map((k) => (
         <div key={k.id} className="grid grid-cols-[minmax(0,1fr)_12rem] items-center gap-3 border-b border-line px-4 py-2">
-          <span className="text-table">{k.label}</span>
+          <span className="flex items-center gap-2 text-table">
+            {k.label}
+            {k.isNew ? <span className="inline-flex h-5 items-center rounded-full bg-brand-subtle px-2 text-caption font-semibold text-brand-text">New</span> : null}
+          </span>
           <select name={k.id} defaultValue={value[k.id] ?? "off"} className="qd-select" disabled={!canEdit} aria-label={k.label}>
             <option value="off">Off (wa.me tap only)</option>
             {active.sms || value[k.id] === "sms" ? <option value="sms">SMS</option> : null}
@@ -129,24 +134,50 @@ export function ChannelsForm({ kinds, value, active, canEdit }: {
   );
 }
 
-/** One message text and its provider template ID, per language. */
-export function TemplateForm({ kind, language, body, provided, templateId, fields, canEdit }: {
-  kind: string; language: string; body: string; provided: string; templateId: string; fields: string; canEdit: boolean;
+/**
+ * One message text and its provider template ID, per language (v6.1 §11.4): the fields it may
+ * use, a live preview with made-up values, its SMS length and parts, and a reset to the provided text.
+ */
+export function TemplateForm({ kind, language, body, provided, providedRaw, labels, templateId, canEdit }: {
+  kind: MessageKind; language: string; body: string; provided: string; providedRaw: string; labels: Labels; templateId: string; canEdit: boolean;
 }) {
   const [state, save, saving] = useActionState(saveTemplateAction, {} as ActionState);
   const [cid, nextCid] = useCid();
+  const [text, setText] = useState(body);
+  const source = text.trim() ? text : providedRaw;
+  const unknown = unknownFields(kind, text);
+  const preview = fillTemplate(source, labels, SAMPLE_VALUES);
+  const size = smsLength(preview);
+  const id = `tpl-${kind}-${language}`;
   return (
     <form action={(f) => { save(f); nextCid(); }} className="flex flex-col gap-2">
       <input type="hidden" name="cid" value={cid} />
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="language" value={language} />
-      <textarea name="body" defaultValue={body} placeholder={provided} maxLength={1000} disabled={!canEdit} lang={language}
-        className="qd-input h-20 py-2 text-table" aria-label={`Text (${language})`} />
+      <textarea name="body" value={text} onChange={(e) => setText(e.target.value)} placeholder={provided} maxLength={1000} disabled={!canEdit} lang={language}
+        className="qd-input h-20 py-2 text-table" aria-label={`Text (${language})`} aria-describedby={`${id}-fields ${id}-size`}
+        aria-invalid={unknown.length ? true : undefined} />
+      <p id={`${id}-fields`} className="text-caption text-ink-3">
+        Fields: {ALLOWED_FIELDS[kind].map((f) => <code key={f} className="mr-1 rounded-sm bg-sunken px-1 font-mono">{`{{${f}}}`}</code>)}
+      </p>
+      {unknown.length ? (
+        <p role="alert" className="text-caption text-bad">{`Not a field of this message: ${unknown.map((f) => `{{${f}}}`).join(", ")}`}</p>
+      ) : null}
+      <div className="rounded-control border border-line bg-sunken px-3 py-2" data-testid="template-preview">
+        <p className="text-caption font-semibold text-ink-3">Preview, with made-up values</p>
+        <p className="whitespace-pre-wrap text-table text-ink" lang={language}>{preview}</p>
+        <p id={`${id}-size`} className="mt-1 text-caption text-ink-3" data-testid="template-size">
+          {`${size.chars} characters · ${size.segments} SMS${size.segments === 1 ? "" : " parts"}${size.unicode ? " (Unicode: 70 per SMS)" : ""}`}
+        </p>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <input name="provider_template_id" defaultValue={templateId} maxLength={120} disabled={!canEdit} placeholder="Template ID"
           className="qd-input w-56 font-mono" aria-label="Template ID" />
-        <span className="text-caption text-ink-3">Variables, first to last: {fields || "none"}</span>
-        {canEdit ? <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={saving}>Save</button> : null}
+        {canEdit ? <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={saving || unknown.length > 0}>Save</button> : null}
+        {canEdit && body ? (
+          <button type="submit" name="reset" value="1" className="qd-btn qd-btn--ghost qd-btn--sm" disabled={saving}
+            onClick={() => setText("")}>Reset to provided text</button>
+        ) : null}
         <Note state={state} okText="Saved." />
       </div>
     </form>

@@ -1,3 +1,4 @@
+import { getRegionalSettings } from "@/lib/server/regional";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -35,7 +36,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
   const canCompare = can("reports.compare_locations");
   if (f.scope === "all" && !canCompare) f.scope = "current";
   const runParams = toRunParams(f, ctx.locations, ctx.currentLocation.id);
-  const [res, providers] = await Promise.all([runReport(def.id, runParams), reportProviders()]);
+  const [res, providers, regional] = await Promise.all([runReport(def.id, runParams), reportProviders(), getRegionalSettings()]);
   const grouped = runParams.group_by_location === true;
   const query = toQuery(f);
 
@@ -45,7 +46,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
         <div key={r.id}>
           <Link href={`/reports/${r.id}?${query}`} aria-current={r.id === def.id ? "page" : undefined}
             className={`flex h-10 items-center gap-2 rounded-sm px-2 text-table ${r.id === def.id ? "bg-brand-subtle font-medium text-brand-text" : "text-ink-2 hover:bg-hover"}`}>
-            <span className="figures w-5 text-caption text-ink-4">{r.n}</span>
+            <span className="figures w-5 text-caption text-ink-3">{r.n}</span>
             <span className="truncate">{t(r.title)}</span>
           </Link>
           {r.n === 2 ? <hr className="my-1 border-line" /> : null}
@@ -66,12 +67,12 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
         <p className="border-b border-line px-4 py-2 text-caption text-ink-3">
           <span className="figures">{res.data.from}</span> to <span className="figures">{res.data.to}</span>
         </p>
-        {def.chart.kind !== "heatmap" ? <ReportTable t={t} cols={cols} rows={rows} empty="Nothing to report for these filters." /> : null}
+        {def.chart.kind !== "heatmap" ? <ReportTable t={t} locale={regional.numberLocale} cols={cols} rows={rows} empty="Nothing to report for these filters." /> : null}
         {extra}
         <div className="border-t border-line p-4">
           <ReportChart t={t} chart={def.chart} rows={rows} grouped={grouped} />
         </div>
-        {def.chart.kind === "heatmap" ? <ReportTable t={t} cols={cols} rows={rows} empty="Nothing to report for these filters." /> : null}
+        {def.chart.kind === "heatmap" ? <ReportTable t={t} locale={regional.numberLocale} cols={cols} rows={rows} empty="Nothing to report for these filters." /> : null}
         <p className="border-t border-line px-4 py-3 text-caption text-ink-3">{t(def.note)}</p>
       </div>
     );
