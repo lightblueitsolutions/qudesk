@@ -4,7 +4,7 @@
  * shown only to users holding its View key. Labels are fixed English (v6 §8.2).
  */
 import type { T } from "@/lib/labels/format";
-import { MOVED_SCREENS, SCREEN_GROUPS, SETTINGS_HEADS, SETTINGS_SCREENS, openKeys, type ScreenIcon, type SettingsHead } from "@/lib/settings/screens";
+import { MOVED_SCREENS, SCREEN_GROUPS, SETTINGS_HEADS, SETTINGS_SCREENS, openKeys, type GroupIcon, type ScreenIcon, type SettingsHead } from "@/lib/settings/screens";
 
 export interface SettingsSection {
   id: string;
@@ -18,7 +18,7 @@ export interface SettingsSection {
   permission: string[];
 }
 
-export interface SettingsMenuGroup { id: string; head: SettingsHead; name: string; icon: ScreenIcon }
+export interface SettingsMenuGroup { id: string; head: SettingsHead; name: string; icon: GroupIcon }
 
 /** Old section ids that moved; their links keep working. */
 export const MOVED_SECTIONS: Readonly<Record<string, string>> = MOVED_SCREENS;

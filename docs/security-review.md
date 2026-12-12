@@ -25,6 +25,18 @@ These controls apply to every row below. Each one is proved by a database test t
 
 | Route | Who may call it | Checks |
 | --- | --- | --- |
+| `ai_activity` | signed in | own rows only, or every user's with `ai_assistant.view`; refused through an AI token | AI Activity (v6.1 §22.7, D-0215) |
+| `ai_activity_exported` | signed in | permissions `audit.export` and `ai_assistant.view`; audited (row count only); refused through an AI token | AI Activity export (§22.7) |
+| `ai_assistant_settings` | signed in | permission `ai_assistant.view` | AI Assistant rule screen (§22.4) |
+| `ai_connection_open` | anon | server RPC secret; called by the connect page after sign-in and two-factor; checks organisation switch, plan, role, user switch; rate limited; connections and refusals audited | connect page (§22.2, D-0213) |
+| `ai_connections_list` | signed in | permission `ai_assistant.view` | AI Assistant rule screen (§22.4) |
+| `ai_disconnect` | signed in | own connection, or anyone's / all with `ai_assistant.manage`; ends consent and the app's Supabase sessions; audited; refused through an AI token | §22.4, §22.6 |
+| `ai_tool_begin` | signed in (AI token) | AI gate; rate limited per user (60/min) and per organisation (300/min) | /connect-ai endpoint (§22.3) |
+| `ai_tool_log` | signed in (AI token) | writes one AI Activity row for the caller's own connection; plain words built by QuDesk, scrubbed | /connect-ai endpoint (§22.7) |
+| `my_ai_state` | signed in | the caller's own AI access and connections | connect page, AI Assistant page |
+| `set_ai_assistant_access` | signed in | permission `ai_assistant.manage`; plan must include it; Off ends every connection; audited; refused through an AI token | §22.4 |
+| `set_my_ai_access` | signed in | the caller only; Off ends their connections; audited; refused through an AI token | §22.6 |
+| `set_role_ai_assistant` | signed in | permission `roles.manage`; Super Admin role only by a Super Admin; grantable check like role edits; No ends that role's connections; audited; refused through an AI token | Role Master (§22.5) |
 | `GET /api/version` | Anyone | Returns the build commit only. No session, no data. |
 | `POST /api/jobs/provision` | pg_cron or the app | `CRON_SECRET` bearer. Creates auth accounts for invited users with no password. |
 | `POST /api/jobs/outbox` | pg_cron or the app | `CRON_SECRET` bearer, or a database kick token checked by `job_kick_ok`. Sends due messages through the organisation's own connection. Uses the server RPC secret, never the service key. |
@@ -50,7 +62,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_otp_request` | anon + signed in | server RPC secret; rate limited | auth support |
 | `auth_otp_result` | anon + signed in | server RPC secret; audited | auth support |
 | `auth_resolve_identifier` | anon + signed in | server RPC secret; returns a username only to the server, never says whether a number exists | mobile-number sign-in (D-0154) |
-| `auth_session_check` | anon | server RPC secret; records the device on first sight only when Supabase holds the session; applies revocation and the organisation auto sign-out; forced sign-outs audited | sessions (v6.1 §5.5, D-0201) |
+| `auth_session_check` | anon | server RPC secret; records the device on first sight only when Supabase holds the session and two-factor does not apply to the user (D-0219); applies revocation and the organisation auto sign-out; forced sign-outs audited | sessions (v6.1 §5.5, D-0201) |
+| `auth_session_complete` | anon | server RPC secret; called by the app at the end of every sign-in; marks that Supabase session complete (only for its own user) so the database accepts it where two-factor applies | sessions (v6.1 §5.7, D-0219) |
 | `auth_signed_out` | signed in | audited; marks only the caller's own current session signed out | auth support, sessions (D-0201) |
 | `auth_trust_device` | anon + signed in | server RPC secret | auth support |
 | `auth_username_available` | anon + signed in | server RPC secret; rate limited | auth support |

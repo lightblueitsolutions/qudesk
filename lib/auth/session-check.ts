@@ -80,3 +80,19 @@ export async function askDatabase(
     return null;
   }
 }
+
+/**
+ * The `session_id` claim of an access token the server just received from Supabase (not
+ * verified here: only used to name the session the server itself created). Null when absent.
+ */
+export function sessionIdOf(accessToken: string | null | undefined): string | null {
+  const part = accessToken?.split(".")[1];
+  if (!part) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as { session_id?: unknown };
+    const id = typeof claims.session_id === "string" ? claims.session_id : "";
+    return /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}

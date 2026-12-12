@@ -12,6 +12,7 @@ import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./la
 import { PeopleTabs } from "./people-tabs";
 import { RoleEditor, type EditorGroup, type EditorReportGroup, type EditorRole } from "./role-editor";
 import { RoleTwoFactor } from "./role-two-factor";
+import { RoleAiAssistant } from "./role-ai-assistant";
 import { InactiveMasters } from "./inactive-masters";
 
 const ALL_KEYS = PERMISSIONS.map((p) => p.key);
@@ -72,6 +73,10 @@ export async function RolesSection({ ctx, view }: {
             value={{ mode: existing.two_factor, methods: existing.two_factor_methods, rememberDays: existing.two_factor_remember_days,
               selfOff: existing.two_factor_self_off, backupCodes: existing.two_factor_backup_codes }}
           />
+        ) : null}
+        {existing ? (
+          <RoleAiAssistant roleId={existing.id} on={existing.ai_assistant} usersWord={t("{user_plural}")} offText={t("Switched off for your {organisation}.")}
+            canEdit={existing.tier === 1 ? ctx.user.isSuperAdmin : can("roles.manage")} />
         ) : null}
       </SettingsPage>
     );

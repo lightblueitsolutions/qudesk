@@ -5,6 +5,10 @@
 export const ERROR_MESSAGES: Record<string, string> = {
   not_signed_in: "Your session has ended. Sign in again.",
   session_ended: "This device was signed out. Sign in again.",
+  ai_access_ended: "AI assistant access has ended for this connection. Connect again from the AI Assistant page.",
+  ai_rate_limited: "Too many AI assistant requests in a minute. Wait a moment and try again.",
+  ai_not_in_plan: "Your plan does not include AI assistant access.",
+  not_through_ai: "This can only be changed in QuDesk itself, not through an AI assistant.",
   no_sessions_ticked: "Tick at least one device first.",
   location_word_brand: "\"Brand\" cannot be the word for a {location}: QuDesk has no brand level above {location_plural}. Pick another word.",
   phone_taken: "That mobile number already signs in to another QuDesk account. Use a different number, or leave it empty.",

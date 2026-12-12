@@ -16,7 +16,7 @@ interface DbLocation {
 interface DbShell {
   kind: "tenant" | "product_admin" | "none";
   user: { id: string; full_name: string; username: string; employee_id: string | null; avatar_path: string | null;
-    theme: Theme | null; landing_page: string | null; status: string; force_password_reset: boolean; role_name?: string };
+    theme: Theme | null; landing_page: string | null; status: string; force_password_reset: boolean; role_name?: string; ai_assistant?: boolean };
   entity: { id: string; org_number: string; slug: string; name: string; setup_completed?: boolean; location_word: string; location_word_plural: string;
     theme_colour: string | null; logo_path: string | null; default_country: string; default_country_code: string };
   is_super_admin: boolean;
@@ -36,7 +36,7 @@ export type ShellResult =
 
 const toLocation = (l: DbLocation): ShellLocation => ({ id: l.id, code: l.code, name: l.name, shortName: l.short_name?.trim() || l.name, timeZone: l.time_zone, countryCode: l.country_code, country: l.country });
 
-function labelsFrom(db: Record<string, [string, string]> | null | undefined, locationWord?: [string, string]) {
+export function labelsFrom(db: Record<string, [string, string]> | null | undefined, locationWord?: [string, string]) {
   const layer: LabelOverrides = {};
   for (const [k, [singular, plural]] of Object.entries(db ?? {})) (layer as Record<string, unknown>)[k] = { singular, plural };
   // The organisation's location word (07 §3.1) is stored on the organisation itself.
@@ -80,6 +80,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
         roleName: s.user.role_name ?? "",
         avatarUrl: null,
         isSuperAdmin: s.is_super_admin,
+        aiAssistant: s.user.ai_assistant === true,
       },
       locations: s.locations.map(toLocation),
       currentLocation: current ? toLocation(current) : null,
@@ -111,7 +112,7 @@ function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
     landingPage: null,
     ctx: {
       organisation: { id: "00000000-0000-0000-0000-000000000000", orgNumber: "0000000000", name: "Preview", slug: "preview", country: "IN", countryCode: "+91", setupCompleted: true },
-      user: { id: "00000000-0000-0000-0000-0000000000aa", fullName: "Preview User", firstName: "Preview", employeeId: "E-001", roleName: "Super admin", avatarUrl: null, isSuperAdmin: true },
+      user: { id: "00000000-0000-0000-0000-0000000000aa", fullName: "Preview User", firstName: "Preview", employeeId: "E-001", roleName: "Super admin", avatarUrl: null, isSuperAdmin: true, aiAssistant: false },
       locations: [location],
       currentLocation: location,
       labels: GENERIC_LABELS,
