@@ -1,6 +1,7 @@
 "use client";
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { RealtimeChannel } from "@supabase/realtime-js";
+import { realtimeSocket } from "@/lib/realtime/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
@@ -228,18 +229,24 @@ export function TvScreen() {
   // The public "changed" ping on this TV's own channel: kinds only, then a re-read.
   const tvTopic = view.kind === "paired" ? view.feed.tv_topic : null;
   useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anon = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-    if (!url || !anon || !tvTopic) return;
+    if (!tvTopic) return;
     let pending: ReturnType<typeof setTimeout> | null = null;
-    const client: SupabaseClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-    const ch = client.channel(`tv:${tvTopic}`, { config: { private: false } })
-      .on("broadcast", { event: "*" }, () => {
-        if (pending) return;
-        pending = setTimeout(() => { pending = null; void refresh(); }, 150);
-      })
-      .subscribe();
-    return () => { if (pending) clearTimeout(pending); void client.removeChannel(ch); };
+    let ch: RealtimeChannel | null = null;
+    let stopped = false;
+    void realtimeSocket().then((client) => {
+      if (!client || stopped) return;
+      ch = client.channel(`tv:${tvTopic}`, { config: { private: false } })
+        .on("broadcast", { event: "*" }, () => {
+          if (pending) return;
+          pending = setTimeout(() => { pending = null; void refresh(); }, 150);
+        })
+        .subscribe();
+    });
+    return () => {
+      stopped = true;
+      if (pending) clearTimeout(pending);
+      void realtimeSocket().then((client) => { if (ch) void client?.removeChannel(ch); });
+    };
   }, [tvTopic, refresh]);
 
   // Preload the clips this TV will say most: phrases, letters, its counters, numbers 1 to 300.
