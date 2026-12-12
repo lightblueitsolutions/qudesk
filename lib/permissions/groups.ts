@@ -70,7 +70,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
   {
     id: "access", title: "{User_plural} and roles", icon: "users",
     summary: "Who signs in, what they may do and where they start.",
-    keys: ["users.view", "users.manage", "users.delete", "users.landing_page", "roles.view", "roles.manage", "roles.delete"],
+    keys: ["users.view", "users.manage", "users.delete", "users.landing_page", "users.no_admin_set_password", "users.no_skip_forced_change", "roles.view", "roles.manage", "roles.delete"],
   },
   {
     id: "settings", title: "Settings and words", icon: "sliders",
@@ -156,6 +156,8 @@ export const PERMISSION_HELP: Readonly<Record<string, string>> = {
   "users.manage": "Add {user_plural} and change their details, role, {location_plural} and {counter_plural}. They can only be given roles that hold no more than the person adding them.",
   "users.delete": "Suspend a {user} or mark them inactive. Their sessions end at once.",
   "users.landing_page": "Choose the page a {user} opens after signing in.",
+  "users.no_admin_set_password": "A limit: when ticked, this role can only send an invite link; it cannot type a {user}'s password.",
+  "users.no_skip_forced_change": "A limit: when ticked, \"Must change password at first sign-in\" stays on for every password this role sets.",
   "roles.view": "See roles and what each one allows.",
   "roles.manage": "Create and change roles. Nobody can give a role more than they hold themselves.",
   "roles.delete": "Mark roles inactive.",
@@ -198,6 +200,8 @@ export const PERMISSION_NEEDS: Readonly<Record<string, readonly string[]>> = {
   "settings.location_regional.manage": ["locations.view"],
   "shifts.manage": ["shifts.view"],
   "users.landing_page": ["users.view"],
+  "users.no_admin_set_password": ["users.manage"],
+  "users.no_skip_forced_change": ["users.manage"],
   "queues.manage": ["counters.view"],
   // Every Settings screen: Create & edit and Delete need View (v6 §8.6).
   ...Object.fromEntries(SETTINGS_SCREENS.flatMap((sc) => sc.actions.filter((a) => a !== "view").map((a) => [screenKey(sc, a), [screenKey(sc, "view")]]))),

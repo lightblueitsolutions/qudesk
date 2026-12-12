@@ -29,7 +29,7 @@ export function generatePassword(): string {
  * Password box with show and generate, a confirm box (v4.1 §5.2) and the "Must change password
  * at first sign-in" tick (D-0135, D-0149). `optional` leaves the box empty-able.
  */
-export function PasswordFields({ optional, error }: { optional?: boolean; error?: string }) {
+export function PasswordFields({ optional, error, lockForce = false }: { optional?: boolean; error?: string; lockForce?: boolean }) {
   const [value, setValue] = useState("");
   const [confirm, setConfirm] = useState("");
   const [shown, setShown] = useState(false);
@@ -67,11 +67,13 @@ export function PasswordFields({ optional, error }: { optional?: boolean; error?
         />
       </Field>
       <label className={`flex items-start gap-2 text-table ${optional && !value ? "text-ink-4" : ""}`}>
-        <input type="checkbox" name="force_reset" className="qd-check mt-0.5" checked={force || (optional && !value)} disabled={optional && !value} onChange={(e) => setForce(e.target.checked)} />
+        <input type="checkbox" name="force_reset" className="qd-check mt-0.5" checked={lockForce || force || (optional && !value)} disabled={lockForce || (optional && !value)} onChange={(e) => setForce(e.target.checked)} />
+        {/* A disabled box is not submitted: send the locked value (v6.1 §5.2). */}
+        {lockForce ? <input type="hidden" name="force_reset" value="on" /> : null}
         <span>
           Must change password at first sign-in
           <span className="qd-help block">
-            {force || (optional && !value) ? "They choose their own password the first time they sign in." : "They sign in straight away with this password. Share it with them privately."}
+            {lockForce ? "Your role keeps this on: they choose their own password the first time they sign in." : force || (optional && !value) ? "They choose their own password the first time they sign in." : "They sign in straight away with this password. Share it with them privately."}
           </span>
         </span>
       </label>
