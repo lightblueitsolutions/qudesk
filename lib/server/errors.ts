@@ -6,6 +6,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   not_signed_in: "Your session has ended. Sign in again.",
   session_ended: "This device was signed out. Sign in again.",
   no_sessions_ticked: "Tick at least one device first.",
+  location_word_brand: "\"Brand\" cannot be the word for a {location}: QuDesk has no brand level above {location_plural}. Pick another word.",
+  phone_taken: "That mobile number already signs in to another QuDesk account. Use a different number, or leave it empty.",
   forbidden: "Your role does not allow this.",
   location_forbidden: "You do not have access to that {location}.",
   scope_forbidden: "You do not have access to that record.",

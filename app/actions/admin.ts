@@ -1,5 +1,6 @@
 "use server";
 
+import { isRefusedLocationWord } from "@/lib/settings/location-words";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
@@ -356,6 +357,8 @@ export async function saveOrganisationAction(_: ActionState, f: FormData): Promi
   const p: Record<string, string> = pick(f, ["name", "location_word", "location_word_plural", "location_id_format", "location_id_width",
     "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour", "default_region", "default_currency"]);
   if (p.theme_colour && !/^#[0-9a-fA-F]{6}$/.test(p.theme_colour)) return failed("invalid_setting", "theme_colour");
+  // v6.1 §3.2: never "Brand" (the database refuses it too, D-0205).
+  if (isRefusedLocationWord(p.location_word ?? "") || isRefusedLocationWord(p.location_word_plural ?? "")) return failed("location_word_brand", "location_word");
   if (p.default_country && !isCountryCode(p.default_country)) return failed("invalid_country", "default_country");
   if (p.default_region && p.default_country && !regionOk(p.default_country, p.default_region)) return failed("invalid_region", "default_region");
   if (p.default_currency && !isCurrencyCode(p.default_currency)) return failed("invalid_setting", "default_currency");

@@ -4,6 +4,8 @@
  * the tenant's words at render time. The figures come from `public.report_run`.
  */
 
+import { formatCount } from "@/lib/format/number";
+
 export type ColumnKind = "text" | "int" | "min" | "pct" | "pts" | "drift" | "hours" | "hour" | "weekday" | "date";
 
 export interface Column {
@@ -319,13 +321,13 @@ export function rowsFor(def: ReportDef, data: ReportData): Row[] {
 }
 
 /** Formats one cell for the table and the CSV. Times are minutes with one decimal. */
-export function formatCell(kind: ColumnKind, v: unknown): string {
+export function formatCell(kind: ColumnKind, v: unknown, locale = "en-IN"): string {
   if (v === null || v === undefined || v === "") return "—";
   if (typeof v === "string" && kind !== "text" && kind !== "date" && kind !== "weekday" && kind !== "hour" && Number.isNaN(Number(v))) return v;
   const n = Number(v);
   switch (kind) {
     case "text": return String(v);
-    case "int": return Number.isFinite(n) ? String(Math.round(n)) : String(v);
+    case "int": return Number.isFinite(n) ? formatCount(n, locale) : String(v);
     case "min": return `${n.toFixed(1)} min`;
     case "pct": return `${n.toFixed(n % 1 === 0 ? 0 : 1)}%`;
     case "pts": return `${n > 0 ? "+" : ""}${n.toFixed(1)} pts`;

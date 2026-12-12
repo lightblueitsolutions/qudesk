@@ -115,12 +115,14 @@ describe("sign in with a mobile number (D-0154)", () => {
     expect((await lookup((await resolve("98123 00001")).r)).r.user_id).toBe(org.adminId);
   });
 
-  it("leaves usernames, emails and unknown or shared numbers unchanged", async () => {
+  it("leaves usernames, emails and unknown numbers unchanged", async () => {
     expect((await resolve(username)).r).toBe(username);
     expect((await resolve("9812399999")).r).toBe("9812399999");
+  });
+
+  it("never lets two accounts share a number, so a number always means one account (D-0205)", async () => {
     const other = await makeOrg("auth-phone");
-    await (await db()).query(`update public.users set phone = '+919812300001' where id = $1`, [other.adminId]);
-    expect((await resolve("9812300001")).r).toBe("9812300001");
-    await (await db()).query(`update public.users set phone = null where id = $1`, [other.adminId]);
+    expect(await errorOf((await db()).query(`update public.users set phone = '+919812300001' where id = $1`, [other.adminId]))).toBe("phone_taken");
+    expect((await resolve("9812300001")).r).toBe(username);
   });
 });

@@ -4,7 +4,7 @@ import { columnMedians, formatCell, type ChartDef, type Column, type Row } from 
 const NUMERIC = new Set(["int", "min", "pct", "pts", "drift", "hours"]);
 
 /** A report's main table (ux-spec 6.14): numbers right-aligned in mono, totals row in bold. */
-export function ReportTable({ t, cols, rows, empty }: { t: T; cols: Column[]; rows: Row[]; empty: string }) {
+export function ReportTable({ t, cols, rows, empty, locale }: { t: T; cols: Column[]; rows: Row[]; empty: string; locale?: string }) {
   const medians = columnMedians(cols, rows);
   return (
     <div className="max-h-[70vh] overflow-auto">
@@ -24,7 +24,7 @@ export function ReportTable({ t, cols, rows, empty }: { t: T; cols: Column[]; ro
             <tr key={ri} className={r.total ? "bg-sunken font-semibold" : "hover:bg-hover"}>
               {cols.map((c, i) => {
                 const v = r[c.key];
-                const text = c.kind === "text" && r.total && typeof v === "string" ? t(v) : formatCell(c.kind, v);
+                const text = c.kind === "text" && r.total && typeof v === "string" ? t(v) : formatCell(c.kind, v, locale);
                 const high = c.flagHigh && medians.has(c.key) && Number(v) > medians.get(c.key)!;
                 return (
                   <td key={c.key} title={text}
