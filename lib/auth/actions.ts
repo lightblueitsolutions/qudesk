@@ -12,6 +12,7 @@ import { seal, unseal } from "@/lib/auth/seal";
 import { groupKey, newTotpSecret, otpauthUri, verifyTotp } from "@/lib/auth/totp";
 import { qrSvg } from "@/lib/print/qr";
 import { serverRpcSecret, supabaseAnon, supabaseServer } from "@/lib/supabase/server";
+import { placeFromHeaders, sessionIdOf } from "@/lib/auth/session-check";
 
 /**
  * Sign-in (07 §3.2; decision-log D-0019, D-0020; two-factor v6.1 §5.7, D-0197..D-0200).
@@ -74,10 +75,21 @@ async function clientIp(): Promise<string> {
 
 const maskEmail = (e: string) => e.replace(/^(.)[^@]*(@.*)$/, "$1•••$2");
 
-/** Keeps the sign-in for the user's own history on their profile (v4.1 §10.3). Never fails the sign-in. */
-async function recordSignIn(userId: string, method: "password" | "code", ip: string) {
-  const ua = ((await headers()).get("user-agent") ?? "").slice(0, 300);
-  await supabaseAnon().rpc("auth_record_sign_in", { p_secret: serverRpcSecret(), p_user_id: userId, p_method: method, p_ip: ip, p_user_agent: ua }).then(() => null, () => null);
+/**
+ * Ends a sign-in: vouches for the new session (v6.1 §5.7 in the database, D-0219: a session of a
+ * user to whom two-factor applies is refused everywhere until this marks it complete), then
+ * keeps the sign-in for the user's own history on their profile (v4.1 §10.3).
+ */
+async function recordSignIn(userId: string, method: "password" | "code", ip: string, accessToken: string | null | undefined) {
+  const h = await headers();
+  const ua = (h.get("user-agent") ?? "").slice(0, 300);
+  const anon = supabaseAnon();
+  const session = sessionIdOf(accessToken);
+  if (session) {
+    await anon.rpc("auth_session_complete", { p_secret: serverRpcSecret(), p_session: session, p_user: userId,
+      p_user_agent: ua, p_ip: ip, p_place: placeFromHeaders(h) }).then(() => null, () => null);
+  }
+  await anon.rpc("auth_record_sign_in", { p_secret: serverRpcSecret(), p_user_id: userId, p_method: method, p_ip: ip, p_user_agent: ua }).then(() => null, () => null);
 }
 
 async function startSession() {
@@ -110,14 +122,14 @@ async function deviceTrusted(uid: string): Promise<boolean> {
   return data === true;
 }
 
-/** Sets the session kept from the first step, once the second step passed. */
-async function adoptTokens(sealed: string | undefined): Promise<boolean> {
+/** Sets the session kept from the first step, once the second step passed. Answers its access token. */
+async function adoptTokens(sealed: string | undefined): Promise<string | null> {
   const plain = sealed ? unseal(sealed, serverRpcSecret()) : null;
-  if (!plain) return false;
+  if (!plain) return null;
   const t = JSON.parse(plain) as { a: string; r: string };
   const supabase = await supabaseServer();
-  const { error } = await supabase.auth.setSession({ access_token: t.a, refresh_token: t.r });
-  return !error;
+  const { data, error } = await supabase.auth.setSession({ access_token: t.a, refresh_token: t.r });
+  return error ? null : (data.session?.access_token ?? t.a);
 }
 
 const sealTokens = (session: { access_token: string; refresh_token: string }) =>
@@ -201,10 +213,10 @@ export async function signInWithPassword(_: SignInState, form: FormData): Promis
   }
 
   const supabase = await supabaseServer();
-  const { error } = await supabase.auth.signInWithPassword({ email: lookup.email, password });
+  const { data: signed, error } = await supabase.auth.signInWithPassword({ email: lookup.email, password });
   await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: uid, p_success: !error, p_ip: ip });
   if (error) return { step: "password", error: WRONG };
-  await recordSignIn(uid, "password", ip);
+  await recordSignIn(uid, "password", ip, signed.session?.access_token);
   await startSession();
   redirect("/");
 }
@@ -271,7 +283,7 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
     await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: pending.uid, p_success: true, p_ip: ip });
     await trustDevice(pending.uid, pending.remember ?? 0);
   }
-  await recordSignIn(pending.uid, pending.purpose === "second_factor" ? "password" : "code", ip);
+  await recordSignIn(pending.uid, pending.purpose === "second_factor" ? "password" : "code", ip, auth.session?.access_token);
   await startSession();
   redirect("/");
 }
@@ -311,11 +323,12 @@ export async function verifyApp(_: SignInState, form: FormData): Promise<SignInS
     if (ok !== true) return { ...again, error: APP_WRONG };
   }
 
-  if (!(await adoptTokens(pending.tokens))) { jar.delete(PENDING_COOKIE); return { step: "password", error: APP_EXPIRED }; }
+  const adopted = await adoptTokens(pending.tokens);
+  if (!adopted) { jar.delete(PENDING_COOKIE); return { step: "password", error: APP_EXPIRED }; }
   jar.delete(PENDING_COOKIE);
   if (pending.first === "password") await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: pending.uid, p_success: true, p_ip: ip });
   await trustDevice(pending.uid, pending.remember ?? 0);
-  await recordSignIn(pending.uid, pending.first === "code" ? "code" : "password", ip);
+  await recordSignIn(pending.uid, pending.first === "code" ? "code" : "password", ip, adopted);
   await startSession();
   redirect("/");
 }

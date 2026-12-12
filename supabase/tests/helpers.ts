@@ -136,3 +136,16 @@ export async function useNoonZone(locationId: string): Promise<{ zone: string; b
   await c.query(`update public.locations set time_zone = $2, day_start_hour = 0 where id = $1`, [locationId, zone]);
   return { zone, before };
 }
+
+/** Runs fn with exactly these JWT claims (session_id, client_id, ...) as `authenticated`, then rolls back. */
+export async function asClaims<T>(claims: Record<string, unknown>, fn: (c: Client) => Promise<T>): Promise<T> {
+  const c = await db();
+  await c.query("begin");
+  try {
+    await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ role: "authenticated", ...claims })]);
+    await c.query("set local role authenticated");
+    return await fn(c);
+  } finally {
+    await c.query("rollback");
+  }
+}
