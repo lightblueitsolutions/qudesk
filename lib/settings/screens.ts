@@ -24,7 +24,12 @@ export type ScreenIcon =
   | "armchair" | "layout-grid" | "user-round" | "workflow" | "monitor" | "repeat" | "archive" | "list-ordered" | "bell-ring"
   | "log-out" | "calendar-check" | "scroll-text" | "bot";
 
-export interface ScreenGroup { id: string; head: SettingsHead; name: string; icon: ScreenIcon }
+/** The icons a group tile may use: the Settings menu ships only these to the browser. */
+export type GroupIcon = Extract<ScreenIcon,
+  | "building-2" | "calendar-clock" | "credit-card" | "landmark" | "languages" | "list" | "map-pin" | "megaphone"
+  | "message-square" | "shield-check" | "sliders-horizontal" | "user" | "users">;
+
+export interface ScreenGroup { id: string; head: SettingsHead; name: string; icon: GroupIcon }
 
 export interface SettingsScreen {
   /** The URL segment: /settings/<id>. */
