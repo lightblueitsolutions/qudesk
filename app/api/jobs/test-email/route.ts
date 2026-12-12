@@ -6,14 +6,17 @@ import { sendStaffEmail } from "@/lib/email/send";
 /**
  * TEMPORARY one-off check that the app's own Resend key works. Answers only on a preview
  * deployment, and only to a caller holding the token whose SHA-256 is in the preview env
- * TEST_EMAIL_TOKEN_SHA256. Removed before this branch merges.
+ * TEST_EMAIL_TOKEN_SHA256. GET with query parameters, because the only client that can
+ * reach a protected preview from the build session fetches GET; the token is single-use in
+ * practice (its env var is deleted after the test). Removed before this branch merges.
  */
 const Body = z.object({ token: z.string().length(64), to: z.email() });
 
-export async function POST(request: Request) {
+export async function GET(request: Request) {
   const expected = process.env.TEST_EMAIL_TOKEN_SHA256;
   if (process.env.VERCEL_ENV !== "preview" || !expected) return NextResponse.json({ error: "not_found" }, { status: 404 });
-  const parsed = Body.safeParse(await request.json().catch(() => null));
+  const q = new URL(request.url).searchParams;
+  const parsed = Body.safeParse({ token: q.get("token"), to: q.get("to") });
   if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
   const given = createHash("sha256").update(parsed.data.token).digest();
   const want = Buffer.from(expected, "hex");
