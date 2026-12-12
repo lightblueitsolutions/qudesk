@@ -26,7 +26,23 @@ create table if not exists auth.users (
 create table if not exists auth.sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,
-  created_at timestamptz default now()
+  created_at timestamptz default now(),
+  oauth_client_id uuid
+);
+-- Supabase's OAuth 2.1 server (§22): registered apps and each user's consent.
+create table if not exists auth.oauth_clients (
+  id uuid primary key default gen_random_uuid(),
+  client_name text,
+  created_at timestamptz default now(),
+  deleted_at timestamptz
+);
+create table if not exists auth.oauth_consents (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  client_id uuid not null,
+  scopes text default '',
+  granted_at timestamptz default now(),
+  revoked_at timestamptz
 );
 create or replace function auth.jwt() returns jsonb language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)

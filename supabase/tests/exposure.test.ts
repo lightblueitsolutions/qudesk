@@ -11,7 +11,7 @@ afterAll(closeDb);
 // Each of these checks the server secret first. Later phases add the display-device and
 // booking-link functions here, each with its own test.
 const ANON_ALLOWED = [
-  "auth_backup_code_use", "auth_device_trusted", "auth_invite_accept", "auth_invite_info", "auth_login_lookup", "auth_login_result", "auth_otp_can_try", "auth_otp_request",
+  "ai_connection_open", "auth_backup_code_use", "auth_device_trusted", "auth_invite_accept", "auth_invite_info", "auth_login_lookup", "auth_login_result", "auth_otp_can_try", "auth_otp_request",
   "auth_otp_result", "auth_record_sign_in", "auth_resolve_identifier", "auth_session_check", "auth_session_complete", "auth_totp_enrol", "auth_totp_get", "auth_totp_result", "auth_trust_device", "auth_two_factor_state",
   "auth_username_available",
   "display_feed", "display_heartbeat", "display_pair_start",

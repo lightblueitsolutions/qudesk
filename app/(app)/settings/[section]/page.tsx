@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AuditSection } from "@/components/settings/audit-section";
+import { AiAssistantSection } from "@/components/settings/ai-assistant-section";
+import { filtersFrom } from "@/lib/ai/data";
 import { LocationsSection } from "@/components/settings/locations-section";
 import { OrganisationSection } from "@/components/settings/organisation-section";
 import { RulesSection } from "@/components/settings/rules-section";
@@ -55,7 +57,8 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   const scope = one(sp.scope) === "organisation" || !ctx.currentLocation ? "organisation" : "location";
 
   let body: React.ReactNode;
-  if (headOf(screen) === "rule" && section !== "messaging") body = <RulesSection ctx={ctx} screen={screen} scope={scope} />;
+  if (section === "ai-assistant") body = <AiAssistantSection ctx={ctx} filters={filtersFrom(sp)} />;
+  else if (headOf(screen) === "rule" && section !== "messaging") body = <RulesSection ctx={ctx} screen={screen} scope={scope} />;
   else if (section === "organisation") body = <OrganisationSection ctx={ctx} />;
   else if (section === "locations") body = <LocationsSection ctx={ctx} id={one(sp.id).slice(0, 40)} tab={one(sp.tab).slice(0, 20)} q={one(sp.q).slice(0, 60)} />;
   else if (section === "users" && one(sp.view) === "sessions" && ctx.user.isSuperAdmin) body = <SessionsSection ctx={ctx} userId={uuid(one(sp.user))} />;

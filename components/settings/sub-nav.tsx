@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
-  Archive, Armchair, BellRing, Building2, CalendarCheck, CalendarClock, CalendarX, ChevronDown, CreditCard, FileText, Landmark, Languages,
+  Archive, Armchair, BellRing, Bot, Building2, CalendarCheck, CalendarClock, CalendarX, ChevronDown, CreditCard, FileText, Landmark, Languages,
   LayoutGrid, Link as LinkIcon, List, ListOrdered, LogOut, MapPin, Megaphone, MessageSquare, Monitor, Repeat, ScrollText, Search, ShieldCheck,
   SlidersHorizontal, Tag, Type, User, UserRound, Users, Workflow, type LucideIcon,
 } from "lucide-react";
@@ -16,7 +16,7 @@ const ICONS: Record<ScreenIcon, LucideIcon> = {
   "sliders-horizontal": SlidersHorizontal, "message-square": MessageSquare, "shield-check": ShieldCheck, landmark: Landmark,
   "credit-card": CreditCard, "map-pin": MapPin, user: User, type: Type, "file-text": FileText, link: LinkIcon, "calendar-x": CalendarX,
   tag: Tag, armchair: Armchair, "layout-grid": LayoutGrid, "user-round": UserRound, workflow: Workflow, monitor: Monitor, repeat: Repeat,
-  archive: Archive, "list-ordered": ListOrdered, "bell-ring": BellRing, "log-out": LogOut, "calendar-check": CalendarCheck, "scroll-text": ScrollText,
+  archive: Archive, "list-ordered": ListOrdered, "bell-ring": BellRing, "log-out": LogOut, "calendar-check": CalendarCheck, "scroll-text": ScrollText, bot: Bot,
 };
 
 /**

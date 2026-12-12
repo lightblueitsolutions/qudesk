@@ -22,7 +22,7 @@ export type ScreenIcon =
   | "building-2" | "users" | "languages" | "list" | "megaphone" | "calendar-clock" | "sliders-horizontal" | "message-square"
   | "shield-check" | "landmark" | "credit-card" | "map-pin" | "user" | "type" | "file-text" | "link" | "calendar-x" | "tag"
   | "armchair" | "layout-grid" | "user-round" | "workflow" | "monitor" | "repeat" | "archive" | "list-ordered" | "bell-ring"
-  | "log-out" | "calendar-check" | "scroll-text";
+  | "log-out" | "calendar-check" | "scroll-text" | "bot";
 
 export interface ScreenGroup { id: string; head: SettingsHead; name: string; icon: ScreenIcon }
 
@@ -103,6 +103,8 @@ export const SETTINGS_SCREENS: readonly SettingsScreen[] = [
   // Rule Settings.
   { id: "general-rules", name: "General Rules", group: "general-rules", icon: "sliders-horizontal", prefix: "general_rules", actions: VE, extras: [], organisationLevel: false,
     description: "The clock, country, languages, notification channels and two-factor sign-in." },
+  { id: "ai-assistant", name: "AI Assistant", group: "general-rules", icon: "bot", prefix: "ai_assistant", actions: VE, extras: [], organisationLevel: true,
+    description: "Let {user_plural} connect an AI assistant to their own account, see every connection and its AI Activity." },
   { id: "data-retention", name: "Data Retention", group: "general-rules", icon: "archive", prefix: "retention", actions: VE, extras: [], organisationLevel: true,
     description: "How long {person} names and mobile numbers are kept." },
   { id: "queue-rules", name: "Queue Rules", group: "queue-rules", icon: "list-ordered", prefix: "queue_rules", actions: VE, extras: [], organisationLevel: false,
