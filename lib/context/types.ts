@@ -17,6 +17,8 @@ export interface ShellLocation {
   timeZone: string;
   /** The location's phone country code: its own override, else the organisation's (v4.1 §12.4). */
   countryCode: string;
+  /** The location's country (ISO 3166-1), its own else the organisation's. */
+  country?: string;
 }
 
 /** The country code every phone field starts from: the current location's, else the organisation's (v4.1 §12.4). */
