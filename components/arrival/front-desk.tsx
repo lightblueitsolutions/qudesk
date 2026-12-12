@@ -64,7 +64,7 @@ export function FrontDesk(p: Props) {
   const t = useMemo(() => createT(p.labels), [p.labels]);
   const router = useRouter();
   // Live updates (06 §3): a call, move or change anywhere at the location re-reads the desk at once; the safety re-read stays as the backup.
-  useLive([`location:${p.locationId}:frontdesk`, ...p.view.halls.map((h) => `hall:${h.id}`)]);
+  useLive([`location:${p.locationId}:frontdesk`, ...p.view.halls.map((h) => `hall:${h.id}`)]); // words-ok: Realtime topic key, never shown
   const time = (iso: string) => formatTimeOf(iso, p.timeZone, p.timeFormat);
   const [tab, setTab] = useState<Tab>("booked");
   const [q, setQ] = useState("");

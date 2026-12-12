@@ -11,6 +11,7 @@ create table if not exists private.job_failures (
   failed_at timestamptz not null default now()
 );
 create index if not exists job_failures_failed_at_idx on private.job_failures (failed_at desc);
+alter table private.job_failures enable row level security;
 revoke all on private.job_failures from public, anon, authenticated;
 
 -- The early-exit checks read these partial indexes.
