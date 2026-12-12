@@ -5,7 +5,7 @@ import { MenuLink } from "@/components/shell/menu-link";
 import { useSelectedLayoutSegments } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { signOutAction } from "@/app/actions/auth";
-import type { NavEntry } from "@/lib/nav/menu";
+import type { NavEntry, NavLink } from "@/lib/nav/menu";
 import type { WorkspaceItem } from "@/lib/nav/workspaces";
 import { NavIcon } from "./nav-icon";
 import { WorkspacesGroup } from "./workspaces-group";
@@ -16,6 +16,8 @@ export interface SidebarProps {
   homeHref: string;
   subtitle: string;
   settings?: { href: string; label: string; icon: "settings" | "user"; segment: string };
+  /** Fixed item just above Settings (Central dashboard, D-0230). */
+  pinned?: NavLink | null;
   profile: { firstName: string; secondLine: string; secondLineIsId: boolean; avatarUrl: string | null; initials: string };
   initialCollapsed: boolean;
 }
@@ -31,7 +33,7 @@ function isTextField(el: Element | null) {
  * on its own. The collapsed state lives in a cookie so the server renders the right width.
  * The active item comes from the route segment during server rendering, so there is no flash.
  */
-export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings, profile, initialCollapsed }: SidebarProps) {
+export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings, pinned, profile, initialCollapsed }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const segments = useSelectedLayoutSegments();
   const active = segments.find((s) => !s.startsWith("(")) ?? "";
@@ -131,6 +133,18 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
 
       {/* Footer: never scrolls */}
       <div className="shrink-0 border-t border-line p-2">
+        {pinned ? (
+          <MenuLink
+            href={pinned.href}
+            title={collapsed ? pinned.label : undefined}
+            aria-current={active === pinned.segment ? "page" : undefined}
+            className={`${itemBase} ${itemShape} mb-0.5 ${stateClass(active === pinned.segment)}`}
+            data-testid="central-link"
+          >
+            <NavIcon name={pinned.icon} />
+            {!collapsed ? <span className="truncate">{pinned.label}</span> : null}
+          </MenuLink>
+        ) : null}
         {settings ? (
           <MenuLink
             href={settings.href}
