@@ -175,7 +175,6 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
             </button>
           </form>
         </div>
-        {!collapsed ? <p className="pt-1.5 text-center text-caption text-ink-4">Powered by QuDesk</p> : null}
       </div>
     </nav>
   );
