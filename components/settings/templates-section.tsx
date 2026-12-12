@@ -7,6 +7,8 @@ import { Badge, Table, Td } from "@/components/ui/panel";
 import { SectionTabs, SettingsCard, SettingsPage } from "./layout";
 import { kindLabels } from "./messaging-section";
 import { TemplateForm } from "./messaging-forms";
+import { setTemplateApprovalAction } from "@/app/actions/messaging";
+import type { TemplateRow } from "@/lib/server/messaging-queries";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—");
 
@@ -59,6 +61,7 @@ async function MessageTexts({ ctx, kinds, canEdit }: { ctx: ShellContext; kinds:
                 <span className="text-caption font-semibold text-ink-3">{lang === "en" ? "English" : "മലയാളം"}</span>
                 <TemplateForm kind={k} language={lang} body={body} provided={provided} providedRaw={PROVIDED_MESSAGES[k][lang]}
                   labels={ctx.labels} templateId={row?.provider_template_id ?? ""} canEdit={canEdit} />
+                {row ? <ApprovalLine row={row} canEdit={canEdit} /> : null}
               </div>
             );
           })}
@@ -77,6 +80,37 @@ function TemplateStatus({ ids }: { ids: string[] }) {
   if (set === ids.length) return <Badge tone="ok">Template IDs set</Badge>;
   if (set > 0) return <Badge tone="warn">{`Template ID set for ${set} of ${ids.length}`}</Badge>;
   return <Badge tone="neutral">No template ID yet</Badge>;
+}
+
+/**
+ * Provider approval of the current text (v6.1 §11.4, D-0209). While a new text waits, or after the
+ * provider turns it down, automatic messages keep going out with the last approved text and ID.
+ */
+function ApprovalLine({ row, canEdit }: { row: TemplateRow; canEdit: boolean }) {
+  if (!row.provider_template_id && !row.approved_provider_template_id) return null;
+  const last = row.approved_provider_template_id
+    ? `Sending the last approved text (ID ${row.approved_provider_template_id}).`
+    : "Nothing is sent by SMS or WhatsApp until a text is approved.";
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-caption text-ink-3" data-testid={`approval-${row.kind}-${row.language}`}>
+      {row.approval_status === "approved" ? <Badge tone="ok">Approved for SMS and WhatsApp</Badge>
+        : row.approval_status === "pending" ? <Badge tone="warn">Waiting for approval</Badge>
+        : <Badge tone="bad">Turned down</Badge>}
+      {row.approval_status !== "approved" ? <span>{last}</span> : null}
+      {canEdit && row.approval_status === "pending" ? (
+        <span className="flex gap-1">
+          {(["approved", "rejected"] as const).map((st) => (
+            <form key={st} action={setTemplateApprovalAction}>
+              <input type="hidden" name="kind" value={row.kind} />
+              <input type="hidden" name="language" value={row.language} />
+              <input type="hidden" name="status" value={st} />
+              <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm">{st === "approved" ? "Mark approved" : "Mark turned down"}</button>
+            </form>
+          ))}
+        </span>
+      ) : null}
+    </div>
+  );
 }
 
 async function DeliveryLog({ kinds }: { kinds: Record<MessageKind, string> }) {

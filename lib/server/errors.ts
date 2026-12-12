@@ -9,6 +9,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   location_word_brand: "\"Brand\" cannot be the word for a {location}: QuDesk has no brand level above {location_plural}. Pick another word.",
   phone_taken: "That mobile number already signs in to another QuDesk account. Use a different number, or leave it empty.",
   template_unknown_field: "This text uses a field this message does not have. Use only the fields listed under the box.",
+  template_not_pending: "This text is not waiting for approval. Save a change first.",
   forbidden: "Your role does not allow this.",
   location_forbidden: "You do not have access to that {location}.",
   scope_forbidden: "You do not have access to that record.",

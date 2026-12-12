@@ -139,3 +139,15 @@ export async function saveTemplateAction(_: ActionState, f: FormData): Promise<A
   });
   return r.ok ? done() : failWith(r.code);
 }
+
+/** Records the provider's answer for a text waiting for approval (v6.1 §11.4, D-0209). */
+export async function setTemplateApprovalAction(f: FormData): Promise<void> {
+  const kind = z.enum(MESSAGE_KINDS as [string, ...string[]]).safeParse(str(f, "kind"));
+  const language = z.enum(["en", "ml"]).safeParse(str(f, "language"));
+  const status = z.enum(["approved", "rejected"]).safeParse(str(f, "status"));
+  if (!kind.success || !language.success || !status.success) return;
+  await rpc("set_message_template_approval", {
+    p_client_event_id: cidOf(f), p_location_id: null, p_kind: kind.data, p_language: language.data, p_status: status.data,
+  });
+  revalidatePath("/settings", "layout");
+}
