@@ -25,16 +25,18 @@ describe("sign-in", () => {
     const email = r1.r.email as string;
     const r2 = await lookup(email.toUpperCase());
     expect(r2.r.user_id).toBe(org.adminId);
-    expect(r1.r.mfa_required).toBe(false); // two-factor sign-in is off by default (D-0174)
+    expect(r1.r.mfa_required).toBe(false); // two-factor is off for every role by default (D-0197)
   });
 
-  it("asks for the emailed code after the password only when the tenant turns two-factor sign-in on", async () => {
-    await (await db()).query(
-      `insert into public.settings (entity_id, level, scope_id, key, value) values ($1, 'organisation', null, 'security.two_factor_sign_in', 'true'::jsonb)`,
-      [org.entityId]);
-    expect((await lookup(username)).r.mfa_required).toBe(true);
-    await (await db()).query(`delete from public.settings where entity_id = $1 and key = 'security.two_factor_sign_in'`, [org.entityId]);
-    expect((await lookup(username)).r.mfa_required).toBe(false);
+  it("reports two-factor from the role: off by default, on when the role makes it mandatory (D-0197)", async () => {
+    const c = await db();
+    const role = (await c.query(`select role_id from public.users where id = $1`, [org.adminId])).rows[0].role_id;
+    expect((await lookup(username)).r.two_factor).toMatchObject({ mode: "off", applies: false });
+    await c.query(`update public.roles set two_factor = 'mandatory' where id = $1`, [role]);
+    const on = (await lookup(username)).r;
+    expect(on.mfa_required).toBe(true);
+    expect(on.two_factor).toMatchObject({ mode: "mandatory", applies: true, methods: ["email", "app"], remember_days: 0, has_app: false });
+    await c.query(`update public.roles set two_factor = 'off' where id = $1`, [role]);
   });
 
   it("gives an unknown identifier the same shape of refusal", async () => {
@@ -82,7 +84,9 @@ describe("sign-in", () => {
     const device = "d".repeat(43);
     const trusted = () => anon<{ r: boolean }>(`select public.auth_device_trusted($1, $2, $3) as r`, [SERVER_SECRET, org.adminId, device]);
     expect((await trusted()).r).toBe(false);
-    await anon(`select public.auth_trust_device($1, $2, $3)`, [SERVER_SECRET, org.adminId, device]);
+    await anon(`select public.auth_trust_device($1, $2, $3, 0)`, [SERVER_SECRET, org.adminId, device]);
+    expect((await trusted()).r).toBe(false); // 0 days: never remembered
+    await anon(`select public.auth_trust_device($1, $2, $3, 7)`, [SERVER_SECRET, org.adminId, device]);
     expect((await trusted()).r).toBe(true);
     const stored = await (await db()).query(`select device_hash from private.trusted_devices where user_id = $1`, [org.adminId]);
     expect(stored.rows[0].device_hash).not.toContain(device);

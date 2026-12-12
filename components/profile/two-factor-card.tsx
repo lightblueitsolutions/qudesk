@@ -1,0 +1,103 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import type { ActionState } from "@/app/actions/admin";
+import { confirmAuthenticatorAction, newBackupCodesAction, setMyTwoFactorAction, startAuthenticatorAction, type AuthenticatorStart } from "@/app/actions/two-factor";
+import { CodeInput } from "@/components/auth/code-input";
+import { FormStatus } from "@/components/ui/form-status";
+
+export interface MyTwoFactor {
+  mode: "off" | "optional" | "mandatory"; applies: boolean; user_on: boolean; locked: boolean; methods: ("email" | "app")[];
+  remember_days: number; may_turn_off: boolean; may_turn_on: boolean; has_app: boolean; backup_codes: boolean; backup_codes_left: number;
+}
+
+/** Two-factor sign-in in My profile (v6.1 §5.7, D-0197..D-0200). */
+export function TwoFactorCard({ s }: { s: MyTwoFactor }) {
+  const [cid] = useState(() => crypto.randomUUID());
+  const [setup, setSetup] = useState<AuthenticatorStart | null>(null);
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [codesError, setCodesError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [toggle, toggleAction, togglePending] = useActionState(setMyTwoFactorAction, {} as ActionState);
+  const [confirm, confirmAction, confirmPending] = useActionState(async (prev: ActionState, f: FormData) => {
+    const r = await confirmAuthenticatorAction(prev, f);
+    if (r.ok) setSetup(null);
+    return r;
+  }, {} as ActionState);
+
+  const status = s.mode === "off" ? "Not used for your role."
+    : s.applies ? (s.mode === "mandatory" ? "On. Your role requires it." : s.locked ? "On. Your administrator turned it on for you." : "On.")
+    : "Off.";
+  const methods = s.methods.map((m) => (m === "email" ? "an emailed code" : "the authenticator app")).join(" or ");
+  const appAllowed = s.methods.includes("app") && s.mode !== "off";
+
+  return (
+    <div className="flex flex-col gap-4 text-table" data-testid="two-factor">
+      <div>
+        <p><span className="font-semibold">{status}</span>{s.mode !== "off" ? <> After your password you enter {methods}.</> : null}</p>
+        {s.applies && s.remember_days > 0 ? <p className="text-caption text-ink-3">This computer is remembered for {s.remember_days} day{s.remember_days === 1 ? "" : "s"} after you confirm.</p> : null}
+      </div>
+
+      {(s.may_turn_on && !s.user_on) || (s.may_turn_off && s.user_on) ? (
+        <form action={toggleAction} className="flex flex-wrap items-center gap-3">
+          <input type="hidden" name="cid" value={cid} />
+          <input type="hidden" name="on" value={s.user_on ? "false" : "true"} />
+          <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={togglePending}>
+            {s.user_on ? "Turn two-factor off" : "Turn two-factor on"}
+          </button>
+          <FormStatus state={toggle} />
+        </form>
+      ) : null}
+
+      {appAllowed ? (
+        <div className="flex flex-col gap-2 border-t border-line pt-3">
+          <p className="font-semibold">Authenticator app</p>
+          <p className="text-ink-2">{s.has_app ? "Set up. Setting it up again replaces the old one." : "Not set up. Use any authenticator app, for example on your phone."}</p>
+          {setup ? (
+            <form action={confirmAction} className="flex max-w-sm flex-col gap-3">
+              <input type="hidden" name="cid" value={cid} />
+              <input type="hidden" name="sealed" value={setup.sealed} />
+              <div className="w-fit rounded-control border border-line bg-white p-2" role="img" aria-label="QR code for the authenticator app" dangerouslySetInnerHTML={{ __html: setup.qr }} />
+              <p className="text-caption text-ink-3">Or type this key: <span className="select-all font-mono text-ink-2">{setup.key}</span></p>
+              <span className="text-caption text-ink-3">Then enter the 6-digit code the app shows</span>
+              <CodeInput name="code" autoFocus />
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="submit" className="qd-btn qd-btn--primary qd-btn--sm" disabled={confirmPending}>Confirm</button>
+                <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => setSetup(null)}>Cancel</button>
+                <FormStatus state={confirm} savedText="Authenticator set up." />
+              </div>
+            </form>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm w-fit" disabled={busy}
+                onClick={async () => { setBusy(true); setSetup(await startAuthenticatorAction()); setBusy(false); }}>
+                {s.has_app ? "Set up again" : "Set up authenticator app"}
+              </button>
+              <FormStatus state={confirm} savedText="Authenticator set up." />
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {s.backup_codes ? (
+        <div className="flex flex-col gap-2 border-t border-line pt-3">
+          <p className="font-semibold">Backup codes</p>
+          <p className="text-ink-2">For when you cannot use your phone. Each works once. {s.backup_codes_left} left. A new set cancels the old one.</p>
+          {codes ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-caption text-warn">Save these now. They are not shown again.</p>
+              <ul className="grid w-fit grid-cols-2 gap-x-6 gap-y-1 font-mono" data-testid="backup-codes">{codes.map((c) => <li key={c} className="select-all">{c}</li>)}</ul>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm w-fit" disabled={busy}
+              onClick={async () => { setBusy(true); const r = await newBackupCodesAction(); setCodes(r.codes ?? null); setCodesError(r.error); setBusy(false); }}>
+              Make new backup codes
+            </button>
+            {codesError ? <p className="text-small text-bad" role="alert">{codesError}</p> : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

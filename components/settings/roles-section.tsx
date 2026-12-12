@@ -11,6 +11,7 @@ import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { PeopleTabs } from "./people-tabs";
 import { RoleEditor, type EditorGroup, type EditorReportGroup, type EditorRole } from "./role-editor";
+import { RoleTwoFactor } from "./role-two-factor";
 import { InactiveMasters } from "./inactive-masters";
 
 const ALL_KEYS = PERMISSIONS.map((p) => p.key);
@@ -64,6 +65,14 @@ export async function RolesSection({ ctx, view }: {
           canEdit={can("roles.manage")} canDelete={can("roles.delete")} askDelete={!!existing && !!view.remove} canAllScope={allScope}
           people={existing ? people.get(existing.id) ?? [] : []} basedOn={basedOn}
         />
+        {existing ? (
+          <RoleTwoFactor
+            roleId={existing.id} superAdminRole={existing.tier === 1} usersWord={t("{user_plural}")}
+            canEdit={existing.tier === 1 ? ctx.user.isSuperAdmin : can("roles.manage")}
+            value={{ mode: existing.two_factor, methods: existing.two_factor_methods, rememberDays: existing.two_factor_remember_days,
+              selfOff: existing.two_factor_self_off, backupCodes: existing.two_factor_backup_codes }}
+          />
+        ) : null}
       </SettingsPage>
     );
   }

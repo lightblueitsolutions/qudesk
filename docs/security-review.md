@@ -118,6 +118,18 @@ These controls apply to every row below. Each one is proved by a database test t
 | `link_confirm` | anon + signed in | server RPC secret; rate limited; idempotent (client event id); audited | booking links public |
 | `link_day` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `link_meta` | anon + signed in | server RPC secret; rate limited; links expire; 10 wrong link codes per IP per 15 min (all five link functions) | booking links public, D-0196 |
+| `auth_two_factor_state` | anon + signed in | server RPC secret; a user's two-factor state, no secrets | two-factor sign-in, D-0197 |
+| `auth_totp_get` | anon + signed in | server RPC secret; returns the sealed (AES-GCM) authenticator secret only to the app's server; refuses a locked account | D-0198 |
+| `auth_totp_result` | anon + signed in | server RPC secret; a used time step is refused (no replay); a wrong code counts as a failed sign-in | D-0198 |
+| `auth_totp_enrol` | anon + signed in | server RPC secret; only when no authenticator is set up yet, after the password and one right code; audited | D-0198 |
+| `auth_backup_code_use` | anon + signed in | server RPC secret; Super Admin roles with backup codes on; hash only; each code once; wrong counts as a failed sign-in; audited | D-0199 |
+| `my_two_factor` | signed in | own state only | D-0197 |
+| `set_my_two_factor` | signed in | own; role Optional; off only when the role lets users and they are not locked in; audited | D-0197 |
+| `save_my_authenticator` | signed in | own; role allows the app; the app's server checked one code first; ends trusted devices; audited | D-0198 |
+| `new_my_backup_codes` | signed in | own; Super Admin role with backup codes on; 10 hashes; cancels the old set; audited | D-0199 |
+| `set_role_two_factor` | signed in | roles.manage; the role's keys and scope grantable; the Super Admin role only by a Super Admin; audited with before and after | D-0197 |
+| `set_user_two_factor` | signed in | users.manage; user manageable by the caller; audited | D-0197 |
+| `reset_user_two_factor` | signed in | Super Admin only; removes authenticator, backup codes, trusted devices; audited; user notified | D-0200 |
 | `link_request_code` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `link_verify_code` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `live_view` | signed in | permission `live.view`; location in scope | reports |
