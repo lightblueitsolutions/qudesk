@@ -69,6 +69,9 @@ export async function AuditSection({ ctx, filters, page, tabs }: { ctx: ShellCon
             <Td>
               <Primary sub={<><span className="font-mono">{a.action}</span> · {a.resource_type}</>}>
                 {a.actor_display_name ?? (a.actor_kind === "system" ? "System" : a.actor_kind === "product_admin" ? "Platform support" : "—")}
+                {typeof a.diff?.via_ai === "string" ? (
+                  <span className="ml-2 rounded-control bg-brand-subtle px-2 py-0.5 text-caption text-brand" data-testid="via-ai">via AI assistant ({a.diff.via_ai})</span>
+                ) : null}
               </Primary>
             </Td>
             <Td mono>{a.resource_id ? <Link href={`?resource_type=${a.resource_type}&resource_id=${encodeURIComponent(a.resource_id)}`} className="underline">{a.resource_id.slice(0, 8)}</Link> : "—"}</Td>

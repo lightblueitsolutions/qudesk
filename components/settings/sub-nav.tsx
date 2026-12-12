@@ -4,19 +4,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
-  Archive, Armchair, BellRing, Building2, CalendarCheck, CalendarClock, CalendarX, ChevronDown, CreditCard, FileText, Landmark, Languages,
-  LayoutGrid, Link as LinkIcon, List, ListOrdered, LogOut, MapPin, Megaphone, MessageSquare, Monitor, Repeat, ScrollText, Search, ShieldCheck,
-  SlidersHorizontal, Tag, Type, User, UserRound, Users, Workflow, type LucideIcon,
+  Building2, CalendarClock, ChevronDown, CreditCard, Landmark, Languages, List, MapPin, Megaphone, MessageSquare, Search, ShieldCheck,
+  SlidersHorizontal, User, Users, type LucideIcon,
 } from "lucide-react";
 import { SETTINGS_MENU_GROUPS, SETTINGS_MENU_HEADS, type SettingsSection } from "@/lib/nav/settings";
-import type { ScreenIcon } from "@/lib/settings/screens";
+import type { GroupIcon } from "@/lib/settings/screens";
 
-const ICONS: Record<ScreenIcon, LucideIcon> = {
+/** Only the group tiles show an icon, so only their icons reach the browser (§13 JS budget). */
+const ICONS: Record<GroupIcon, LucideIcon> = {
   "building-2": Building2, users: Users, languages: Languages, list: List, megaphone: Megaphone, "calendar-clock": CalendarClock,
   "sliders-horizontal": SlidersHorizontal, "message-square": MessageSquare, "shield-check": ShieldCheck, landmark: Landmark,
-  "credit-card": CreditCard, "map-pin": MapPin, user: User, type: Type, "file-text": FileText, link: LinkIcon, "calendar-x": CalendarX,
-  tag: Tag, armchair: Armchair, "layout-grid": LayoutGrid, "user-round": UserRound, workflow: Workflow, monitor: Monitor, repeat: Repeat,
-  archive: Archive, "list-ordered": ListOrdered, "bell-ring": BellRing, "log-out": LogOut, "calendar-check": CalendarCheck, "scroll-text": ScrollText,
+  "credit-card": CreditCard, "map-pin": MapPin, user: User,
 };
 
 /**
