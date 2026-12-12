@@ -14,7 +14,7 @@ export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
   const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const supabaseWs = supabase.replace(/^https:/, "wss:");
+  const supabaseWs = supabase.replace(/^http(s?):/, "ws$1:");
   const isTv = request.nextUrl.pathname.startsWith("/tv");
   const isPrint = request.nextUrl.pathname.startsWith("/print/");
   // Only upgrade when served over HTTPS (always on Vercel); a local http server would break.
