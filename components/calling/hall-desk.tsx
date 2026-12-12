@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   answerPromptAction, callNextAction, callTokenAction, markReturningAction, transferAction, transferGuardAction, type GuardResult,
-} from "@/app/actions/calling";
+} from "@/lib/calling/actions";
 import { UndoBar, type UndoItem } from "@/components/arrival/undo-bar";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
 import { Badge } from "@/components/ui/panel";

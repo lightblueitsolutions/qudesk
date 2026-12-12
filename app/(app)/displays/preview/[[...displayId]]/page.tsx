@@ -6,7 +6,7 @@ import { Badge, Panel } from "@/components/ui/panel";
 import { DisplayFrame, TestVoiceButton } from "@/components/tv/display-frame";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
-import { listCounters, listDisplays } from "@/lib/server/setup-queries";
+import { listCounters, listDisplays } from "@/lib/setup/data";
 import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {

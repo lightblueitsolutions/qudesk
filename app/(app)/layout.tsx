@@ -7,7 +7,7 @@ import { buildTenantMenu, canOpenSettings, centralLink } from "@/lib/nav/menu";
 import { canSee, settingsSections } from "@/lib/nav/settings";
 import { buildWorkspaces, type WorkspaceRow } from "@/lib/nav/workspaces";
 import { rpc } from "@/lib/server/rpc";
-import { deskHallLinks } from "@/lib/server/counters";
+import { deskHallLinks } from "@/lib/calling/data";
 
 /** Signed-in shell (ux-spec §3.1): sidebar plus the page column, as a full-height grid. */
 export default async function AppLayout({ children }: LayoutProps<"/">) {

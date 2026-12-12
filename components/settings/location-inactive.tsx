@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import type { ActionState } from "@/app/actions/admin";
-import { locationUsageAction, markLocationInactiveAction, reactivateLocationAction, type LocationUsage } from "@/app/actions/masters";
+import type { ActionState } from "@/lib/admin/actions";
+import { locationUsageAction, markLocationInactiveAction, reactivateLocationAction, type LocationUsage } from "@/lib/setup/master-actions";
 import { FormStatus } from "@/components/ui/form-status";
 
 /** The words this card needs, already in the tenant's terms (the server resolves them). */

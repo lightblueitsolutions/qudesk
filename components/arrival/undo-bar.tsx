@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { undoAction } from "@/app/actions/arrival";
+import { undoAction } from "@/lib/arrival/actions";
 
 export interface UndoItem { label: string; eventId: string; at: number }
 

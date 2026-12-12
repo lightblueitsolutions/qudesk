@@ -1,5 +1,5 @@
 import { ChevronDown, MapPin } from "lucide-react";
-import { chooseLocationAction } from "@/app/actions/admin";
+import { chooseLocationAction } from "@/lib/admin/actions";
 import type { ShellLocation } from "@/lib/context/types";
 
 /**

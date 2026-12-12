@@ -10,7 +10,7 @@ import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { formatCell } from "@/lib/reports/catalogue";
 import { messageFor } from "@/lib/server/errors";
-import { todaySummary } from "@/lib/server/report-queries";
+import { todaySummary } from "@/lib/reports/data";
 import { formatTimeOf } from "@/lib/time/clock";
 import { placeSuffix } from "@/lib/context/types";
 

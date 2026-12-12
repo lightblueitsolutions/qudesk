@@ -1,7 +1,7 @@
 import { PlatformFrame } from "@/components/platform/frame";
 import { SupportForm } from "@/components/platform/support-form";
 import { Panel, Table, Td } from "@/components/ui/panel";
-import { platformOrganisations, supportSessions } from "@/lib/server/platform-queries";
+import { platformOrganisations, supportSessions } from "@/lib/platform/data";
 
 export const metadata = { title: "Support access log · QuDesk" };
 

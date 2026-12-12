@@ -1,4 +1,4 @@
-import type { MasterKind } from "@/app/actions/masters";
+import type { MasterKind } from "@/lib/setup/master-actions";
 import type { ShellContext } from "@/lib/context/types";
 import { formatText } from "@/lib/labels/format";
 import { rpc } from "@/lib/server/rpc";

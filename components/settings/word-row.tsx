@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { resetLabelAction, saveLabelAction, type ActionState } from "@/app/actions/admin";
+import { resetLabelAction, saveLabelAction, type ActionState } from "@/lib/admin/actions";
 import { Badge } from "@/components/ui/panel";
 
 /** One row of the Words table (ux-spec §10.15): saves on Enter or blur, with a reset. */

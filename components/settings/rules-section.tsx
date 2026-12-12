@@ -3,7 +3,7 @@ import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { ruleSettings } from "@/lib/settings/rules";
 import { settingOptionLabels } from "@/lib/settings/option-labels";
-import { storedSettings } from "@/lib/server/queries";
+import { storedSettings } from "@/lib/admin/data";
 import { screenKey, type SettingsScreen } from "@/lib/settings/screens";
 import { EmptyNote, SettingsCard, SettingsPage } from "./layout";
 import { SettingRow } from "./setting-row";

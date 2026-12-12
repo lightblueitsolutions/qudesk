@@ -1,11 +1,11 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { ActionState } from "@/app/actions/admin";
+import type { ActionState } from "@/lib/admin/actions";
 import {
   copyLastWeekAction, pairDisplayAction, setClosedDateAction, unpairDisplayAction, uploadShiftsAction,
   type CopyState, type UploadState,
-} from "@/app/actions/setup";
+} from "@/lib/setup/actions";
 import { FormStatus } from "@/components/ui/form-status";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { SHEET_REQUIRED, toCsv } from "@/lib/shifts/sheet";

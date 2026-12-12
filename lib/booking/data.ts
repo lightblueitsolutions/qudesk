@@ -1,8 +1,8 @@
 import "server-only";
 
-import type { DayShift } from "@/app/actions/booking";
+import type { DayShift } from "@/lib/booking/actions";
 import { toBracketInputs, type RawBracketInputs } from "@/lib/booking/bracket-inputs";
-import { rpc } from "./rpc";
+import { rpc } from "@/lib/server/rpc";
 
 export interface DayBooking {
   id: string; reference: string; shift_id: string; provider_id: string; provider_name: string; bracket_start: string;

@@ -1,11 +1,11 @@
-import { deleteRecordAction, saveRecordAction, savePipelineAction, deletePipelineAction } from "@/app/actions/setup";
+import { deleteRecordAction, saveRecordAction, savePipelineAction, deletePipelineAction } from "@/lib/setup/actions";
 import { InactiveMasters } from "./inactive-masters";
 import type { ShellContext } from "@/lib/context/types";
 import { createT, type T } from "@/lib/labels/format";
-import { listLocations, storedSettings } from "@/lib/server/queries";
+import { listLocations, storedSettings } from "@/lib/admin/data";
 import {
   counterHalls, counterStaff, listBookingLinks, listCounters, listDisplays, listVoiceClips, listHalls, listPipelines, listProviders, listTags, locationUsers, userHalls,
-} from "@/lib/server/setup-queries";
+} from "@/lib/setup/data";
 import { supabaseServer } from "@/lib/supabase/server";
 import { Field, TextInput } from "@/components/ui/field";
 import { Badge, Table, Td } from "@/components/ui/panel";

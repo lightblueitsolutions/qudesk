@@ -8,7 +8,7 @@ import { FinishSetup } from "@/components/setup/finish-setup";
 import { loadShell } from "@/lib/context/shell";
 import { phoneCodeOf } from "@/lib/context/types";
 import { createT } from "@/lib/labels/format";
-import { getOrganisation, listLocations, listUserNames } from "@/lib/server/queries";
+import { getOrganisation, listLocations, listUserNames } from "@/lib/admin/data";
 import { rpc } from "@/lib/server/rpc";
 
 export const metadata: Metadata = { title: "Set up" };

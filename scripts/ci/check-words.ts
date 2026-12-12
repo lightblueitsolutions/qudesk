@@ -113,6 +113,13 @@ function walk(dir: string, out: string[]) {
 if (require.main === module) {
   const files: string[] = [];
   for (const d of DIRS) walk(path.join(ROOT, d), files);
+  // Server actions live in their module folder (lib/<module>/*actions.ts, §4.3); their
+  // messages reach the screen, so they stay in scope of this check.
+  if (!process.argv.slice(2).length) {
+    const lib: string[] = [];
+    walk(path.join(ROOT, "lib"), lib);
+    files.push(...lib.filter((f) => /actions\.ts$/.test(f)));
+  }
   const all = files.flatMap((f) => scanSource(path.relative(ROOT, f), fs.readFileSync(f, "utf8")));
   if (all.length) {
     console.error(`Words check failed: ${all.length} literal label word(s) found. Use the label helper (t("... {key} ...")).\n`);

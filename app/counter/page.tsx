@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { signOutAction } from "@/app/actions/auth";
+import { signOutAction } from "@/lib/auth/actions";
 import { BareCard } from "@/components/auth/bare-card";
 import { CounterPicker } from "@/components/counter/counter-picker";
 import { loadShell } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
-import { chosenCounter, myCounters } from "@/lib/server/counters";
+import { chosenCounter, myCounters } from "@/lib/calling/data";
 
 export const metadata: Metadata = { title: "Where are you working today?" };
 

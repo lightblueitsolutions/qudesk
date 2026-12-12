@@ -1,6 +1,6 @@
 import { LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
-import { signOutAction } from "@/app/actions/auth";
+import { signOutAction } from "@/lib/auth/actions";
 import type { ShellUser } from "@/lib/context/types";
 import { formatText, type Labels } from "@/lib/labels/format";
 import { initials } from "@/lib/shifts/board";

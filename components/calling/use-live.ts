@@ -3,7 +3,7 @@
 import type { RealtimeChannel } from "@supabase/realtime-js";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { realtimeTokenAction } from "@/app/actions/calling";
+import { realtimeTokenAction } from "@/lib/calling/actions";
 import { SAFETY_REFRESH_MS, useSafetyRefresh } from "@/components/arrival/use-refresh";
 import { authorise, realtimeSocket } from "@/lib/realtime/client";
 

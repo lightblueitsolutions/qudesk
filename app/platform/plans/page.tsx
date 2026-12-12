@@ -1,7 +1,7 @@
 import { PlanForm } from "@/components/platform/plan-form";
 import { PlatformFrame } from "@/components/platform/frame";
 import { Panel } from "@/components/ui/panel";
-import { listPlans } from "@/lib/server/platform-queries";
+import { listPlans } from "@/lib/platform/data";
 import { createT, GENERIC_LABELS } from "@/lib/labels/format";
 
 /** The platform console speaks in generic words; tenants rename theirs in Settings. */

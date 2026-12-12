@@ -5,7 +5,7 @@ import {
   ArrowLeft, ArrowRight, BookUser, Building2, Calendar, ChartColumn, Check, DoorOpen, Globe, House, KeyRound, Lock, MapPin,
   Megaphone, Route, ScrollText, ShieldAlert, SlidersHorizontal, TriangleAlert, UserCog, UserRound, Users, type LucideIcon,
 } from "lucide-react";
-import { forceResetAction, inviteLinkAction, saveUserAction, setUserPasswordAction, setUserStatusAction, type ActionState } from "@/app/actions/admin";
+import { forceResetAction, inviteLinkAction, saveUserAction, setUserPasswordAction, setUserStatusAction, type ActionState } from "@/lib/admin/actions";
 import { PasswordFields } from "@/components/settings/password-fields";
 import { FirstPassword, InviteLinkPanel } from "@/components/settings/invite-link";
 import { SuperAdminHandover } from "@/components/settings/super-admin-handover";

@@ -12,7 +12,7 @@ import { createT } from "@/lib/labels/format";
 import { columnsFor, REPORTS, reportById, rowsFor, type Row } from "@/lib/reports/catalogue";
 import { parseFilters, toQuery, toRunParams } from "@/lib/reports/params";
 import { messageFor } from "@/lib/server/errors";
-import { reportProviders, runReport } from "@/lib/server/report-queries";
+import { reportProviders, runReport } from "@/lib/reports/data";
 import { placeSuffix } from "@/lib/context/types";
 import { canExportReport, canSeeReport } from "@/lib/permissions/reports";
 

@@ -3,7 +3,7 @@
 import { Moon, Sun } from "lucide-react";
 import { useState, useTransition } from "react";
 import { IconButton } from "@/components/ui/icon-button";
-import { setThemeAction } from "@/app/actions/preferences";
+import { setThemeAction } from "@/lib/theme/actions";
 import type { Theme } from "@/lib/context/types";
 
 /** Light/dark switch (ux-spec §4.6 item 6). Switches at once and saves the choice. */

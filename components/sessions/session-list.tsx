@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { ActionState } from "@/app/actions/admin";
-import { signOutMySessionsAction, signOutSessionsAction } from "@/app/actions/sessions";
+import type { ActionState } from "@/lib/admin/actions";
+import { signOutMySessionsAction, signOutSessionsAction } from "@/lib/sessions/actions";
 import { FormStatus } from "@/components/ui/form-status";
 
 /** One signed-in device, already formatted on the server. */

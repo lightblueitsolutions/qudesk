@@ -2,8 +2,8 @@
 
 import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { ActionState } from "@/app/actions/admin";
-import { chooseCounterAction } from "@/app/actions/setup";
+import type { ActionState } from "@/lib/admin/actions";
+import { chooseCounterAction } from "@/lib/setup/actions";
 import { FormStatus } from "@/components/ui/form-status";
 
 /** "Where are you working today?" (ux-spec §5.2): one 48 px row per counter, last choice pre-selected. */

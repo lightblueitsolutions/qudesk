@@ -1,9 +1,9 @@
 import "server-only";
 
-import type { ActionState } from "@/app/actions/admin";
+import type { ActionState } from "@/lib/admin/actions";
 import { loadShell } from "@/lib/context/shell";
 import { formatText, GENERIC_LABELS } from "@/lib/labels/format";
-import { messageFor } from "./errors";
+import { messageFor } from "@/lib/server/errors";
 
 /** A failed action result, with the message in the tenant's own words. */
 export async function failWith(code: string, field?: string): Promise<ActionState> {

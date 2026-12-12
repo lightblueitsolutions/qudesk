@@ -1,6 +1,6 @@
 import { PlatformFrame } from "@/components/platform/frame";
 import { Panel, Table, Td } from "@/components/ui/panel";
-import { listPlans, platformOrganisations } from "@/lib/server/platform-queries";
+import { listPlans, platformOrganisations } from "@/lib/platform/data";
 
 export const metadata = { title: "Usage · QuDesk" };
 

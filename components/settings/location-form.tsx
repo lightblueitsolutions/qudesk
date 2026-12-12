@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { saveLocationAction, type ActionState } from "@/app/actions/admin";
+import { saveLocationAction, type ActionState } from "@/lib/admin/actions";
 import { Field, TextInput } from "@/components/ui/field";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { AddressFields } from "@/components/ui/address-fields";

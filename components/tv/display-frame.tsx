@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { testVoiceAction } from "@/app/actions/displays";
+import { testVoiceAction } from "@/lib/displays/actions";
 
 /** The TV board framed at 1920 x 1080 and scaled to the panel width (ux-spec 10.8). */
 export function DisplayFrame({ id, name }: { id: string; name: string }) {

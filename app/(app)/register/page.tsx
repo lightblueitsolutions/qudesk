@@ -5,7 +5,7 @@ import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
-import { registerSearch } from "@/lib/server/booking-queries";
+import { registerSearch } from "@/lib/booking/data";
 import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {

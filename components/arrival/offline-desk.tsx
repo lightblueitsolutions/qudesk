@@ -3,7 +3,7 @@
 import { PhoneBox } from "@/components/ui/phone-input";
 import { WifiOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { offlineCheckInAction, reserveTokensAction } from "@/app/actions/offline";
+import { offlineCheckInAction, reserveTokensAction } from "@/lib/offline/actions";
 import { Modal } from "@/components/ui/modal";
 import { createT, type Labels } from "@/lib/labels/format";
 import { deviceKey, idbGet, idbSet } from "@/lib/offline/idb";

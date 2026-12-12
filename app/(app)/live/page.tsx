@@ -9,7 +9,7 @@ import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { formatCell } from "@/lib/reports/catalogue";
 import { messageFor } from "@/lib/server/errors";
-import { liveView } from "@/lib/server/report-queries";
+import { liveView } from "@/lib/reports/data";
 import { rpc } from "@/lib/server/rpc";
 import { ReviewButton } from "@/components/reports/offline-review";
 import { formatTimeOf } from "@/lib/time/clock";

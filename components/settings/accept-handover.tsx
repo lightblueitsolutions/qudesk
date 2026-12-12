@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { acceptHandoverAction, cancelHandoverAction, sendHandoverCodeAction, type HandoverState } from "@/app/actions/handover";
+import { acceptHandoverAction, cancelHandoverAction, sendHandoverCodeAction, type HandoverState } from "@/lib/auth/handover-actions";
 import { FormStatus } from "@/components/ui/form-status";
 
 export function AcceptHandover({ id, text }: { id: string; text: string }) {

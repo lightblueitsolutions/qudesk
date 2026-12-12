@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { deleteClipAction, testVoiceAction, uploadClipAction } from "@/app/actions/displays";
+import { deleteClipAction, testVoiceAction, uploadClipAction } from "@/lib/displays/actions";
 import { useNow } from "@/components/calling/use-now";
 import { Modal } from "@/components/ui/modal";
 import { playlist, type TenantClip } from "@/lib/tv/voice";

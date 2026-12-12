@@ -7,8 +7,8 @@ import type { CounterView, HallView } from "@/components/calling/types";
 import type { PipelineView } from "@/components/onward/pipeline-screen";
 import type { TouchpointView } from "@/components/onward/touchpoint-screen";
 import type { DisplayHealthRow } from "@/components/tv/health-chip";
-import { rpc, type RpcResult } from "./rpc";
-import type { MyCounter } from "./counters";
+import { rpc, type RpcResult } from "@/lib/server/rpc";
+import type { MyCounter } from "@/lib/calling/data";
 
 type Part<T> = { ok: true; data: T } | { ok: false; code: string };
 

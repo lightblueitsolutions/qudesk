@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { saveProfileAction, type ActionState } from "@/app/actions/admin";
+import { saveProfileAction, type ActionState } from "@/lib/admin/actions";
 import { Field, TextInput } from "@/components/ui/field";
 import { FormStatus } from "@/components/ui/form-status";
 import { PhoneInput } from "@/components/ui/phone-input";

@@ -7,7 +7,7 @@ import { sendStepUpCode, verifyStepUp } from "@/lib/auth/step-up";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
 import { serverRpcSecret } from "@/lib/supabase/server";
-import type { ActionState } from "./admin";
+import type { ActionState } from "@/lib/admin/actions";
 
 /**
  * Super Admin grant and transfer (v4.1 §5.6, D-0149). Each side confirms with a fresh emailed

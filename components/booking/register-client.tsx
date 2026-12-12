@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { mergePersonsAction, registerContactAction, renamePersonAction, type RegisterContact } from "@/app/actions/booking";
+import { mergePersonsAction, registerContactAction, renamePersonAction, type RegisterContact } from "@/lib/booking/actions";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { createT, type Labels } from "@/lib/labels/format";
-import type { RegisterRow } from "@/lib/server/booking-queries";
+import type { RegisterRow } from "@/lib/booking/data";
 import { formatBusinessDate } from "@/lib/time/clock";
 
 /** Register table and contact side sheet (ux-spec 10.13). */

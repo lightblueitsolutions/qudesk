@@ -1,4 +1,4 @@
-import type { ActionState } from "@/app/actions/admin";
+import type { ActionState } from "@/lib/admin/actions";
 
 /** One line under a form: the error, or "Saved" after a successful save. */
 export function FormStatus({ state, savedText = "Saved." }: { state: ActionState; savedText?: string }) {

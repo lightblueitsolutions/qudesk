@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Check, LoaderCircle, X } from "lucide-react";
-import { usernameAvailableAction } from "@/app/actions/admin";
+import { usernameAvailableAction } from "@/lib/admin/actions";
 import { Field } from "@/components/ui/field";
 import { isValidUsername, USERNAME_HELP, USERNAME_PATTERN } from "@/lib/validation/username";
 

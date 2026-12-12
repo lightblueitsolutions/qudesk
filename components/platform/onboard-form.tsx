@@ -2,7 +2,7 @@
 
 import { PhoneInput } from "@/components/ui/phone-input";
 import { useActionState, useState } from "react";
-import { onboardAction, type OnboardState } from "@/app/actions/platform";
+import { onboardAction, type OnboardState } from "@/lib/platform/actions";
 import { Field, TextInput } from "@/components/ui/field";
 import { FormStatus } from "@/components/ui/form-status";
 import { Panel } from "@/components/ui/panel";

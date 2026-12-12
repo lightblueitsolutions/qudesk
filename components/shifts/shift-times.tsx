@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { deleteShiftTimeAction, saveShiftTimeAction } from "@/app/actions/shift-board";
+import { deleteShiftTimeAction, saveShiftTimeAction } from "@/lib/shifts/board-actions";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { createT, type Labels } from "@/lib/labels/format";
 import type { Slot } from "@/lib/shifts/board";

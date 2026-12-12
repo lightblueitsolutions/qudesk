@@ -9,7 +9,7 @@ import { qrSvg } from "@/lib/print/qr";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
 import { serverRpcSecret, supabaseServer } from "@/lib/supabase/server";
-import type { ActionState } from "./admin";
+import type { ActionState } from "@/lib/admin/actions";
 
 /**
  * Two-factor sign-in (v6.1 §5.7, D-0197..D-0200): own set-up in My profile, a role's

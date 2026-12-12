@@ -2,7 +2,7 @@
 
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { findVisitsAction, type FoundVisit } from "@/app/actions/onward";
+import { findVisitsAction, type FoundVisit } from "@/lib/onward/actions";
 
 /**
  * The 64 px token search of the touchpoint and pipeline entry screens (ux-spec 10.5, 10.6):

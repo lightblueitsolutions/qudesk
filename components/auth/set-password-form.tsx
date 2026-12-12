@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { setPassword, type PasswordState } from "@/app/actions/auth";
+import { setPassword, type PasswordState } from "@/lib/auth/actions";
 import { NewPasswordPair } from "@/components/auth/new-password-pair";
 
 export function SetPasswordForm() {

@@ -2,7 +2,7 @@
 
 import { PhoneBox } from "@/components/ui/phone-input";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { linkConfirmAction, linkDayAction, linkRequestCodeAction, linkVerifyCodeAction, type Confirmed } from "@/app/actions/link";
+import { linkConfirmAction, linkDayAction, linkRequestCodeAction, linkVerifyCodeAction, type Confirmed } from "@/lib/booking-link/actions";
 import { BAND_CLASS } from "@/components/booking/bracket-why";
 import type { PublicShift } from "@/lib/booking-link/view";
 import type { Band } from "@/lib/derivations/bracket-fill";

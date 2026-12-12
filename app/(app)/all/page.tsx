@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { chooseLocationAction } from "@/app/actions/admin";
+import { chooseLocationAction } from "@/lib/admin/actions";
 import { Kpi, KpiStrip } from "@/components/reports/kpi";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Forbidden } from "@/components/shell/forbidden";
@@ -15,7 +15,7 @@ import {
 import { createT, type T } from "@/lib/labels/format";
 import { formatCell } from "@/lib/reports/catalogue";
 import { messageFor } from "@/lib/server/errors";
-import { centralDashboard } from "@/lib/server/report-queries";
+import { centralDashboard } from "@/lib/reports/data";
 
 const CENTRAL_TITLE = "Central dashboard";
 

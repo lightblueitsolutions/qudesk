@@ -1,6 +1,6 @@
 import { OnboardForm } from "@/components/platform/onboard-form";
 import { PlatformFrame } from "@/components/platform/frame";
-import { listPlans } from "@/lib/server/platform-queries";
+import { listPlans } from "@/lib/platform/data";
 
 export const metadata = { title: "Onboarding · QuDesk" };
 

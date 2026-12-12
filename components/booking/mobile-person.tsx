@@ -2,7 +2,7 @@
 
 import { CountryPrefix } from "@/components/ui/phone-input";
 import { useEffect, useState } from "react";
-import { lookupMobileAction, type LookupPerson } from "@/app/actions/booking";
+import { lookupMobileAction, type LookupPerson } from "@/lib/booking/actions";
 import type { createT } from "@/lib/labels/format";
 import { formatBusinessDate } from "@/lib/time/clock";
 import { nationalDigits, nationalLength, toE164 } from "@/lib/derivations/phone";

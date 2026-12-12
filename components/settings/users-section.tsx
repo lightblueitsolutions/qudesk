@@ -6,11 +6,11 @@ import { createT, formatText } from "@/lib/labels/format";
 import { landingOptions } from "@/lib/nav/landing";
 import { PERMISSIONS } from "@/lib/permissions/catalogue";
 import { PERMISSION_GROUPS, ROLE_ONLY_GROUP, SENSITIVE } from "@/lib/permissions/groups";
-import { landingRecords, listLocations, listRoles, listUsers, rolePermissions, seesAllLocations, userStatusCounts } from "@/lib/server/queries";
+import { landingRecords, listLocations, listRoles, listUsers, rolePermissions, seesAllLocations, userStatusCounts } from "@/lib/admin/data";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { UserSheet, type SheetGroup, type SheetRole } from "./user-sheet";
-import { userExclusions, userHalls } from "@/lib/server/setup-queries";
+import { userExclusions, userHalls } from "@/lib/setup/data";
 import { PeopleTabs } from "./people-tabs";
 
 const STATUS_TONE = { active: "ok", invited: "info", suspended: "warn", deactivated: "neutral" } as const;
