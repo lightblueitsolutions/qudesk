@@ -36,7 +36,7 @@ export type ShellResult =
 
 const toLocation = (l: DbLocation): ShellLocation => ({ id: l.id, code: l.code, name: l.name, shortName: l.short_name?.trim() || l.name, timeZone: l.time_zone, countryCode: l.country_code, country: l.country });
 
-function labelsFrom(db: Record<string, [string, string]> | null | undefined, locationWord?: [string, string]) {
+export function labelsFrom(db: Record<string, [string, string]> | null | undefined, locationWord?: [string, string]) {
   const layer: LabelOverrides = {};
   for (const [k, [singular, plural]] of Object.entries(db ?? {})) (layer as Record<string, unknown>)[k] = { singular, plural };
   // The organisation's location word (07 §3.1) is stored on the organisation itself.
