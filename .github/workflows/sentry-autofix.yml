@@ -6,7 +6,8 @@ name: Sentry auto-fix
 # issue: Claude edits the
 # code, the workflow (not Claude) checks the diff, commits, and opens a PR.
 # A small, confident fix outside sensitive code is merged once CI passes on
-# its exact commit; anything else stays a draft for a human.
+# its exact commit; anything else stays a draft for a human. When the owner
+# approves a held draft, sentry-autofix-approved.yml merges it once CI passes.
 # Same rules as ShiftDesk and HomeDesk: a test is required, every CI job must
 # pass, and at most 3 automatic merges happen in any 24 hours.
 # Nothing here migrates the database or reads app secrets.
@@ -249,7 +250,7 @@ jobs:
               echo "**Held for a human:** $HOLD"
               echo
               echo "Previews share the production database, so review the diff before clicking anything in the preview."
-              echo "Mark this PR **Ready for review** to start CI."
+              echo "To merge it: mark this PR **Ready for review**, then **Approve** it. It then merges itself to production once CI passes on the approved commit (sentry-autofix-approved.yml)."
             else
               echo "Eligible for auto-merge: the bot merges it once CI passes on this exact commit."
             fi

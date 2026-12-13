@@ -1,0 +1,26 @@
+name: Sentry fix approval
+
+# The owner's "Approve" review on a held Sentry auto-fix pull request is the go-ahead to merge it.
+# This workflow only records that the approval happened. It has no permissions and does nothing
+# else: the merge is decided by a workflow_run job that runs the MAIN branch's copy of the rules
+# (it re-checks who approved, on which commit, and what the fix changes), so a pull request
+# cannot change how its own approval is judged. Same file on HomeDesk, ShiftDesk and QuDesk.
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+jobs:
+  approved:
+    name: Owner approved an automatic fix
+    if: >-
+      github.event.review.state == 'approved' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (startsWith(github.event.pull_request.head.ref, 'autofix/sentry-') ||
+       startsWith(github.event.pull_request.head.ref, 'sentry-autofix/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "Approval by ${{ github.event.review.user.login }} on ${{ github.event.review.commit_id }} recorded; the merge job decides."
