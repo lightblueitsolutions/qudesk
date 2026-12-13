@@ -7,7 +7,7 @@ import { rpc } from "@/lib/server/rpc";
 
 export interface MyAiState {
   user_name: string; username: string; role_name: string; organisation: string;
-  tenant_on: boolean; plan_ok: boolean; role_ok: boolean; user_on: boolean; refusal: string | null;
+  plan_ok: boolean; role_ok: boolean; user_on: boolean; refusal: string | null;
   connections: AiConnectionRow[];
 }
 
@@ -18,8 +18,9 @@ export async function myAiState() {
   return rpc<MyAiState>("my_ai_state");
 }
 
-export async function aiAssistantSettings() {
-  return rpc<{ on: boolean; plan_ok: boolean }>("ai_assistant_settings");
+/** Whether the organisation's plan includes AI assistant access (the Role Master tick locks when it does not). */
+export async function aiPlanAllows() {
+  return rpc<boolean>("ai_plan_allows");
 }
 
 export async function aiConnections() {

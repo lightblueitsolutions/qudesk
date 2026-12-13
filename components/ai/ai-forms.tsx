@@ -2,14 +2,14 @@
 
 import { useActionState, useId, useRef } from "react";
 import type { ActionState } from "@/lib/admin/actions";
-import { disconnectAiAction, setAiAssistantAccessAction, setMyAiAccessAction, setRoleAiAssistantAction } from "@/lib/ai/actions";
+import { disconnectAiAction, setMyAiAccessAction, setRoleAiAssistantAction } from "@/lib/ai/actions";
 import { FormStatus } from "@/components/ui/form-status";
 
-const ACTIONS = { tenant: setAiAssistantAccessAction, my: setMyAiAccessAction, role: setRoleAiAssistantAction } as const;
+const ACTIONS = { my: setMyAiAccessAction, role: setRoleAiAssistantAction } as const;
 
 /**
- * One AI switch that saves as soon as it is flipped (§22.4 organisation switch, §22.5 role
- * setting, §22.6 My AI access). Switching Off ends the matching connections at once.
+ * One AI switch that saves as soon as it is flipped (§22.5 the role's "AI assistant (MCP)"
+ * tick, §22.6 the user's own switch). Switching Off ends the matching connections at once.
  */
 export function AiSwitch({ kind, checked, label, help, roleId, disabled, testId }: {
   kind: keyof typeof ACTIONS; checked: boolean; label: string; help?: string; roleId?: string; disabled?: boolean; testId?: string;

@@ -37,7 +37,7 @@ export interface ShellUser {
   roleName: string;
   avatarUrl: string | null;
   isSuperAdmin: boolean;
-  /** The organisation switch is On, the plan allows it and the role allows it (v6.1 §22.6). */
+  /** The role has the "AI assistant (MCP)" tick (Super Admin always) and the plan includes it (v6.1 §22.6). */
   aiAssistant: boolean;
 }
 
