@@ -22,7 +22,7 @@ export function kickJob(path: string): void {
   // (D-0136). The every-minute Vercel cron catches anything a kick misses.
   const prod = process.env.VERCEL_ENV === "production" ? process.env.VERCEL_PROJECT_PRODUCTION_URL : undefined;
   const host = prod ?? process.env.VERCEL_URL;
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? (host ? `https://${host}` : null);
+  const base = (process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL) ?? (host ? `https://${host}` : null);
   const secret = process.env.CRON_SECRET;
   if (!base || !secret) return;
   const headers: Record<string, string> = { authorization: `Bearer ${secret}` };

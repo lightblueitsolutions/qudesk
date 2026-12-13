@@ -142,7 +142,7 @@ async function makeInviteLink(userId: string): Promise<ActionState & { link?: st
   if (!r.ok) return failed(r.code);
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? `${h.get("x-forwarded-proto") ?? "https"}://${host}`;
+  const base = (process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL) ?? `${h.get("x-forwarded-proto") ?? "https"}://${host}`;
   return { ok: true, link: `${base.replace(/\/$/, "")}/invite/${raw}` };
 }
 
