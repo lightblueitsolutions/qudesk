@@ -210,6 +210,10 @@ jobs:
             || HOLD="Claude rated its confidence LOW."
           SENSITIVE=$(echo "$CHANGED" | grep -E '^(proxy\.ts$|instrumentation|sentry\.|app/platform/|app/\(auth\)/|lib/(auth|supabase|permissions|platform|privacy|sessions|settings|admin|mcp)/)' || true)
           [ -z "$SENSITIVE" ] || HOLD="It touches sign-in, tenant, permission or privacy code: $(echo $SENSITIVE)"
+          # Automation and check files need the owner's approval card (Tier C marker), so a fix
+          # that touches them never merges itself.
+          GATED=$(echo "$CHANGED" | grep -E '^(scripts/|docs/approvals/|(playwright|vitest)(\.db)?\.config\.|eslint\.config\.)' || true)
+          [ -z "$GATED" ] || HOLD="It touches automation or check files that need your approval: $(echo $GATED)"
           CODE_FILES=$(echo "$CHANGED" | grep -vE '\.test\.tsx?$' | wc -l)
           CODE_LINES=$(git diff --cached --numstat -- . ':(exclude)*.test.ts' ':(exclude)*.test.tsx' | awk '{s+=$1+$2} END {print s+0}')
           [ "$CODE_FILES" -le 3 ] && [ "$CODE_LINES" -le 150 ] \
