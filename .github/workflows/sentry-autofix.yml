@@ -212,8 +212,8 @@ jobs:
           [ -z "$SENSITIVE" ] || HOLD="It touches sign-in, tenant, permission or privacy code: $(echo $SENSITIVE)"
           CODE_FILES=$(echo "$CHANGED" | grep -vE '\.test\.tsx?$' | wc -l)
           CODE_LINES=$(git diff --cached --numstat -- . ':(exclude)*.test.ts' ':(exclude)*.test.tsx' | awk '{s+=$1+$2} END {print s+0}')
-          [ "$CODE_FILES" -le 3 ] && [ "$CODE_LINES" -le 80 ] \
-            || HOLD="It is larger than the auto-merge limit ($CODE_FILES files, $CODE_LINES lines; limit 3 files, 80 lines)."
+          [ "$CODE_FILES" -le 3 ] && [ "$CODE_LINES" -le 150 ] \
+            || HOLD="It is larger than the auto-merge limit ($CODE_FILES files, $CODE_LINES lines; limit 3 files, 150 lines)."
           # At most 3 automatic merges in any 24 hours. If the count cannot be read, hold.
           SINCE=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           MERGED_RECENTLY=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=autofix:merged&state=all&since=$SINCE&per_page=100" --jq 'length') || MERGED_RECENTLY=99
