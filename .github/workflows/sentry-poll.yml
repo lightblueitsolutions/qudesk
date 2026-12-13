@@ -3,6 +3,8 @@ name: Sentry poll
 # Turns production errors in Sentry into GitHub issues and keeps both in step (D-0242).
 # The free Sentry plan has no automatic GitHub issue creation, so this runs three times a
 # day: 08:00, 16:00 and 00:00 IST (02:30, 10:30 and 18:30 UTC), and by hand.
+# GitHub's own schedule often fires late or not at all, so a routine also starts
+# this by hand at the same times. Each new issue then starts sentry-autofix.yml.
 # Repo secret (never in git): SENTRY_AUTH_TOKEN, an internal-integration or personal token
 # for org light-blue-it-solutions with scopes event:read, event:write and project:read.
 # Without it the job only prints a warning.
@@ -23,6 +25,7 @@ concurrency:
 permissions:
   contents: read
   issues: write
+  actions: write
 
 jobs:
   poll:
@@ -41,3 +44,19 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx tsx scripts/sentry/poll.ts
+      # Issues opened with GITHUB_TOKEN never fire the `issues` trigger, so start
+      # sentry-autofix.yml here for every open `sentry` issue the poll opened that
+      # has not been tried yet (no autofix:* label). At most 5 per run.
+      - name: Start the auto-fix for new issues
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/issues?labels=sentry&state=open&per_page=100" \
+            --jq '.[] | select(.pull_request == null) | select(.user.login == "github-actions[bot]") | select([.labels[].name | startswith("autofix:")] | any | not) | .number' \
+            | head -n 5 | while read -r n; do
+              echo "Starting the auto-fix for #$n"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/sentry-autofix.yml/dispatches" \
+                -f ref=main -f "inputs[issue_number]=$n"
+            done
