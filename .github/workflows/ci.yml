@@ -2,8 +2,15 @@ name: CI
 
 on:
   pull_request:
+    # ready_for_review matters: pull requests opened by the auto-fix bot use
+    # GITHUB_TOKEN, which GitHub does not let start other workflows. CI runs
+    # once a person marks the draft ready.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  # The auto-fix bot dispatches CI on its own branch: GitHub lets GITHUB_TOKEN
+  # start workflow_dispatch runs, unlike pull_request runs.
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
