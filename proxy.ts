@@ -58,7 +58,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/((?!api/monitoring|_next/static|_next/image|brand/|voice/|tv.apk|favicon.ico|sw.js|manifest.webmanifest).*)",
+      source: "/((?!api/monitoring|api/auth/send-email|_next/static|_next/image|brand/|voice/|tv.apk|favicon.ico|sw.js|manifest.webmanifest).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },
