@@ -68,7 +68,7 @@ export default async function MyAiAssistantPage({ searchParams }: PageProps<"/pr
         ) : null}
 
         <Panel title="Connected AI apps" meta={rows.length ? `${rows.length} connected` : undefined} className="narrow:col-span-8"
-          actions={rows.length > 1 ? <DisconnectButton scope="mine" label="Disconnect all" /> : undefined}>
+          actions={rows.length ? <DisconnectButton scope="mine" label="Disconnect all" /> : undefined}>
           {rows.length ? (
             <ul className="grid grid-cols-1 gap-3 tablet:grid-cols-2">
               {rows.map((r) => (
@@ -96,7 +96,7 @@ export default async function MyAiAssistantPage({ searchParams }: PageProps<"/pr
         </div>
 
         <p className="text-caption text-ink-3 narrow:col-span-12" data-testid="ai-bottom-line">
-          {t("The AI can only see and do what your role allows. Everything it does is recorded under your name and visible to your {organisation}'s administrators.")}
+          {t("Your AI assistant can see and do what you can in QuDesk. Everything it does is recorded under your name.")}
         </p>
       </div>
     </PageFrame>

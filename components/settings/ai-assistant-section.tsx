@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Lock } from "lucide-react";
 import type { ShellContext } from "@/lib/context/types";
 import { createT } from "@/lib/labels/format";
@@ -59,7 +60,7 @@ export async function AiAssistantSection({ ctx, filters }: { ctx: ShellContext; 
                 <Td>{r.ai_app}</Td>
                 <Td mono nowrap>{formatWhen(r.connected_at, ctx.clock.timeZone)}</Td>
                 <Td mono nowrap>{formatWhen(r.last_used_at, ctx.clock.timeZone)}</Td>
-                <Td>{manage ? <RowActions><DisconnectButton id={r.id} label="Disconnect" /></RowActions> : null}</Td>
+                <Td><RowActions>{r.user_id ? <Link href={`?user=${encodeURIComponent(r.user_id)}#ai-activity`} className="qd-btn qd-btn--ghost qd-btn--sm">View activity</Link> : null}{manage ? <DisconnectButton id={r.id} label="Disconnect" /> : null}</RowActions></Td>
               </tr>
             ))}
           </Table>
@@ -68,12 +69,14 @@ export async function AiAssistantSection({ ctx, filters }: { ctx: ShellContext; 
         )}
       </SettingsCard>
 
+      <div id="ai-activity">
       <SettingsCard title="AI Activity" description={t("Everything done through any AI connection, by every {user}, newest first.")} flush>
         <AiActivityTable rows={acts} timeZone={ctx.clock.timeZone} filters={filters} apps={apps}
           people={((people ?? []) as { id: string; full_name: string }[]).map((p) => ({ id: p.id, name: p.full_name }))}
           roles={(roles ?? []) as { id: string; name: string }[]} personLabel={t("{User}")}
           exportHref={can("audit.export") ? `/api/ai-activity/export${qs ? `?${qs}` : ""}` : undefined} />
       </SettingsCard>
+      </div>
     </SettingsPage>
   );
 }
