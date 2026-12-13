@@ -1,7 +1,7 @@
 /**
  * Seeds the demo organisation (docs/spec/09 §1) and the second synthetic organisation
- * ("Demo Branch Bank") into a database. Run by the "Seed demo" workflow, and by the
- * database tests against the local test database.
+ * ("Demo Branch Bank") into a database. Run by the database tests and the end-to-end test
+ * setup against local test databases. The "Seed demo" workflow was removed (D-0245).
  *
  * Every record is made through the same database functions the screens call, signed in
  * as the organisation's super admin, so permissions, audit rows and events are real.
@@ -14,10 +14,8 @@
  * All names are made up. Phones are synthetic. Re-running skips an organisation whose
  * slug already exists.
  *
- * Env: DATABASE_URL (required). Optional, never in git:
- *  DEMO_ADMIN_EMAIL     where the "demo" super admin's sign-in codes go
- *  DEMO_ADMIN_PASSWORD  the "demo" super admin's password
- *  DEMO_STAFF_PASSWORD  one password for the other demo staff (for end-to-end tests)
+ * Env: DATABASE_URL (required). Run by hand, it sets no passwords and no admin email
+ * (D-0245); tests pass their own random test password through SeedOptions.
  */
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
@@ -784,9 +782,6 @@ async function main() {
   await c.connect();
   try {
     await seedDemo(c, {
-      adminEmail: process.env.DEMO_ADMIN_EMAIL || undefined,
-      adminPassword: process.env.DEMO_ADMIN_PASSWORD || undefined,
-      staffPassword: process.env.DEMO_STAFF_PASSWORD || undefined,
       live: true,
       log: (m) => console.log(m),
     });
