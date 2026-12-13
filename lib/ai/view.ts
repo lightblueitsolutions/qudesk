@@ -5,12 +5,15 @@
 
 export type AiRefusal = "inactive" | "plan" | "tenant_off" | "role_off" | "user_off" | "unknown_app" | "rate_limited";
 
-/** §22.2 item 6: every refusal in plain words. Never names another organisation or any data. */
+/**
+ * §22.2 item 6: every refusal in plain words. Never names another organisation or any data.
+ * `tenant_off` is no longer given (there is no organisation switch); old AI Activity rows keep it.
+ */
 export const AI_REFUSALS: Record<AiRefusal, string> = {
-  tenant_off: "Ask your administrator to switch on AI assistant access.",
+  tenant_off: "AI assistant access was switched off for the whole organisation.",
   plan: "Your organisation's plan does not include AI assistant access. Ask your administrator.",
   role_off: "Your role doesn't include AI assistant access.",
-  user_off: "You switched off My AI access. Switch it on again on the AI Assistant page in your profile, then connect.",
+  user_off: "Your AI assistant is switched off. Switch it on in My profile, AI Assistant, then connect.",
   inactive: "This account is not active. Ask your administrator.",
   unknown_app: "This AI app is not registered any more. Start connecting again from the AI app.",
   rate_limited: "Too many tries in a short time. Wait 10 minutes and try again.",
@@ -37,9 +40,9 @@ export interface AiActivityRow {
 }
 
 const ENDED: Record<string, string> = {
-  own: "Disconnected", own_all: "Disconnected (Disconnect all)", own_switch: "Disconnected (My AI access switched off)",
+  own: "Disconnected", own_all: "Disconnected (Disconnect all)", own_switch: "Disconnected (AI assistant switched off by the user)",
   admin: "Disconnected by an administrator", admin_all: "Disconnected by an administrator (Disconnect all)",
-  tenant_off: "Disconnected: AI assistant access switched off", role_off: "Disconnected: role no longer allows AI assistant access",
+  tenant_off: "Disconnected: AI assistant access switched off for the organisation", role_off: "Disconnected: role no longer allows AI assistant access",
   user_off: "Disconnected: account switched off", two_factor_reset: "Disconnected: two-factor sign-in was reset",
 };
 

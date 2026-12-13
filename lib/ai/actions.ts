@@ -8,7 +8,8 @@ import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
 
 /**
- * AI connector switches and disconnects (LBIT v6.1 §22.4 to §22.6). The database checks who
+ * AI connector switches and disconnects (LBIT v6.1 §22.5, §22.6): the one "AI assistant (MCP)"
+ * tick per role, each user's own switch, and Disconnect. There is no organisation switch. The database checks who
  * may do what, ends the AI app's consent and sessions, and audits every change.
  */
 
@@ -25,13 +26,7 @@ function done(): ActionState {
   return { ok: true, at: Date.now() };
 }
 
-/** §22.4: AI assistant access On or Off for the whole organisation. Off ends every connection. */
-export async function setAiAssistantAccessAction(_: ActionState, f: FormData): Promise<ActionState> {
-  const r = await rpc("set_ai_assistant_access", { p_client_event_id: cidOf(f), p_on: on(f) });
-  return r.ok ? done() : failWith(r.code);
-}
-
-/** §22.5: may users of this role connect an AI assistant. No ends that role's connections. */
+/** §22.5: may users of this role connect an AI assistant. Unticking ends that role's connections at once. */
 export async function setRoleAiAssistantAction(_: ActionState, f: FormData): Promise<ActionState> {
   const role = z.uuid().safeParse(f.get("role_id"));
   if (!role.success) return failWith("not_found");
@@ -39,7 +34,7 @@ export async function setRoleAiAssistantAction(_: ActionState, f: FormData): Pro
   return r.ok ? done() : failWith(r.code);
 }
 
-/** §22.6: My AI access. Off disconnects every AI the user connected and refuses new ones. */
+/** §22.6: the user's own switch (Off by default). Off disconnects every AI they connected and refuses new ones. */
 export async function setMyAiAccessAction(_: ActionState, f: FormData): Promise<ActionState> {
   const r = await rpc("set_my_ai_access", { p_client_event_id: cidOf(f), p_on: on(f) });
   return r.ok ? done() : failWith(r.code);

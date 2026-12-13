@@ -75,8 +75,8 @@ export async function RolesSection({ ctx, view }: {
           />
         ) : null}
         {existing ? (
-          <RoleAiAssistant roleId={existing.id} on={existing.ai_assistant} usersWord={t("{user_plural}")} offText={t("Switched off for your {organisation}.")}
-            canEdit={existing.tier === 1 ? ctx.user.isSuperAdmin : can("roles.manage")} />
+          <RoleAiAssistant roleId={existing.id} on={existing.ai_assistant} superAdminRole={existing.tier === 1} usersWord={t("{user_plural}")}
+            canEdit={existing.tier !== 1 && can("roles.manage")} />
         ) : null}
       </SettingsPage>
     );
