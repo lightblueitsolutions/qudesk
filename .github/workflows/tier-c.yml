@@ -1,0 +1,54 @@
+name: Tier C marker
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  tier-c:
+    name: Tier C marker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Tier C areas and approvals (G15)
+        id: check
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+          BASE_BRANCH: ${{ github.base_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set +e
+          # Run the target branch's copy of the check, so a pull request cannot weaken it for itself.
+          # The one exception: the pull request that first installs the check, while the target
+          # branch has none yet. Once it is on main, every later change to it is judged by main's copy.
+          if ! git cat-file -e "origin/${BASE_BRANCH}:scripts/check-tier-c.mjs" 2>/dev/null; then
+            if [ -f scripts/check-tier-c.mjs ] && ! git cat-file -e "origin/${BASE_BRANCH}:.github/workflows/tier-c.yml" 2>/dev/null; then
+              echo "This pull request installs the Tier C check; the target branch has none to judge it by yet."
+              echo "touched=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "The target branch has no Tier C check script."; exit 1
+          fi
+          git show "origin/${BASE_BRANCH}:scripts/check-tier-c.mjs" > "$RUNNER_TEMP/check-tier-c.mjs"
+          node "$RUNNER_TEMP/check-tier-c.mjs" | tee out.txt
+          code=${PIPESTATUS[0]}
+          if grep -q "Tier C area touched" out.txt; then echo "touched=true" >> "$GITHUB_OUTPUT"; else echo "touched=false" >> "$GITHUB_OUTPUT"; fi
+          exit $code
+      - name: Label the pull request tier-c
+        if: always() && steps.check.outputs.touched == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner, repo: context.repo.repo,
+              issue_number: context.issue.number, labels: ['tier-c'],
+            });
