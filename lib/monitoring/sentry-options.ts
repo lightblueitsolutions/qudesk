@@ -5,11 +5,13 @@
  * - No request bodies, cookies, headers, query strings or user identity are collected.
  * - Every string left in an event (message, exception text, breadcrumb, tag, extra) is
  *   passed through `scrubText`, which masks phone numbers, email addresses and long digit runs.
- * - Without NEXT_PUBLIC_SENTRY_DSN the SDK is off and nothing is sent.
+ * - Shared LBIT names: SENTRY_DSN on the server, NEXT_PUBLIC_SENTRY_DSN in the browser. The server
+ *   falls back to NEXT_PUBLIC_SENTRY_DSN, so it keeps reporting until SENTRY_DSN is set.
+ * - Without either the SDK is off and nothing is sent.
  */
 import type { ErrorEvent } from "@sentry/nextjs";
 
-export const SENTRY_DSN = process.env.NEXT_PUBLIC_SENTRY_DSN ?? "";
+export const SENTRY_DSN = process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN || "";
 export const TUNNEL_PATH = "/api/monitoring";
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
