@@ -61,7 +61,7 @@ jobs:
           # Full history: the skip check below compares against the commit that last published
           # the APK. In a one-commit clone that commit is always HEAD, so it always skipped.
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: qudesk-tv-apk
           path: art
