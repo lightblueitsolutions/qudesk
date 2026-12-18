@@ -45,7 +45,7 @@ jobs:
           exit $code
       - name: Label the pull request tier-c
         if: always() && steps.check.outputs.touched == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await github.rest.issues.addLabels({
