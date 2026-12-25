@@ -128,7 +128,7 @@ An in-app notification centre (a bell with an unread count) is always on and can
 ## 5. Privacy (India's DPDP Act 2023)
 
 - **Minimum data.** A person is a name and a mobile, nothing else. No age, gender, address or any other attribute.
-- **Consent.** The booking link and the desk read-back carry a consent line, logged in `consents`: "Your name and mobile are kept by {organisation} for bookings and visit updates, shared across its {location_plural}. Reply STOP or ask at the front desk to stop messages."
+- **Consent.** The desk read-back carries a consent line, logged in `consents`: "Your name and mobile are kept by {organisation} for bookings and visit updates, shared across its {location_plural}. To have them removed, ask at the front desk." The line promises only what works: a reply to stop messages joins it when replies are read (D-0255). The booking link has its own tick, off at first: "Send me messages about this {booking} and my {token} by SMS or WhatsApp."
 - **On screens.** Providers never see full phones; touchpoint and pipeline staff see the last 4 digits. TVs show token numbers only unless masked names are switched on (first 3 letters). Phones never reach a TV, a print or an export.
 - **Data requests page** (permission `privacy.manage`). Requests are logged by mobile, with a 30-day due date.
   - **Access** produces a file of everything held for that mobile (audited as an export).
@@ -136,7 +136,7 @@ An in-app notification centre (a bell with an unread count) is always on and can
   - **Removal** deletes the phone, every name under it, its messages, consent text and booking notes, and cancels future bookings. Visits and events stay, linked to an empty person, so counts and reports still add up. Removal is refused while the person has an open visit, is audited by id before it runs, and cannot be undone.
 - **Retention.** A contact with no booking, visit or consent change for the organisation's retention period (1, 2 or 3 years, default 3) loses its identity nightly, as above. Outbox rows older than 90 days are deleted.
 - **Audit rows** never contain a name or a phone, so removal never touches the audit log.
-- **Breach response** steps are in `docs/runbook.md`: who to tell, what to rotate, and the 72-hour notice. A lawyer should confirm the consent wording and retention period before the first paying tenant (owner's task; note it in `docs/progress.md`).
+- **Breach response** steps are in `docs/runbook.md`: who to tell, what to rotate, and the 72-hour notice. A lawyer should confirm the consent wording and retention period before the first paying tenant (owner's task).
 
 ## 6. CI guards (a failure blocks the merge)
 

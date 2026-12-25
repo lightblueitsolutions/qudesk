@@ -3,6 +3,7 @@
 import { PhoneBox } from "@/components/ui/phone-input";
 import { WifiOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CONSENT_LINE } from "@/lib/booking/consent-line";
 import { offlineCheckInAction, reserveTokensAction } from "@/lib/offline/actions";
 import { Modal } from "@/components/ui/modal";
 import { createT, type Labels } from "@/lib/labels/format";
@@ -183,7 +184,7 @@ function OfflineForm({ t, res, pending, countryCode, canNoMobile, onClose, onIss
         {!noMobile ? (
           <label className="qd-check">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            {t("Your name and mobile are kept by {org} for {booking_plural} and {visit} updates, shared across its {location_plural}. Reply STOP or ask at the {counter_type.front_desk} to stop messages.", { org: res.organisation })}
+            {t(CONSENT_LINE, { org: res.organisation })}
           </label>
         ) : null}
         {error ? <p role="alert" className="text-caption text-bad">{error}</p> : null}

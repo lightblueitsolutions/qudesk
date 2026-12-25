@@ -9,6 +9,7 @@ import {
   bookAction, bookingDayAction, bracketInputsAction, shiftDatesAction, startNoMobileAction,
   type Booked, type DayShift,
 } from "@/lib/booking/actions";
+import { CONSENT_LINE } from "@/lib/booking/consent-line";
 import { overrunCheckAction, walkInAction, walkInSetupAction, type OverrunCheck, type TokenView, type WalkInSetup } from "@/lib/arrival/actions";
 import { OverrunDialog } from "@/components/arrival/front-desk";
 import { TokenScreen } from "@/components/arrival/token-screen";
@@ -367,10 +368,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                 [t("{Provider}"), shift.provider_name, false],
                 [t("{Shift}"), `${time(shift.starts_at)}–${time(shift.ends_at)}`, true],
               ] : []}
-              consent={noMobile ? null : t(
-                "Your name and mobile are kept by {org} for {booking_plural} and {visit} updates, shared across its {location_plural}. Reply STOP or ask at the {counter_type.front_desk} to stop messages.",
-                { org: p.organisationName },
-              )}
+              consent={noMobile ? null : t(CONSENT_LINE, { org: p.organisationName })}
             />
           </Step>
         ) : null}
