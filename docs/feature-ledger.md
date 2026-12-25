@@ -427,7 +427,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 233 | Compulsory checks before anything reaches main, and a private repository | Spec 07 §2 | SAFETY | Private list | M1, M16 |  |
 | 234 | Request limits per visitor address | Spec 07 §3.11 | SAFETY | Private list | M2 |  |
 | 235 | Password rules: forced change, lock after 5 wrong tries, stolen-password check | Spec 07 §3.2, §8 | SAFETY | Private list | M1, M3 |  |
-| 236 | Restore to any minute (point-in-time recovery) | Spec 07 §8 | SAFETY | Private list | M2 |  |
+| 236 | Restore to any minute (point-in-time recovery) | Spec 07 §8 | SAFETY | Private list | M16 |  |
 | 237 | A booked visitor who never came becomes a no-show at the nightly close | Spec 03 §11 | BUILT | `supabase/migrations/20261212500200_day_end_inherited_zone.sql` | M4 | No test of its own yet; M4 adds one while it changes the nightly close. |
 | 238 | Automatic booking, token and ready messages, held back in quiet hours | Spec 03 §14 | BACKEND ONLY | db: `messaging` | M9 | Depends on #99 or #100. |
 | 239 | Which languages visitors get (English, Malayalam) | Spec 05 §2 | BUILT | unit: `settings/controls`, db: `displays` | M15 |  |
