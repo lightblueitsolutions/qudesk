@@ -2,7 +2,8 @@ name: Tier C marker
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    # ready_for_review: a draft the robot opened starts no checks until a person marks it ready.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
 
 permissions:
   contents: read
