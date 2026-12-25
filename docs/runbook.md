@@ -5,7 +5,7 @@ Operational procedures. Each section is completed in the phase that builds the f
 ## Backups and point-in-time recovery
 - The production Supabase project (Mumbai) must be on a paid plan with daily backups. Point-in-time recovery must be on before the first paying tenant (07 §8). PITR needs compute above Micro. The build project "qudesk" is Micro, with daily backups only.
 - Also before the first paying tenant: Auth, Attack protection, leaked-password protection on; the access token hook on.
-- To recover from a bad write: find the time just before it in the audit log (Settings, Audit). Restore to that time **into a new project** (Dashboard, Database, Backups, Restore to new project). Compare as in the restore drill, then repoint Vercel only after the owner approves. Never restore over production.
+- To recover from a bad write: find the time just before it in the audit log (Settings, Audit). Restore to that time **into a new project** (Dashboard, Database, Backups, Restore to new project). Compare as in the restore drill, then repoint Vercel only with the owner's yes (approval rule, `CLAUDE.md`). Never restore over production.
 - Migrations reach a database only through the "Migrate database" workflow on merge to `main`, so the schema can always be rebuilt from git.
 
 ## Restore drill

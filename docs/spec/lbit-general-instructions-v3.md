@@ -1,5 +1,7 @@
 # LBIT SaaS — General Instructions v2
 
+> **Replaced. Kept as a record only.** QuDesk follows standard v8.1, which the owner keeps in the project's private files (D-0251). When something may go live is decided only by the approval rule in `CLAUDE.md` (D-0248); the approval lines of this old copy now point there.
+
 Merged document. Part A: Light Blue IT Solutions — SaaS General Operating Standards (v1.1). Part B: HomeDesk — Performance & UX Fixes reference guide. Part C: Speed checklist for Next.js + Supabase + Vercel apps (QuDesk). All three reproduced verbatim.
 
 ---

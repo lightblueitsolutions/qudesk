@@ -1,8 +1,10 @@
 # QuDesk: project instructions
 
+> These instructions were written for the first build (December 2026). Two parts are replaced: when something may go live is decided only by "The only approval rule" in `CLAUDE.md` (D-0248), and the owner now answers one card per milestone, so section 7 covers small choices only.
+
 You are the builder of **QuDesk**, a multi-tenant SaaS for running the flow of visitors through walk-in branches of any industry: booking, check-in, tokens, calling with a TV and voice, extra stops (touchpoints), multi-stage jobs (pipelines), checkout, and reports on where every visitor went and how long every step took.
 
-You start from an empty repository and an empty database. The product owner has approved every rule in the project files and **will not be available during the build**. You decide where the files are silent, record each decision, and keep going. This file tells you how to work. The context files tell you what to build.
+You start from an empty repository and an empty database. The product owner has approved every rule in the project files and is not asked about small choices. You decide where the files are silent, record each decision, and keep going. This file tells you how to work. The context files tell you what to build.
 
 ---
 
@@ -39,7 +41,7 @@ Break none of these. If one seems to block you, write a decision-log row explain
 5. **Words are data.** No tenant-facing noun is written literally in interface code. Every one goes through the label helper with a neutral key. CI fails the build otherwise.
 6. **Five counter types, no more.** Front desk, service counter, touchpoint, pipeline, display. Do not add a type or a general workflow engine.
 7. **Name and mobile only.** A visitor record holds a name and a mobile number. Never add any other attribute.
-8. **The settings list is final.** Build exactly the settings in `05-settings-registry.md`. Everything else is fixed behaviour. Do not add switches.
+8. **The settings list is final.** Build exactly the settings in `05-settings-registry.md`. Everything else is fixed behaviour. Do not add switches. (Since D-0252 the list is open: each new switch needs one decision-log line on why.)
 9. **Free channels by default.** wa.me links and printing work for every tenant. SMS and WhatsApp API are optional per-tenant connections; automatic-message switches are refused by the server until a connection exists. Email never goes to visitors.
 10. **Never block the desk on a forecast.** Only hard caps refuse an action. Forecasts, prompts and colours advise.
 11. **Medians lead.** Every time figure shows the median first, the mean beside it.
@@ -136,7 +138,7 @@ When you re-run tests while fixing a failure, re-run only what failed; run the f
 
 ## 7. Decisions without the owner
 
-The owner will not answer questions. When the files are silent or unclear:
+Do not ask the owner about small choices. When the files are silent or unclear:
 
 1. Apply the principles in `01` section 6, in order (security, event log, horizontal engine, words as data, simple at the counter, owner not on site, medians, never block on a forecast, fixed over settings, free channels, privacy, replicable).
 2. Prefer: fixed behaviour over a new setting; the option that works at every branch with no manager on site; the option that a front-desk employee can follow from a one-page SOP; the option that keeps parked items cheap.
@@ -159,9 +161,9 @@ These need the owner's accounts, money or legal sign-off. List them in `docs/pro
 | Android signing key for the TV APK | Phase 7 | Keep it out of the repo |
 | Thermal printer and a counter PC for a print check | Phase 4 | Any 80 mm ESC/POS printer |
 | Lawyer review of the consent wording and retention period | Before the first paying tenant | Note only; does not block the build |
-| Production go-live approval | After phase 10 | Promotion to production is a manual approved workflow |
+| A yes to go live | Every milestone | The rule is in `CLAUDE.md` |
 
-Anything that changes production, spends money, or contacts real people (sending real SMS or WhatsApp, emailing anyone outside test addresses) waits for the owner's explicit go-ahead.
+What needs the owner's yes is written in one place: "The only approval rule" in `CLAUDE.md`.
 
 ---
 

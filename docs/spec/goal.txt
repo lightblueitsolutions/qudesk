@@ -55,7 +55,7 @@ The build is done when all of the following are true:
 - A visitor record is a name and a mobile number, nothing more.
 - wa.me links and printing work for every tenant for free. SMS and WhatsApp API are optional connections each tenant sets up and pays for. No email to visitors.
 - Forecasts and prompts advise; only the hard caps a tenant sets refuse an action.
-- The tenant customisation list is final. Anything not on it is fixed behaviour.
+- The tenant customisation list was final for the first build and is open since decision D-0252. Anything not on it is fixed behaviour.
 - Stack: Next.js and TypeScript on Vercel (Mumbai region), Supabase (Postgres, Auth, Realtime, Storage, pg_cron) in Mumbai. Privacy follows India's DPDP Act 2023.
 - QuDesk never takes payments, never bills visitors and never records what happened inside a service. It records only where and when.
 
@@ -67,4 +67,4 @@ Pooled service (one queue served by several counters), a pipeline handing jobs i
 
 8. HOW THE BUILD RUNS
 
-The product owner has approved the specification and will not be available during the build. The builder decides wherever the files are silent, using the principles in the context files, records every decision in the repository's decision log, and keeps going. Only items that need the owner's accounts, money, legal sign-off or production approval wait for the owner, and those are listed at the start so they can be prepared early.
+The builder decides wherever the files are silent, using the principles in the context files, records every decision in the repository's decision log, and keeps going. What waits for the owner is in the approval rule in CLAUDE.md (decision D-0248). Items that need the owner's accounts, money or legal sign-off are listed at the start so they can be prepared early.

@@ -1,5 +1,7 @@
 # Progress
 
+> This file is history. What is finished today is in `docs/feature-ledger.md`, and when something may go live is in `CLAUDE.md`. The table below is the list of the first build.
+
 ## What only the owner can provide
 
 These need the owner's accounts, money or legal sign-off. Everything else is built around them with test doubles, so no phase waits on them.
@@ -16,7 +18,7 @@ These need the owner's accounts, money or legal sign-off. Everything else is bui
 | Android signing key for the TV APK (kept out of the repository) | Phase 7 | Open |
 | An 80 mm thermal printer and a counter PC for a print check | Phase 4 | Open |
 | Lawyer review of the consent wording and the retention period | Before the first paying tenant | Open |
-| Production go-live approval (promotion to production is a manual, approved workflow) | After phase 10 | Open |
+| A yes to go live, by the approval rule in `CLAUDE.md` | Every milestone | Open |
 | Email for the owner's platform admin (tier 0) account, needed to onboard the demo organisation | Now (D-0026) | Asked 2026-12-05 |
 | A Supabase access token that also has `auth_config_write` (replaces the `SUPABASE_ACCESS_TOKEN` repository secret) so `configure-auth.yml` can set the 6-digit sign-in code email | Now | Asked 2026-12-05 |
 | Required status checks on `main`: "Lint, types, unit tests, guards, build", "Secret scan", "Database tests" | Before the first paying tenant | Open |
@@ -218,4 +220,4 @@ Owner: apply only §8 of the v6 draft (copied to `docs/spec/lbit-v6-settings-sta
 
 ## LBIT v6.1 audit (2026-12-12)
 
-The owner approved the audit of 230 rules and decided the 17 clashes (D-0175 to D-0192). The gaps that need no owner account are being built in small pull requests, one per section, none merged until the owner approves. The owner-only items are in the table at the top of this file.
+The owner approved the audit of 230 rules and decided the 17 clashes (D-0175 to D-0192). The gaps that need no owner account are being built in small pull requests, one per section. The owner-only items are in the table at the top of this file.
