@@ -18,7 +18,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 **How to read it**
 
 - **Proof** names the test or the file. `db:` is `supabase/tests/<name>.test.ts`, `browser:` is `tests/e2e/<name>.spec.ts`, `unit:` is `lib/<name>.test.ts`. A plain path is code or a document without a test of its own. "Not proven" means there is nothing to show yet. On a HALF BUILT row the proof covers only the part that works.
-- **Milestone** is M1 to M16 of the finish plan; two milestones mean both work on it. A built feature shows M15, where it is tested again, or an earlier milestone that improves it. "Parked", "Left out" and "Dropped" are decisions, not work.
+- **Milestone** is M1 to M16 of the finish plan; two milestones mean both work on it. SAFETY rows of the first three say "M1 to M3". A built feature shows M15, where it is tested again, or an earlier milestone that improves it. "Parked", "Left out" and "Dropped" are decisions, not work.
 - **This repository is public.** A SAFETY row never says here what is finished and what is not. Whoever works on one reads the private copy (`feature-ledger-private.md`, in the project's private files) first.
 - Numbers never change. New promises get the next number. The change that alters a feature also updates its row.
 
@@ -56,7 +56,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 7 | Rename every business word (Terminology) | Spec 02 | BUILT | db: `labels-settings`, browser: `relabelled-organisation` | M13 | M13 corrects a few grammar faults. |
 | 8 | Mark a branch or list item inactive instead of deleting | D-0147, D-0195 | BUILT | db: `mark-inactive`, db: `location-inactive` | M15 |  |
 | 9 | Closed dates | Spec 05 | BUILT | db: `shifts`, db: `settings-v6` | M11 | M11 adds many branches at once, ranges and repeats. |
-| 10 | Several branches, one shared visitor register | Spec 10 §2 | SAFETY | Private list | M3 |  |
+| 10 | Several branches, one shared visitor register | Spec 10 §2 | SAFETY | Private list | M1 to M3 |  |
 | 11 | One set-up page for counters, waiting areas and pipelines | Chat 8 Dec | NOT BUILT | Not proven | M13 | One page for counters, waiting areas and pipelines. |
 
 ### Halls (waiting areas)
@@ -69,7 +69,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 15 | Show occupancy to providers | Spec 05 #16 | BUILT | `lib/calling/data.ts` | M15 |  |
 | 16 | Warning when one provider fills a crowded area | Spec 10 | BUILT | `components/calling/provider-screen.tsx`, unit: `derivations/calling` | M15 |  |
 | 17 | Queue operator desk, named after the waiting area | D-0111 | BUILT | db: `calling`, browser: `nav-per-role` | M15 |  |
-| 18 | Which operators run which areas | Spec 05 #10, D-0111 | SAFETY | Private list | M3 |  |
+| 18 | Which operators run which areas | Spec 05 #10, D-0111 | SAFETY | Private list | M1 to M3 |  |
 | 19 | One front desk running several waiting areas | D-0139 | BUILT | db: `front-desk-halls` | M15 |  |
 | 20 | Counters with no waiting area | D-0108 | BUILT | db: `branch-structure` | M15 |  |
 
@@ -78,7 +78,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 21 | Five counter types, freely named | Spec 02 | BUILT | db: `branch-structure`, db: `onward` | M15 |  |
-| 22 | Assign staff to counters | Spec 05 #24 | SAFETY | Private list | M3 |  |
+| 22 | Assign staff to counters | Spec 05 #24 | SAFETY | Private list | M1 to M3 |  |
 | 23 | Who may call: provider, operator or both | Spec 05 #26 | BUILT | db: `calling` | M15 |  |
 | 24 | Printing options per counter (auto print, reprint) | Spec 05 #48 | BUILT | `app/print/token/[visitId]/page.tsx`, `lib/settings/registry.ts` | M15 |  |
 | 25 | Which touchpoint may book | Spec 05 §2 | NOT BUILT | Not proven | M8 | M8 builds it. |
@@ -267,7 +267,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 134 | Access file, correction and removal requests | D-0091, D-0092 | SAFETY | Private list | M6 |  |
 | 135 | Nightly deletion after 1, 2 or 3 years | D-0093 | SAFETY | Private list | M6 |  |
-| 136 | Phone numbers masked by permission | Spec 07 | SAFETY | Private list | M3 |  |
+| 136 | Phone numbers masked by permission | Spec 07 | SAFETY | Private list | M1 to M3 |  |
 | 137 | Delete a suspended company after 90 days | v8.1 §2.6, D-0206 | SAFETY | Private list | M7 |  |
 
 ### Demo company
@@ -284,7 +284,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 140 | Settings menu in the standard's order, with search | D-0155 to D-0160 | BUILT | browser: `every-nav-link`, browser: `settings-rows`, db: `settings-v6` | M15 |  |
 | 141 | The 67 numbered settings of spec 05 | Spec 05 | HALF BUILT | unit: `settings/registry`, unit: `settings/controls` | M8 | Two settings do nothing yet; M8 builds one and removes one. |
 | 142 | Staff notification channels | Spec 05 §2 | SCREEN ONLY | `lib/settings/registry.ts` | M9 | Switches with nothing behind them. M9 shows only what works. |
-| 143 | Automatic sign-out after idle hours or at a time | D-0202 | SAFETY | Private list | M3 |  |
+| 143 | Automatic sign-out after idle hours or at a time | D-0202 | SAFETY | Private list | M1 to M3 |  |
 | 144 | Dark and light theme | Spec | BUILT | `components/shell/theme-toggle.tsx`, `lib/theme/actions.ts` | M15 |  |
 | 145 | Number of digits in the token number | Chat 7 Dec | NOT BUILT | Not proven | M8 | At least 1, 2 or 3 digits, chosen per company. |
 
@@ -292,32 +292,32 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 146 | 8 ready roles for each company | D-0025 | SAFETY | Private list | M3 |  |
-| 147 | Role editor grid, copy a role, New badges | D-0151, D-0161 | SAFETY | Private list | M3 |  |
-| 148 | Switch off modules per user and per branch | D-0150 | SAFETY | Private list | M3 |  |
-| 149 | Nobody gives rights they do not have | Spec 07 | SAFETY | Private list | M3 |  |
+| 146 | 8 ready roles for each company | D-0025 | SAFETY | Private list | M1 to M3 |  |
+| 147 | Role editor grid, copy a role, New badges | D-0151, D-0161 | SAFETY | Private list | M1 to M3 |  |
+| 148 | Switch off modules per user and per branch | D-0150 | SAFETY | Private list | M1 to M3 |  |
+| 149 | Nobody gives rights they do not have | Spec 07 | SAFETY | Private list | M1 to M3 |  |
 | 150 | Own start page per user | D-0011, D-0110 | BUILT | db: `users-roles`, unit: `nav/landing` | M4 | M4 makes the logo open it too. |
 | 151 | Staff, Manager and Owner-view roles for the first client | Chat 8 Dec | NOT BUILT | Not proven | M16 | Created on that client's start date. |
-| 152 | Invite link, and handing over Super Admin | Chat 10 Dec | SAFETY | Private list | M3 |  |
-| 153 | Employee ID unique | D-0194 | SAFETY | Private list | M3 |  |
+| 152 | Invite link, and handing over Super Admin | Chat 10 Dec | SAFETY | Private list | M1 to M3 |  |
+| 153 | Employee ID unique | D-0194 | SAFETY | Private list | M1 to M3 |  |
 
 ### Sign-in
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 154 | Sign in by username, email or mobile with password | Spec 07, D-0154 | SAFETY | Private list | M3 |  |
-| 155 | 6-digit code by email | D-0243 | SAFETY | Private list | M3 |  |
+| 154 | Sign in by username, email or mobile with password | Spec 07, D-0154 | SAFETY | Private list | M1 to M3 |  |
+| 155 | 6-digit code by email | D-0243 | SAFETY | Private list | M1 to M3 |  |
 | 156 | 6-digit code by SMS or WhatsApp for staff | Chat, D-0205 | SAFETY | Private list | M9 |  |
-| 157 | Two-step sign-in with app, email and backup codes | D-0197 to D-0200 | SAFETY | Private list | M3 |  |
-| 158 | Device list, sign out devices | D-0201 | SAFETY | Private list | M3 |  |
+| 157 | Two-step sign-in with app, email and backup codes | D-0197 to D-0200 | SAFETY | Private list | M1 to M3 |  |
+| 158 | Device list, sign out devices | D-0201 | SAFETY | Private list | M1 to M3 |  |
 
 ### Audit trail
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 159 | Every change recorded and unchangeable | Spec 07 | SAFETY | Private list | M2 |  |
-| 160 | Search, filter and export the trail | Spec 04 | SAFETY | Private list | M3 |  |
-| 161 | Nightly tamper check | Spec 07 | SAFETY | Private list | M2 |  |
+| 159 | Every change recorded and unchangeable | Spec 07 | SAFETY | Private list | M1 to M3 |  |
+| 160 | Search, filter and export the trail | Spec 04 | SAFETY | Private list | M1 to M3 |  |
+| 161 | Nightly tamper check | Spec 07 | SAFETY | Private list | M1 to M3 |  |
 
 ### AI assistant
 
@@ -325,7 +325,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 162 | Connect Claude or ChatGPT with one link | D-0212 to D-0217 | SAFETY | Private list | M10 |  |
 | 163 | AI activity log | D-0215 | SAFETY | Private list | M10 |  |
-| 164 | One tick per role, no company switch | v8.1 §22, draft pull request #137 | SAFETY | Private list | M10 | Pull requests #136 and #137. |
+| 164 | One tick per role, no company switch | v8.1 §22 | SAFETY | Private list | M10 |  |
 
 ### Plans, subscription and product admin
 
@@ -341,12 +341,12 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 170 | Errors caught and sent to Sentry | D-0241 | SAFETY | Private list | M2 |  |
+| 170 | Errors caught and sent to Sentry | D-0241 | SAFETY | Private list | M1 to M3 |  |
 | 171 | Errors turned into GitHub issues 3 times a day | D-0242 | BUILT | `scripts/sentry/plan.test.ts` | M15 |  |
-| 172 | Errors fixed by themselves | Chat 12 Dec | SAFETY | Private list | M1, M2 |  |
+| 172 | Errors fixed by themselves | Chat 12 Dec | SAFETY | Private list | M1 to M3 |  |
 | 173 | "New update" pill | D-0100 | BUILT | unit: `version/update` | M15 |  |
 | 174 | Home-screen icons | D-0105 | BUILT | `app/manifest.ts` | M15 |  |
-| 175 | Fault monitor for the site being down | v8.1 §23 | SAFETY | Private list | M2 |  |
+| 175 | Fault monitor for the site being down | v8.1 §23 | SAFETY | Private list | M1 to M3 |  |
 
 ### Parked on purpose (spec 10)
 
@@ -379,7 +379,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 195 | Profile photo | Spec 07 §3.7, D-0004 | NOT BUILT | Not proven | M11 | Initials show today. There is no upload. |
 | 196 | Company colour and logo | Spec 05 §2 | BUILT | `components/settings/organisation-form.tsx`, `lib/theme/brand-colour.ts` | M15 |  |
 | 197 | Clock settings: show, 12 or 24 hours, seconds, date | Spec 07 §3.5 | BUILT | unit: `time/clock`, `components/shell/clock.tsx` | M15 |  |
-| 198 | A suspended company sees only a "suspended" page | Spec 07 §3.6 | SAFETY | Private list | M7 |  |
+| 198 | A suspended company sees only a "suspended" page | Spec 07 §3.6 | SAFETY | Private list | M11 |  |
 | 199 | Operator support access, always written to the audit trail | Spec 07 §3.3 | SAFETY | Private list | M7 |  |
 | 200 | A left user's username is freed after 12 months | Spec 07 §3.7 | BUILT | db: `v41-profile` | M15 |  |
 | 201 | Every menu link, setting and report opens | Chat 5 Dec (404s) | BUILT | browser: `every-nav-link`, browser: `nav-per-role` | M15 |  |
@@ -396,9 +396,9 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 210 | Nightly backup kept outside the database company | Plan M2, spec 07 §8 | SAFETY | Private list | M2 |  |
-| 211 | Restore drill, repeated every 3 months | Spec 07 §8 | SAFETY | Private list | M2 |  |
-| 212 | An email to the owner when a job fails or is late | v8.1 §23 | SAFETY | Private list | M2 |  |
+| 210 | Nightly backup kept outside the database company | Plan M2, spec 07 §8 | SAFETY | Private list | M1 to M3 |  |
+| 211 | Restore drill, repeated every 3 months | Spec 07 §8 | SAFETY | Private list | M1 to M3 |  |
+| 212 | An email to the owner when a job fails or is late | v8.1 §23 | SAFETY | Private list | M1 to M3 |  |
 | 213 | An 8-digit User ID for every person | v8.1 | NOT BUILT | Not proven | M3 |  |
 | 214 | Location ID of 1 to 15 characters with "-" and "." | v8.1 §3.6 | NOT BUILT | Not proven | M3 | 2 to 10 letters and digits today (D-0127). |
 | 215 | Security emails: password changed, new device, two-step sign-in changed | v8.1 §11.3 | SAFETY | Private list | M9 |  |
@@ -422,11 +422,11 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 231 | Spam guards on the public booking link | Spec 03 §4 | SAFETY | Private list | M1, M8 |  |
-| 232 | A separate database for real clients; test links never touch the live one | Spec 07 §2, D-0185 | SAFETY | Private list | M1, M16 |  |
-| 233 | Compulsory checks before anything reaches main, and a private repository | Spec 07 §2 | SAFETY | Private list | M1, M16 |  |
-| 234 | Request limits per visitor address | Spec 07 §3.11 | SAFETY | Private list | M2 |  |
-| 235 | Password rules: forced change, lock after 5 wrong tries, stolen-password check | Spec 07 §3.2, §8 | SAFETY | Private list | M1, M3 |  |
+| 231 | Spam guards on the public booking link | Spec 03 §4 | SAFETY | Private list | M1 to M3 |  |
+| 232 | A separate database for real clients; test links never touch the live one | Spec 07 §2, D-0185 | SAFETY | Private list | M1 to M3 |  |
+| 233 | Compulsory checks before anything reaches main, and a private repository | Spec 07 §2 | SAFETY | Private list | M1 to M3 |  |
+| 234 | Request limits per visitor address | Spec 07 §3.11 | SAFETY | Private list | M1 to M3 |  |
+| 235 | Password rules: forced change, lock after 5 wrong tries, stolen-password check | Spec 07 §3.2, §8 | SAFETY | Private list | M1 to M3 |  |
 | 236 | Restore to any minute (point-in-time recovery) | Spec 07 §8 | SAFETY | Private list | M16 |  |
 | 237 | A booked visitor who never came becomes a no-show at the nightly close | Spec 03 §11 | BUILT | `supabase/migrations/20261212500200_day_end_inherited_zone.sql` | M4 | No test of its own yet; M4 adds one while it changes the nightly close. |
 | 238 | Automatic booking, token and ready messages, held back in quiet hours | Spec 03 §14 | BACKEND ONLY | db: `messaging` | M9 | Depends on #99 or #100. |
