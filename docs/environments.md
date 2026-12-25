@@ -28,4 +28,4 @@ Every variable is listed in `.env.example` with an empty value. Values live only
 
 ## Migrations
 
-Plain SQL in `supabase/migrations`, applied in file order, each in its own transaction. They are applied to the project database on merge to `main` by the `Migrate` workflow, which stops at the first failure. Promotion to production is a manual, approved workflow run.
+Plain SQL in `supabase/migrations`, applied in file order, each in its own transaction. They are applied to the project database on merge to `main` by the `Migrate` workflow, which stops at the first failure. That database is the live one, so a merge to `main` needs the owner's yes first: see the approval rule in `CLAUDE.md`. Release branches (`release/m1` and so on) apply nothing and build no test link (D-0249).
