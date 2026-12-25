@@ -22,7 +22,7 @@ import { Client } from "pg";
 
 type Row = Record<string, unknown>;
 
-export interface SeedOptions { adminEmail?: string; adminPassword?: string; staffPassword?: string; historyDays?: number; bookingDays?: number; live?: boolean; log?: (m: string) => void }
+export interface SeedOptions { adminEmail?: string; adminPassword?: string; staffPassword?: string; historyDays?: number; bookingDays?: number; live?: boolean; dayStartHour?: number; log?: (m: string) => void }
 export interface SeedResult { demo: { entityId: string; locationId: string; adminId: string } | null; bank: { entityId: string; locationId: string; adminId: string } | null }
 
 const LEENA_MIN = [9, 10, 12, 13, 13, 13, 14, 16, 18]; // median 13
@@ -61,7 +61,7 @@ const EXTRA_PROVIDERS = [
 export async function seedDemo(c: Client, opts: SeedOptions = {}): Promise<SeedResult> {
   const log = opts.log ?? (() => {});
   const plan = await ensurePlan(c);
-  const demo = await seedOrg(c, plan, "demo", log, (ctx) => demoSetup(c, ctx));
+  const demo = await seedOrg(c, plan, "demo", log, (ctx) => demoSetup(c, ctx), opts.dayStartHour);
   const bank = await seedOrg(c, plan, "demo-bank", log, (ctx) => bankSetup(c, ctx));
   // The demo centre is topped up on every run: extra staff and advisors, Indian full names,
   // history (a provider-day with served visits is skipped), onward visits, upcoming bookings.
@@ -96,7 +96,7 @@ async function ensurePlan(c: Client): Promise<string> {
      values ('Demo plan', 0, 50, 50, 10, false) returning id`)).rows[0].id;
 }
 
-async function seedOrg(c: Client, plan: string, slug: string, log: (m: string) => void, setup: (ctx: Ctx) => Promise<void>): Promise<Ctx | null> {
+async function seedOrg(c: Client, plan: string, slug: string, log: (m: string) => void, setup: (ctx: Ctx) => Promise<void>, dayStartHour?: number): Promise<Ctx | null> {
   if ((await c.query(`select 1 from public.entities where slug = $1`, [slug])).rowCount) {
     log(`${slug}: already exists, skipped`);
     return null;
@@ -129,7 +129,7 @@ async function seedOrg(c: Client, plan: string, slug: string, log: (m: string) =
     `update public.entities set support_name = 'Demo help desk', support_email = 'help@example.invalid', support_phone = '+914840000100',
        address_line1 = '1 Demo Road', city = 'Kochi', region = 'IN-KL', postal_code = '682001', address_country = 'IN', setup_completed_at = now()
      where id = $1`, [ctx.entityId]);
-  await c.query(`update public.locations set phone = coalesce(phone, '+914840000101'), email = coalesce(email, 'centre@example.invalid') where entity_id = $1`, [ctx.entityId]);
+  await c.query(`update public.locations set phone = coalesce(phone, '+914840000101'), email = coalesce(email, 'centre@example.invalid'), day_start_hour = coalesce($2, day_start_hour) where entity_id = $1`, [ctx.entityId, dayStartHour ?? null]);
   await setup(ctx);
   log(`${slug}: created`);
   return ctx;

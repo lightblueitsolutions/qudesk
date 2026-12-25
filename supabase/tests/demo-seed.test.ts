@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seedDemo, type SeedResult } from "../../scripts/seed-demo";
+import { demoDayStartHour, OPEN_SHIFT } from "../../tests/e2e/open-day";
 import { asCommit, closeDb, db } from "./helpers";
 
 let seeded: SeedResult;
@@ -116,5 +117,23 @@ describe("second synthetic organisation", () => {
     const again = await seedDemo(await db(), { historyDays: 1 });
     expect(again.demo).toBeNull();
     expect(again.bank).toBeNull();
+  });
+});
+
+describe("the browser tests' open shift", () => {
+  it("is open, and today stays today, for the next 45 minutes at every moment of a day", async () => {
+    const c = await db();
+    const bad: string[] = [];
+    await c.query("begin");
+    try {
+      for (let m = 0; m < 24 * 60; m += 5) {
+        const now = new Date(Date.UTC(2026, 11, 25, 0, m));
+        const later = new Date(now.getTime() + 45 * 60_000);
+        await c.query(`update public.locations set day_start_hour = $2 where id = $1`, [seeded.demo!.locationId, demoDayStartHour(now)]);
+        const w = (await c.query(`${OPEN_SHIFT} select count(*)::int n, bool_and(win.s <= $1 and win.e >= $2::timestamptz and win.d = private.business_date(win.id, $2)) ok from win`, [now, later])).rows[0];
+        if (w.n !== 1 || !w.ok) bad.push(now.toISOString());
+      }
+    } finally { await c.query("rollback"); }
+    expect(bad).toEqual([]);
   });
 });
