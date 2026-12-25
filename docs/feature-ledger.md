@@ -7,18 +7,18 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | State | Count | Meaning |
 | --- | --- | --- |
 | BUILT | 110 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 37 | In the product, and a milestone still completes or changes it. |
+| HALF BUILT | 39 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
-| BACKEND ONLY | 4 | Built inside, but people cannot use it yet. |
+| BACKEND ONLY | 5 | Built inside, but people cannot use it yet. |
 | NOT BUILT | 36 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
-| SAFETY | 38 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
+| SAFETY | 45 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **230** | |
+| **Total** | **240** | |
 
 **How to read it**
 
 - **Proof** names the test or the file. `db:` is `supabase/tests/<name>.test.ts`, `browser:` is `tests/e2e/<name>.spec.ts`, `unit:` is `lib/<name>.test.ts`. A plain path is code or a document without a test of its own. "Not proven" means there is nothing to show yet. On a HALF BUILT row the proof covers only the part that works.
-- **Milestone** is M1 to M16 of the finish plan. A built feature shows M15, where it is tested again, or an earlier milestone that improves it. "Parked", "Left out" and "Dropped" are decisions, not work.
+- **Milestone** is M1 to M16 of the finish plan; two milestones mean both work on it. A built feature shows M15, where it is tested again, or an earlier milestone that improves it. "Parked", "Left out" and "Dropped" are decisions, not work.
 - **This repository is public.** A SAFETY row never says here what is finished and what is not. Whoever works on one reads the private copy (`feature-ledger-private.md`, in the project's private files) first.
 - Numbers never change. New promises get the next number. The change that alters a feature also updates its row.
 
@@ -56,7 +56,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 7 | Rename every business word (Terminology) | Spec 02 | BUILT | db: `labels-settings`, browser: `relabelled-organisation` | M13 | M13 corrects a few grammar faults. |
 | 8 | Mark a branch or list item inactive instead of deleting | D-0147, D-0195 | BUILT | db: `mark-inactive`, db: `location-inactive` | M15 |  |
 | 9 | Closed dates | Spec 05 | BUILT | db: `shifts`, db: `settings-v6` | M11 | M11 adds many branches at once, ranges and repeats. |
-| 10 | Several branches, one shared visitor register | Spec 10 §2 | SAFETY | db: `booking`, db: `isolation` | M3 |  |
+| 10 | Several branches, one shared visitor register | Spec 10 §2 | SAFETY | Private list | M3 |  |
 | 11 | One set-up page for counters, waiting areas and pipelines | Chat 8 Dec | NOT BUILT | Not proven | M13 | One page for counters, waiting areas and pipelines. |
 
 ### Halls (waiting areas)
@@ -69,7 +69,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 15 | Show occupancy to providers | Spec 05 #16 | BUILT | `lib/calling/data.ts` | M15 |  |
 | 16 | Warning when one provider fills a crowded area | Spec 10 | BUILT | `components/calling/provider-screen.tsx`, unit: `derivations/calling` | M15 |  |
 | 17 | Queue operator desk, named after the waiting area | D-0111 | BUILT | db: `calling`, browser: `nav-per-role` | M15 |  |
-| 18 | Which operators run which areas | Spec 05 #10, D-0111 | SAFETY | db: `branch-structure` | M3 |  |
+| 18 | Which operators run which areas | Spec 05 #10, D-0111 | SAFETY | Private list | M3 |  |
 | 19 | One front desk running several waiting areas | D-0139 | BUILT | db: `front-desk-halls` | M15 |  |
 | 20 | Counters with no waiting area | D-0108 | BUILT | db: `branch-structure` | M15 |  |
 
@@ -78,7 +78,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 21 | Five counter types, freely named | Spec 02 | BUILT | db: `branch-structure`, db: `onward` | M15 |  |
-| 22 | Assign staff to counters | Spec 05 #24 | SAFETY | db: `branch-structure`, db: `calling` | M3 |  |
+| 22 | Assign staff to counters | Spec 05 #24 | SAFETY | Private list | M3 |  |
 | 23 | Who may call: provider, operator or both | Spec 05 #26 | BUILT | db: `calling` | M15 |  |
 | 24 | Printing options per counter (auto print, reprint) | Spec 05 #48 | BUILT | `app/print/token/[visitId]/page.tsx`, `lib/settings/registry.ts` | M15 |  |
 | 25 | Which touchpoint may book | Spec 05 §2 | NOT BUILT | Not proven | M8 | M8 builds it. |
@@ -120,13 +120,13 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 48 | Register with name and mobile only | Spec 10 §2 row 5 | BUILT | db: `booking` | M15 |  |
-| 49 | Find a visitor by mobile; several people on one number | D-0117, D-0119 | BUILT | db: `booking`, unit: `derivations/check-in-search` | M15 |  |
+| 49 | Find a visitor by mobile; several people on one number | D-0117, D-0119 | BUILT | db: `booking`, unit: `derivations/check-in-search` | M5 | M5 says so when a list is longer than what it shows. |
 | 50 | "Relation" field for people on one number | Chat 6 Dec | NOT BUILT | Not proven | Left out | The product keeps a name and a mobile only. |
 | 51 | Book by shift instead of a 30-minute slot | D-0118 | HALF BUILT | db: `booking`, unit: `derivations/shift-block` | M8 | Works at the desk. M8 moves the public link to shifts; M5 moves two reports. |
 | 52 | 30-minute arrival slots at the desk | Spec 03 | DROPPED | Decision | Dropped | Replaced by booking by shift (D-0118). |
 | 53 | Booking reference | Spec 05 #4 | BUILT | db: `booking` | M15 |  |
 | 54 | Book without a mobile, after 10 seconds | Spec 05 #6 | BUILT | db: `booking`, `components/booking/countdown-confirm.tsx` | M15 |  |
-| 55 | Consent for messages | Spec 07 | SAFETY | db: `messaging`, `components/booking/book-token.tsx` | M6 |  |
+| 55 | Consent for messages | Spec 07 | SAFETY | Private list | M6 |  |
 | 56 | Merge two records | D-0039 | HALF BUILT | db: `booking` | M6 | M6 keeps names on old visits. |
 | 57 | Cancel or change a booking | Spec 03 | BUILT | db: `booking` | M15 |  |
 | 58 | Book many visitors from an Excel list, then send WhatsApp by click | Chat 6 Dec | NOT BUILT | Not proven | M8 | Upload, check each row, book, then send WhatsApp by a click. |
@@ -149,7 +149,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 66 | Provider screen on computer, tablet and phone | Spec 04 | BUILT | browser: `walk-in-and-call`, browser: `phone-and-a11y` | M4 | M4 corrects one button label. |
 | 67 | Hall desk for operators | Spec 04 | BUILT | db: `calling`, `components/calling/hall-desk.tsx` | M15 |  |
-| 68 | Live updates within 5 seconds | D-0164 | BUILT | browser: `speed-gate` | M15 |  |
+| 68 | Live updates within 5 seconds | D-0164 | BUILT | browser: `speed-gate` | M2 | M2 makes the test run at every hour. |
 | 69 | Current and next tokens on the hall TV | Spec 05 #22 | BUILT | db: `displays` | M15 |  |
 
 ### Touchpoints and stages (pipelines)
@@ -223,16 +223,16 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 106 | Public booking page per link, on or off | Spec 05 #64 | HALF BUILT | db: `messaging`, unit: `booking-link/view` | M8 | Works. M8 moves it from time slots to shifts. |
-| 107 | One-time code before booking | Spec 05 #65 | SAFETY | db: `messaging` | M9 |  |
-| 108 | Links expire; wrong tries are limited | D-0191, D-0196 | SAFETY | db: `messaging`, unit: `booking/link-expiry` | M8 |  |
+| 107 | One-time code before booking | Spec 05 #65 | SAFETY | Private list | M9 |  |
+| 108 | Links expire; wrong tries are limited | D-0191, D-0196 | SAFETY | Private list | M8 |  |
 | 109 | Visitor cancels from the link | Spec 10, parked | NOT BUILT | Not proven | Parked | Parked on purpose (spec 10 §4). |
 
 ### Reports and live view
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 110 | Today dashboard | Spec 04 | BUILT | db: `reports` | M13 | M13 removes repeated rows. |
-| 111 | Live view | Spec 04 | BUILT | db: `reports` | M13 | M13 removes repeated rows. |
+| 110 | Today dashboard | Spec 04 | BUILT | db: `reports` | M4, M13 | M4 corrects the overrun mark. M13 removes repeated rows. |
+| 111 | Live view | Spec 04 | BUILT | db: `reports` | M4, M13 | As #110. |
 | 112 | Central dashboard comparing branches | D-0230 | BUILT | db: `central-dashboard`, unit: `derivations/central` | M5 | M5 lifts the limit of 50 branches. |
 | 113 | Report 1 Onward visits | Spec 04 §5 | HALF BUILT | db: `reports` | M5 | M5 corrects it, once M4 records the right times. |
 | 114 | Report 2 Data discipline (who cuts corners) | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
@@ -250,13 +250,13 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 126 | Report 14 TV uptime | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
 | 127 | Report 15 Forecast against actual | Spec 04 §5 | HALF BUILT | db: `reports` | M5 | M5 rebuilds it on shifts. |
 | 128 | Report 16 Walked out | Spec 04 §5 | HALF BUILT | db: `reports` | M5 | As #113. |
-| 129 | Export a report to CSV | Spec 04 | SAFETY | db: `reports`, db: `report-permissions` | M5 |  |
+| 129 | Export a report to CSV | Spec 04 | SAFETY | Private list | M5 |  |
 
 ### Offline use
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 130 | Front desk check-in during a short outage | Spec 06, D-0094 | BUILT | db: `offline`, browser: `offline-desk` | M15 | See #131 for a longer outage. |
+| 130 | Front desk check-in during a short outage | Spec 06, D-0094 | HALF BUILT | db: `offline`, browser: `offline-desk` | M6 | M6 completes how saved check-ins are sent. See #131 for a longer outage. |
 | 131 | Offline at opening or until closing | Spec 06 | HALF BUILT | db: `offline` | M6 | M6 adds a longer outage and a day change. |
 | 132 | Offline check-in of people who already booked | Spec 06 | NOT BUILT | Not proven | M6 | M6 builds it. |
 | 133 | Offline token print | D-0095 | BUILT | unit: `offline/queue`, browser: `offline-desk` | M15 |  |
@@ -265,9 +265,9 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 134 | Access file, correction and removal requests | D-0091, D-0092 | SAFETY | db: `privacy` | M6 |  |
-| 135 | Nightly deletion after 1, 2 or 3 years | D-0093 | SAFETY | db: `privacy` | M6 |  |
-| 136 | Phone numbers masked by permission | Spec 07 | SAFETY | db: `arrival`, db: `booking` | M3 |  |
+| 134 | Access file, correction and removal requests | D-0091, D-0092 | SAFETY | Private list | M6 |  |
+| 135 | Nightly deletion after 1, 2 or 3 years | D-0093 | SAFETY | Private list | M6 |  |
+| 136 | Phone numbers masked by permission | Spec 07 | SAFETY | Private list | M3 |  |
 | 137 | Delete a suspended company after 90 days | v8.1 §2.6, D-0206 | SAFETY | Private list | M7 |  |
 
 ### Demo company
@@ -284,7 +284,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 140 | Settings menu in the standard's order, with search | D-0155 to D-0160 | BUILT | browser: `every-nav-link`, browser: `settings-rows`, db: `settings-v6` | M15 |  |
 | 141 | The 67 numbered settings of spec 05 | Spec 05 | HALF BUILT | unit: `settings/registry`, unit: `settings/controls` | M8 | Two settings do nothing yet; M8 builds one and removes one. |
 | 142 | Staff notification channels | Spec 05 §2 | SCREEN ONLY | `lib/settings/registry.ts` | M9 | Switches with nothing behind them. M9 shows only what works. |
-| 143 | Automatic sign-out after idle hours or at a time | D-0202 | SAFETY | db: `sessions` | M3 |  |
+| 143 | Automatic sign-out after idle hours or at a time | D-0202 | SAFETY | Private list | M3 |  |
 | 144 | Dark and light theme | Spec | BUILT | `components/shell/theme-toggle.tsx`, `lib/theme/actions.ts` | M15 |  |
 | 145 | Number of digits in the token number | Chat 7 Dec | NOT BUILT | Not proven | M8 | At least 1, 2 or 3 digits, chosen per company. |
 
@@ -292,39 +292,39 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 146 | 8 ready roles for each company | D-0025 | SAFETY | unit: `permissions/matrix`, browser: `nav-per-role` | M3 |  |
-| 147 | Role editor grid, copy a role, New badges | D-0151, D-0161 | SAFETY | browser: `role-editor`, unit: `permissions/groups` | M3 |  |
-| 148 | Switch off modules per user and per branch | D-0150 | SAFETY | db: `user-modules`, browser: `user-sheet` | M3 |  |
-| 149 | Nobody gives rights they do not have | Spec 07 | SAFETY | db: `users-roles` | M3 |  |
+| 146 | 8 ready roles for each company | D-0025 | SAFETY | Private list | M3 |  |
+| 147 | Role editor grid, copy a role, New badges | D-0151, D-0161 | SAFETY | Private list | M3 |  |
+| 148 | Switch off modules per user and per branch | D-0150 | SAFETY | Private list | M3 |  |
+| 149 | Nobody gives rights they do not have | Spec 07 | SAFETY | Private list | M3 |  |
 | 150 | Own start page per user | D-0011, D-0110 | BUILT | db: `users-roles`, unit: `nav/landing` | M4 | M4 makes the logo open it too. |
 | 151 | Staff, Manager and Owner-view roles for the first client | Chat 8 Dec | NOT BUILT | Not proven | M16 | Created on that client's start date. |
-| 152 | Invite link, and handing over Super Admin | Chat 10 Dec | SAFETY | db: `invites-handover` | M3 |  |
-| 153 | Employee ID unique | D-0194 | SAFETY | db: `location-inactive` | M3 |  |
+| 152 | Invite link, and handing over Super Admin | Chat 10 Dec | SAFETY | Private list | M3 |  |
+| 153 | Employee ID unique | D-0194 | SAFETY | Private list | M3 |  |
 
 ### Sign-in
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 154 | Sign in by username, email or mobile with password | Spec 07, D-0154 | SAFETY | db: `auth`, browser: `sign-in` | M3 |  |
-| 155 | 6-digit code by email | D-0243 | SAFETY | unit: `email/auth-hook`, db: `auth` | M3 |  |
+| 154 | Sign in by username, email or mobile with password | Spec 07, D-0154 | SAFETY | Private list | M3 |  |
+| 155 | 6-digit code by email | D-0243 | SAFETY | Private list | M3 |  |
 | 156 | 6-digit code by SMS or WhatsApp for staff | Chat, D-0205 | SAFETY | Private list | M9 |  |
-| 157 | Two-step sign-in with app, email and backup codes | D-0197 to D-0200 | SAFETY | db: `two-factor`, db: `two-factor-gate`, browser: `two-factor` | M3 |  |
-| 158 | Device list, sign out devices | D-0201 | SAFETY | db: `sessions`, browser: `sessions` | M3 |  |
+| 157 | Two-step sign-in with app, email and backup codes | D-0197 to D-0200 | SAFETY | Private list | M3 |  |
+| 158 | Device list, sign out devices | D-0201 | SAFETY | Private list | M3 |  |
 
 ### Audit trail
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 159 | Every change recorded and unchangeable | Spec 07 | SAFETY | db: `audit` | M2 |  |
-| 160 | Search, filter and export the trail | Spec 04 | SAFETY | db: `users-roles`, db: `v41-activity` | M3 |  |
-| 161 | Nightly tamper check | Spec 07 | SAFETY | db: `audit` | M2 |  |
+| 159 | Every change recorded and unchangeable | Spec 07 | SAFETY | Private list | M2 |  |
+| 160 | Search, filter and export the trail | Spec 04 | SAFETY | Private list | M3 |  |
+| 161 | Nightly tamper check | Spec 07 | SAFETY | Private list | M2 |  |
 
 ### AI assistant
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 162 | Connect Claude or ChatGPT with one link | D-0212 to D-0217 | SAFETY | db: `ai-assistant`, unit: `mcp/protocol` | M10 |  |
-| 163 | AI activity log | D-0215 | SAFETY | db: `ai-assistant` | M10 |  |
+| 162 | Connect Claude or ChatGPT with one link | D-0212 to D-0217 | SAFETY | Private list | M10 |  |
+| 163 | AI activity log | D-0215 | SAFETY | Private list | M10 |  |
 | 164 | One tick per role, no company switch | v8.1 §22, draft pull request #137 | SAFETY | Private list | M10 | Pull requests #136 and #137. |
 
 ### Plans, subscription and product admin
@@ -341,9 +341,9 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 170 | Errors caught and sent to Sentry | D-0241 | BUILT | unit: `monitoring/sentry-options` | M2 | M2 adds alarms. |
+| 170 | Errors caught and sent to Sentry | D-0241 | SAFETY | Private list | M2 |  |
 | 171 | Errors turned into GitHub issues 3 times a day | D-0242 | BUILT | `scripts/sentry/plan.test.ts` | M15 |  |
-| 172 | Errors fixed by themselves | Chat 12 Dec | SAFETY | `.github/workflows/sentry-autofix.yml` | M1, M2 |  |
+| 172 | Errors fixed by themselves | Chat 12 Dec | SAFETY | Private list | M1, M2 |  |
 | 173 | "New update" pill | D-0100 | BUILT | unit: `version/update` | M15 |  |
 | 174 | Home-screen icons | D-0105 | BUILT | `app/manifest.ts` | M15 |  |
 | 175 | Fault monitor for the site being down | v8.1 §23 | SAFETY | Private list | M2 |  |
@@ -364,13 +364,13 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 182 | Expected-rush forecast per half hour, with "why" and a quieter choice | Spec 03 §3 | BUILT | unit: `derivations/bracket-fill`, `components/booking/bracket-why.tsx` | M15 | At the desk it colours the shift; it never blocks. |
-| 183 | A same-day booking needs a minimum gap | Spec 05 #34 | BUILT | db: `booking` | M15 |  |
+| 183 | A same-day booking needs a minimum gap | Spec 05 #34 | BUILT | db: `booking` | M2 | The refusal is tested only at some hours of the day. M2 makes the test run at every hour. |
 | 184 | Check before the token prints when a provider would finish late | Spec 03 §5.3 | HALF BUILT | db: `arrival` | M8 | Offering another provider works. "Book the next shift" is a sentence, not the one tap the spec asks for. |
 | 185 | Call list when a shift is cancelled, with a "reached" tick | Spec 03 §2 | BUILT | db: `booking`, `components/booking/bookings-client.tsx` | M15 |  |
 | 186 | Visit trail: the whole day of one token | Spec 03 §15 | BUILT | db: `onward`, `components/onward/trail.tsx` | M15 |  |
 | 187 | Estimated wait shown and printed as a range | Spec 03 §5.4, spec 05 #60 | BUILT | db: `arrival`, unit: `derivations/estimate` | M15 |  |
 | 188 | Direct token at a service counter (D-series) | Spec 03 §5.5 | BUILT | db: `calling` | M15 |  |
-| 189 | Doubtful services kept out of the averages | Spec 03 §6 | BUILT | db: `calling`, db: `reports` | M15 |  |
+| 189 | Doubtful services kept out of the averages | Spec 03 §6 | HALF BUILT | db: `reports` | M4 | Works in reports. M4 applies the same rule to the live typical time and adds the missing test. |
 | 190 | Show other providers' waiting counts to a provider | Spec 05 #17 | BUILT | `components/calling/provider-screen.tsx`, `lib/settings/registry.ts` | M15 | No test of its own yet; M15 adds one. |
 | 191 | TV health shown at each counter | Spec 03 §12 | BUILT | `components/tv/health-chip.tsx`, unit: `derivations/display` | M15 |  |
 | 192 | Calls missed while a TV was offline are not replayed | Spec 03 §12 | BUILT | db: `displays` | M15 |  |
@@ -379,8 +379,8 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 195 | Profile photo | Spec 07 §3.7, D-0004 | NOT BUILT | Not proven | M11 | Initials show today. There is no upload. |
 | 196 | Company colour and logo | Spec 05 §2 | BUILT | `components/settings/organisation-form.tsx`, `lib/theme/brand-colour.ts` | M15 |  |
 | 197 | Clock settings: show, 12 or 24 hours, seconds, date | Spec 07 §3.5 | BUILT | unit: `time/clock`, `components/shell/clock.tsx` | M15 |  |
-| 198 | A suspended company sees only a "suspended" page | Spec 07 §3.6 | SAFETY | db: `isolation`, `app/(auth)/suspended/page.tsx` | M7 |  |
-| 199 | Operator support access, always written to the audit trail | Spec 07 §3.3 | SAFETY | `app/platform/support/page.tsx` | M7 |  |
+| 198 | A suspended company sees only a "suspended" page | Spec 07 §3.6 | SAFETY | Private list | M7 |  |
+| 199 | Operator support access, always written to the audit trail | Spec 07 §3.3 | SAFETY | Private list | M7 |  |
 | 200 | A left user's username is freed after 12 months | Spec 07 §3.7 | BUILT | db: `v41-profile` | M15 |  |
 | 201 | Every menu link, setting and report opens | Chat 5 Dec (404s) | BUILT | browser: `every-nav-link`, browser: `nav-per-role` | M15 |  |
 | 202 | Pages load fast (server answer under half a second) | Chat 5 Dec, spec 07 §4 | HALF BUILT | db: `screens-load`, db: `reports-load`, browser: `speed-gate` | M11 | Proven in tests. Not measured with real staff use. |
@@ -417,3 +417,18 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 228 | One-page steps for each job at a branch | Plan M16 | NOT BUILT | Not proven | M16 |  |
 | 229 | Legal review of the consent text and storage periods | Spec 07 §5 | NOT BUILT | Not proven | M16 | M6 prepares the text. |
 | 230 | An outside security test | Plan M16 | SAFETY | Private list | M16 |  |
+
+### More promises from the spec
+
+| # | Promise | Source | State | Proof | Milestone | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| 231 | Spam guards on the public booking link | Spec 03 §4 | SAFETY | Private list | M1, M8 |  |
+| 232 | A separate database for real clients; test links never touch the live one | Spec 07 §2, D-0185 | SAFETY | Private list | M1, M16 |  |
+| 233 | Compulsory checks before anything reaches main, and a private repository | Spec 07 §2 | SAFETY | Private list | M1, M16 |  |
+| 234 | Request limits per visitor address | Spec 07 §3.11 | SAFETY | Private list | M2 |  |
+| 235 | Password rules: forced change, lock after 5 wrong tries, stolen-password check | Spec 07 §3.2, §8 | SAFETY | Private list | M1, M3 |  |
+| 236 | Restore to any minute (point-in-time recovery) | Spec 07 §8 | SAFETY | Private list | M2 |  |
+| 237 | A booked visitor who never came becomes a no-show at the nightly close | Spec 03 §11 | BUILT | `supabase/migrations/20261212500200_day_end_inherited_zone.sql` | M4 | No test of its own yet; M4 adds one while it changes the nightly close. |
+| 238 | Automatic booking, token and ready messages, held back in quiet hours | Spec 03 §14 | BACKEND ONLY | db: `messaging` | M9 | Depends on #99 or #100. |
+| 239 | Which languages visitors get (English, Malayalam) | Spec 05 §2 | BUILT | unit: `settings/controls`, db: `displays` | M15 |  |
+| 240 | Front desk lists: booked, waiting, in service, incomplete, checked out, missed, last seen at | Spec 03 §15 | BUILT | `components/arrival/front-desk.tsx`, db: `onward` | M15 | M4 re-checks who lands in Incomplete. |

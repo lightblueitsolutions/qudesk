@@ -304,7 +304,7 @@ The rules tagged [NN] across this document. Read this list before writing any co
 
 ### §1.10 Temporary security exceptions [NN] *(added 5.1)*
 
-- If a build ever needs a temporary exception to a security rule (e.g. a test account allowed to skip a sign-in step because email is not set up yet), it is: approved by the owner in writing, limited to named records, written into the decision log (§20) and listed on the go-live checklist (§21).
+- If a build ever needs a temporary exception to a security rule (e.g. a test account allowed to skip a sign-in step because email is not set up yet), it is: allowed by the owner (approval rule in `CLAUDE.md`), limited to named records, written into the decision log (§20) and listed on the go-live checklist (§21).
 - Every such exception is reverted, and the revert verified, before the first real tenant goes live. "Temporary" without a removal date and a checklist line is not allowed.
 - This does not loosen §1.1: RLS, server-side permission checks and secrets rules are never excepted.
 
@@ -1507,7 +1507,7 @@ Lines from the replaced sections that §13.3 does not cover. Unchanged wording.
 
 ## §21. Go-live checklist *(added 5.1)*
 
-Before the first real tenant uses the product. The owner signs off each line.
+Before the first real tenant uses the product. Going live follows the approval rule in `CLAUDE.md`.
 
 - [ ] Every temporary security exception (§1.10) reverted and the revert verified
 - [ ] Production database: region matches the app (§13.1), point-in-time recovery on, restore drill done (§19.3)
