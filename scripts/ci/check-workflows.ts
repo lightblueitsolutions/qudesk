@@ -5,17 +5,30 @@
 
 const PUBLISHES: [RegExp, string][] = [
   [/pulls\/[^\s"']*\/merge\b/, "merges a pull request"],
-  [/repos\/[^\s"']*\/merges\b/, "merges a branch"],
-  [/\bgh\s+pr\s+merge\b/, "merges a pull request"],
-  [/enablePullRequestAutoMerge|mergePullRequest|\bpulls\.merge\b|\bauto[-_]?merge\b/i, "merges or sets a merge going"],
+  [/repos\/[^\s"']*\/merges\b|\$\{?\w+\}?\/merges\b/, "merges a branch"],
+  [/\bgh\s+pr\s+(merge|ready)\b/, "merges a pull request or takes it out of draft"],
+  [/enablePullRequestAutoMerge|mergePullRequest|mergeBranch|\bpulls\.merge\b|\brepos\.merge\b|\bauto[-_]?merge\b/i, "merges or sets a merge going"],
   [/markPullRequestReadyForReview|\/ready_for_review\b/, "takes a pull request out of draft"],
-  [/\bgit\s+push\b[^\n]*(\bmain\b|\$\{?BASE\b|default_branch)/, "pushes to main"],
-  [/git\/refs\/heads\/(main\b|\$\{?BASE\b)/, "moves main"],
+  [/git\/refs\b|\b(update|create)Ref\b|createCommitOnBranch/i, "moves a branch"],
+  [/\/contents\/|createOrUpdateFileContents/i, "writes a file straight to a branch"],
+  [/\bwrite-all\b/, "takes every right"],
+  [/^\s*(on:\s*)?\[?\s*(pull_request_target|workflow_run)\b/m, "runs with rights on a stranger's change"],
 ];
 
+/** The only pushes allowed: the robot's own new branch, and a pull request's own branch. */
+const ROBOT_PUSH = 'git push -u origin "$BRANCH"';
+const HEAD_PUSH = 'git push origin "HEAD:refs/heads/$HEAD_BRANCH"';
+const NOT_FROM_MAIN = "github.head_ref != github.event.repository.default_branch";
+
 export function workflowProblems(file: string, text: string): string[] {
-  const code = text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
-  return PUBLISHES.filter(([re]) => re.test(code)).map(([, what]) => `${file}: ${what}`);
+  const code = text.replace(/\\\n\s*/g, " ").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+  const out = PUBLISHES.filter(([re]) => re.test(code)).map(([, what]) => `${file}: ${what}`);
+  for (const line of code.split("\n").filter((l) => /\bgit\b[^\n]*\bpush\b/.test(l)).map((l) => l.trim())) {
+    if (line === ROBOT_PUSH && /^\s*BRANCH: autofix\//m.test(code)) continue;
+    if (line === HEAD_PUSH && code.includes(NOT_FROM_MAIN)) continue;
+    out.push(`${file}: pushes with "${line}"`);
+  }
+  return out;
 }
 
 /** The text of each job, by its key. Jobs are the two-space keys under `jobs:`. */

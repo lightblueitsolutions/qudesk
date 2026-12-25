@@ -9,9 +9,12 @@ name: Sentry auto-fix
 # ready: a person reads it, and it goes live only with a milestone the owner has
 # said yes to (CLAUDE.md, "The only approval rule"; D-0248, D-0253).
 #
-# Each job gets only what it needs. The job that runs Claude and the fix's own
-# tests can read the repository and nothing else. The jobs that can write run no
-# code from the fix. scripts/ci/check-workflows.test.ts keeps it that way.
+# Each job gets only what it needs:
+#   fix     Claude reads and edits files. It runs no command, so nothing it writes
+#           is executed beside its key. Its own token can only read.
+#   test    runs the fix's code. It holds no key and can only read.
+#   draft   and report can write. They run no code from the fix.
+# scripts/ci/check-workflows.test.ts keeps it that way.
 
 on:
   issues:
@@ -102,17 +105,17 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   fix:
-    name: Write and test a fix
+    name: Write a fix
     needs: claim
     if: needs.claim.outputs.go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     permissions:
       contents: read
     outputs:
       claude: ${{ steps.claude.outcome }}
-      ok: ${{ steps.verify.outputs.ok }}
-      reason: ${{ steps.verify.outputs.reason }}
+      ok: ${{ steps.collect.outputs.ok }}
+      reason: ${{ steps.collect.outputs.reason }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -121,12 +124,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
-      - run: npm ci --no-audit --no-fund
-
-      - name: Generate route types
-        run: npx next typegen
+      # For the framework's own guides in node_modules; no package's script runs.
+      - run: npm ci --no-audit --no-fund --ignore-scripts
 
       - name: Ask Claude for a fix
         id: claude
@@ -141,8 +141,8 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           claude_args: >-
             --max-turns 60
-            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(npm run typecheck),Bash(npm run lint),Bash(npm test),Bash(npx vitest run:*),Bash(git diff:*),Bash(git status)"
-            --disallowedTools "WebFetch,WebSearch"
+            --allowedTools "Read,Glob,Grep,Edit,Write"
+            --disallowedTools "Bash,WebFetch,WebSearch,Read(//proc/**)"
           prompt: |
             You are fixing a production error in QuDesk (Next.js 16 App Router,
             Supabase, TypeScript). Sentry error GitHub issue #${{ needs.claim.outputs.issue }}.
@@ -163,15 +163,16 @@ jobs:
             2. Find the root cause from the stack trace. Fix the cause, not the symptom.
                Do not wrap things in try/catch just to silence the error.
             3. Add a regression test next to the code as `<name>.test.ts` under lib/,
-               app/, components/ or scripts/ (Vitest, imports via `@/`). It must fail without your fix and pass with it.
+               app/ or components/ (Vitest, imports via `@/`). It must fail without your fix and pass with it.
                If the bug cannot be reached by a unit test without a database or a
                browser, extract the faulty logic into a pure function and test that.
-            4. Run `npm run typecheck`, `npm run lint` and `npm test`. All must pass.
+            4. You cannot run commands here. The next job runs the type check, the lint
+               and every unit test on your change, and drops it if one fails. Read your
+               change again with that in mind.
 
             Hard rules:
-            - Never create or edit anything under supabase/ (no migrations, no SQL).
-            - Never edit .env*, vercel.json, next.config.ts, package.json,
-              package-lock.json, AGENTS.md, CLAUDE.md, or anything under .github/.
+            - Change files only under app/, components/ and lib/. Anything else is
+              refused: no migrations, no SQL, no settings, no dependencies, no scripts.
             - Do not commit, push, or open a PR. The workflow does that.
             - If you cannot find the cause with confidence, or the fix needs a
               database change, a config change, or a new dependency, make no code
@@ -186,51 +187,95 @@ jobs:
             exact. Then, in plain short sentences: the root cause, the change, the
             test you added, and anything the reviewer should double-check.
 
-      # Leaves /tmp/autofix/summary.md and, when every check passes, fix.patch.
-      - name: Check the result
-        id: verify
+      # Leaves summary.md and, when there is a fix with a test, fix.patch.
+      - name: Collect the result
+        id: collect
         if: steps.claude.outcome == 'success'
+        env:
+          KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           set -euo pipefail
-          mkdir -p /tmp/autofix
-          if [ -f .autofix/summary.md ]; then
-            mv .autofix/summary.md /tmp/autofix/summary.md
+          OUT="$RUNNER_TEMP/autofix"
+          mkdir -p "$OUT"
+          if [ -f .autofix/summary.md ] && [ ! -L .autofix/summary.md ]; then
+            # A card id in the summary must never count as one on the pull request.
+            sed -E 's/TC-P[0-9]+M[0-9]+-[0-9]+/(card id removed)/g' .autofix/summary.md > "$OUT/summary.md"
           else
-            echo "STATUS: NOT_FIXED" > /tmp/autofix/summary.md
-            echo "Claude finished without writing a summary." >> /tmp/autofix/summary.md
+            printf 'STATUS: NOT_FIXED\nClaude finished without writing a summary.\n' > "$OUT/summary.md"
           fi
           rm -rf .autofix
 
+          git add -A
+          git diff --cached --binary > "$RUNNER_TEMP/fix.patch"
+          CHANGED=$(git diff --cached --name-only)
+
           fail() { echo "reason=$1" >> "$GITHUB_OUTPUT"; exit 0; }
 
-          grep -qx 'STATUS: FIXED' <<< "$(head -n1 /tmp/autofix/summary.md)" \
+          if [ -n "$KEY" ] && grep -qF -- "$KEY" "$OUT/summary.md" "$RUNNER_TEMP/fix.patch"; then
+            printf 'STATUS: NOT_FIXED\nThe result was thrown away.\n' > "$OUT/summary.md"
+            fail "The result held a key and was thrown away. Replace CLAUDE_CODE_OAUTH_TOKEN."
+          fi
+          grep -qx 'STATUS: FIXED' <<< "$(head -n1 "$OUT/summary.md")" \
             || fail "Claude did not find a fix it was confident in."
-
-          git add -A
-          CHANGED=$(git diff --cached --name-only)
           [ -n "$CHANGED" ] || fail "Claude reported a fix but changed no files."
           grep -qE '\.test\.tsx?$' <<< "$CHANGED" \
             || fail "The change has no regression test."
 
-          npm run typecheck || fail "Typecheck failed after the change."
-          npm run lint || fail "Lint failed after the change."
-          npm test || fail "Tests failed after the change."
-
-          git diff --cached --binary > /tmp/autofix/fix.patch
+          mv "$RUNNER_TEMP/fix.patch" "$OUT/fix.patch"
           echo "ok=true" >> "$GITHUB_OUTPUT"
 
       - name: Hand over the fix
-        if: always() && steps.verify.outcome == 'success'
+        if: always() && steps.collect.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: autofix
-          path: /tmp/autofix/
+          path: ${{ runner.temp }}/autofix/
           retention-days: 3
+
+  test:
+    name: Test the fix
+    needs: fix
+    if: needs.fix.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ steps.verify.outputs.ok }}
+      reason: ${{ steps.verify.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # No npm cache: this job runs code a person has not read, and a cache is shared.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm ci --no-audit --no-fund
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: autofix
+          path: ${{ runner.temp }}/autofix
+
+      - name: Check the fix
+        id: verify
+        run: |
+          set -euo pipefail
+          fail() { echo "reason=$1" >> "$GITHUB_OUTPUT"; exit 0; }
+          git apply "$RUNNER_TEMP/autofix/fix.patch" || fail "The change could not be applied."
+          npx next typegen
+          npm run typecheck || fail "Typecheck failed after the change."
+          npm run lint || fail "Lint failed after the change."
+          npm test || fail "Tests failed after the change."
+          echo "ok=true" >> "$GITHUB_OUTPUT"
 
   draft:
     name: Open a draft pull request
-    needs: [claim, fix]
-    if: needs.fix.outputs.ok == 'true'
+    needs: [claim, fix, test]
+    if: needs.test.outputs.ok == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -239,7 +284,8 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       BASE: ${{ github.event.repository.default_branch }}
-      BRANCH: autofix/sentry-${{ needs.claim.outputs.issue }}
+      # The run number lets a retry push again after a run that stopped half way.
+      BRANCH: autofix/sentry-${{ needs.claim.outputs.issue }}-${{ github.run_id }}
     outputs:
       url: ${{ steps.pr.outputs.url }}
       reason: ${{ steps.apply.outputs.reason }}
@@ -252,7 +298,7 @@ jobs:
           path: ${{ runner.temp }}/autofix
 
       # Checked here as well as asked for in the prompt: this job trusts nothing
-      # the first one says about its own change.
+      # the others say about the change.
       - name: Apply the fix
         id: apply
         run: |
@@ -261,8 +307,8 @@ jobs:
           git apply --index "$RUNNER_TEMP/autofix/fix.patch" || fail "The change could not be applied."
           NAMES=$(git diff --cached --name-only --no-renames)
           MODES=$(git diff --cached --raw --no-renames)
-          FORBIDDEN=$(grep -E '^"?(supabase/|\.github/|docs/approvals/|scripts/|\.env|vercel\.json$|next\.config\.ts$|package(-lock)?\.json$|AGENTS\.md$|CLAUDE\.md$)' <<< "$NAMES" || true)
-          [ -z "$FORBIDDEN" ] || fail "The change touched files the robot may not edit: ${FORBIDDEN//$'\n'/ }"
+          OUTSIDE=$(grep -vE '^(app|components|lib)/' <<< "$NAMES" || true)
+          [ -z "$OUTSIDE" ] || fail "The change touched files the robot may not edit: ${OUTSIDE//$'\n'/ }"
           ! grep -qE '^:[0-7]{6} (120000|160000) ' <<< "$MODES" \
             || fail "The change adds a link instead of a file."
 
@@ -300,7 +346,7 @@ jobs:
 
   report:
     name: Report back on the issue
-    needs: [claim, fix, draft]
+    needs: [claim, fix, test, draft]
     if: always() && needs.claim.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -309,7 +355,7 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       CLAUDE_OUTCOME: ${{ needs.fix.outputs.claude }}
-      FIX_REASON: ${{ needs.fix.outputs.reason }}
+      FIX_REASON: ${{ needs.fix.outputs.reason || needs.test.outputs.reason }}
       DRAFT_REASON: ${{ needs.draft.outputs.reason }}
       PR_URL: ${{ needs.draft.outputs.url }}
     steps:
