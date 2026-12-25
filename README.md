@@ -32,7 +32,7 @@ npm test               # unit tests
 npm run check:all      # words, style and migration guards
 ```
 
-Copy `.env.example` to `.env.local` and fill in the values from `docs/environments.md`.
+Start a local database with `supabase start`. Copy `.env.example` to `.env.local` and fill it from `supabase status`; make random values for the other secrets. Never put a live key there (`docs/environments.md`).
 
 ---
 
