@@ -32,7 +32,7 @@ export async function openRequestAction(_: ActionState, f: FormData): Promise<Ac
   if (by === "token" || by === "reference") {
     const r = await rpc("data_request_open_for", { p_client_event_id: cidOf(f), p: by === "token"
       ? { kind: k.data, token: str(f, "token").slice(0, 10), date: str(f, "date").slice(0, 10), location_id: uuid.safeParse(f.get("location_id")).data ?? null }
-      : { kind: k.data, reference: str(f, "reference").slice(0, 40) } });
+      : { kind: k.data, reference: str(f, "reference").slice(0, 40), date: str(f, "date").slice(0, 10) || null } });
     if (!r.ok) return failWith(r.code);
     revalidatePath(PATH);
     return { ok: true, at: Date.now() };
@@ -54,16 +54,14 @@ export async function closeRequestAction(_: ActionState, f: FormData): Promise<A
   return { ok: true, at: Date.now() };
 }
 
-/** The name of a visitor without a mobile, who is not in the register: the normal edit, then the request is done. */
+/** The name of a visitor without a mobile, who is not in the register: put right and done in one step. */
 export async function correctNameAction(_: ActionState, f: FormData): Promise<ActionState> {
-  const [id, person, first, second] = ["id", "person_id", "cid", "cid2"].map((k) => uuid.safeParse(f.get(k)));
-  if (!id!.success || !person!.success || !first!.success || !second!.success) return failWith("invalid_value");
+  const id = uuid.safeParse(f.get("id"));
+  if (!id.success) return failWith("invalid_value");
   const name = str(f, "name");
   if (name.length < 1 || name.length > 80) return failWith("invalid_name", "name");
-  const r = await rpc("rename_person", { p_client_event_id: first!.data, p_person_id: person!.data, p_name: name });
+  const r = await rpc("data_request_correct", { p_client_event_id: cidOf(f), p_request_id: id.data, p_name: name });
   if (!r.ok) return failWith(r.code);
-  const done = await rpc("data_request_close", { p_client_event_id: second!.data, p_request_id: id!.data });
-  if (!done.ok) return failWith(done.code);
   revalidatePath(PATH);
   return { ok: true, at: Date.now() };
 }

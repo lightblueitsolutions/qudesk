@@ -93,7 +93,7 @@ Only after the owner's typed yes for this one organisation. Supabase dashboard, 
    They sign in with "Sign in another way", an emailed code, and choose a new password.
 3. **Remove a visitor of a suspended organisation** (D-0340). An organisation that can sign in does this itself, in Settings, Audit Trail, Privacy requests. Cannot be undone.
    With a mobile: `select private.emergency_remove_identity('<organisation number>', '{"phone": "<+91...>"}', '<reason>');`
-   Without one, by booking reference: `'{"reference": "<reference>"}'`, or by token: `'{"location_id": "<id>", "date": "<YYYY-MM-DD>", "token": "<number>"}'`.
+   Without one, by booking reference and its day: `'{"reference": "<reference>", "date": "<YYYY-MM-DD>"}'`, or by token: `'{"location_id": "<id>", "date": "<YYYY-MM-DD>", "token": "<number>"}'`.
    The reason must not name the visitor. The answer is `removed`. Clear the query from the SQL editor's history afterwards.
 
 ## A Super Admin who cannot get in (D-0257)

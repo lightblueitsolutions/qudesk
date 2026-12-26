@@ -113,7 +113,7 @@ const bookInput = z.object({
   shiftId: uuid,
   bracketStart: z.iso.datetime({ offset: true }),
   overrideReason: z.string().trim().max(200).optional(),
-  /** Somebody ticked "read out and agreed" (D-0341). An older page sends `consent` by itself; that is not read. */
+  /** Somebody ticked "read out and agreed" (D-0341). Nothing else records a consent. */
   consentAgreed: z.boolean().default(false),
   quieter: z.object({ offered: z.string(), taken: z.boolean() }).optional(),
 });
@@ -209,7 +209,7 @@ export interface RegisterContact {
   can_change: boolean;
   persons: { id: string; name: string | null }[];
   history: { reference: string; business_date: string; person_name: string | null; location_name: string; provider_name: string; status: string; outcome: string | null }[];
-  /** `confirmed` is false for a consent the desk noted by itself before D-0341: it counts for nothing. */
+  /** `confirmed` is false for a desk consent without a tick (D-0341): it counts for nothing. */
   consents: { given: boolean; source: string; confirmed: boolean; by: string | null; created_at: string }[] | null;
 }
 export async function registerContactAction(contactId: string, typed: string): Promise<Result<RegisterContact>> {

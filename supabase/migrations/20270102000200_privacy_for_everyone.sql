@@ -14,10 +14,33 @@ create index data_requests_person_idx on public.data_requests (entity_id, person
 create index data_requests_person_id_fk_idx on public.data_requests (person_id);
 create index data_requests_given_location_id_fk_idx on public.data_requests (given_location_id);
 
+-- One visitor is found among all copies and messages without reading the rest of the organisation.
+create index action_receipts_visit_idx on private.action_receipts (entity_id, (result ->> 'visit_id'));
+create index action_receipts_person_idx on private.action_receipts (entity_id, (result ->> 'person_id'));
+create index action_receipts_link_reference_idx on private.action_receipts (entity_id, (result ->> 'reference')) where action = 'link_confirm';
+create index outbox_link_code_phone_idx on public.outbox (entity_id, (payload ->> 'phone')) where kind = 'link_code';
+
+-- A message typed to the waiting area is never changed. It goes after 90 days, or with the visitor it names.
+create or replace function private.keep_message()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' and (old.created_at < now() - interval '90 days' or coalesce(current_setting('qd.forgets', true), '') = '1') then return old; end if;
+  raise exception '% is append-only: % is not allowed', tg_table_name, tg_op using errcode = '42501';
+end;
+$$;
+drop trigger provider_messages_append_only on public.provider_messages;
+create trigger provider_messages_append_only before update or delete on public.provider_messages for each row execute function private.keep_message();
+
+create or replace function private.words_of(p text)
+returns text[] language sql immutable set search_path = '' as $$
+  select coalesce(array_agg(w), '{}') from regexp_split_to_table(lower(coalesce(p, '')), '[[:space:][:punct:]]+') w where char_length(w) >= 3
+$$;
+revoke all on function private.keep_message(), private.words_of(text) from public, anon, authenticated;
+
 -- Forgets these people and, when they share one, their mobile. Counts stay: visits and events point to an empty person.
 create or replace function private.forget(p_entity uuid, p_persons uuid[], p_contact uuid, p_reason text)
 returns void language plpgsql security definer set search_path = '' as $$
-declare v_phone text; v_visits uuid[]; v_bookings uuid[]; v_cancelled int;
+declare v_phone text; v_visits uuid[]; v_bookings uuid[]; v_ids uuid[]; v_names text[]; v_cancelled int;
 begin
   -- A request waits until the visitor has left. The storage period and the runbook also pass over a visit that
   -- nobody closed: whoever came two days ago or earlier is not in the building.
@@ -40,21 +63,35 @@ begin
   ) select count(*) into v_cancelled from c;
   update public.bookings set cancel_reason = null where id = any (v_bookings) and cancel_reason is not null;
 
-  delete from public.outbox o where o.entity_id = p_entity and o.status in ('pending', 'sending', 'failed')
-    and (o.contact_id = p_contact or o.visit_id = any (v_visits) or o.booking_id = any (v_bookings) or o.payload ->> 'phone' = v_phone);
-  update public.outbox o set payload = '{}'::jsonb where o.entity_id = p_entity and o.payload <> '{}'::jsonb
-    and (o.contact_id = p_contact or o.visit_id = any (v_visits) or o.booking_id = any (v_bookings) or o.payload ->> 'phone' = v_phone);
+  v_ids := array(
+    select id from public.outbox where contact_id = p_contact
+    union select id from public.outbox where visit_id = any (v_visits)
+    union select id from public.outbox where booking_id = any (v_bookings)
+    union select id from public.outbox where kind = 'link_code' and entity_id = p_entity and payload ->> 'phone' = v_phone);
+  delete from public.outbox where id = any (v_ids) and status in ('pending', 'sending', 'failed');
+  update public.outbox set payload = '{}'::jsonb where id = any (v_ids) and payload <> '{}'::jsonb;
   if v_phone is not null then
     delete from private.link_codes where phone = v_phone and entity_id = p_entity;
     delete from private.rate_limits where bucket = 'link_code:' || p_entity || ':' || v_phone;
   end if;
   -- The copies of answers keep their ids, so that a repeated press still does nothing twice.
+  v_ids := array(
+    select client_event_id from private.action_receipts where entity_id = p_entity and result ->> 'visit_id' = any (v_visits::text[])
+    union select client_event_id from private.action_receipts where entity_id = p_entity and result ->> 'person_id' = any (p_persons::text[])
+    union select r.client_event_id from public.bookings b join private.action_receipts r on r.entity_id = p_entity and r.action = 'link_confirm'
+      and r.result ->> 'reference' = b.reference and r.result ->> 'business_date' = b.business_date::text where b.id = any (v_bookings));
   update private.action_receipts r set result = r.result - 'person_name' - 'wa_phone' - 'name'
-  where r.entity_id = p_entity and r.result ?| array['person_name', 'wa_phone', 'name']
-    and (r.result ->> 'visit_id' = any (v_visits::text[])
-      or r.result ->> 'person_id' = any (p_persons::text[])
-      or (r.action = 'link_confirm' and exists (select 1 from public.bookings b
-          where b.id = any (v_bookings) and b.reference = r.result ->> 'reference' and b.business_date::text = r.result ->> 'business_date')));
+  where r.entity_id = p_entity and r.client_event_id = any (v_ids) and r.result ?| array['person_name', 'wa_phone', 'name'];
+  -- What staff typed to the waiting area on the days of a visit, when a word of it is a word of the name.
+  v_names := array(select distinct w from public.persons x, unnest(private.words_of(x.name)) w where x.id = any (p_persons));
+  if cardinality(v_names) > 0 then
+    perform set_config('qd.forgets', '1', true);
+    delete from public.provider_messages m using public.visits v
+    where v.id = any (v_visits) and m.entity_id = p_entity and m.location_id = v.location_id
+      and m.created_at between v.checked_in_at - interval '1 day' and coalesce(v.checked_out_at, v.checked_in_at) + interval '1 day'
+      and private.words_of(m.body) && v_names;
+    perform set_config('qd.forgets', '', true);
+  end if;
 
   update public.persons set name = null, identity_removed_at = now() where id = any (p_persons);
   update public.contacts set phone_e164 = null, identity_removed_at = now() where id = p_contact;
@@ -84,8 +121,9 @@ begin
 end;
 $$;
 
--- Who a booking reference, or a token and its day, belongs to. Nothing when that visitor was removed already.
-create or replace function private.find_visitor(p_entity uuid, p jsonb, out person_id uuid, out contact_id uuid, out location_id uuid)
+-- Who a booking reference, or a token and its day, belongs to. References start again every year: when one fits two
+-- visitors, the day is asked for. Nothing when that visitor was removed already.
+create or replace function private.find_visitor(p_entity uuid, p jsonb, out person_id uuid, out contact_id uuid, out location_id uuid, out business_date date)
 language plpgsql stable security definer set search_path = '' as $$
 declare
   m text[] := regexp_match(upper(btrim(coalesce(p ->> 'token', ''))), '^(?:([A-Z])-?)?([0-9]{1,5})$');
@@ -94,11 +132,13 @@ declare
 begin
   begin v_date := nullif(p ->> 'date', '')::date; exception when others then perform private.fail('invalid_date'); end;
   if v_reference is not null then
-    select b.person_id, b.location_id into person_id, location_id from public.bookings b
-    where b.entity_id = p_entity and upper(b.reference) = v_reference and (v_date is null or b.business_date = v_date)
-    order by b.business_date desc, b.created_at desc limit 1;
+    if (select count(distinct b.person_id) from public.bookings b where b.entity_id = p_entity and b.reference = v_reference
+        and (v_date is null or b.business_date = v_date)) > 1 then perform private.fail('date_needed'); end if;
+    select b.person_id, b.location_id, b.business_date into person_id, location_id, business_date from public.bookings b
+    where b.entity_id = p_entity and b.reference = v_reference and (v_date is null or b.business_date = v_date)
+    order by b.business_date desc limit 1;
   elsif m is not null and v_date is not null and nullif(p ->> 'location_id', '') is not null then
-    select v.person_id, v.location_id into person_id, location_id from public.visits v
+    select v.person_id, v.location_id, v.business_date into person_id, location_id, business_date from public.visits v
     where v.entity_id = p_entity and v.location_id = (p ->> 'location_id')::uuid and v.business_date = v_date
       and v.token_series = case when m[1] in ('D', 'P') then m[1] else 'main' end and v.token_number = m[2]::int;
   else
@@ -137,8 +177,8 @@ begin
       kind, due_on, created_by, status, result, done_at)
     values (v_entity, f.contact_id, case when f.contact_id is null then f.person_id end,
       (select right(phone_e164, 4) from public.contacts where id = f.contact_id),
-      v_reference, case when v_reference is null then upper(btrim(p ->> 'token')) end, nullif(p ->> 'date', '')::date,
-      case when v_reference is null then v_location end,
+      v_reference, case when v_reference is null then upper(btrim(p ->> 'token')) end, coalesce(f.business_date, nullif(p ->> 'date', '')::date),
+      coalesce(f.location_id, case when v_reference is null then v_location end),
       v_kind, current_date + 30, (select auth.uid()),
       case when f.person_id is null then 'done' else 'open' end, case when f.person_id is null then 'no_record' end,
       case when f.person_id is null then now() end)
@@ -203,6 +243,28 @@ begin
 end;
 $$;
 
+-- The name of a visitor without a mobile, who has no card in the register: put right and done in one step.
+create or replace function public.data_request_correct(p_client_event_id uuid, p_request_id uuid, p_name text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v_entity uuid := private.require_entity(); v_prior jsonb; r public.data_requests; v_name text := btrim(coalesce(p_name, ''));
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'data_request_correct');
+  if v_prior is not null then return v_prior; end if;
+  if not private.has_permission('privacy.manage') then perform private.fail('forbidden', 'privacy.manage'); end if;
+  if char_length(v_name) not between 1 and 80 then perform private.fail('invalid_name'); end if;
+  select * into r from public.data_requests where id = p_request_id and entity_id = v_entity for update;
+  if not found or not private.request_here(r) then perform private.fail('not_found'); end if;
+  if r.status <> 'open' or r.kind <> 'correction' or r.person_id is null then perform private.fail('invalid_value'); end if;
+  update public.persons set name = v_name where id = r.person_id and entity_id = v_entity and identity_removed_at is null;
+  if not found then perform private.fail('not_found'); end if;
+  update public.data_requests set status = 'done', result = 'corrected', done_by = (select auth.uid()), done_at = now() where id = r.id;
+  perform private.write_event(v_entity, null, 'person.renamed', p_client_event_id, jsonb_build_object('person_id', r.person_id));
+  perform private.audit(v_entity, 'contacts.person_renamed', 'person', r.person_id::text, '{}');
+  perform private.audit(v_entity, 'privacy.request_closed', 'data_request', r.id::text, jsonb_build_object('kind', r.kind));
+  return private.receipt_put(v_entity, p_client_event_id, 'data_request_correct', jsonb_build_object('ok', true));
+end;
+$$;
+
 create or replace function public.data_request_remove(p_client_event_id uuid, p_request_id uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_entity uuid := private.require_entity(); v_prior jsonb; r public.data_requests;
@@ -253,11 +315,13 @@ begin
 end;
 $$;
 
--- The storage period, for every organisation whatever its status, and for every visitor.
+-- The storage period, for every organisation whatever its status, and for every visitor. 200 visitors at a time, so
+-- that nobody at a desk waits for it; the job that finishes unfinished work goes on five minutes later (D-0340).
 create or replace function private.job_retention()
 returns jsonb language plpgsql security definer set search_path = '' set lock_timeout = '10s' as $$
 declare e record; c record; v_from timestamptz; v_removed int := 0; v_purged int := 0;
 begin
+  <<organisations>>
   for e in select id from public.entities where not private.job_item_resting('retention', id::text, interval '12 hours') loop
     exit when private.job_must_end();
     begin
@@ -278,7 +342,11 @@ begin
           and not private.job_item_resting('retention', p.id::text, interval '12 hours')
         limit 5000
       loop
-        exit when private.job_must_end();
+        exit organisations when private.job_must_end();
+        if v_removed >= 200 then
+          insert into private.jobs_unfinished (job) values ('retention') on conflict (job) do nothing;
+          exit organisations;
+        end if;
         begin
           if (c.has_mobile and private.remove_identity(e.id, c.id, 'retention')) or (not c.has_mobile and private.remove_person(e.id, c.id, 'retention')) then
             v_removed := v_removed + 1;
@@ -320,6 +388,8 @@ begin
   if char_length(btrim(coalesce(p_reason, ''))) < 5 then perform private.fail('reason_required'); end if;
   select id into v_entity from public.entities where org_number::text = p_org_number;
   if v_entity is null then perform private.fail('not_found'); end if;
+  -- In the product's own trail, with the reason; the organisation's trail says that it happened.
+  perform private.audit(null, 'privacy.emergency_removed', 'entity', v_entity::text, jsonb_build_object('reason', p_reason), null, 'system');
   if p_find ? 'phone' then
     select id into v_contact from public.contacts where entity_id = v_entity and phone_e164 = private.clean_phone(p_find ->> 'phone');
   else
@@ -366,5 +436,5 @@ $$;
 
 revoke all on function private.forget(uuid, uuid[], uuid, text), private.remove_identity(uuid, uuid, text), private.remove_person(uuid, uuid, text),
   private.find_visitor(uuid, jsonb), private.lock_visitor(uuid, uuid), private.emergency_remove_identity(text, jsonb, text) from public, anon, authenticated;
-revoke all on function public.data_request_open_for(uuid, jsonb) from public, anon;
-grant execute on function public.data_request_open_for(uuid, jsonb) to authenticated;
+revoke all on function public.data_request_open_for(uuid, jsonb), public.data_request_correct(uuid, uuid, text) from public, anon;
+grant execute on function public.data_request_open_for(uuid, jsonb), public.data_request_correct(uuid, uuid, text) to authenticated;

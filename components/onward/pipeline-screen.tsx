@@ -4,6 +4,7 @@ import { PhoneBox } from "@/components/ui/phone-input";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { advanceOrderAction, collectOrderAction, createOrderAction, otcTokenAction, visitTrailAction, type Trail } from "@/lib/onward/actions";
+import { ConsentTick, useConsentTick } from "@/components/booking/consent-tick";
 import { UndoBar, type UndoItem } from "@/components/arrival/undo-bar";
 import { useLive } from "@/components/calling/use-live";
 import { useNow } from "@/components/calling/use-now";
@@ -35,8 +36,8 @@ export interface PipelineView {
 const stamp = () => Date.now();
 
 /** Pipeline entry (ux-spec 10.6) and stages (10.7) for one counter. */
-export function PipelineScreen({ labels, view, timeZone, timeFormat, countryCode, canCreate, canOtc, canAdvance, autoSlip }: {
-  labels: Labels; view: PipelineView; timeZone: string; timeFormat: TimeFormat; countryCode: string;
+export function PipelineScreen({ labels, view, timeZone, timeFormat, countryCode, organisationName, canCreate, canOtc, canAdvance, autoSlip }: {
+  labels: Labels; view: PipelineView; timeZone: string; timeFormat: TimeFormat; countryCode: string; organisationName: string;
   canCreate: boolean; canOtc: boolean; canAdvance: boolean; autoSlip: boolean;
 }) {
   const t = useMemo(() => createT(labels), [labels]);
@@ -113,7 +114,7 @@ export function PipelineScreen({ labels, view, timeZone, timeFormat, countryCode
           <p className="text-caption text-ink-3">First in, first out. The stopwatch on each card counts from its last stage change.</p>
         </section>
       ))}
-      {otc ? <OtcDialog t={t} countryCode={countryCode} onClose={() => setOtc(null)} onIssue={async (p) => {
+      {otc ? <OtcDialog t={t} countryCode={countryCode} organisationName={organisationName} onClose={() => setOtc(null)} onIssue={async (p) => {
         const r = await otcTokenAction({ cid: crypto.randomUUID(), pipelineId: otc, counterId: view.counter.id, ...p });
         if (!r.ok) return r.error;
         setOtc(null);
@@ -182,8 +183,8 @@ function Entry({ t, view, time, busy, onSend, onOtc }: {
   );
 }
 
-function OtcDialog({ t, countryCode, onClose, onIssue }: {
-  t: ReturnType<typeof createT>; countryCode: string; onClose: () => void;
+function OtcDialog({ t, countryCode, organisationName, onClose, onIssue }: {
+  t: ReturnType<typeof createT>; countryCode: string; organisationName: string; onClose: () => void;
   onIssue: (p: { phone?: string; name?: string; consentAgreed: boolean }) => Promise<string | null>;
 }) {
   const [cc, setCc] = useState(countryCode);
@@ -191,7 +192,7 @@ function OtcDialog({ t, countryCode, onClose, onIssue }: {
   const digits = num.replace(/\D/g, "");
   const phone = /^\+\d{1,4}$/.test(cc) && digits.length >= 6 ? `${cc}${digits}` : "";
   const [name, setName] = useState("");
-  const [consent, setConsent] = useState(false);
+  const consent = useConsentTick(phone || null);
   const [err, setErr] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   return (
@@ -200,7 +201,7 @@ function OtcDialog({ t, countryCode, onClose, onIssue }: {
         <button type="button" className="qd-btn qd-btn--secondary" onClick={onClose}>Cancel</button>
         <button type="button" className="qd-btn qd-btn--primary" disabled={pending || !phone || !name.trim()} onClick={async () => {
           setPending(true);
-          setErr(await onIssue({ phone, name: name.trim(), consentAgreed: consent }));
+          setErr(await onIssue({ phone, name: name.trim(), consentAgreed: consent.agreed }));
           setPending(false);
         }}>Issue P-{t("{token}")}</button>
       </>}>
@@ -210,7 +211,7 @@ function OtcDialog({ t, countryCode, onClose, onIssue }: {
         </span>
       </div>
       <label className="qd-field"><span className="qd-label">Name</span><input className="qd-input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-      <label className="flex items-center gap-2 text-small"><input type="checkbox" className="qd-check" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> {t("Agrees to messages about this {visit}")}</label>
+      <ConsentTick t={t} organisationName={organisationName} consent={consent} />
       {err ? <p className="text-body text-bad" role="alert">{err}</p> : null}
     </Modal>
   );

@@ -17,6 +17,10 @@ const RESULT: Record<string, string> = {
   file_given: "File given", corrected: "Corrected", removed: "Removed", no_record: "No record found", open_visit: "Refused: open {visit}",
 };
 
+/** What the visitor was found by: the mobile, or the reference or token with its day and place. */
+const askedFor = (x: RequestRow, t: ReturnType<typeof createT>) =>
+  x.mobile ?? [x.reference ?? t("{Token} {n}", { n: x.token ?? "" }), x.date ? formatBusinessDate(x.date, true) : null, x.location_name].filter(Boolean).join(", ");
+
 /** Audit Trail, Privacy requests tab (07 §5; v6 §8, D-0156): the data requests log with a 30-day due date per request. */
 export async function PrivacySection({ ctx, page, tabs }: { ctx: ShellContext; page: number; tabs?: React.ReactNode }) {
   const t = createT(ctx.labels);
@@ -47,12 +51,12 @@ export async function PrivacySection({ ctx, page, tabs }: { ctx: ShellContext; p
             <tbody>
               {rows.map((x) => (
                 <tr key={x.id} className="border-b border-line">
-                  <td className="figures h-11.5 whitespace-nowrap pl-4 pr-3 font-semibold">{x.mobile ?? x.reference ?? t("{Token} {n}, {day}", { n: x.token ?? "", day: x.date ? formatBusinessDate(x.date, true) : "" })}</td>
+                  <td className="figures h-11.5 whitespace-nowrap pl-4 pr-3 font-semibold">{askedFor(x, t)}</td>
                   <td className="px-3 capitalize">{x.kind}</td>
                   <td className="figures whitespace-nowrap px-3 text-ink-2">{x.created_at.slice(0, 10)}</td>
                   <td className={`figures whitespace-nowrap px-3 ${x.overdue ? "text-bad" : "text-ink-2"}`}>{x.due_on}</td>
                   <td className="px-3">{x.status === "open" ? <Badge tone={x.overdue ? "bad" : "warn"}>{x.overdue ? "Overdue" : "Open"}</Badge> : <span className="text-ink-2">{t(RESULT[x.result ?? ""] ?? x.status)}</span>}</td>
-                  <td className="whitespace-nowrap pr-4 text-right">{x.status === "open" ? <RequestActions id={x.id} kind={x.kind} personId={x.person_id} labels={ctx.labels} /> : null}</td>
+                  <td className="whitespace-nowrap pr-4 text-right">{x.status === "open" ? <RequestActions id={x.id} kind={x.kind} personId={x.person_id} who={askedFor(x, t)} labels={ctx.labels} /> : null}</td>
                 </tr>
               ))}
             </tbody>

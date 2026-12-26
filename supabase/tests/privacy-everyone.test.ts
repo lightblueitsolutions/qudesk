@@ -4,7 +4,7 @@
  * "Gone" is checked by looking for the name and the number in every table of the database.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asCommit, cid, closeDb, errorOf, makeOrg, type Org } from "./helpers";
+import { asCommit, cid, closeDb, errorOf, makeOrg, makeUser, type Org } from "./helpers";
 import { call, openBranch, rows as q } from "./open-branch";
 
 let org: Org;
@@ -94,13 +94,56 @@ describe("a visitor without a mobile", () => {
     const fix = await call<{ id: string }>(org.adminId, "data_request_open_for", [cid(), { kind: "correction", reference: b.reference, date: today }]);
     const list = await call<{ rows: { id: string; person_id: string }[] }>(org.adminId, "data_requests_list", [0]);
     const person = list.rows.find((x) => x.id === fix.id)!.person_id;
+    expect(person).toBeTruthy();
+    // The new name and "done" are one step: a second try with another spelling cannot keep the first.
     const right = someone();
-    await call(org.adminId, "rename_person", [cid(), person, right]);
+    expect(await errorOf(call(org.adminId, "data_request_correct", [cid(), fix.id, " "]))).toBe("invalid_name");
+    await call(org.adminId, "data_request_correct", [cid(), fix.id, right]);
     expect(await traces(name)).toEqual([]);
     expect(await traces(right)).toEqual(["public.persons"]);
+    expect(await errorOf(call(org.adminId, "data_request_correct", [cid(), fix.id, "Other"]))).toBe("invalid_value");
+    expect(await errorOf(call(manager, "data_request_correct", [cid(), fix.id, "Other"]))).toBe("forbidden");
+    expect(await errorOf(call(org.adminId, "data_request_correct", [cid(), r.id, "Other"]))).toBe("invalid_value");
   });
 
-  it("a wrong token or reference is logged as no record; the page of another branch and a missing right are refused", async () => {
+  it("the same reference in two years asks for the day and never guesses", async () => {
+    const [then, now] = [someone(), someone()];
+    const book = (name: string) => q<{ s: string }>(`select (starts_at + interval '210 minutes')::text s from public.shifts where id = $1`, [shift]).then(([x]) =>
+      call<{ booking_id: string; reference: string }>(desk, "book", [cid(), { no_mobile: true, name, shift_id: shift, bracket_start: x!.s }]));
+    const [a, b] = [await book(then), await book(now)];
+    await q(`update public.bookings set reference = $2, ref_year = ref_year - 1, business_date = business_date - 365 where id = $1`, [a.booking_id, b.reference]);
+    const ask = (p: Record<string, unknown>) => call<{ id: string }>(org.adminId, "data_request_open_for", [cid(), { kind: "correction", reference: b.reference, ...p }]);
+    expect(await errorOf(ask({}))).toBe("date_needed");
+    const [day] = await q<{ d: string; p: string }>(`select business_date::text d, person_id p from public.bookings where id = $1`, [a.booking_id]);
+    const r = await ask({ date: day!.d });
+    const row = (await call<{ rows: Record<string, unknown>[] }>(org.adminId, "data_requests_list", [0])).rows.find((x) => x.id === r.id);
+    // Whoever removes or corrects sees which visit it is.
+    expect(row).toMatchObject({ person_id: day!.p, reference: b.reference, date: day!.d });
+    expect(row!.location_name).toBeTruthy();
+    expect(await errorOf(q(`select private.emergency_remove_identity($1, $2, 'Asked in writing')`, [org.orgNumber, { reference: b.reference }]))).toBe("date_needed");
+  });
+
+  it("a request shows its day and place also when only the reference was given", async () => {
+    const [x] = await q<{ s: string }>(`select (starts_at + interval '240 minutes')::text s from public.shifts where id = $1`, [shift]);
+    const b = await call<{ reference: string }>(desk, "book", [cid(), { no_mobile: true, name: someone(), shift_id: shift, bracket_start: x!.s }]);
+    const r = await call<{ id: string }>(org.adminId, "data_request_open_for", [cid(), { kind: "access", reference: b.reference }]);
+    const row = (await call<{ rows: Record<string, unknown>[] }>(org.adminId, "data_requests_list", [0])).rows.find((y) => y.id === r.id);
+    expect(row).toMatchObject({ date: today, location_name: expect.any(String) });
+  });
+
+  it("a token of a branch that is not the caller's is refused", async () => {
+    const save = (await q<{ id: string }>(`insert into public.locations (entity_id, name, location_code) select entity_id, 'Second', 'S2' from public.locations where id = $1 returning id`, [org.locationId]))[0]!.id;
+    const role = (await q<{ id: string }>(`select id from public.roles where entity_id = $1 and template_key = 'branch_manager'`, [org.entityId]))[0]!.id;
+    await q(`insert into public.role_permissions (entity_id, role_id, permission_key) values ($2, $1, 'privacy.manage') on conflict do nothing`, [role, org.entityId]);
+    const officer = await makeUser(org, "branch_manager", [save]);
+    try {
+      const ask = (location_id: string) => call<{ found: boolean }>(officer, "data_request_open_for", [cid(), { kind: "access", location_id, date: today, token: "1" }]);
+      expect(await errorOf(ask(org.locationId))).toBe("location_forbidden");
+      expect((await ask(save)).found).toBe(false);
+    } finally { await q(`delete from public.role_permissions where role_id = $1 and permission_key = 'privacy.manage'`, [role]); }
+  });
+
+  it("a wrong token or reference is logged as no record; another organisation and a missing right are refused", async () => {
     const ask = (user: string, p: Record<string, unknown>) => call<{ found: boolean }>(user, "data_request_open_for", [cid(), { kind: "removal", ...p }]);
     expect((await ask(org.adminId, { location_id: org.locationId, date: today, token: "9999" })).found).toBe(false);
     expect((await ask(org.adminId, { reference: "BK-0000-999", date: today })).found).toBe(false);
@@ -133,6 +176,53 @@ describe("a visitor with a mobile", () => {
     await call(org.adminId, "data_request_remove", [cid(), r.id]);
     expect(await traces(name)).toEqual([]);
     expect(await traces(phone.slice(1))).toEqual([]);
+  });
+});
+
+describe("messages typed to the waiting area", () => {
+  const say = (body: string, age = "0 minutes") => q(`insert into public.provider_messages (entity_id, location_id, hall_id, sender_user_id, body, created_at)
+    select $1, location_id, id, $2, $3, now() - $4::interval from public.halls where location_id = $5 and is_default`, [org.entityId, desk, body, age, org.locationId]);
+  const said = async (body: string) => (await q(`select 1 from public.provider_messages where body = $1`, [body])).length;
+
+  it("lose the ones that name a visitor who is removed, and go after 90 days", async () => {
+    const name = `Zelda Q${++n}x`;
+    const v = await walkIn({ no_mobile: true, name });
+    await say("Please send zelda, in now");
+    await say("Desk 2 is ready");
+    await say("Zelda asked last month", "30 days");
+    await say("Old one", "91 days");
+    await finish(v.visit_id);
+    const r = await call<{ id: string }>(org.adminId, "data_request_open_for", [cid(), { kind: "removal", location_id: org.locationId, date: today, token: String(v.token_number) }]);
+    await call(org.adminId, "data_request_remove", [cid(), r.id]);
+    expect([await said("Please send zelda, in now"), await said("Desk 2 is ready"), await said("Zelda asked last month")]).toEqual([0, 1, 1]);
+    await q(`insert into public.outbox (entity_id, location_id, kind, channel, status, created_at) values ($1, $2, 'link_code', 'sms', 'sent', now() - interval '91 days')`, [org.entityId, org.locationId]);
+    const done = (await q<{ r: { outbox_purged: number } }>(`select private.job_retention() r`))[0]!.r;
+    expect(done.outbox_purged).toBeGreaterThan(0);
+    expect(await said("Old one")).toBe(0);
+    // Nobody else changes or removes one.
+    expect(await errorOf(q(`update public.provider_messages set body = 'x' where body = 'Desk 2 is ready'`))).toMatch(/append-only/);
+    expect(await errorOf(q(`delete from public.provider_messages where body = 'Desk 2 is ready'`))).toMatch(/append-only/);
+  });
+});
+
+describe("the nightly storage period", () => {
+  it("takes 200 visitors at a time and goes on by itself, and is quick beside a large history", async () => {
+    await q(`insert into public.persons (entity_id, name, is_anonymous, created_at) select $1, 'Crowd ' || g, true, now() - interval '5 years' from generate_series(1, 230) g`, [org.entityId]);
+    await q(`insert into private.action_receipts (entity_id, client_event_id, action, result) select $1, gen_random_uuid(), 'walk_in', jsonb_build_object('visit_id', gen_random_uuid(), 'person_name', 'Other') from generate_series(1, 40000)`, [org.entityId]);
+    await q(`insert into public.outbox (entity_id, location_id, kind, channel, status, payload) select $1, $2, 'link_code', 'sms', 'sent', jsonb_build_object('phone', '+9170000' || g) from generate_series(1, 40000) g`, [org.entityId, org.locationId]);
+    await q(`analyze private.action_receipts`); await q(`analyze public.outbox`);
+    const left = async () => (await q<{ n: number }>(`select count(*)::int n from public.persons where name like 'Crowd %'`))[0]!.n;
+    const began = Date.now();
+    expect((await q<{ r: { removed: number } }>(`select private.job_retention() r`))[0]!.r.removed).toBe(200);
+    // Without the indexes each visitor reads the whole history: about a minute here.
+    expect(Date.now() - began).toBeLessThan(5_000);
+    expect(await left()).toBe(30);
+    expect((await q(`select 1 from private.jobs_unfinished where job = 'retention'`)).length).toBe(1);
+    await q(`select private.job_again()`);
+    expect(await left()).toBe(0);
+    expect((await q(`select 1 from private.jobs_unfinished where job = 'retention'`)).length).toBe(0);
+    await q(`delete from private.action_receipts where result ->> 'person_name' = 'Other'`);
+    await q(`delete from public.outbox where payload ->> 'phone' like '+9170000%'`);
   });
 });
 
@@ -174,6 +264,8 @@ describe("a suspended organisation", () => {
     expect(await traces(second)).toEqual([]);
     const log = await q<{ d: string }>(`select diff::text d from public.audit_logs where chain_key = $1 and action = 'privacy.identity_removed' order by seq desc limit 2`, [org.entityId]);
     expect(log.every((x) => /"reason": "emergency"/.test(x.d))).toBe(true);
+    const [why] = await q<{ d: string }>(`select diff::text d from public.audit_logs where chain_key = 'platform' and action = 'privacy.emergency_removed' and resource_id = $1 order by seq desc limit 1`, [org.entityId]);
+    expect(why!.d).toContain("Asked in writing");
     expect(await errorOf(asCommit(org.adminId, (c) => c.query(`select private.emergency_remove_identity($1, '{}', 'x')`, [org.orgNumber])))).toMatch(/permission denied/);
   });
 });

@@ -80,6 +80,18 @@ test("a visitor without a mobile: file, given by a button, corrected, removed", 
     await expect(page.getByText("Request logged.")).toBeVisible();
     return page.getByRole("row").filter({ hasText: String(v!.n) }).first();
   };
+  // A mistyped token is corrected without losing the rest of the form: a removal stays a removal.
+  await page.getByLabel("Search by").selectOption("token");
+  await page.locator("select[name=kind]").selectOption("removal");
+  await page.locator("input[name=token]").fill("Q");
+  await page.locator("input[name=date]").fill(v!.d);
+  await page.getByRole("button", { name: "Log request" }).click();
+  await expect(page.locator("form").getByRole("alert")).toBeVisible();
+  await expect(page.getByLabel("Search by")).toHaveValue("token");
+  await expect(page.locator("select[name=kind]")).toHaveValue("removal");
+  await expect(page.locator("input[name=token]")).toHaveValue("Q");
+  await expect(page.locator("input[name=date]")).toHaveValue(v!.d);
+
   let row = await log("access");
   const [file] = await Promise.all([page.waitForEvent("download"), row.getByRole("button", { name: "Download" }).click()]);
   expect(await (await import("node:fs/promises")).readFile(await file.path(), "utf8")).toContain(name);
@@ -89,9 +101,10 @@ test("a visitor without a mobile: file, given by a button, corrected, removed", 
   await page.screenshot({ path: "test-results/screens/privacy-requests.png" });
   await row.getByRole("button", { name: "Mark as given" }).click();
   await expect(row.getByText("File given")).toBeVisible();
-  // A link opened by itself makes no file.
-  const id = file.url().split("/").pop();
-  expect((await page.request.get(`/api/privacy/access/${id}`)).status()).toBe(405);
+  // A link opened by itself makes no file: it leads to this page.
+  const [ask] = await sql<{ id: string }>(`select id from public.data_requests where given_token = $1 order by created_at desc limit 1`, [String(v!.n)]);
+  const opened = await page.request.get(`/api/privacy/access/${ask!.id}`, { maxRedirects: 0 });
+  expect([opened.status(), opened.headers().location]).toEqual([303, expect.stringContaining("/settings/audit?tab=privacy")]);
 
   row = await log("correction");
   await row.getByLabel("Right name").fill(`${name} Right`);

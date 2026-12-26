@@ -123,6 +123,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   invalid_time: "Enter a time like 09:00 or 9 am.",
   invalid_cap: "Enter a whole number up to 999, or leave it blank.",
   invalid_block: "Use hard or soft.",
+  date_needed: "This {booking} reference was used in more than one year. Give the day of the {booking} too.",
   invalid_date: "Enter a date as YYYY-MM-DD.",
   end_before_start: "The end must be after the start. Over midnight, 16 hours at most.",
   shift_past_day_start: "This {shift} runs past the start of the next business day. Nights can run until the day-start hour of the {location} (Settings, {Location_plural}). Set a later hour there, or make two {shift_plural}.",

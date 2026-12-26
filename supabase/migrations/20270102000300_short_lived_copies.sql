@@ -12,8 +12,10 @@ begin
   get diagnostics v_n = row_count;
   delete from private.rate_limits where bucket like 'link\_code:%' and window_start < now() - interval '1 day';
   update public.outbox set payload = payload - 'phone' - 'code' where kind = 'link_code' and payload ?| array['phone', 'code'] and created_at < now() - interval '1 day';
-  delete from private.action_receipts where created_at < now() - interval '48 hours'
-    and created_at >= (select value::timestamptz from private.app_config where key = 'receipts_kept_from');
+  -- In parts, so that a large number of old copies never holds up the rest: what is left goes an hour later.
+  delete from private.action_receipts where (entity_id, client_event_id) in (
+    select entity_id, client_event_id from private.action_receipts where created_at < now() - interval '48 hours'
+      and created_at >= (select value::timestamptz from private.app_config where key = 'receipts_kept_from') order by created_at limit 20000);
   return v_n;
 end;
 $$;

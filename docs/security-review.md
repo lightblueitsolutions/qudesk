@@ -95,6 +95,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `create_user` | signed in | permission `users.create`, `has users.landing_page`; idempotent (client event id); audited; optional first password arrives only as a bcrypt hash (D-0135); a password hash only with the server RPC secret (D-0282) | organisations users roles, admin set password |
 | `data_request_access` | signed in | permission `privacy.manage`; audited; visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
 | `data_request_close` | signed in | permission `privacy.manage`; idempotent (client event id); audited; visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
+| `data_request_correct` | signed in | permission `privacy.manage`; idempotent (client event id); audited; an open correction of a visitor without a mobile, of the caller's locations or taken by the caller (D-0340) | privacy |
 | `data_request_open` | signed in | permission `privacy.manage`; idempotent (client event id); audited | privacy |
 | `data_request_open_for` | signed in | permission `privacy.manage`; idempotent (client event id); audited; a booking or token of the caller's own locations only (D-0340) | privacy |
 | `data_request_remove` | signed in | permission `privacy.manage`; idempotent (client event id); visitors of the caller's locations, or a request the caller took (D-0285) | privacy |

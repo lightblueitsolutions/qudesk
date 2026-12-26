@@ -1,7 +1,6 @@
--- Consent is a tick that a person set (07 §5, D-0341). Until now the desk noted a consent by itself for everybody with
--- a mobile. `confirmed_at` says when the visitor agreed, `recorded_by` who ticked it. A desk consent without it stays
--- as it was written and counts for nothing. The desk functions read a new word, `consent_agreed`, so a page opened
--- before this release records none. The rest of each function is as it was.
+-- Consent is a tick that a person set (07 §5, D-0341). `confirmed_at` says when the visitor agreed,
+-- `recorded_by` who ticked it. A desk consent without it stays as it was written and counts for nothing. The desk
+-- functions read the word `consent_agreed` and no other. The rest of each function is as it was.
 
 alter table public.consents add column confirmed_at timestamptz;
 
