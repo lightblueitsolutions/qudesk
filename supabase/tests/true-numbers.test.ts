@@ -129,6 +129,100 @@ describe("whom we expect, when the shift changes", () => {
     expect(await expected(b)).toEqual([]);
   });
 
+  it("whoever usually comes early is expected once, wherever a shift that has not begun is moved", async () => {
+    // Four weeks in a row: booked for 13:00, there at 12:30.
+    const early = async (tag: string) => {
+      const b = await openBranch(tag);
+      for (const w of [7, 14, 21, 28]) {
+        const d = reportDay(b, await back(b, w));
+        const s = await d.shift(b.c1, b.leena, "13:00", "16:00");
+        for (let i = 0; i < 3; i++) await d.visit("booking", b.leena, "12:30", { booking: await d.booking(s, { outcome: "checked_in" }), out: "15:00" });
+      }
+      const s = await shift(b, null, "13:00", "16:00", b.c1);
+      return { b, s };
+    };
+    const hours = async (b: OpenBranch) => (await today(b)).hours.filter((h) => h.expected).map((h) => [new Date(h.start).getTime(), h.expected]);
+    const { b, s } = await early("expectbefore");
+    const d = reportDay(b, b.today);
+    for (let i = 0; i < 10; i++) await d.booking(s);
+    await rows(`delete from public.arrival_forecasts where shift_id = $1`, [s]);
+    await rows(`select private.job_forecast_snapshot()`);
+    expect(await hours(b)).toEqual([[Date.parse(await d.at("12:00")), 10]]);
+    await shift(b, s, "15:00", "18:00", b.c1);
+    expect(await hours(b)).toEqual([[Date.parse(await d.at("14:00")), 10]]);
+    expect(await report(b)).toEqual([]);
+
+    // Who comes without a booking, twenty minutes before the shift: the old provider is not expected to get them.
+    const other = await openBranch("expectgiven");
+    for (const w of [7, 14, 21, 28]) {
+      const past = reportDay(other, await back(other, w));
+      await past.shift(other.c1, other.leena, "13:00", "16:00");
+      for (let i = 0; i < 6; i++) await past.visit("walk_in", other.leena, "12:40", { out: "15:00" });
+    }
+    const given = await shift(other, null, "13:00", "16:00", other.c1);
+    expect((await rows<{ p: string }>(`select provider_id p from private.arrivals_of($1, $2) where expected > 0`, [other.org.locationId, other.today])).map((x) => x.p)).toEqual([other.leena]);
+    const next = await shift(other, given, "13:00", "16:00", other.c1, other.arjun);
+    expect(await rows(`select 1 from private.arrivals_of($1, $2) where provider_id = $3`, [other.org.locationId, other.today, other.leena])).toEqual([]);
+    const again = await shift(other, next, "13:00", "16:00", other.c1);
+    const tomorrow = (await one<{ d: string }>(`select ($1::date + 1)::text d`, [other.today])).d;
+    await call(other.org.adminId, "save_shift", [cid(), other.org.locationId, again, { date: tomorrow, start: "10:00", end: "12:00", counter_id: other.c1, provider_id: other.leena, walkin_cap: 12 }]);
+    expect([await expected(other), await report(other)]).toEqual([[], []]);
+  });
+
+  it("a running shift that is moved a few minutes and then again keeps the hour that had begun", async () => {
+    const b = await openBranch("expecttwice");
+    let s = await shift(b, null, "11:00", "14:00", b.c1);
+    await written(b, s, b.leena, ["11:00", "12:00", "13:00"], 7);
+    s = await shift(b, s, "12:59", "15:00", b.c1);
+    s = await shift(b, s, "16:00", "19:00", b.c1);
+    expect(await report(b)).toEqual([7, 7]);
+  });
+
+  describe("a weekly pattern whose coming shifts somebody already used", () => {
+    const make = async (tag: string) => {
+      const b = await openBranch(tag);
+      const weekday = (await one<{ n: number }>(`select extract(isodow from $1::date)::int n`, [b.today])).n;
+      const p = { provider_id: b.leena, counter_id: b.c1, weekday, start: "13:00", end: "16:00", walkin_cap: 12, prebook_cap: 12, valid_from: b.today };
+      const { id } = await call<{ id: string }>(b.org.adminId, "save_shift_pattern", [cid(), b.org.locationId, null, p]);
+      const change = (extra: Row) => call(b.org.adminId, "save_shift_pattern", [cid(), b.org.locationId, id, { ...p, ...extra }]);
+      const of = (date: string) => rows<{ id: string; h: number }>(`select id, extract(epoch from ends_at - starts_at)::int / 3600 h from public.shifts where location_id = $1 and business_date = $2 and status = 'active'`, [b.org.locationId, date]);
+      return { b, id, change, of };
+    };
+
+    it("a shift somebody waits for stays as it is, and the others follow", async () => {
+      const { b, id, change, of } = await make("patternwait");
+      const s = (await of(b.today))[0]!.id;
+      const v = await b.walkIn(s);
+      await change({ end: "17:00" });
+      expect(await of(b.today)).toEqual([{ id: s, h: 3 }]);
+      expect((await of(await back(b, -7)))[0]).toMatchObject({ h: 4 });
+      expect(await call(b.org.adminId, "set_closed_date", [cid(), b.org.locationId, b.today, true, "Holiday"])).toMatchObject({ removed: 0 });
+      await call(b.org.adminId, "delete_shift_pattern", [cid(), id]);
+      expect([await of(b.today), await of(await back(b, -7))]).toEqual([[{ id: s, h: 3 }], []]);
+      expect(await b.entry(v.queue_entry_id)).toMatchObject({ state: "waiting", closed_at: null });
+    });
+
+    it("a shift whose only booking was cancelled follows the pattern, and the booking keeps its history", async () => {
+      const { b, id, change, of } = await make("patterncancelled");
+      const later = await back(b, -7);
+      const s = (await of(later))[0]!.id;
+      const booked = await reportDay(b, later).booking(s, { outcome: "cancelled" });
+      await change({ end: "17:00" });
+      const now = await of(later);
+      expect(now).toEqual([{ id: expect.any(String), h: 4 }]);
+      expect(now[0]!.id).not.toBe(s);
+      expect(await one(`select b.outcome, s.status from public.bookings b join public.shifts s on s.id = b.shift_id where b.id = $1`, [booked])).toEqual({ outcome: "cancelled", status: "cancelled" });
+      // A closed day takes it away, an opened day brings one back.
+      await reportDay(b, later).booking(now[0]!.id, { outcome: "cancelled" });
+      expect(await call(b.org.adminId, "set_closed_date", [cid(), b.org.locationId, later, true, "Holiday"])).toMatchObject({ removed: 1 });
+      expect(await of(later)).toEqual([]);
+      await call(b.org.adminId, "set_closed_date", [cid(), b.org.locationId, later, false, ""]);
+      expect(await of(later)).toHaveLength(1);
+      await call(b.org.adminId, "delete_shift_pattern", [cid(), id]);
+      expect(await of(later)).toEqual([]);
+    });
+  });
+
   it("a cancelled shift expects nobody", async () => {
     const b = await openBranch("expectcancel");
     const s = await shift(b, null, "13:00", "16:00", b.c1);

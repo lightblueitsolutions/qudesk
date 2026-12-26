@@ -27,6 +27,7 @@ create table public.arrival_forecasts (
   hour_start timestamptz not null,
   booked numeric(8, 2) not null check (booked >= 0),
   walk_ins numeric(8, 2) not null check (walk_ins >= 0),
+  begun boolean not null default false, -- the shift ran when this hour began, and has been changed since: the hour stays as it is
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (shift_id, hour_start)
@@ -458,12 +459,62 @@ create function private.write_arrivals(p_shift uuid) returns void language sql s
   on conflict do nothing
 $$;
 
--- A shift that a changed pattern or a holiday takes away before it begins takes its forecasts with it. One that has begun stays as it is.
+-- A changed pattern or a holiday takes away the shifts that are not in use, with their forecasts. In use is a shift that has begun,
+-- has a booking that still stands, or has somebody waiting: it stays as it is.
 alter table public.bracket_forecasts drop constraint bracket_forecasts_shift_id_fkey,
   add constraint bracket_forecasts_shift_id_fkey foreign key (shift_id) references public.shifts (id) on delete cascade;
 create or replace function private.shift_in_use(p_shift uuid) returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.bookings b where b.shift_id = p_shift and b.status = 'booked')
+    or exists (select 1 from public.queue_entries q where q.shift_id = p_shift and q.closed_at is null)
     or exists (select 1 from public.shifts s where s.id = p_shift and s.starts_at <= now())
+$$;
+
+-- A shift with a past, such as a booking that was cancelled, is cancelled itself, so the past keeps its place. The others are removed.
+create function private.take_away_shifts(p_ids uuid[]) returns integer language plpgsql security definer set search_path = '' as $$
+declare v_kept int; v_removed int;
+begin
+  update public.shifts s set status = 'cancelled', cancel_reason = 'edited', pattern_id = null
+  where s.id = any (p_ids) and s.status = 'active'
+    and (exists (select 1 from public.bookings b where b.shift_id = s.id) or exists (select 1 from public.queue_entries q where q.shift_id = s.id));
+  get diagnostics v_kept = row_count;
+  delete from public.shifts s where s.id = any (p_ids) and s.status = 'active';
+  get diagnostics v_removed = row_count;
+  return v_kept + v_removed;
+end;
+$$;
+
+create or replace function private.clear_pattern_future(p_pattern uuid, p_from date) returns void language sql security definer set search_path = '' as $$
+  select private.take_away_shifts(array(select s.id from public.shifts s where s.pattern_id = p_pattern and s.business_date >= p_from and not s.edited
+    and not private.shift_in_use(s.id)))
+$$;
+
+create or replace function public.set_closed_date(p_client_event_id uuid, p_location_id uuid, p_date date, p_closed boolean, p_reason text DEFAULT ''::text)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path = ''
+as $$
+declare v_entity uuid := private.require_permission(case when p_closed then 'holidays.manage' else 'holidays.delete' end); v_prior jsonb; v_removed int := 0;
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'set_closed_date');
+  if v_prior is not null then return v_prior; end if;
+  perform private.lock_branch((select id from public.locations where id = p_location_id and entity_id = v_entity));
+  perform private.require_location(p_location_id);
+  if p_date is null then perform private.fail('invalid_date'); end if;
+  if p_closed then
+    insert into public.closed_dates (entity_id, location_id, date, reason) values (v_entity, p_location_id, p_date, left(btrim(coalesce(p_reason, '')), 120))
+    on conflict (location_id, date) do update set reason = excluded.reason;
+    -- Generated shifts on that day go; hand-made ones stay for the manager to decide.
+    v_removed := private.take_away_shifts(array(select s.id from public.shifts s where s.location_id = p_location_id and s.business_date = p_date
+      and s.pattern_id is not null and not s.edited and not private.shift_in_use(s.id)));
+  else
+    delete from public.closed_dates where location_id = p_location_id and date = p_date;
+    perform private.generate_shifts(p_location_id, p_date, p_date);
+  end if;
+  perform private.audit(v_entity, case when p_closed then 'closed_dates.added' else 'closed_dates.removed' end, 'location', p_location_id::text,
+    jsonb_build_object('date', p_date, 'reason', p_reason, 'generated_removed', v_removed), p_location_id);
+  return private.receipt_put(v_entity, p_client_event_id, 'set_closed_date', jsonb_build_object('ok', true, 'removed', v_removed));
+end;
 $$;
 
 /*
@@ -524,9 +575,9 @@ begin
     update public.bookings set shift_id = v_id where shift_id = v_old.id and status = 'booked';
   end if;
   select * into v_new from public.shifts where id = v_id;
-  update public.arrival_forecasts set shift_id = v_id where shift_id = v_old.id and case
-    when v_old.starts_at > now() then hour_start + interval '1 hour' <= v_old.starts_at
-    else hour_start <= now() or (hour_start < v_new.ends_at and v_new.starts_at <= now() and v_new.provider_id = v_old.provider_id and v_new.business_date = v_old.business_date) end;
+  update public.arrival_forecasts set shift_id = v_id, begun = begun or (v_old.starts_at <= now() and hour_start <= now())
+  where shift_id = v_old.id and (begun or (v_old.starts_at <= now() and (hour_start <= now()
+    or (hour_start < v_new.ends_at and v_new.starts_at <= now() and v_new.provider_id = v_old.provider_id and v_new.business_date = v_old.business_date))));
   if v_new.starts_at <= now() + interval '60 minutes' then perform private.write_arrivals(v_id); end if;
   perform private.audit(v_entity, case when p_shift_id is null then 'shifts.created' else 'shifts.updated' end, 'shift', v_id::text,
     p || jsonb_build_object('replaces', p_shift_id), p_location_id);
@@ -549,6 +600,6 @@ create trigger displays_keep_gap after update of paired_at, last_heartbeat_at on
   when (old.paired_at is not null and (new.paired_at is distinct from old.paired_at or (old.last_heartbeat_at is null and new.last_heartbeat_at is not null)))
   execute function private.keep_screen_gap();
 
-revoke all on function private.write_arrivals(uuid), private.keep_screen_gap() from public, anon, authenticated;
+revoke all on function private.write_arrivals(uuid), private.keep_screen_gap(), private.take_away_shifts(uuid[]) from public, anon, authenticated;
 revoke all on function private.facts_rule(), private.expected_arrivals(uuid), private.arrivals_of(uuid, date), private.prompts_between(uuid, timestamptz, timestamptz),
   private.flow_facts(uuid, date), private.waiting_now(uuid) from public, anon, authenticated;
