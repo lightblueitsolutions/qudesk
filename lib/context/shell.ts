@@ -3,6 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { GENERIC_LABELS, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
+import { isSignedOut, Unreachable } from "@/lib/server/trouble";
 import { hasSupabase } from "@/lib/supabase/env";
 import { supabaseServer } from "@/lib/supabase/server";
 import { DEFAULT_CLOCK, type DateFormat, type TimeFormat } from "@/lib/time/clock";
@@ -14,9 +15,9 @@ interface DbLocation {
 }
 
 interface DbShell {
-  kind: "tenant" | "product_admin" | "set_password" | "none";
+  kind: "tenant" | "product_admin" | "set_password" | "second_step" | "none";
   user: { id: string; full_name: string; username: string; employee_id: string | null; avatar_path: string | null;
-    theme: Theme | null; landing_page: string | null; status: string; role_name?: string; ai_assistant?: boolean };
+    theme: Theme | null; landing_page: string | null; status: string; two_factor_by?: string | null; role_name?: string; ai_assistant?: boolean };
   entity: { id: string; org_number: string; slug: string; name: string; setup_completed?: boolean; location_word: string; location_word_plural: string;
     theme_colour: string | null; logo_path: string | null; default_country: string; default_country_code: string };
   is_super_admin: boolean;
@@ -30,9 +31,13 @@ interface DbShell {
 
 export type ShellResult =
   | { kind: "signed_out" }
+  /** The database did not answer: not a sign-out (D-0288). */
+  | { kind: "unavailable" }
   | { kind: "no_access" }
   /** The database gives this person nothing until they have chosen a password (D-0280). */
   | { kind: "set_password" }
+  /** Two-factor applies and this session has not passed the second step: nothing opens until it has (D-0287). */
+  | { kind: "second_step" }
   | { kind: "product_admin"; fullName: string; username: string; labels: ShellContext["labels"] }
   | { kind: "tenant"; ctx: ShellContext; landingPage: string | null };
 
@@ -60,10 +65,12 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
   const supabase = await supabaseServer();
   const wanted = jar.get("qd_location")?.value ?? null;
   const { data, error } = await supabase.rpc("app_shell_context", { p_location_id: wanted });
+  if (error && !isSignedOut(error)) return { kind: "unavailable" };
   if (error || !data) return { kind: "signed_out" };
   const s = data as DbShell;
   if (s.kind === "none") return { kind: "no_access" };
   if (s.kind === "set_password") return { kind: "set_password" };
+  if (s.kind === "second_step") return { kind: "second_step" };
   if (s.kind === "product_admin") return { kind: "product_admin", fullName: s.user.full_name, username: s.user.username, labels: labelsFrom(s.labels) };
 
   // An org-level location-word override in labels wins over the organisation column.
@@ -83,6 +90,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
         avatarUrl: null,
         isSuperAdmin: s.is_super_admin,
         aiAssistant: s.user.ai_assistant === true,
+        twoFactorBy: s.user.two_factor_by ?? null,
       },
       locations: s.locations.map(toLocation),
       currentLocation: current ? toLocation(current) : null,
@@ -127,9 +135,16 @@ function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
   };
 }
 
+/** For a page or layout: like loadShell, but no answer from the database shows the page that says so and tries again (D-0288). */
+export async function openShell(): Promise<Exclude<ShellResult, { kind: "unavailable" }>> {
+  const r = await loadShell();
+  if (r.kind === "unavailable") throw new Unreachable();
+  return r;
+}
+
 /** For pages inside the signed-in layout, which has already redirected every other case. */
 export async function getShellContext(): Promise<ShellContext> {
-  const r = await loadShell();
+  const r = await openShell();
   if (r.kind !== "tenant") throw new Error("getShellContext called outside the tenant shell");
   return r.ctx;
 }

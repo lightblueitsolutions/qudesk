@@ -28,7 +28,7 @@ import { isCurrencyCode } from "@/lib/regions/currencies";
  * `cid` is the screen's client_event_id, so a double press is recorded once.
  */
 
-export interface ActionState { ok?: boolean; error?: string; field?: string; at?: number; id?: string; link?: string; linkFor?: string }
+export interface ActionState { ok?: boolean; error?: string; /** Why it was refused, where the screen can help. */ code?: string; field?: string; at?: number; id?: string; link?: string; linkFor?: string }
 
 // A settings change reaches the whole shell at once: sidebar, header, menus and buttons
 // all read from the root layout, so the root layout is revalidated, not just the page.

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { loadShell } from "@/lib/context/shell";
+import { openShell } from "@/lib/context/shell";
 import { landingAllowed, landingNeed } from "@/lib/nav/landing";
 import { chosenCounter, myCounters } from "@/lib/calling/data";
 import { rpc } from "@/lib/server/rpc";
@@ -11,10 +11,11 @@ import { rpc } from "@/lib/server/rpc";
  * workspace (the counter picker when they have several); else Today.
  */
 export default async function Home() {
-  const shell = await loadShell();
+  const shell = await openShell();
   if (shell.kind === "signed_out") redirect("/sign-in");
   if (shell.kind === "no_access") redirect("/suspended");
   if (shell.kind === "set_password") redirect("/set-password");
+  if (shell.kind === "second_step") redirect("/two-factor");
   if (shell.kind === "product_admin") redirect("/platform/organisations");
   const { ctx } = shell;
   if (ctx.user.isSuperAdmin && !ctx.organisation.setupCompleted) redirect("/setup");

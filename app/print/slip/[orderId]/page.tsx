@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { PrintFit } from "@/components/print/print-fit";
 import { ReceiptHead } from "@/components/print/receipt-head";
-import { loadShell } from "@/lib/context/shell";
+import { openShell } from "@/lib/context/shell";
 import { formatDuration } from "@/lib/derivations/calling";
 import { headers } from "next/headers";
 import { createT } from "@/lib/labels/format";
@@ -25,7 +25,7 @@ interface SlipData {
  * personal detail allowed on a print (non-negotiable 12); never a phone.
  */
 export default async function PrintSlipPage({ params }: PageProps<"/print/slip/[orderId]">) {
-  const shell = await loadShell();
+  const shell = await openShell();
   if (shell.kind !== "tenant") redirect("/sign-in");
   const ctx = shell.ctx;
   const t = createT(ctx.labels);

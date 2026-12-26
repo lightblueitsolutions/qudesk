@@ -13,7 +13,8 @@ function url(db?: string) {
 }
 
 /**
- * Tests act as people signed in through QuDesk: a Supabase session that QuDesk recorded (D-0280).
+ * Tests act as people signed in through QuDesk: a Supabase session that QuDesk recorded (D-0280),
+ * its second step just passed (D-0287). Tests about the step itself make their own sessions.
  */
 const SESSIONS = `
   create schema if not exists qd_test;
@@ -27,8 +28,8 @@ const SESSIONS = `
       -- Supabase's own table wants the sign-in account first; the made-up people have none.
       insert into auth.users (id, email) values (p_user, p_user || '@example.invalid') on conflict do nothing;
       insert into auth.sessions (id, user_id) values (gen_random_uuid(), p_user) returning id into v;
-      insert into private.app_sessions (id, entity_id, user_id, sign_in_complete)
-        values (v, (select entity_id from public.users where id = p_user), p_user, true);
+      insert into private.app_sessions (id, entity_id, user_id, sign_in_complete, second_step_at, second_step_by)
+        values (v, (select entity_id from public.users where id = p_user), p_user, true, now(), 'app');
     end if;
     return v;
   end $$;

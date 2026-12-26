@@ -43,7 +43,13 @@ export async function rolePermissions(): Promise<Map<string, string[]>> {
   return m;
 }
 
-export interface UserFilter { roleId?: string; status?: string; locationId?: string }
+/** How many of a role's active people have set up two-factor, and who has not (D-0287). */
+export async function roleTwoFactorSetup(roleId: string): Promise<{ total: number; set_up: number; missing: string[] } | null> {
+  const { data } = await (await supabaseServer()).rpc("role_two_factor_setup", { p_role_id: roleId });
+  return (data ?? null) as { total: number; set_up: number; missing: string[] } | null;
+}
+
+export interface UserFilter { roleId?: string; status?: string; locationId?: string; ids?: string[] }
 
 export async function listUsers(page: number, q: string, filter: UserFilter = {}): Promise<{ rows: UserRow[]; more: boolean; locations: Map<string, string[]> }> {
   const db = await supabaseServer();
@@ -51,6 +57,7 @@ export async function listUsers(page: number, q: string, filter: UserFilter = {}
     .order("full_name").range((page - 1) * 50, page * 50);
   if (filter.roleId) query = query.eq("role_id", filter.roleId);
   if (filter.status) query = query.eq("status", filter.status);
+  if (filter.ids) query = query.in("id", filter.ids.slice(0, 200)); // they travel in the address of the request; by name, so the next ones follow
   if (filter.locationId) {
     // Works at the location: assigned to it, or holds a role that covers every location.
     const [{ data: at }, { data: everywhere }] = await Promise.all([

@@ -19,7 +19,8 @@ const state = (uid: string) => anon(`select public.auth_two_factor_state($1, $2)
 const trusted = (uid: string, device: string) => anon(`select public.auth_device_trusted($1, $2, $3) r`, [SERVER_SECRET, uid, device]);
 const trust = (uid: string, device: string) => anon(`select public.auth_trust_device($1, $2, $3, 30) r`, [SERVER_SECRET, uid, device]);
 const check = (session: string, uid: string) => anon(`select public.auth_session_check($1, $2, $3) r`, [SERVER_SECRET, session, uid]);
-const complete = (session: string, uid: string) => anon(`select public.auth_session_complete($1, $2, $3) r`, [SERVER_SECRET, session, uid]);
+const complete = (session: string, uid: string, method: string | null = null) =>
+  anon(`select public.auth_session_complete($1, $2, $3, p_method => $4) r`, [SERVER_SECRET, session, uid, method]);
 const entityOf = (sub: string, session: string) =>
   asClaims({ sub, session_id: session }, async (c) => (await c.query(`select private.current_entity_id() e`)).rows[0].e as string | null);
 /** What Supabase Auth does when someone saves a new password through it. */
@@ -71,8 +72,10 @@ describe("getting in without a password", () => {
   it("a new organisation's Super Admin gets in with the emailed code to choose a password; then the second step applies", async () => {
     const fresh = await makeOrg("safirst");
     expect(await state(fresh.adminId)).toMatchObject({ mode: "mandatory", applies: false });
+    await sql(`update public.users set status = 'invited', force_password_reset = true, email = $2 where id = $1`,
+      [fresh.adminId, `first-${randomUUID().slice(0, 8)}@example.co`]); // as it really starts: mail reaches them
     const s = await rawSession(fresh.adminId);
-    await complete(s, fresh.adminId);
+    await complete(s, fresh.adminId, "code");
     await changePassword(fresh.adminId);
     expect(await state(fresh.adminId)).toMatchObject({ applies: true });
     expect(await entityOf(fresh.adminId, s)).toBe(fresh.entityId); // the same sign-in goes on

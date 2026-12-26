@@ -308,7 +308,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 154 | Sign in by username, email or mobile with password | Spec 07, D-0154 | SAFETY | Private list | M1 to M3 |  |
 | 155 | 6-digit code by email | D-0243 | SAFETY | Private list | M1 to M3 |  |
 | 156 | 6-digit code by SMS or WhatsApp for staff | Chat, D-0205 | SAFETY | Private list | M9 |  |
-| 157 | Two-step sign-in with app, email and backup codes | D-0197 to D-0200, D-0257 | SAFETY | Private list | M1 to M3 |  |
+| 157 | Two-step sign-in with app, email and backup codes; days of grace, a fresh code to weaken it, a right of its own to reset it | D-0197 to D-0200, D-0257, D-0287 | SAFETY | Private list | M1 to M3 |  |
 | 158 | Device list, sign out devices | D-0201 | SAFETY | Private list | M1 to M3 |  |
 
 ### Audit trail
@@ -435,3 +435,5 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 241 | Suspend an organisation, or give one without a Super Admin a new one, by a tested script | Plan M2 (A1) | SAFETY | Private list | M1 to M3 |  |
 | 242 | A reminder before a key or token ends | Plan M2 (P9) | SAFETY | Private list | M1 to M3 |  |
 | 243 | A release in a safe order; a failed database change stops the website | Plan M2 (P6) | SAFETY | Private list | M1 to M3 |  |
+| 261 | A clear page that tries again when the database has trouble | Plan M3 (S17, S18), D-0288 | SAFETY | Private list | M1 to M3 |  |
+| 262 | Codes from a secure source, and failed tries counted | Plan M3 (S19), D-0289 | SAFETY | Private list | M1 to M3 |  |
