@@ -1,0 +1,43 @@
+name: Outside watch
+
+# Looks at the live sign-in page from outside, every 15 minutes (D-0264). The product watches
+# itself each minute (D-0259), but it cannot tell anyone when the whole of it is down. A failed
+# run makes GitHub send the owner an email. One outage is one email: after a failed run the
+# next ones stay quiet for 6 hours.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: watch-site
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+
+jobs:
+  look:
+    name: Sign-in page answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PAGE: https://www.qudesk.in/sign-in
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Look at the sign-in page for up to 5 minutes
+        run: |
+          for try in $(seq 1 10); do
+            # The page itself, not only an answer: an error page has no field for the username.
+            if curl -sSfL --max-time 15 "$PAGE" | grep -qi 'autocomplete="username"'; then
+              echo "The sign-in page answers."; exit 0
+            fi
+            echo "No sign-in page at try $try."
+            sleep 20
+          done
+          since=$(date -u -d '6 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          told=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/watch-site.yml/runs" -f status=failure -f "created=>$since" -f per_page=1 --jq .total_count) || told=0
+          if [ "${told:-0}" -gt 0 ]; then
+            echo "::warning::The sign-in page still does not answer. The email went out within the last 6 hours."; exit 0
+          fi
+          echo "::error::The sign-in page of QuDesk has not answered for about 5 minutes."; exit 1

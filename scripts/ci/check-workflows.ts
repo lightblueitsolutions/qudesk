@@ -47,6 +47,10 @@ export function workflowProblems(file: string, text: string): string[] {
     out.push(`${file}: pushes with "${line}"`);
   }
   for (const [, action] of code.matchAll(/\buses:\s*["']?([^\s"'@]+)/g)) if (!ACTIONS.has(action!)) out.push(`${file}: uses ${action}, which is not on the list`);
+  // Pinned by content (P15): a tag can be moved to other code, a commit cannot. The tag stays beside it for people.
+  for (const [line] of text.matchAll(/^.*\buses:.*$/gm))
+    if (!/^\s*#/.test(line) && !/\buses: [\w./-]+@[0-9a-f]{40} # v\d+(\.\d+){2}$/.test(line)) out.push(`${file}: "${line.trim()}" is not pinned to a commit`);
+  for (const [, image] of code.matchAll(/^\s+image:\s*(\S+)/gm)) if (!/@sha256:[0-9a-f]{64}$/.test(image!)) out.push(`${file}: the image ${image} is not pinned`);
   const writes = [...code.matchAll(/([\w-]+)["']?:\s+["']?write\b/g)].map((m) => m[1]!).sort();
   if (writes.join() !== (WRITES[file] ?? []).join()) out.push(`${file}: may write to ${writes.join(", ") || "nothing"}, not as listed`);
   return out;

@@ -91,18 +91,20 @@ describe("booking at the desk", () => {
 describe("same-day buffer", () => {
   it("a same-day booking 20 minutes before its bracket is refused when B = 30", async () => {
     const c = await db();
-    const tz = "Asia/Kolkata";
+    // The location stands in a zone where it is between 10 and 11 in the morning, so there is
+    // room for a shift later "today" at any hour the suite runs; restored below.
+    const ahead = 10 - new Date().getUTCHours();
+    const hours = ahead < -12 ? ahead + 24 : ahead;
+    const tz = `Etc/GMT${hours > 0 ? "-" : "+"}${Math.abs(hours)}`; // POSIX: the sign is turned round
+    const [{ time_zone: before }] = (await c.query(`select time_zone from public.locations where id = $1`, [org.locationId])).rows;
     // The business day starts at midnight for this test, so "today" is the calendar day in
     // the zone at any hour the suite runs (D-0104); restored below.
-    await c.query(`update public.locations set day_start_hour = 0 where id = $1`, [org.locationId]);
+    await c.query(`update public.locations set day_start_hour = 0, time_zone = $2 where id = $1`, [org.locationId, tz]);
     try {
       // A shift today from the next half hour for 3 hours, on a fresh counter and provider.
       const counter = (await call<{ id: string }>(org.adminId, "save_counter", [cid(), org.locationId, null, { name: "Desk 9", type: "service" }])).id;
       const prov = (await call<{ id: string }>(org.adminId, "save_provider", [cid(), null, { name: "Same Day", location_ids: [org.locationId] }])).id;
-      const r = await c.query(`select private.business_date($1) d, to_char(date_trunc('hour', now() at time zone $2) + interval '1 hour', 'HH24:MI') s,
-        (date_trunc('hour', now() at time zone $2) + interval '1 hour')::time < time '20:00'
-          and (date_trunc('hour', now() at time zone $2) + interval '1 hour')::date = (now() at time zone $2)::date ok`, [org.locationId, tz]);
-      if (!r.rows[0].ok) return; // too late in the day to build a same-day shift; covered on other runs
+      const r = await c.query(`select private.business_date($1) d, to_char(date_trunc('hour', now() at time zone $2) + interval '1 hour', 'HH24:MI') s`, [org.locationId, tz]);
       const d = r.rows[0].d as Date;
       const day = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
       const startLocal = r.rows[0].s as string;
@@ -116,7 +118,7 @@ describe("same-day buffer", () => {
       // A bracket 2 hours later is always fine.
       expect(await errorOf(book(desk, { phone: "+919800000009", name: "G", shift_id: shift, bracket_start: new Date(start.getTime() + 2 * 3600_000).toISOString() }))).toBe("no error");
     } finally {
-      await c.query(`update public.locations set day_start_hour = 4 where id = $1`, [org.locationId]);
+      await c.query(`update public.locations set day_start_hour = 4, time_zone = $2 where id = $1`, [org.locationId, before]);
     }
   });
 
