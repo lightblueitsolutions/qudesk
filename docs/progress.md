@@ -204,7 +204,7 @@ Built on `release/m1`; it goes live after the owner's yes.
 
 ## Milestone 2 of the finish plan: safety net (2026-12-26)
 
-Built on `release/m2`; it goes live after the owner's yes.
+Built on `release/m2`; when it goes live is decided by "The only approval rule" in `CLAUDE.md`.
 
 - One faulty record no longer stops a nightly job for everyone else (D-0258).
 - One list of alarms, one email per fault, a nightly check of the audit trail (D-0259).
