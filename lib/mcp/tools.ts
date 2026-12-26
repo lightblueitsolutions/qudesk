@@ -10,7 +10,7 @@ import { textResult, type ToolDescriptor, type ToolResult } from "./protocol";
 import { scrubForAi } from "./scrub";
 
 /**
- * The AI connector's tools (LBIT v6.1 §22.3). Each tool runs as the signed-in user through
+ * The AI connector's tools (v8.1 §22.3). Each tool runs as the signed-in user through
  * the token's own database client, and calls the same database functions the screens call,
  * so the role's permissions, {location} limits, the {organisation}'s walls, validation, undo
  * and audit all apply unchanged. Names are neutral keys; titles and descriptions use the
@@ -138,10 +138,22 @@ const TOOLS: ToolDef[] = [
     run: async (ctx, a) => {
       const loc = pickLocation(ctx, a.location);
       const q = str(a.query, 30);
-      if (!/^[A-Za-z0-9-]{1,30}$/.test(q)) throw new Refused("invalid_request", ctx.t("Give a {token} number or a {booking} reference."));
-      const data = scrubForAi(await call(ctx, "find_token", { p_location_id: loc.id, p_q: q })) as Record<string, unknown>;
-      return { result: textResult(JSON.stringify(data), { result: data }), action: ctx.t("Looked up {token} {q}", { q }), changed: false,
-        recordType: "token", recordId: q };
+      if (!REFERENCE.test(q)) throw new Refused("invalid_request", ctx.t("Give a {token} number or a {booking} reference."));
+      const byNumber = /^([A-Za-z]-?)?\d{1,5}$/.test(q);
+      const token = byNumber ? await call<{ token: string } | null>(ctx, "find_token", { p_location_id: loc.id, p_q: q }) : null;
+      if (token) {
+        const data = scrubForAi(token) as Record<string, unknown>;
+        return { result: textResult(JSON.stringify(data), { result: data }), action: ctx.t("Looked up {token} {number}", { number: token.token }), changed: false,
+          recordType: "token", recordId: token.token };
+      }
+      const booking = await findBooking(ctx, loc.id, q).catch((e: unknown) => {
+        if (byNumber && e instanceof Refused && e.code === "forbidden") return null; // it was a number, and there is none
+        throw e;
+      });
+      if (!booking) throw new Refused("not_found", ctx.t("No {token} and no {booking} like that at this {location}."));
+      const data = scrubForAi(booking) as Record<string, unknown>;
+      return { result: textResult(JSON.stringify(data), { result: data }), action: ctx.t("Looked up {booking} {ref}", { ref: booking.reference }), changed: false,
+        recordType: "booking", recordId: booking.id };
     },
   },
   {
@@ -196,32 +208,40 @@ const TOOLS: ToolDef[] = [
       description: t("Cancel a {booking} by its reference. Call once without confirm to see what will be cancelled; ask the person, then call again with confirm true. It can be undone in QuDesk within 60 seconds."),
       properties: {
         location: LOCATION_ARG(t), reference: { type: "string", description: t("The {booking} reference.") },
-        reason: { type: "string", description: "Why, in a few words." }, confirm: { type: "boolean", description: "True only after the person agreed." },
+        reason: { type: "string", minLength: 3, description: "Why, in a few words. Needed. No names or numbers of people." }, confirm: { type: "boolean", description: "True only after the person agreed." },
       },
-      required: ["reference"],
+      required: ["reference", "reason"],
     }),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     run: async (ctx, a) => {
       const loc = pickLocation(ctx, a.location);
+      const reason = str(a.reason, 200);
+      if (reason.length < 3) throw new Refused("reason_required", ctx.t("Ask the person for the reason, then call cancel_booking again with it."));
       const booking = await bookingByRef(ctx, loc.id, str(a.reference, 30));
       if (a.confirm !== true) {
         const preview = { will_cancel: { reference: booking.reference, provider: booking.provider_name, half_hour: booking.bracket_start }, confirm_needed: true };
         return { result: textResult(ctx.t("Ask the person to confirm, then call cancel_booking again with confirm true. {json}", { json: JSON.stringify(preview) }), preview),
           action: ctx.t("Asked to confirm cancelling {booking} {ref}", { ref: booking.reference }), changed: false, recordType: "booking", recordId: booking.id };
       }
-      const data = scrubForAi(await call(ctx, "cancel_booking", { p_client_event_id: randomUUID(), p_booking_id: booking.id, p_reason: str(a.reason, 200) || null })) as Record<string, unknown>;
+      const data = scrubForAi(await call(ctx, "cancel_booking", { p_client_event_id: randomUUID(), p_booking_id: booking.id, p_reason: reason })) as Record<string, unknown>;
       return { result: textResult(JSON.stringify(data), data), action: ctx.t("Cancelled {booking} {ref}", { ref: booking.reference }), changed: true,
         recordType: "booking", recordId: booking.id };
     },
   },
 ];
 
-async function bookingByRef(ctx: ToolContext, locationId: string, ref: string) {
-  if (!/^[A-Za-z0-9-]{1,30}$/.test(ref)) throw new Refused("invalid_request", ctx.t("Give the {booking} reference."));
-  const found = await call<{ id: string; reference: string; provider_name?: string; bracket_start?: string }[] | { results?: unknown[] }>(
-    ctx, "search_bookings", { p_location_id: locationId, p_q: ref, p_from: null });
-  const rows = (Array.isArray(found) ? found : ((found as { results?: unknown[] }).results ?? [])) as { id: string; reference: string; provider_name?: string; bracket_start?: string }[];
-  const hit = rows.find((r) => r.reference?.toLowerCase() === ref.toLowerCase());
+interface FoundBooking { id: string; reference: string; provider_name?: string; bracket_start?: string }
+const REFERENCE = /^[A-Za-z0-9-]{1,30}$/;
+
+/** Only by the whole reference: the search of the screen also finds names and numbers. */
+async function findBooking(ctx: ToolContext, locationId: string, ref: string): Promise<FoundBooking | null> {
+  const rows = await call<FoundBooking[]>(ctx, "search_bookings", { p_location_id: locationId, p_q: ref, p_from: null });
+  return rows.find((r) => r.reference?.toLowerCase() === ref.toLowerCase()) ?? null;
+}
+
+async function bookingByRef(ctx: ToolContext, locationId: string, ref: string): Promise<FoundBooking> {
+  if (!REFERENCE.test(ref)) throw new Refused("invalid_request", ctx.t("Give the {booking} reference."));
+  const hit = await findBooking(ctx, locationId, ref);
   if (!hit) throw new Refused("not_found", ctx.t("No {booking} with that reference at this {location}."));
   return hit;
 }
@@ -245,7 +265,7 @@ export async function runTool(ctx: ToolContext, name: string, args: Record<strin
     return { ...(await def.run(ctx, args)), refused: false };
   } catch (e) {
     const code = e instanceof Refused ? e.code : "unexpected";
-    if (code === "ai_access_ended") throw e;
+    if (code === "ai_access_ended" || code === "not_signed_in" || code === "session_ended") throw e;
     const text = e instanceof Refused && e.text ? e.text : ctx.t(messageFor(code));
     return { result: textResult(text, undefined, true), action: ctx.t("Refused: {what}", { what: def.name.replace(/_/g, " ") }), changed: isWriteTool(name), refused: true };
   }

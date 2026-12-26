@@ -8,7 +8,7 @@ import { dayBounds, realDate } from "@/lib/time/days";
 
 export interface MyAiState {
   user_name: string; username: string; role_name: string; organisation: string;
-  tenant_on: boolean; plan_ok: boolean; role_ok: boolean; user_on: boolean; refusal: string | null;
+  user_on: boolean; refusal: string | null;
   connections: AiConnectionRow[];
 }
 
@@ -18,8 +18,10 @@ export async function myAiState() {
   return rpc<MyAiState>("my_ai_state");
 }
 
-export async function aiAssistantSettings() {
-  return rpc<{ on: boolean; plan_ok: boolean }>("ai_assistant_settings");
+/** Why the {organisation} cannot have it ("plan", "not_open"), or null when it can. A failed read counts as "can": the database refuses anyway. */
+export async function aiWithheld(): Promise<string | null> {
+  const r = await rpc<string | null>("ai_offer");
+  return r.ok ? r.data : null;
 }
 
 export async function aiConnections() {

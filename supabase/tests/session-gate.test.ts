@@ -282,7 +282,7 @@ describe("an AI app's pass", () => {
   it("works only through QuDesk's AI address", async () => {
     const o = await makeOrg("gateai");
     const app = (await sql(`insert into auth.oauth_clients (client_name) values ('AI app') returning id`))[0].id as string;
-    await asCommit(o.adminId, (c) => c.query(`select public.set_ai_assistant_access($1, true)`, [cid()]));
+    await asCommit(o.adminId, (c) => c.query(`select public.set_my_ai_access($1, true)`, [cid()]));
     expect(await anon(`select public.ai_connection_open($1, $2, $3, true) r`, [SERVER_SECRET, o.adminId, app])).toMatchObject({ ok: true });
     const session = (await sql(`insert into auth.sessions (user_id, oauth_client_id) values ($1, $2) returning id`, [o.adminId, app]))[0].id as string;
     const claims = { sub: o.adminId, session_id: session, client_id: app };
@@ -308,7 +308,7 @@ describe("an AI app's pass", () => {
   it("writes no line of its activity from anywhere else", async () => {
     const o = await makeOrg("gatelog");
     const app = (await sql(`insert into auth.oauth_clients (client_name) values ('AI app') returning id`))[0].id as string;
-    await asCommit(o.adminId, (c) => c.query(`select public.set_ai_assistant_access($1, true)`, [cid()]));
+    await asCommit(o.adminId, (c) => c.query(`select public.set_my_ai_access($1, true)`, [cid()]));
     await anon(`select public.ai_connection_open($1, $2, $3, true) r`, [SERVER_SECRET, o.adminId, app]);
     const session = (await sql(`insert into auth.sessions (user_id, oauth_client_id) values ($1, $2) returning id`, [o.adminId, app]))[0].id as string;
     const log = (direct: boolean) => asClaims({ sub: o.adminId, session_id: session, client_id: app },
@@ -321,8 +321,8 @@ describe("an AI app's pass", () => {
     const o = await makeOrg("gatelater");
     const person = await makeUser(o, "front_desk");
     const app = (await sql(`insert into auth.oauth_clients (client_name) values ('AI app') returning id`))[0].id as string;
-    await asCommit(o.adminId, (c) => c.query(`select public.set_ai_assistant_access($1, true)`, [cid()]));
     await sql(`update public.roles set ai_assistant = true where entity_id = $1`, [o.entityId]);
+    await asCommit(person, (c) => c.query(`select public.set_my_ai_access($1, true)`, [cid()]));
     expect(await anon(`select public.ai_connection_open($1, $2, $3, true) r`, [SERVER_SECRET, person, app])).toMatchObject({ ok: true });
     const pass = async (at: string) => (await sql(`insert into auth.sessions (user_id, oauth_client_id, created_at) values ($1, $2, now() + $3::interval) returning id`, [person, app, at]))[0].id as string;
     expect(await entityOf({ sub: person, session_id: await pass("5 seconds"), client_id: app })).toBe(o.entityId);

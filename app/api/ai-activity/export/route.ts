@@ -9,7 +9,7 @@ import { TROUBLE_TITLE } from "@/lib/server/trouble";
 /**
  * CSV export of the organisation's AI Activity (LBIT v6.1 §22.7), under the normal export
  * permission. Rows name staff and AI apps only; AI Activity never holds a visitor's name or
- * phone. The database checks ai_assistant.view and audit.export and audits the export.
+ * phone. The database checks the Super Admin and audit.export and audits the export.
  */
 const cell = (v: unknown) => {
   const s = String(v ?? "");

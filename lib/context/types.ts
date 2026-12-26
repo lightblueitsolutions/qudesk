@@ -41,7 +41,7 @@ export interface ShellUser {
   isSuperAdmin: boolean;
   /** Their role requires two-factor and they have not set it up: from this moment on nothing opens without it (D-0287). */
   twoFactorBy?: string | null;
-  /** The organisation switch is On, the plan allows it and the role allows it (v6.1 §22.6). */
+  /** Their role has the "AI assistant (MCP)" tick (Super Admin always) and their {organisation} may have it (v8.1 §22.6, D-0420). */
   aiAssistant: boolean;
 }
 

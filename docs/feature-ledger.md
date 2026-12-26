@@ -4,18 +4,18 @@ Every promise made for QuDesk, one row each: where it came from, its true state,
 
 Checked against the code at commit `2167a75` on 26 December 2026, starting from the full audit of the same commit. All four checks passed on that commit: [test run](https://github.com/lightblueitsolutions/qudesk/actions/runs/49138513292).
 
-The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 281 to 287 and 321 to 326 added by the finish plan.
+The counts below are those of `release/m10`, with rows 241 to 243, 261 to 263, 281 to 287, 321 to 326, 381 and 382 added by the finish plan.
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 152 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| BUILT | 153 | Works from start to end in the tests and the code. Every one is walked again in M15. |
 | HALF BUILT | 15 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 4 | Built inside, but people cannot use it yet. |
 | NOT BUILT | 28 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
-| SAFETY | 55 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
+| SAFETY | 56 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **259** | |
+| **Total** | **261** | |
 
 **How to read it**
 
@@ -327,7 +327,7 @@ The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 28
 | --- | --- | --- | --- | --- | --- | --- |
 | 162 | Connect Claude or ChatGPT with one link | D-0212 to D-0217 | SAFETY | Private list | M10 |  |
 | 163 | AI activity log | D-0215 | SAFETY | Private list | M10 |  |
-| 164 | One tick per role, no company switch | v8.1 §22 | SAFETY | Private list | M10 |  |
+| 164 | One tick per role, no company switch | v8.1 §22, D-0420 | SAFETY | Private list | M10 |  |
 
 ### Plans, subscription and product admin
 
@@ -453,3 +453,5 @@ The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 28
 | 324 | One row for each term; plan change, next term, taking a term back | v8.1 §24.7, D-0368 | BUILT | db: `console-companies` | M7 |  |
 | 325 | A support view that shows no person | Plan M7, D-0371 | SAFETY | Private list | M7 |  |
 | 326 | A note on Users, Counters and Displays when the plan is used up | D-0372 | BUILT | db: `plan-limits` | M7 |  |
+| 381 | An AI app reads the day without the people in it | v8.1 §22.3, D-0422 | SAFETY | Private list | M10 |  |
+| 382 | AI apps of the newest and of the older protocol connect with the same link | v8.1 §22.1, D-0423 | BUILT | unit: `mcp/protocol`, browser: `ai-assistant` | M10 | With test apps. A real Claude and a real ChatGPT follow in the demo company once this is live. |
