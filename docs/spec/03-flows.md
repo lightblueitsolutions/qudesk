@@ -59,7 +59,7 @@ A booking reserves a place on a provider's shift and returns a reference. It nev
 
 For a sheet that somebody hands over. Bookings, "Book from a list"; it needs the permission to book.
 
-1. **Upload.** The first row holds the column names: Mobile, Name, Date, Provider (in the company's own word) and Shift start. The start is needed only when the provider has more than one shift that day. At most 500 rows. An empty sheet with the right names can be downloaded.
+1. **Upload.** The first row holds the column names: Mobile, Name, Date, Provider (in the company's own word) and Shift start. The start is needed only when the provider has more than one shift that day. At most 200 rows and 1 MB. A date is read in the order the branch writes it, or as 2027-01-31; a time as 09:00. A CSV file must be saved as UTF-8, so that every script stays readable. An empty sheet with the right names can be downloaded.
 2. **Check.** Every row is read and checked: the number, the date, the provider, the shift, the cap, the same person twice. The rows with a mistake stand in a table with the reason in words. Nothing is saved.
 3. **Confirm.** One question covers the list: did everybody agree to get messages? No answer is chosen beforehand. Then the good rows are booked together, all or none, after a second check in the database. A row that no longer fits stops the whole list and is shown. The answer of a list never undoes a no that somebody gave for themselves.
 4. **Messages.** The booked people stand in a list with one WhatsApp button each, for those who agreed. A company that switched the automatic confirmation on gets it for these too, under the same rules as for any booking (07 §5).
@@ -137,7 +137,7 @@ A booking link creates exactly the same booking as the desk does, so check-in do
   1. A separate online cap per shift, so link bookings can never use up the desk's quota.
   2. At most 2 link bookings per mobile per day.
   3. A Cloudflare Turnstile check on Confirm, and before every one-time code (D-0381). When it does not load, the page says so and offers "Try again" and the branch's phone number (D-0382). Without its keys the page says online booking is not open and takes none (D-0256).
-  4. Limits that follow the mobile number (D-0381): 3 codes in 15 minutes and 8 in 24 hours, 10 refused tries an hour, one booking of the same shift from one press. One internet address stands for very many phones, so its own limits are only a high ceiling: 600 page loads a minute and 600 confirmations an hour.
+  4. Limits that follow the mobile number (D-0381): 3 codes in 15 minutes and 8 in 24 hours, 10 refused tries an hour from one address and 40 from all of them, one booking of the same shift from one press. One internet address stands for very many phones, so its own limits are only a high ceiling: 600 page loads a minute and 600 confirmations an hour.
   5. All one-time codes of a company together: at most 200 per branch in 24 hours, because each costs money (D-0381).
 
   Link bookings carry an "Online" badge at check-in.

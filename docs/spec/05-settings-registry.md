@@ -116,7 +116,7 @@ These come up in the flows; they are fixed and must not grow switches.
 | Wait-gap prompt re-show | 15 minutes |
 | Pressure alert | Hall red or black and the provider holds >50% of waiting tokens; at most once per 15 min |
 | Today's median replaces the 30-day median | After 5 services today |
-| Booking-link limits | 2 per mobile per day; 3 one-time codes per mobile in 15 min, 8 in 24 h; 200 codes per branch in 24 h for a company; 10 refused tries per mobile and hour; 600 page loads/min and 600 confirmations/hour per address (D-0381) |
+| Booking-link limits | 2 per mobile per day; 3 one-time codes per mobile in 15 min, 8 in 24 h; 400 codes per branch and 250 per address in 24 h; 10 refused tries per mobile, address and hour, 40 per mobile from all addresses; 600 page loads/min and 600 confirmations/hour per address (D-0381) |
 | Quiet hours for automatic messages | 9 PM to 8 AM branch time |
 | TV heartbeat; offline alert | Every 30 s; alert after 5 min |
 | Pairing code | 6 digits, valid 15 minutes |

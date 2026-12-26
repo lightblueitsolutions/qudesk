@@ -1,5 +1,7 @@
+import { createHash, createHmac, hkdfSync } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
+import qrcode from "qrcode-generator";
 import { E2E } from "./env";
 import { signIn, trustThisBrowser } from "./helpers";
 
@@ -101,15 +103,28 @@ test("a new link shows its long address once, a newer one ends it, and an old sh
 
 test("a print carries a long code that opens the organisation's address (D-0383)", async ({ page }) => {
   const visit = await db(async (c) => {
-    const v = (await c.query(`select v.id, v.entity_id, v.location_id from public.visits v join public.entities e on e.id = v.entity_id where e.slug = 'demo' order by v.checked_in_at desc limit 1`)).rows[0];
-    await c.query(`insert into public.settings (entity_id, level, scope_id, key, value) values ($1, 'location', $2, 'print.qr_enabled', 'true'), ($1, 'location', $2, 'print.qr_destination', '"https://example.test/review"') on conflict do nothing`, [v.entity_id, v.location_id]);
-    return v as { id: string; location_id: string };
+    const v = await c.query(`select v.id, v.location_id from public.visits v join public.entities e on e.id = v.entity_id
+      join public.settings s on s.entity_id = e.id and s.scope_id = v.location_id and s.key = 'print.qr_destination'
+      where e.slug = 'demo' order by v.checked_in_at desc limit 1`);
+    return v.rows[0] as { id: string; location_id: string };
   });
   const email = "demo-owner@example.invalid";
   await page.context().addCookies([{ name: "qd_device", value: await trustThisBrowser(email), url: E2E.appUrl }]);
   await signIn(page, "demo", email);
   await page.goto(`/print/token/${visit.id}`);
   await expect(page.locator(".qr svg")).toBeVisible();
-  expect(await db(async (c) => (await c.query(`select count(*)::int n from private.qr_codes where location_id = $1`, [visit.location_id])).rows[0].n)).toBe(1);
+  // The code of this branch and month, worked out here a second time from the server's secret.
+  const key = Buffer.from(hkdfSync("sha256", E2E.serverRpcSecret, "qudesk", "print-qr", 32));
+  const code = createHmac("sha256", key).update(`${visit.location_id}:${new Date().toISOString().slice(0, 7)}`).digest("base64url");
+  const kept = await db(async (c) => (await c.query(`select code_hash from private.qr_codes where location_id = $1`, [visit.location_id])).rows);
+  expect(kept).toEqual([{ code_hash: createHash("sha256").update(code).digest("hex") }]);
+  // The picture on the paper is that address, and the address leads where the organisation wants (as in the demo's seed).
+  const drawn = (svg: string) => svg.match(/ d="([^"]+)"/)![1];
+  const q = qrcode(0, "M");
+  q.addData(`https://${new URL(E2E.appUrl).host}/q/${code}`);
+  q.make();
+  expect(drawn(await page.locator(".qr").innerHTML())).toBe(drawn(q.createSvgTag({ cellSize: 3, margin: 0, scalable: true })));
+  const led = await page.request.get(`${E2E.appUrl}/q/${code}`, { maxRedirects: 0 });
+  expect([led.status() >= 300 && led.status() < 400, led.headers().location]).toEqual([true, "https://example.com/feedback"]);
   await page.screenshot({ path: "test-results/screens/print-qr.png" });
 });

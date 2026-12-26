@@ -4,7 +4,7 @@ import { MessageCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useActionState, useMemo, useState } from "react";
 import { bookListAction, checkListAction, markListSentAction, type ListState } from "@/lib/booking/list-actions";
-import { LIST_PROBLEMS, type CheckedRow, type ListRow } from "@/lib/booking/list";
+import { LIST_MAX, LIST_PROBLEMS, type CheckedRow, type ListRow } from "@/lib/booking/list";
 import { createT, type Labels } from "@/lib/labels/format";
 import { fillTemplate, PROVIDED_TEMPLATES, waMeLink } from "@/lib/messaging/templates";
 import { toCsv } from "@/lib/shifts/sheet";
@@ -28,7 +28,7 @@ export function BookFromList({ labels, locationId, organisationName, sample, clo
       <form action={check} className="flex flex-col gap-3">
         <input type="hidden" name="location_id" value={locationId} />
         <p className="text-body text-ink-2">
-          {t("The first row holds the column names: {columns}. Write the start only when the {provider} has more than one {shift} that day. At most 500 rows.", { columns: sample[0]!.join(", ") })}
+          {t("The first row holds the column names: {columns}. Write the start only when the {provider} has more than one {shift} that day. At most {max} rows.", { columns: sample[0]!.join(", "), max: LIST_MAX })}
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <input type="file" name="file" accept=".xlsx,.csv" required className="text-table" aria-label="Sheet" />

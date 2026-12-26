@@ -192,7 +192,7 @@ describe("the limits of the public link follow the mobile number", () => {
   it("10 refused tries in an hour close a number for the address they came from; 40 from many addresses close it for all", async () => {
     const shift = await later();
     const m = phone();
-    const stranger = "198.51.100.9";
+    const stranger = "10.8.251.9";
     for (let i = 0; i < 10; i++) expect(await errorOf(confirm(shift, { phone: m, name: "" }, stranger))).toBe("invalid_name");
     expect(await errorOf(confirm(shift, { phone: m }, stranger))).toBe("rate_limited");
     expect(await errorOf(confirm(shift, { phone: phone() }, stranger))).toBe("no error");
@@ -232,8 +232,8 @@ describe("one-time codes cost money", () => {
     await rows(`update private.link_codes set created_at = created_at - interval '5 hours' where entity_id = $1 and created_at < now() - interval '19 hours'`, [b.org.entityId]);
     expect(await ask()).toMatchObject({ ok: true });
     // One address that has had its share of the day; everybody else still gets a code.
-    await rows(`insert into private.rate_limits (bucket, window_start, hits) values ($1, to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 250)`, [`link_codes_day:${b.org.entityId}:198.51.100.77`]);
-    expect(await ask(phone(), "198.51.100.77")).toMatchObject({ ok: false, reason: "rate_limited" });
+    await rows(`insert into private.rate_limits (bucket, window_start, hits) values ($1, to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 250)`, [`link_codes_day:${b.org.entityId}:10.8.251.77`]);
+    expect(await ask(phone(), "10.8.251.77")).toMatchObject({ ok: false, reason: "rate_limited" });
     expect(await ask()).toMatchObject({ ok: true });
   });
 });

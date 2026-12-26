@@ -34,19 +34,26 @@ for (const size of [{ width: 1366, height: 768 }, { width: 768, height: 1024 }, 
     await expect(page.getByTestId("read-back")).toBeHidden();
     await page.getByTestId("book-mobile").fill(`98${tag}21`);
     await page.getByTestId("book-name").fill(`Beside ${tag}`);
-    await page.locator("dialog[open]").getByRole("button", { name: /^\w{3}, \d/ }).first().click();
+    await page.locator("dialog[open]").getByRole("button", { name: /^\w{3}, \d/ }).last().click();
     await page.getByTestId("book-provider").first().click();
     await expect(page.getByTestId("read-back")).toContainText(`Beside ${tag}`);
     await beside(page, "confirm-booking");
     await page.screenshot({ path: `test-results/screens/beside-confirm-${size.width}.png` });
+    if (size.width !== 1366) return;
+    // A page magnified to 200%, or a phone on its side: everything scrolls together, so the form keeps its room.
+    await page.setViewportSize({ width: 683, height: 384 });
+    await page.getByTestId("book-mobile").scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("book-mobile")).toBeInViewport({ ratio: 1 });
+    await page.getByTestId("confirm-booking").scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("confirm-booking")).toBeInViewport({ ratio: 1 });
   });
 }
 
 test("the provider would finish late: one tap books the walk-in into the next shift, and moves somebody who had a booking", async ({ page }) => {
   await signIn(page, "demo-reception");
   const [l] = await db<{ id: string }>(`select l.id from public.locations l join public.entities e on e.id = l.entity_id where e.slug = 'demo' order by l.created_at limit 1`);
-  const open = await db<{ id: string; ends_at: Date; overrun_minutes: number; name: string; next: string | null }>(
-    `select s.id, s.ends_at, s.overrun_minutes, p.name, (select n.id from public.shifts n where n.provider_id = s.provider_id and n.location_id = s.location_id and n.status = 'active'
+  const open = await db<{ id: string; ends_at: Date; overrun_minutes: number; walkin_cap: number | null; name: string; next: string | null }>(
+    `select s.id, s.ends_at, s.overrun_minutes, s.walkin_cap, p.name, (select n.id from public.shifts n where n.provider_id = s.provider_id and n.location_id = s.location_id and n.status = 'active'
        and n.starts_at >= s.ends_at order by n.starts_at limit 1) as next
      from public.shifts s join public.providers p on p.id = s.provider_id where s.location_id = $1 and private.shift_open_now(s) order by s.starts_at, p.name`, [l!.id]);
   const mine = open.find((s) => s.next)!;
@@ -87,8 +94,9 @@ test("the provider would finish late: one tap books the walk-in into the next sh
     await page.getByTestId("overrun-next").click();
     await expect(page.getByTestId("booking-reference")).toBeVisible();
     await expect(page.locator("dialog[open]").last()).toContainText(`Moved ${tag}`);
-    expect((await db<{ outcome: string }>(`select outcome from public.bookings where id = $1`, [old!.id]))[0]!.outcome).toBe("moved");
+    expect(await db(`select b.outcome, (select data ->> 'answer' from public.events where booking_id = b.moved_to_booking_id and kind = 'prompt.answered') answer from public.bookings b where b.id = $1`, [old!.id]))
+      .toEqual([{ outcome: "moved", answer: "next_shift" }]);
   } finally {
-    for (const s of open) await db(`update public.shifts set ends_at = $2, overrun_minutes = $3 where id = $1`, [s.id, s.ends_at, s.overrun_minutes]);
+    for (const s of open) await db(`update public.shifts set ends_at = $2, overrun_minutes = $3, walkin_cap = $4 where id = $1`, [s.id, s.ends_at, s.overrun_minutes, s.walkin_cap]);
   }
 });
