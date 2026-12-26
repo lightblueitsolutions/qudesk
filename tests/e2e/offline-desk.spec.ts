@@ -173,7 +173,7 @@ test("a whole day without internet: opening, closing, the next morning, and ever
     const given = await sql<{ n: number }>(`insert into public.token_reservations (entity_id, location_id, business_date, token_number, device_key)
       select r.entity_id, r.location_id, $1::date, r.token_number, r.device_key from public.token_reservations r join public.shifts s on s.id = $2 and s.location_id = r.location_id
       where r.business_date = $3 and r.token_number = any ($4) and not exists (select 1 from public.visits v where v.location_id = r.location_id and v.business_date = $1::date and v.token_number = r.token_number)
-      on conflict do nothing returning token_number n`, [y!.d, evening.shift_id, today!.business_date, today!.numbers]);
+      on conflict (location_id, business_date, series, token_number) do update set device_key = excluded.device_key returning token_number n`, [y!.d, evening.shift_id, today!.business_date, today!.numbers]);
     const back1 = (iso: string) => new Date(new Date(iso).getTime() - DAY).toISOString();
     await setDays(page, [
       { ...today!, business_date: y!.d, starts_at: back1(today!.starts_at), ends_at: back1(today!.ends_at), numbers: given.map((x) => x.n).sort((a, b) => a - b), shifts: [{ ...evening, starts_at: back1(evening.starts_at), ends_at: back1(evening.ends_at) }] },

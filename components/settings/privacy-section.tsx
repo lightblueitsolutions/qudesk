@@ -61,7 +61,8 @@ export async function PrivacySection({ ctx, page, tabs }: { ctx: ShellContext; p
               ))}
             </tbody>
           </table>
-          {rows.length === 0 ? <p className="flex h-24 items-center justify-center text-table text-ink-3">No data requests yet.</p> : null}
+          {!r.ok ? <p className="p-4 text-table text-bad" role="alert">The requests could not be read. Refresh to try again.</p>
+            : rows.length === 0 ? <p className="flex h-24 items-center justify-center text-table text-ink-3">No data requests yet.</p> : null}
         </div>
         <div className="flex items-center gap-2 border-t border-line px-4 py-3">
           <span className="flex-1 text-caption text-ink-3">Page {page}</span>

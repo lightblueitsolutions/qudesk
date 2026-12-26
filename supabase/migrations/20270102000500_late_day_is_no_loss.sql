@@ -1,8 +1,9 @@
 -- D-0348: a visitor who was checked in without internet, and whose check-in came after the day was over, is a visit of that
--- day but not a lost one. In plain words: with the line down, calls and services of that day were not written down either, so
--- "walked out" would be a guess.
--- The text is that of 20270101000100 with this one condition added. The number of the counting rule stays: until now such a
--- check-in was refused, so no stored day holds one, and one that comes in puts its day in line by itself (D-0324).
+-- day but not a lost one. The same when it came after the shift and nobody called the visitor before the night closed the visit.
+-- In plain words: with the line down, calls and services were not written down either, so "walked out" would be a guess.
+-- A no-show that such a check-in puts right is nobody's correction in report 2.
+-- The text is that of 20270101000100 with these conditions added. The number of the counting rule stays: check-ins after the day
+-- were refused until now, and days with one that came after its shift are put in line below.
 
 create or replace function private.flow_facts(p_location uuid, p_date date)
 returns table (fact text, provider_id uuid, counter_id uuid, user_id uuid, ref_id uuid, tag text, flag boolean, hour smallint, seconds numeric, extra jsonb)
@@ -129,13 +130,15 @@ begin
   union all
   -- lost: missed or walked out, once per visit that nobody served, where they stood last. The nightly close finds who left without a
   -- word: nobody knows when they went, so their wait stays empty (03 §11).
-  -- Somebody checked in without internet whose line came after the day was over is no loss: nobody could write down how it went.
+  -- Somebody checked in without internet whose line came after the day, or after the shift and was never called, is no loss: nobody
+  -- could write down how it went.
   select 'lost', x.provider_id, null, null, null, case when x.state = 'missed' then 'missed' else 'walked_out' end, null,
     extract(hour from x.entered_at at time zone v_tz)::smallint,
     case when x.state = 'left' and x.checkout_kind is distinct from 'day_end' then extract(epoch from x.closed_at - x.entered_at) end, '{}'::jsonb
   from (select distinct on (q.visit_id) q.*, v.checkout_kind from entries q join vis v on v.id = q.visit_id
         where q.state in ('missed', 'left') and not exists (select 1 from served s where s.visit_id = q.visit_id)
-          and not exists (select 1 from public.offline_replays o where o.visit_id = q.visit_id and 'day_over' = any (o.reasons))
+          and not exists (select 1 from public.offline_replays o where o.visit_id = q.visit_id and ('day_over' = any (o.reasons)
+            or ('shift_over' = any (o.reasons) and q.last_called_at is null and v.checkout_kind = 'day_end')))
         order by q.visit_id, q.entered_at desc, q.id) x
   union all
   -- lost: no-shows and declined, by the booked provider and the hour their shift began
@@ -168,6 +171,8 @@ begin
   from public.events e
   where e.entity_id = v_entity and e.location_id = p_location and e.occurred_at >= v_day_start and e.occurred_at < v_day_end
     and e.actor_user_id is not null and e.kind in ('event.undone', 'event.corrected')
+    -- A no-show who came while the internet was away puts itself right.
+    and not (e.kind = 'event.corrected' and coalesce((e.data ->> 'offline')::boolean, false))
   group by e.actor_user_id, e.kind, e.occurred_at
   union all
   -- pipeline orders
@@ -214,3 +219,7 @@ begin
   from private.arrivals_of(p_location, p_date) a where a.hour_start + interval '1 hour' <= now();
 end;
 $$;
+
+insert into private.report_queue (location_id, business_date)
+select distinct v.location_id, v.business_date from public.offline_replays o join public.visits v on v.id = o.visit_id
+join private.report_days d on d.location_id = v.location_id and d.business_date = v.business_date where 'shift_over' = any (o.reasons);

@@ -141,7 +141,7 @@ declare
   v_counter uuid := nullif(p ->> 'source_counter_id', '')::uuid;
   v_no_mobile boolean := coalesce((p ->> 'no_mobile')::boolean, false);
   v_headcount int := least(greatest(coalesce((p ->> 'headcount')::int, 1), 1), 50);
-  v_reasons text[] := '{}'; v_walkins int; v_event text; v_by uuid; v_end timestamptz; v_before jsonb;
+  v_new public.shifts; v_reasons text[] := '{}'; v_walkins int; v_event text; v_by uuid; v_end timestamptz; v_before jsonb;
 begin
   v_prior := private.receipt_get(v_entity, p_client_event_id, 'offline_check_in');
   if v_prior is not null then return v_prior; end if;
@@ -167,12 +167,17 @@ begin
   end if;
 
   select * into s from public.shifts where id = nullif(p ->> 'shift_id', '')::uuid and location_id = p_location_id and business_date = v_date for update;
-  -- Made again from its pattern under another number: the same provider at the same hours is meant.
-  if s.id is null then
-    select n.* into s from private.removed_shifts m join public.shifts n on n.location_id = m.location_id and n.business_date = m.business_date
-      and n.provider_id = (m.shift ->> 'provider_id')::uuid and n.status = 'active' and n.starts_at < (m.shift ->> 'ends_at')::timestamptz and n.ends_at > (m.shift ->> 'starts_at')::timestamptz
-    where m.id = nullif(p ->> 'shift_id', '')::uuid and m.entity_id = v_entity and m.location_id = p_location_id and m.business_date = v_date
-    order by n.counter_id = (m.shift ->> 'counter_id')::uuid desc, n.starts_at limit 1 for update of n;
+  -- Changed, or made again from its pattern: a new shift stands in its place, and the old one is gone or cancelled as "edited".
+  -- The same provider at the same hours is meant.
+  if s.id is null or (s.status = 'cancelled' and s.cancel_reason = 'edited') then
+    select n.* into v_new from (
+      select s.provider_id, s.counter_id, s.starts_at, s.ends_at where s.id is not null
+      union all
+      select (m.shift ->> 'provider_id')::uuid, (m.shift ->> 'counter_id')::uuid, (m.shift ->> 'starts_at')::timestamptz, (m.shift ->> 'ends_at')::timestamptz
+      from private.removed_shifts m where s.id is null and m.id = nullif(p ->> 'shift_id', '')::uuid and m.entity_id = v_entity and m.location_id = p_location_id and m.business_date = v_date) o
+    join public.shifts n on n.location_id = p_location_id and n.business_date = v_date and n.provider_id = o.provider_id and n.status = 'active' and n.starts_at < o.ends_at and n.ends_at > o.starts_at
+    order by n.counter_id = o.counter_id desc, n.starts_at limit 1 for update of n;
+    if v_new.id is not null then s := v_new; end if;
   end if;
   if s.id is null then
     insert into public.shifts select (jsonb_populate_record(null::public.shifts, m.shift || jsonb_build_object('status', 'cancelled', 'pattern_id', null, 'updated_at', now()))).*
@@ -242,7 +247,7 @@ begin
         and not exists (select 1 from public.events x where x.reverses_event_id = e.id) order by e.seq desc limit 1;
       if v_no_show is not null then
         perform private.write_event(v_entity, p_location_id, 'event.corrected', private.sub_event_id(p_client_event_id, 'came'),
-          jsonb_build_object('reversed_kind', 'booking.no_show'), b.id, v_visit.id, v_counter, null, null, null, v_no_show);
+          jsonb_build_object('reversed_kind', 'booking.no_show', 'offline', true), b.id, v_visit.id, v_counter, null, null, null, v_no_show);
       end if;
     end if;
     update public.bookings set status = 'closed', outcome = case when s.provider_id = b.provider_id then 'checked_in' else 'switched_provider' end where id = b.id;

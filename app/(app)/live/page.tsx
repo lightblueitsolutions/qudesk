@@ -137,10 +137,10 @@ export default async function LivePage() {
                   <span className="flex-1 text-caption text-ink-3">
                     {r.reasons.length ? r.reasons.map((x) => t(OFFLINE_REASON[x] ?? "")).filter(Boolean).join(" · ") : "Nothing to check"}
                   </span>
-                  {r.reviewed ? <Badge tone="ok">Reviewed</Badge> : canReview ? <ReviewButton id={r.id} /> : null}
+                  {r.reviewed ? (r.reasons.some((x) => x !== "day_over") ? <Badge tone="ok">Reviewed</Badge> : null) : canReview ? <ReviewButton id={r.id} /> : null}
                 </li>
               ))}
-              {moreReplays ? <li className="px-4 py-2.5 text-caption text-ink-3">Showing 100, those to review first. The others show here as these are reviewed.</li> : null}
+              {moreReplays ? <li className="px-4 py-2.5 text-caption text-ink-3">{replays.some((r) => !r.reviewed) ? "Showing 100, those to review first. The others show here as these are reviewed." : "Showing the last 100."}</li> : null}
             </ul>
           </Panel>
         ) : null}
