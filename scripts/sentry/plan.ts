@@ -66,7 +66,7 @@ export function planActions(unresolved: SentryIssue[], github: GithubIssue[]): A
 
 /** GitHub issue text. Only what the scrubbed Sentry issue already holds; no event data. */
 export function issueTitle(s: SentryIssue): string {
-  const t = `[${s.shortId}] ${s.title.replace(/\S*\/(invite|q|b)\/\S+/g, "…")}`;
+  const t = `[${s.shortId}] ${s.title.replace(/\S*(\/|%2F)(invite|q|b)(\/|%2F)\S+/gi, "…")}`;
   return t.length > 200 ? `${t.slice(0, 197)}...` : t;
 }
 

@@ -29,8 +29,8 @@ async function download(url: string, bucket: string): Promise<Buffer | null> {
   for (let i = 1; ; i++) {
     const res = await fetch(url).catch(() => null);
     if (res?.ok) return Buffer.from(await res.arrayBuffer());
-    // Supabase answers "no such file" with 400 and says so in the text. Any other answer is a fault.
-    if (res?.status === 404 || (res?.status === 400 && (await res.text()).includes("NoSuchKey"))) return null;
+    // Supabase says so in the text when a file is not there. Any other answer is a fault.
+    if (res && res.status < 500 && (await res.text()).includes("NoSuchKey")) return null;
     if (i === 3) throw new Error(`An uploaded file of the bucket ${bucket} could not be read (${res?.status ?? "no answer"})`);
     await new Promise((r) => setTimeout(r, i * 2_000));
   }
@@ -38,6 +38,8 @@ async function download(url: string, bucket: string): Promise<Buffer | null> {
 
 /** The whole database and every uploaded file, with the row counts of the same moment. */
 export async function save(dbUrl: string, storageUrl: string, dir: string): Promise<Manifest> {
+  // Fetched first: the tables are held from the count to the end of the dump, so that must be short.
+  await run("docker", ["image", "inspect", IMAGE]).catch(() => run("docker", ["pull", "--quiet", IMAGE]));
   const c = await open(dbUrl);
   try {
     // One frozen view of the database: the counts and the copy show the same moment.
@@ -75,6 +77,7 @@ export async function save(dbUrl: string, storageUrl: string, dir: string): Prom
       fs.writeFileSync(to, bytes);
       files.push({ bucket: o.bucket, name: o.name, sha256: sha256(to) });
     }
+    if (missing.length && !files.length) throw new Error("Not one uploaded file could be read");
     const manifest: Manifest = { takenAt: at.toISOString(), rows, roles, files, missing };
     fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest, null, 1));
     return manifest;
@@ -90,7 +93,8 @@ export type Copy = { url: string; manifest: Manifest; remove: () => Promise<void
  * and every file with the copy's own list. It never connects to the live database.
  */
 export async function prove(o: { store: Store; password: string; name?: string }): Promise<Copy> {
-  const name = o.name ?? (await o.store.names("proven/")).at(-1)?.replace("proven/", "daily/").replace(/\.gpg$/, ".tar.gpg");
+  const name = o.name ?? (await o.store.names("proven/")).at(-1)?.replace("proven/", "daily/").replace(/\.gpg$/, ".tar.gpg")
+    ?? (await o.store.names("monthly/")).at(-1); // kept longer than the marks, and only ever a proven copy
   if (!name) throw new Error("The store holds no copy that was proven. Give the name of one, such as daily/<name>");
   return inTemp(async (tmp) => {
     const file = path.join(tmp, "copy.gpg");

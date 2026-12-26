@@ -32,7 +32,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm ci --ignore-scripts
       - name: Back up, lock, restore and compare
         id: look
         continue-on-error: true # the steps below decide whether this is a new fault
@@ -43,13 +42,15 @@ jobs:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
-        run: npx tsx scripts/backup/cli.ts nightly
+        run: |
+          npm ci --ignore-scripts
+          npx tsx scripts/backup/cli.ts nightly
       - name: Was the email sent already
         id: told
         if: steps.look.outcome == 'failure'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/ci/one-email.sh backup.yml 20
+        run: bash scripts/ci/one-email.sh backup.yml 20 "Back up, lock, restore and compare"
       - name: Already told
         if: steps.look.outcome == 'failure' && steps.told.outputs.told == 'yes'
         run: |
@@ -58,4 +59,41 @@ jobs:
         if: steps.look.outcome == 'failure' && steps.told.outputs.told != 'yes'
         run: |
           echo "::error::The backup did not finish. Its step above says why."
+          exit 1
+
+  awake:
+    name: The app is awake
+    # From another branch this would run that branch's change on the live project.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: The app is awake
+        id: look
+        continue-on-error: true # the steps below decide whether this is a new fault
+        timeout-minutes: 10
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          npm ci --ignore-scripts
+          npx tsx scripts/backup/cli.ts awake
+      - name: Was the email sent already
+        id: told
+        if: steps.look.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci/one-email.sh backup.yml 20 "The app is awake"
+      - name: Already told
+        if: steps.look.outcome == 'failure' && steps.told.outputs.told == 'yes'
+        run: |
+          echo "::warning::The app that sends every other alarm is not awake, or cannot send its emails. Its step above says which. The email about it went out already."
+      - name: Tell the owner
+        if: steps.look.outcome == 'failure' && steps.told.outputs.told != 'yes'
+        run: |
+          echo "::error::The app that sends every other alarm is not awake, or cannot send its emails. Its step above says which."
           exit 1

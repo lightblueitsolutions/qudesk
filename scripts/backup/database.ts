@@ -6,7 +6,7 @@ export const IMAGE = "supabase/postgres@sha256:1fe65f6411963e7aee04b9bbf4dbec784
 export const isLocal = (url: string) => /@(localhost|127\.0\.0\.1)[:/]/.test(url);
 
 export async function open(url: string): Promise<Client> {
-  const c = new Client({ connectionString: url, ssl: isLocal(url) ? undefined : { rejectUnauthorized: false }, connectionTimeoutMillis: 15_000 });
+  const c = new Client({ connectionString: url, ssl: isLocal(url) ? undefined : { rejectUnauthorized: false }, connectionTimeoutMillis: 15_000, keepAlive: true, keepAliveInitialDelayMillis: 10_000 });
   c.on("error", () => {});
   await c.connect();
   return c;
@@ -36,18 +36,29 @@ export type Counts = Record<string, number>;
 /**
  * One backup or release at a time, wherever it was started: they would take the same names in the
  * store, and a release would wait behind the reading of the tables with every screen behind it.
+ * The turn lives as long as its connection. `mine` throws once that is gone: ask it before a
+ * step that must not run beside another.
  */
-export async function withTurn<T>(url: string, fn: () => Promise<T>, waitMs = 25 * 60_000): Promise<T> {
+export async function withTurn<T>(url: string, fn: (mine: () => Promise<void>) => Promise<T>, waitMs = 25 * 60_000): Promise<T> {
   const c = await open(url);
+  const soon = <R>(p: Promise<R>) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error("no answer")), 10_000).unref())]);
+  const mine = async () => {
+    const held = await soon(c.query(`select 1 from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted`)).then((r) => r.rows.length > 0, () => false);
+    if (!held) throw new Error("The turn was lost: the connection that held it is gone");
+  };
+  // A silent connection is closed by networks on the way.
+  const awake = setInterval(() => void c.query("select 1").catch(() => {}), 30_000);
   try {
     const until = Date.now() + waitMs;
     while (!(await c.query<{ ok: boolean }>("select pg_try_advisory_lock(hashtext('qudesk backup or release')) as ok")).rows[0]!.ok) {
       if (Date.now() >= until) throw new Error("Another backup or release is still running");
       await new Promise((r) => setTimeout(r, Math.min(5_000, waitMs)));
     }
-    return await fn();
+    return await fn(mine);
   } finally {
-    await c.end();
+    clearInterval(awake);
+    // A dead connection must not hold up a job that is done.
+    await soon(c.query("select pg_advisory_unlock_all()").then(() => c.end())).catch(() => {});
   }
 }
 

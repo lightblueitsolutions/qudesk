@@ -44,7 +44,7 @@ jobs:
       - name: Was the email sent already
         id: told
         if: steps.look.outcome == 'failure'
-        run: bash scripts/ci/one-email.sh watch-site.yml 6
+        run: bash scripts/ci/one-email.sh watch-site.yml 6 "Sign-in page answers"
       - name: Already told
         if: steps.look.outcome == 'failure' && steps.told.outputs.told == 'yes'
         run: |

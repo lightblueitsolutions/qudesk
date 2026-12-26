@@ -75,7 +75,11 @@ describe("workflow guard", () => {
     const job = (line: string) => `jobs:\n  a:\n    name: A\n${line}    steps:\n      - run: x\n        env:\n          P: \${{ secrets.SUPABASE_DB_PASSWORD }}\n`;
     expect(workflowProblems("x.yml", job(""))).toHaveLength(1);
     expect(workflowProblems("x.yml", job("    if: github.ref != 'refs/heads/main'\n"))).toHaveLength(1);
-    expect(workflowProblems("x.yml", job("    if: github.ref == 'refs/heads/main'\n"))).toEqual([]);
+    const good = job("    if: github.ref == 'refs/heads/main'\n");
+    expect(workflowProblems("x.yml", good)).toEqual([]);
+    expect(workflowProblems("x.yml", good + job("").replace("jobs:\n  a:", "  b: # note"))).toHaveLength(1);
+    expect(workflowProblems("x.yml", "env:\n  P: ${{ secrets.SUPABASE_DB_PASSWORD }}\njobs:\n  a:\n    name: A\n")).toHaveLength(1);
+    for (const all of ["${{ secrets['SUPABASE_DB_PASSWORD'] }}", "${{ toJSON(secrets) }}"]) expect(workflowProblems("x.yml", `jobs:\n  a:\n    env:\n      P: ${all}\n`), all).toHaveLength(1);
   });
 
   it("no workflow in this repository, and no script it runs with a token, publishes by itself", () => {

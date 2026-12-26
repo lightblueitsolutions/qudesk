@@ -58,6 +58,8 @@ export function workflowProblems(file: string, text: string): string[] {
     if (/\bdocker\s+(run|pull|create)\b/.test(line) && !/@sha256:[0-9a-f]{64}\b/.test(line)) out.push(`${file}: "${line.trim()}" starts an image that is not pinned`);
     if (/\b(curl|wget)\b.*\|\s*(sudo\s+)?(ba|z|da)?sh\b/.test(line)) out.push(`${file}: "${line.trim()}" runs a file straight from the internet`);
   }
+  if (/secrets\s*\[|toJSON\(\s*secrets/i.test(code)) out.push(`${file}: reads keys without naming them`);
+  if (LIVE_KEYS.test(code.split(/^jobs:/m)[0]!)) out.push(`${file}: gives a key of the live project to every job`);
   for (const [job, body] of Object.entries(jobsOf(code)))
     if (LIVE_KEYS.test(body) && !/^ {4}if: github\.ref == 'refs\/heads\/main'$/m.test(body)) out.push(`${file}: the job ${job} holds a key of the live project and may start from any branch`);
   const writes = [...code.matchAll(/([\w-]+)["']?:\s+["']?write\b/g)].map((m) => m[1]!).sort();
@@ -71,7 +73,7 @@ export function jobsOf(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   let key = "";
   for (const line of body.split("\n")) {
-    const m = /^ {2}([\w-]+):\s*$/.exec(line);
+    const m = /^ {2}["']?([\w-]+)["']?\s*:\s*(#.*)?$/.exec(line);
     if (m) out[(key = m[1]!)] = "";
     else if (key) out[key] += `${line}\n`;
   }

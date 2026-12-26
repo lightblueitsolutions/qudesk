@@ -12,6 +12,7 @@ import { inTemp, prove, save, takeProven } from "../../scripts/backup/backup";
 import { countRows, differences, open, withTurn, type Counts } from "../../scripts/backup/database";
 import { lock, unlock } from "../../scripts/backup/lock";
 import { release } from "../../scripts/backup/release";
+import { awake, nightly } from "../../scripts/backup/nightly";
 import { folderStore, type Store } from "../../scripts/backup/store";
 
 const dbUrl = process.env.E2E_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -148,7 +149,26 @@ describe("the nightly copy", () => {
       await expect(withTurn(dbUrl, async () => "in", 50)).rejects.toThrow(/still running/);
     });
     expect(await withTurn(dbUrl, async () => "in", 50)).toBe("in");
+    // The connection that holds the turn is cut: the work learns it before its next big step.
+    await expect(withTurn(dbUrl, async (mine) => {
+      await mine();
+      await live((c) => c.query(`select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and granted and pid <> pg_backend_pid()
+        and objid = (hashtext('qudesk backup or release')::bigint & 4294967295)::oid`));
+      await mine();
+    }, 50)).rejects.toThrow(/turn was lost/);
   });
+
+  it("does not call a copy good when not one uploaded file could be read", async () => {
+    const real = globalThis.fetch;
+    try {
+      globalThis.fetch = async () => Response.json({ message: "no Route matched" }, { status: 404 });
+      await expect(inTemp((dir) => save(dbUrl, storageUrl, dir))).rejects.toThrow(/could not be read \(404\)/);
+      globalThis.fetch = async () => Response.json({ code: "NoSuchKey" }, { status: 400 });
+      await expect(inTemp((dir) => save(dbUrl, storageUrl, dir))).rejects.toThrow(/Not one uploaded file/);
+    } finally {
+      globalThis.fetch = real;
+    }
+  }, 60_000);
 
   it("holds no table while it fetches the uploaded files", async () => {
     const real = globalThis.fetch;
@@ -168,6 +188,63 @@ describe("the nightly copy", () => {
 
   it("refuses a short password", async () => {
     await expect(lock(root, path.join(root, "x.gpg"), "short")).rejects.toThrow(/BACKUP_ENCRYPTION_PASSWORD/);
+  });
+});
+
+describe("the nightly job", () => {
+  const said: string[] = [];
+  const night = (o: { onlyIfOld?: boolean; now?: string } = {}) => nightly({ dbUrl, storageUrl, store: folderStore(path.join(root, "nights")), password, onlyIfOld: o.onlyIfOld, now: o.now ? new Date(o.now) : undefined, log: (l) => said.push(l) });
+  const rows = (sql: string) => live(async (c) => (await c.query(sql)).rows);
+  const open_ = () => rows(`select key, detail ->> 'count' as count from private.alarms where kind = 'files_missing' and cleared_at is null order by id`);
+  afterAll(() => live((c) => c.query(`delete from private.alarms where kind in ('files_missing', 'backup_test')`)));
+
+  it("makes a copy when the last one is old, reports it, and then rests", async () => {
+    await rows(`update private.heartbeats set at = now() - interval '19 hours' where name = 'backup'`);
+    await night({ onlyIfOld: true });
+    expect(await rows(`select at > now() - interval '1 minute' as fresh, max_gap = interval '36 hours' as gap from private.heartbeats where name = 'backup'`)).toEqual([{ fresh: true, gap: true }]);
+    said.length = 0;
+    await night({ onlyIfOld: true });
+    expect(said).toEqual(["The last checked backup is less than 18 hours old. Nothing to do."]);
+  });
+
+  it("tells of a lost file once, of another loss again, and closes the alarm when all is there", async () => {
+    const real = globalThis.fetch;
+    const lost = new Set<string>();
+    globalThis.fetch = async (...a) => [...lost].some((l) => String(a[0]).includes(l)) ? Response.json({ code: "NoSuchKey" }, { status: 400 }) : real(...a);
+    const add = async (n: string) => { lost.add(n); await rows(`insert into storage.objects (bucket_id, name) values ('brand', 'backup-test/${n}')`); };
+    try {
+      await add("gone-1.png");
+      await night({ now: "2027-02-01T22:00:00Z" });
+      await night({ now: "2027-02-02T22:00:00Z" });
+      const first = await open_();
+      expect(first.map((x) => x.count)).toEqual(["1"]);
+      await add("gone-2.png");
+      await night({ now: "2027-02-03T22:00:00Z" });
+      const second = await open_();
+      expect(second.map((x) => x.count)).toEqual(["2"]);
+      expect(second[0].key).not.toBe(first[0].key);
+    } finally {
+      globalThis.fetch = real;
+      await live(async (c) => {
+        await c.query("begin");
+        await c.query("set local storage.allow_delete_query = 'true'");
+        await c.query("delete from storage.objects where name like 'backup-test/gone-%'");
+        await c.query("commit");
+      });
+    }
+    await night({ now: "2027-02-04T22:00:00Z" });
+    expect(await open_()).toEqual([]);
+  }, 120_000);
+
+  it("fails when the app that sends the alarms is asleep or cannot send, and not for an alarm held back on purpose", async () => {
+    await rows(`select private.beat('app_watch')`);
+    await rows(`update private.alarms set cleared_at = now() where cleared_at is null`);
+    await rows(`insert into private.alarms (kind, key, first_at) values ('backup_test', 'x', now() - interval '2 hours')`);
+    await awake(dbUrl, () => {});
+    await rows(`update private.alarms set given_at = now() where kind = 'backup_test'`);
+    await expect(awake(dbUrl)).rejects.toThrow(/could not be emailed/);
+    await rows(`update private.heartbeats set at = now() - interval '31 minutes' where name = 'app_watch'`);
+    await expect(awake(dbUrl)).rejects.toThrow(/every-minute job of the app has stopped/);
   });
 });
 

@@ -44,11 +44,11 @@ export async function check(url: string, workdir: string, before: Record<string,
  * restored copy, the change on the live database, the check. The first failure stops the rest,
  * and the website waits for the end of this job, so it stays on the old version (D-0263).
  */
-export const release = (o: ReleaseOptions) => withTurn(o.dbUrl, () => inOrder(o));
+export const release = (o: ReleaseOptions) => withTurn(o.dbUrl, (mine) => inOrder(o, mine));
 
 type ReleaseOptions = { dbUrl: string; storageUrl: string; store: Store; password: string; workdir: string; log?: (line: string) => void };
 
-async function inOrder(o: ReleaseOptions) {
+async function inOrder(o: ReleaseOptions, mine: () => Promise<void>) {
   const log = o.log ?? console.log;
   const copy = await takeProven({ ...o, taken: () => log("1. Backup taken.") });
   try {
@@ -59,6 +59,7 @@ async function inOrder(o: ReleaseOptions) {
   } finally {
     await copy.remove();
   }
+  await mine();
   await push(o.dbUrl, o.workdir);
   await check(o.dbUrl, o.workdir, copy.manifest.rows);
   log("4. The database change is live and checked. The website may follow.");
