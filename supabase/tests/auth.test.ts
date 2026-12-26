@@ -42,10 +42,10 @@ describe("sign-in", () => {
 
   it("gives an unknown identifier the same shape of refusal", async () => {
     const r = await lookup("nobody_here");
-    expect(r.r).toEqual({ ok: false, reason: "unknown" });
+    expect(r.r).toMatchObject({ ok: false, reason: "unknown" });
   });
 
-  it("locks the account for 15 minutes after five failures in 10 minutes", async () => {
+  it("closes the account at that address when an earlier version of the website tells of the failures afterwards", async () => {
     for (let i = 0; i < 4; i++) await result(false);
     expect((await lookup(username)).r.ok).toBe(true);
     await result(false);
@@ -62,7 +62,7 @@ describe("sign-in", () => {
       [org.entityId, org.adminId]);
     expect(failed.rows).toHaveLength(5);
     expect(failed.rows[0]).toEqual({ actor_kind: "public", diff: { method: "password" } });
-    await (await db()).query(`delete from private.account_locks where user_id = $1`, [org.adminId]);
+    await (await db()).query(`delete from private.sign_in_locks where subject = $1`, [`account:${org.adminId}`]);
     await (await db()).query(`delete from private.login_attempts where user_id = $1`, [org.adminId]);
   });
 

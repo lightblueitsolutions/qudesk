@@ -16,6 +16,7 @@ const world = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/server", () => ({ after: () => undefined }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (k: string) => (world.jar.has(k) ? { value: world.jar.get(k) } : undefined),

@@ -55,17 +55,18 @@ These controls apply to every row below. Each one is proved by a database test t
 | `app_shell_context` | signed in | acts only on the caller (`auth.uid()`) | organisations users roles |
 | `audit_search` | signed in | permission `audit.view`; audited | profile and audit search |
 | `auth_device_trusted` | anon + signed in | server RPC secret | auth support |
-| `auth_login_lookup` | anon + signed in | server RPC secret; rate limited | auth support |
-| `auth_login_result` | anon + signed in | server RPC secret; audited | auth support |
+| `auth_login_lookup` | anon | server RPC secret; rate limited; counts the try under a hash of the name typed and the address before it is judged; the same for a name nobody has (D-0283) | auth support |
+| `auth_login_result` | anon | server RPC secret; audited, a closed name too (D-0283) | auth support |
 | `auth_record_sign_in` | anon | server RPC secret; keeps 50 per user, no names | sign-in history (D-0146) |
-| `auth_otp_can_try` | anon + signed in | server RPC secret | auth support |
-| `auth_otp_request` | anon + signed in | server RPC secret; rate limited | auth support |
-| `auth_otp_result` | anon + signed in | server RPC secret; audited | auth support |
-| `auth_resolve_identifier` | anon + signed in | server RPC secret; returns a username only to the server, never says whether a number exists | mobile-number sign-in (D-0154) |
+| `auth_otp_can_try` | anon | server RPC secret; answers for one code request, a person's or nobody's (D-0283) | auth support |
+| `auth_otp_request` | anon + signed in | server RPC secret; rate limited; a request for a name nobody has is kept and answered like any other (D-0283) | auth support |
+| `auth_otp_result` | anon | server RPC secret; audited; a wrong second code counts towards the second-step lock (D-0283) | auth support |
+| `auth_resolve_identifier` | anon + signed in | server RPC secret; returns a username only to the server, never says whether a number exists; only an earlier version of the website asks for it (D-0283) | mobile-number sign-in (D-0154) |
 | `auth_session_check` | anon | server RPC secret; answers for a session the end of a sign-in recorded, and refuses any other (D-0280); applies revocation and the organisation auto sign-out (8 hours for a product admin); forced sign-outs audited | sessions (v6.1 §5.5, D-0201) |
 | `auth_session_complete` | anon | server RPC secret; called by the app at the end of every sign-in; records that Supabase session (only for its own user, staff or product admin) with how it was done. Without it the database gives the session nothing (D-0280) | sessions (v6.1 §5.7, D-0219) |
 | `auth_signed_out` | signed in | only from a session QuDesk recorded; audited in the person's own organisation; marks only the caller's own current session signed out | auth support, sessions (D-0201) |
 | `auth_trust_device` | anon + signed in | server RPC secret | auth support |
+| `auth_try_done` | anon | server RPC secret; takes back a counted try when the password was right or could not be judged (D-0283) | auth support |
 | `auth_username_available` | anon + signed in | server RPC secret; rate limited | auth support |
 | `book` | signed in | permission `bookings.create`, `has bookings.no_mobile`; idempotent (client event id); audited; event | register and booking |
 | `booking_day` | signed in | permission `bookings.create`, `has bookings.view`; location in scope | register and booking |
@@ -135,9 +136,9 @@ These controls apply to every row below. Each one is proved by a database test t
 | `link_meta` | anon + signed in | server RPC secret; rate limited; links expire; 10 wrong link codes per IP per 15 min (all five link functions) | booking links public, D-0196 |
 | `auth_two_factor_state` | anon + signed in | server RPC secret; a user's two-factor state, no secrets | two-factor sign-in, D-0197 |
 | `auth_totp_get` | anon + signed in | server RPC secret; returns the sealed (AES-GCM) authenticator secret only to the app's server; refuses a locked account | D-0198 |
-| `auth_totp_result` | anon + signed in | server RPC secret; a used time step is refused (no replay); a wrong code counts as a failed sign-in | D-0198 |
+| `auth_totp_result` | anon + signed in | server RPC secret; a used time step is refused (no replay); a wrong code counts towards the second-step lock (D-0283) | D-0198 |
 | `auth_totp_enrol` | anon + signed in | server RPC secret; only when no authenticator is set up yet, after the password and one right code; audited | D-0198 |
-| `auth_backup_code_use` | anon + signed in | server RPC secret; Super Admins only; hash only; each code once; wrong counts as a failed sign-in; audited | D-0199 |
+| `auth_backup_code_use` | anon + signed in | server RPC secret; Super Admins only; hash only; each code once; wrong counts towards the second-step lock (D-0283); audited | D-0199 |
 | `my_two_factor` | signed in | own state only | D-0197 |
 | `set_my_two_factor` | signed in | own; role Optional; off only when the role lets users and they are not locked in; audited | D-0197 |
 | `save_my_authenticator` | signed in | own; role allows the app; the app's server checked one code first; ends trusted devices; audited | D-0198 |

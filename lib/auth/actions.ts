@@ -3,9 +3,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { DEVICE_COOKIE, IDLE_COOKIE, IDLE_LIMIT_SECONDS, PENDING_COOKIE, PENDING_TTL_SECONDS, secureCookie } from "@/lib/auth/cookies";
-import { readPayload, sign, signPayload } from "@/lib/auth/signed";
+import { sign } from "@/lib/auth/signed";
 import { PASSWORD_RULE_TEXT, PasswordRule } from "@/lib/validation/password";
 import { hashPassword } from "@/lib/auth/hash-password";
 import { seal, unseal } from "@/lib/auth/seal";
@@ -26,7 +27,8 @@ import { placeFromHeaders, sessionIdOf } from "@/lib/auth/session-check";
  * Email code: Supabase Auth emails and checks the code. If two-factor applies, the second
  * step must be the authenticator app: never an email code twice. A user whose role allows
  * only email codes signs in with the password.
- * Every refusal of the first step shows the same message.
+ * The first step says and does the same for a name somebody has and a name nobody has: the
+ * same words, the same steps, the same cookie size and no quicker (D-0283).
  */
 
 export interface SignInState {
@@ -52,6 +54,7 @@ const SENT = "We emailed a 6-digit code to confirm it is you.";
 const SENT_JUST_NOW = "We emailed you a code less than a minute ago. Use that one, or wait a minute for a new one.";
 const CODE_SENT = "If the account exists, a 6-digit code is on its way. It works for 10 minutes.";
 const APP_WRONG = "That code is not right. Check the time on your phone and try the newest code.";
+const NOT_JUDGED = "QuDesk could not check your sign-in. Try again in a minute.";
 const NOT_FINISHED = "QuDesk could not finish your sign-in. Try again in a minute.";
 const APP_EXPIRED = "This sign-in has timed out. Start again.";
 const USE_PASSWORD = "Your account needs your password and a second step. Sign in with your password. If you forgot it, ask your administrator or support to reset it.";
@@ -61,7 +64,10 @@ interface TwoFactor {
   has_app: boolean; backup_codes: boolean; backup_codes_left: number; first_code: boolean;
 }
 interface Pending {
+  /** Empty while a code is asked for under a name nobody has (D-0283). */
   uid: string; email: string;
+  /** The code request this step belongs to. */
+  request?: string;
   /** second_factor: email code after the password. sign_in: email code first. app / enrol: authenticator after a first step. */
   purpose: "second_factor" | "sign_in" | "app" | "enrol";
   first?: "password" | "code";
@@ -102,14 +108,33 @@ async function finishSignIn(userId: string, method: "password" | "code", ip: str
   return true;
 }
 
+/** Keeps the waiting step in a cookie the browser cannot read, padded so its size says nothing. */
 async function setPending(p: Pending) {
-  (await cookies()).set(PENDING_COOKIE, await signPayload(p, PENDING_TTL_SECONDS, serverRpcSecret()), secureCookie(PENDING_TTL_SECONDS));
+  const text = JSON.stringify({ ...p, exp: Math.floor(Date.now() / 1000) + PENDING_TTL_SECONDS });
+  const padded = text.padEnd(Math.ceil((text.length + 1) / 512) * 512);
+  (await cookies()).set(PENDING_COOKIE, seal(padded, serverRpcSecret(), "waiting-step-v1"), secureCookie(PENDING_TTL_SECONDS));
+}
+
+async function readPending(): Promise<Pending | null> {
+  const plain = unseal((await cookies()).get(PENDING_COOKIE)?.value ?? "", serverRpcSecret(), "waiting-step-v1");
+  if (!plain) return null;
+  const p = JSON.parse(plain) as Pending & { exp: number };
+  return p.exp > Date.now() / 1000 ? p : null;
+}
+
+/** An address nobody has, for the calls that keep both cases alike. */
+const NOBODY = "nobody@invalid.example";
+/** Every "no" to a password takes at least this long, whether or not the account exists. */
+const NO_TAKES_MS = 1000;
+async function refuse(since: number, error: string): Promise<SignInState> {
+  await new Promise((r) => setTimeout(r, Math.max(0, since + NO_TAKES_MS - Date.now())));
+  return { step: "password", error };
 }
 
 /** Emails a code. "just_now": the one sent a moment ago still works, so no new one went out. */
-async function sendCode(email: string, uid: string, purpose: "second_factor" | "sign_in", extra: Partial<Pending> = {}): Promise<"sent" | "just_now" | "failed"> {
+async function sendCode(email: string, uid: string, extra: Partial<Pending>): Promise<"sent" | "just_now" | "failed"> {
   const { error } = await supabaseAnon().auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-  await setPending({ uid, email, purpose, ...extra });
+  await setPending({ uid, email, purpose: "second_factor", ...extra });
   // "... only request this after 40 seconds" is the wait of this one person; the same code without it is a full mailbox limit.
   return !error ? "sent" : error.code === "over_email_send_rate_limit" && /after \d+ second/i.test(error.message) ? "just_now" : "failed";
 }
@@ -122,9 +147,10 @@ async function emailSecondStep(p: { uid: string; email: string; remember?: numbe
   const keep = { remember: p.remember, first: "password" as const, canBackup: p.canBackup, tokens: p.canBackup ? p.tokens : undefined };
   const state: SignInState = { step: "code", email: maskEmail(p.email), canBackup: p.canBackup };
   const { data: req } = await supabaseAnon().rpc("auth_otp_request", { p_secret: serverRpcSecret(), p_identifier: p.email, p_purpose: "second_factor", p_ip: ip });
-  let error = TOO_MANY_CODES;
-  if ((req as { ok?: boolean })?.ok) {
-    const sent = await sendCode(p.email, p.uid, "second_factor", keep);
+  const asked = (req ?? {}) as { ok?: boolean; reason?: string; request?: string };
+  let error = asked.reason === "locked" ? LOCKED : TOO_MANY_CODES;
+  if (asked.ok) {
+    const sent = await sendCode(p.email, p.uid, { ...keep, request: asked.request });
     if (sent !== "failed") return { ok: true, state: { ...state, info: sent === "sent" ? info : SENT_JUST_NOW } };
     error = NOT_SENT;
   }
@@ -179,17 +205,6 @@ async function adoptTokens(sealed: string | undefined): Promise<string | null> {
 const sealTokens = (session: { access_token: string; refresh_token: string }) =>
   seal(JSON.stringify({ a: session.access_token, r: session.refresh_token }), serverRpcSecret());
 
-/**
- * A mobile number typed in the sign-in field becomes the username it belongs to (D-0154);
- * anything else comes back unchanged. Runs only on the server; the browser never learns
- * whether a number is registered.
- */
-async function resolveIdentifier(identifier: string): Promise<string> {
-  if (!/^[+\d][\d\s().-]{6,24}$/.test(identifier)) return identifier;
-  const { data } = await supabaseAnon().rpc("auth_resolve_identifier", { p_secret: serverRpcSecret(), p_identifier: identifier });
-  return typeof data === "string" && data ? data : identifier;
-}
-
 const PasswordForm = z.object({
   identifier: z.string().trim().min(3).max(254),
   password: z.string().min(1).max(128),
@@ -210,19 +225,28 @@ function secondStep(tf: TwoFactor | undefined, trusted: boolean): "first_code" |
 export async function signInWithPassword(_: SignInState, form: FormData): Promise<SignInState> {
   const parsed = PasswordForm.safeParse({ identifier: form.get("identifier"), password: form.get("password") });
   if (!parsed.success) return { step: "password", error: WRONG };
-  const { password } = parsed.data;
-  const identifier = await resolveIdentifier(parsed.data.identifier);
+  const { identifier, password } = parsed.data;
+  const since = Date.now();
   const ip = await clientIp();
   const secret = serverRpcSecret();
   const anon = supabaseAnon();
 
-  const { data: found } = await anon.rpc("auth_login_lookup", { p_secret: secret, p_identifier: identifier, p_ip: ip });
-  const lookup = (found ?? {}) as { ok?: boolean; reason?: string; user_id?: string; email?: string; two_factor?: TwoFactor | null };
-  if (lookup.reason === "locked" || lookup.reason === "rate_limited") return { step: "password", error: LOCKED };
+  // Counts the try under the name typed and this address before it is judged (D-0283). A mobile
+  // number is matched to its account in the database (D-0154).
+  const { data: found } = await anon.rpc("auth_login_lookup", { p_secret: secret, p_identifier: identifier, p_ip: ip, p_try: true });
+  const lookup = (found ?? {}) as { ok?: boolean; reason?: string; user_id?: string; email?: string; two_factor?: TwoFactor | null; try?: number };
+  if (lookup.reason === "locked" || lookup.reason === "rate_limited") return refuse(since, LOCKED);
+  if (!lookup.reason && !lookup.ok) return refuse(since, NOT_JUDGED);
+  const taken = (right: true | null) => anon.rpc("auth_try_done", { p_secret: secret, p_try: lookup.try, p_right: right });
+  /** Wrong, or not judged because Supabase did not answer; the second does not count. */
+  const no = async (error: { code?: string } | null, uid?: string) => {
+    if (error && error.code !== "invalid_credentials") { await taken(null); return refuse(since, NOT_JUDGED); }
+    if (uid) await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: uid, p_success: false, p_ip: ip, p_try: lookup.try });
+    return refuse(since, WRONG);
+  };
   if (!lookup.ok || !lookup.email || !lookup.user_id) {
-    // Same message and similar work whether or not the account exists.
-    await anon.auth.signInWithPassword({ email: "nobody@invalid.example", password }).catch(() => null);
-    return { step: "password", error: WRONG };
+    const { error } = await anon.auth.signInWithPassword({ email: NOBODY, password });
+    return no(error, lookup.user_id);
   }
   const uid = lookup.user_id;
   const tf = lookup.two_factor ?? undefined;
@@ -232,10 +256,8 @@ export async function signInWithPassword(_: SignInState, form: FormData): Promis
     // Check the password without giving the browser a session yet.
     const probe = supabaseAnon();
     const { data: auth, error } = await probe.auth.signInWithPassword({ email: lookup.email, password });
-    if (error || !auth.session) {
-      await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: uid, p_success: false, p_ip: ip });
-      return { step: "password", error: WRONG };
-    }
+    if (error || !auth.session) return no(error, uid);
+    await taken(true);
     const remember = tf?.applies ? tf.remember_days : 0;
     const canBackup = !!tf?.backup_codes && tf.backup_codes_left > 0;
     if (next === "app" || next === "enrol") {
@@ -258,8 +280,9 @@ export async function signInWithPassword(_: SignInState, form: FormData): Promis
 
   const supabase = await supabaseServer();
   const { data: signed, error } = await supabase.auth.signInWithPassword({ email: lookup.email, password });
-  await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: uid, p_success: !error, p_ip: ip });
-  if (error) return { step: "password", error: WRONG };
+  if (error) return no(error, uid);
+  await taken(true);
+  await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: uid, p_success: true, p_ip: ip });
   if (!await finishSignIn(uid, "password", ip, signed.session?.access_token)) return { step: "password", error: NOT_FINISHED };
   redirect(await landing(uid));
 }
@@ -269,15 +292,13 @@ export async function requestCode(_: SignInState, form: FormData): Promise<SignI
   if (!identifier.success) return { step: "request_code", error: "Enter your username, email or mobile number." };
   const secret = serverRpcSecret();
   const anon = supabaseAnon();
-  const { data } = await anon.rpc("auth_otp_request", { p_secret: secret, p_identifier: await resolveIdentifier(identifier.data), p_purpose: "sign_in", p_ip: await clientIp() });
-  const r = (data ?? {}) as { ok?: boolean; reason?: string; user_id?: string; email?: string };
-  if (r.reason === "too_many_codes" || r.reason === "locked" || r.reason === "rate_limited") {
-    return { step: "request_code", error: TOO_MANY_CODES };
-  }
-  if (r.ok && r.email && r.user_id) {
-    await sendCode(r.email, r.user_id, "sign_in");
-    return { step: "code", email: maskEmail(r.email), info: CODE_SENT };
-  }
+  const { data } = await anon.rpc("auth_otp_request", { p_secret: secret, p_identifier: identifier.data, p_purpose: "sign_in", p_ip: await clientIp() });
+  const r = (data ?? {}) as { ok?: boolean; request?: string; user_id?: string; email?: string };
+  if (!r.ok) return { step: "request_code", error: data ? TOO_MANY_CODES : NOT_SENT };
+  const email = r.email;
+  await setPending({ uid: r.user_id ?? "", email: email ?? "", purpose: "sign_in", request: r.request });
+  // Sent once the answer is on its way, so how long it takes does not tell that there is an account.
+  after(async () => { if (email) await supabaseAnon().auth.signInWithOtp({ email, options: { shouldCreateUser: false } }); });
   return { step: "code", info: CODE_SENT };
 }
 
@@ -285,28 +306,28 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
   const code = z.string().trim().regex(/^[0-9]{6}$/).safeParse(form.get("code"));
   const secret = serverRpcSecret();
   const jar = await cookies();
-  const pending = await readPayload<Pending>(jar.get(PENDING_COOKIE)?.value, secret);
+  const pending = await readPending();
   if (!pending || (pending.purpose !== "sign_in" && pending.purpose !== "second_factor")) return { step: "request_code", error: CODE_EXPIRED };
   if (!code.success) return { step: "code", error: CODE_WRONG };
   const anon = supabaseAnon();
   const ip = await clientIp();
-  const { data: canTry } = await anon.rpc("auth_otp_can_try", { p_secret: secret, p_user_id: pending.uid });
+  const { data: canTry } = await anon.rpc("auth_otp_can_try", { p_secret: secret, p_user_id: pending.uid || null, p_request: pending.request });
   // After a password the way back is the password: an emailed code alone is not enough there.
   const back = pending.purpose === "second_factor" ? "password" as const : "request_code" as const;
   if (!canTry) return { step: back, error: CODE_EXPIRED };
 
   // An email code as the first step: if two-factor applies, the authenticator must follow (§5.7).
   let tf: TwoFactor | null = null;
-  if (pending.purpose === "sign_in") {
+  if (pending.purpose === "sign_in" && pending.uid) {
     const { data } = await anon.rpc("auth_two_factor_state", { p_secret: secret, p_user_id: pending.uid });
     tf = (data ?? null) as TwoFactor | null;
   }
   const needsApp = !!tf?.applies && !(await deviceTrusted(pending.uid));
 
   const probe = needsApp ? supabaseAnon() : await supabaseServer();
-  const { data: auth, error } = await probe.auth.verifyOtp({ email: pending.email, token: code.data, type: "email" });
-  const { data: res } = await anon.rpc("auth_otp_result", { p_secret: secret, p_user_id: pending.uid, p_success: !error, p_ip: ip });
-  if (error) {
+  const { data: auth, error } = await probe.auth.verifyOtp({ email: pending.email || NOBODY, token: code.data, type: "email" });
+  const { data: res } = await anon.rpc("auth_otp_result", { p_secret: secret, p_user_id: pending.uid || null, p_success: !error, p_ip: ip, p_request: pending.request });
+  if (error || !pending.uid) {
     const left = (res as { tries_left?: number })?.tries_left ?? 0;
     return left > 0 ? { step: "code", error: CODE_WRONG } : { step: back, error: CODE_EXPIRED };
   }
@@ -336,7 +357,7 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
 export async function verifyApp(_: SignInState, form: FormData): Promise<SignInState> {
   const secret = serverRpcSecret();
   const jar = await cookies();
-  const pending = await readPayload<Pending>(jar.get(PENDING_COOKIE)?.value, secret);
+  const pending = await readPending();
   const backup = form.get("kind") === "backup";
   // After a password the emailed code may be replaced by a backup code, never by an app code.
   const backupForEmail = pending?.purpose === "second_factor" && backup && !!pending.canBackup && !!pending.tokens;
@@ -382,8 +403,7 @@ export async function verifyApp(_: SignInState, form: FormData): Promise<SignInS
 
 /** On the authenticator step after a password: email a code instead, where the role allows it. */
 export async function emailInstead(): Promise<SignInState> {
-  const secret = serverRpcSecret();
-  const pending = await readPayload<Pending>((await cookies()).get(PENDING_COOKIE)?.value, secret);
+  const pending = await readPending();
   if (!pending || pending.purpose !== "app" || pending.first !== "password" || !pending.canEmail) return { step: "password", error: APP_EXPIRED };
   const mailed = await emailSecondStep({ ...pending, canBackup: false, tokens: undefined }, await clientIp());
   if (!mailed.ok) await setPending(pending); // the app and the backup codes still work
@@ -394,7 +414,7 @@ export async function emailInstead(): Promise<SignInState> {
 
 /** Another emailed code for the second step. The password was right already, so it stays the second step. */
 export async function resendSecondCode(): Promise<SignInState> {
-  const pending = await readPayload<Pending>((await cookies()).get(PENDING_COOKIE)?.value, serverRpcSecret());
+  const pending = await readPending();
   if (!pending || pending.purpose !== "second_factor") return { step: "password", error: APP_EXPIRED };
   const mailed = await emailSecondStep(pending, await clientIp(), "We emailed a new 6-digit code.");
   return mailed.ok ? mailed.state : { step: "code", email: maskEmail(pending.email), error: mailed.error };
@@ -407,13 +427,17 @@ async function wrongCurrentPassword(email: string, password: string): Promise<st
   const secret = serverRpcSecret();
   const anon = supabaseAnon();
   const ip = await clientIp();
-  const { data } = await anon.rpc("auth_login_lookup", { p_secret: secret, p_identifier: email, p_ip: ip });
-  const lookup = (data ?? {}) as { ok?: boolean; user_id?: string; reason?: string };
+  const { data } = await anon.rpc("auth_login_lookup", { p_secret: secret, p_identifier: email, p_ip: ip, p_try: true });
+  const lookup = (data ?? {}) as { ok?: boolean; user_id?: string; reason?: string; try?: number };
   if (!lookup.ok) return lookup.reason ? LOCKED : NOT_CHECKED;
   const probe = supabaseAnon();
   const { data: auth, error } = await probe.auth.signInWithPassword({ email, password });
-  if (error && error.code !== "invalid_credentials") return NOT_CHECKED;
-  await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: lookup.user_id, p_success: !error, p_ip: ip });
+  if (error?.code === "invalid_credentials") {
+    await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: lookup.user_id, p_success: false, p_ip: ip, p_try: lookup.try });
+  } else {
+    await anon.rpc("auth_try_done", { p_secret: secret, p_try: lookup.try, p_right: error ? null : true });
+    if (error) return NOT_CHECKED;
+  }
   if (auth.session) await probe.auth.signOut({ scope: "local" }).catch(() => null);
   return error ? "That is not your current password." : null;
 }
