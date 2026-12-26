@@ -201,3 +201,16 @@ Built on `release/m1`; it goes live after the owner's yes.
 - The consent line promises only what works (D-0255).
 - The public booking link takes no bookings until its robot check has its keys, and says so (D-0256).
 - Two-step sign-in is always on for Super Admins (D-0257).
+
+## Milestone 2 of the finish plan: safety net (2026-12-26)
+
+Built on `release/m2`; it goes live after the owner's yes.
+
+- One faulty record no longer stops a nightly job for everyone else (D-0258).
+- One list of alarms, one email per fault, a nightly check of the audit trail (D-0259).
+- The scheduler's log is cleaned every night (D-0260).
+- A locked copy of everything outside Supabase, restored and compared every night (D-0262).
+- A release goes in a safe order, and a failed database change stops the website (D-0263).
+- The live site is watched from outside too; the error robot sees where the code broke; one approval, one version (D-0264 to D-0267).
+- Company walls proven on real Supabase, files included; build tools pinned (D-0268, D-0269).
+- An emergency script to suspend an organisation or to rescue one without a Super Admin (D-0261).

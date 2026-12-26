@@ -136,6 +136,7 @@ An in-app notification centre (a bell with an unread count) is always on and can
   - **Correction** uses the normal edit.
   - **Removal** deletes the phone, every name under it, its messages, consent text and booking notes, and cancels future bookings. Visits and events stay, linked to an empty person, so counts and reports still add up. Removal is refused while the person has an open visit, is audited by id before it runs, and cannot be undone.
 - **Retention.** A contact with no booking, visit or consent change for the organisation's retention period (1, 2 or 3 years, default 3) loses its identity nightly, as above. Outbox rows older than 90 days are deleted.
+- **Backups.** Removal does not reach into the locked backups. A removed person leaves them only when each copy expires: 30 days for a daily copy, 12 months for a monthly one. The removal screen says so. After a restore, removals made since the copy are done again first (D-0262, `docs/runbook.md`).
 - **Audit rows** never contain a name or a phone, so removal never touches the audit log.
 - **Breach response** steps are in `docs/runbook.md`: who to tell, what to rotate, and the 72-hour notice. A lawyer should confirm the consent wording and retention period before the first paying tenant (owner's task).
 
@@ -167,5 +168,5 @@ An in-app notification centre (a bell with an unread count) is always on and can
 
 ## 8. Before the first paying tenant
 
-- Run a restore drill into a separate project (never over production): compare organisation, user and visit counts, sign in, check the audit tail, then delete the copy. Record it in the decision log, and repeat every 3 months.
+- Run a restore drill into an empty private database (never over production): compare the row count of every table, check the audit tail, then remove the copy. Record it in the decision log, and repeat every 3 months. The nightly backup job does the same each night (D-0262).
 - Walk the whole demo worked day on production with the demo organisation.

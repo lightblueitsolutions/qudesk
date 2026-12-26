@@ -41,7 +41,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `set_my_ai_access` | signed in | the caller only; Off ends their connections; audited; refused through an AI token | §22.6 |
 | `set_role_ai_assistant` | signed in | permission `roles.manage`; Super Admin role only by a Super Admin; grantable check like role edits; No ends that role's connections; audited; refused through an AI token | Role Master (§22.5) |
 | `GET /api/version` | Anyone | Returns the build commit only. No session, no data. |
-| `POST /api/jobs/provision` | pg_cron or the app | `CRON_SECRET` bearer. Creates auth accounts for invited users with no password. |
+| `POST /api/jobs/provision` | the app | `CRON_SECRET` bearer. Creates auth accounts for invited users with no password. |
+| `GET /api/jobs/minute` | Vercel Cron | `CRON_SECRET` bearer. The same provisioning, a look at the sign-in page, and the alarm emails to the address in `ALARM_EMAIL`. Service key; no names, phones or record text. |
 | `POST /api/jobs/outbox` | pg_cron or the app | `CRON_SECRET` bearer, or a database kick token checked by `job_kick_ok`. Sends due messages through the organisation's own connection. Uses the server RPC secret, never the service key. |
 | `GET /api/privacy/access/[id]` | Signed in | `data_request_access`: `privacy.manage` and same organisation, audited. |
 | `GET /api/reports/export` | Signed in | `report_run` plus `report_export_logged`: `reports.export`, audited. The CSV has no names or phones, and formula injection is blocked. |
@@ -131,9 +132,11 @@ These controls apply to every row below. Each one is proved by a database test t
 | `front_desk_view` | signed in | permission `visits.view`, `has contacts.view`; location in scope; a counter only of that location and at it (D-0285); a right of the desk: `visits.create`, `visits.walk_in` or `calls.manage` (D-0285) | visits and tokens |
 | `hall_desk_view` | signed in | permission `calls.manage`, `has contacts.view`; location in scope; running that waiting area (D-0285) | calling |
 | `issue_otc_token` | signed in | permission `orders.otc_token`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event; at that counter (D-0285) | touchpoints pipelines checkout |
+| `job_alarms_emailed` | service role (jobs) | granted to the service role only; marks alarms as emailed | watch |
 | `job_kick_ok` | anon + signed in | server RPC secret | messaging |
 | `job_provisioning_done` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check | auth support |
 | `job_provisioning_pending` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check; returns an admin-set bcrypt hash, cleared by `job_provisioning_done` | auth support, admin set password |
+| `job_watch` | service role (jobs) | granted to the service role only; returns open alarms without names, phones or record text | watch |
 | `link_confirm` | anon + signed in | server RPC secret; rate limited; idempotent (client event id); audited | booking links public |
 | `link_day` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `link_meta` | anon + signed in | server RPC secret; rate limited; links expire; 10 wrong link codes per IP per 15 min (all five link functions) | booking links public, D-0196 |
