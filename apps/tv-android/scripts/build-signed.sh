@@ -14,7 +14,9 @@ unset TV_KEYSTORE_BASE64
 TV_KEYSTORE_PATH="$work/tv.p12" gradle -p "$app" assembleRelease --no-daemon -PtvUrl="${TV_URL:-https://www.qudesk.in/tv}"
 apk=$app/app/build/outputs/apk/release/app-release.apk
 sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-got=$("$sdk/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+# Each signature of the app names its key; the wording before it differs between versions of the tool.
+got=$("$sdk/apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: *\([0-9a-f]\{64\}\).*/\1/p' | sort -u)
+[ -n "$got" ] || { echo "::error::The signature of the TV app could not be read."; exit 1; }
 [ "$got" = "$want" ] || { echo "::error::The TV app was signed with another key than the permanent one. No TV could update to it."; exit 1; }
 cp "$apk" "$out"
 echo "Signed with the permanent key."
