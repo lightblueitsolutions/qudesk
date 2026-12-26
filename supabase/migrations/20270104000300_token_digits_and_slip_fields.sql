@@ -102,9 +102,10 @@ begin
     'identity_removed_at', case when r.contact_id is null then (select identity_removed_at from public.persons where id = r.person_id) else c.identity_removed_at end,
     'names', coalesce((select jsonb_agg(jsonb_build_object('name', p.name, 'added', p.created_at) order by p.created_at)
         from public.persons p where p.id = any (v_persons)), '[]'::jsonb),
-    'bookings', coalesce((select jsonb_agg(jsonb_build_object('reference', b.reference, 'date', b.business_date, 'time', b.bracket_start,
+    'bookings', coalesce((select jsonb_agg(jsonb_build_object('reference', b.reference, 'date', b.business_date, 'shift_from', s.starts_at, 'shift_to', s.ends_at,
         'location', l.name, 'provider', pv.name, 'status', b.status, 'outcome', b.outcome, 'made', b.created_at) order by b.created_at)
         from public.bookings b join public.locations l on l.id = b.location_id join public.providers pv on pv.id = b.provider_id
+          left join public.shifts s on s.id = b.shift_id
         where b.person_id = any (v_persons)), '[]'::jsonb),
     'visits', coalesce((select jsonb_agg(jsonb_build_object('date', v.business_date, 'location', l.name,
         'token', private.token_text(v.entity_id, v.token_series, v.token_number),

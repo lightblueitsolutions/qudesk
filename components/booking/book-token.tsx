@@ -10,6 +10,7 @@ import {
 } from "@/lib/booking/actions";
 import { overrunCheckAction, walkInAction, walkInSetupAction, type OverrunCheck, type TokenView, type WalkInSetup } from "@/lib/arrival/actions";
 import { nextShiftAnswer, OverrunDialog } from "@/components/arrival/overrun-dialog";
+import { LINE_LOST } from "@/lib/arrival/attempts";
 import type { Prompt } from "@/lib/arrival/prompt";
 import { TokenScreen } from "@/components/arrival/token-screen";
 import { computeBracketFill, type BracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";
@@ -19,7 +20,7 @@ import { formatBusinessDate, formatDayOf, formatTimeOf, type TimeFormat } from "
 import { Modal } from "@/components/ui/modal";
 import { CountdownConfirm } from "./countdown-confirm";
 import { BAND_CLASS } from "./band-class";
-import { BookedDialog } from "./booked-dialog";
+import { BookedLater } from "./booked-later";
 import { ReadBack } from "./read-back";
 import { ConsentTick, useConsentTick } from "./consent-tick";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
@@ -189,7 +190,8 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
     setPending(true);
     setError(null);
     if (walk && walkShift) {
-      const r = await overrunCheckAction(walkShift.shift_id);
+      const r = await overrunCheckAction(walkShift.shift_id).catch(() => null);
+      if (!r) { setError(LINE_LOST); setPending(false); return; }
       if (r.ok && r.data.over) { setOverrun({ check: r.data, shiftId: walkShift.shift_id }); setPending(false); return; }
       await issueWalkIn(walkShift.shift_id);
     } else if (shift) {
@@ -203,22 +205,22 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
     const r = await bookAction({
       cid, locationId: p.locationId, shiftId: chosenShift, noMobile, ...personFields,
       overrideReason: !prompt && needsReason ? reason.trim() : undefined, consentAgreed: consent.agreed, prompt,
-    });
+    }).catch(() => ({ ok: false as const, error: LINE_LOST }));
     setPending(false);
     if (r.ok) setDone(r.data); else setError(r.error);
   }
 
-  async function issueWalkIn(chosenShift: string, prompt?: object) {
+  async function issueWalkIn(chosenShift: string, prompt?: Prompt) {
     setPending(true);
     const r = await walkInAction({
       cid, locationId: p.locationId, shiftId: chosenShift, outsideDesk: true, headcount, noMobile, consentAgreed: consent.agreed, ...personFields,
-      overrideReason: needsReason ? reason.trim() : undefined, prompt: prompt as never,
-    });
+      overrideReason: needsReason ? reason.trim() : undefined, prompt,
+    }).catch(() => ({ ok: false as const, error: LINE_LOST }));
     setPending(false);
     if (r.ok) setToken(r.data); else setError(r.error);
   }
 
-  if (done) return <BookedDialog {...p} t={t} booked={done} phone={noMobile ? null : m.mobile} personName={personName} time={time} onClose={p.onClose} />;
+  if (done) return <BookedLater {...p} t={t} booked={done} phone={noMobile ? null : m.mobile} personName={personName} time={time} onClose={p.onClose} />;
   if (token) return <TokenScreen t={t} labels={p.labels} token={token} autoPrint={setup?.auto_print ?? true} onDone={p.onClose} onHeadcount={() => {}} />;
 
   const noShifts = (

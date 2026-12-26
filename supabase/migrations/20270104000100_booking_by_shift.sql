@@ -81,16 +81,16 @@ begin
     if p_source = 'counter' and p_moved_from is null and not private.at_counter(v_counter) then v_counter := null; end if;
   end if;
 
-  -- Caps (03 §2): the pre-book cap decides; online bookings also meet the online cap.
+  -- Caps (03 §2): the pre-book cap decides; online bookings also meet the online cap. When staff move one, it is theirs to decide.
   v_booked := private.shift_booked_count(s.id);
   if s.prebook_cap is not null and v_booked >= s.prebook_cap then
     if s.prebook_block = 'hard' then perform private.fail('cap_reached'); end if;
-    if p_source = 'link' then perform private.fail('cap_reached'); end if;
+    if p_source = 'link' and p_moved_from is null then perform private.fail('cap_reached'); end if;
     if v_reason is null or char_length(v_reason) < 3 then perform private.fail('cap_reason_required'); end if;
     if not private.has_permission('caps.override') then perform private.fail('forbidden', 'caps.override'); end if;
     v_cap_override := true;
   end if;
-  if p_source = 'link' and s.online_cap is not null and private.shift_booked_count(s.id, 'link') >= s.online_cap then
+  if p_source = 'link' and p_moved_from is null and s.online_cap is not null and private.shift_booked_count(s.id, 'link') >= s.online_cap then
     perform private.fail('cap_reached');
   end if;
 
@@ -116,6 +116,18 @@ begin
 end;
 $function$;
 
+-- Whether everything this person works at in the branch is an extra stop with this switched off: then it is off for
+-- them, also when the request names no counter. Whoever sets counters up is not held by it.
+create or replace function private.only_at_stops_without(p_location uuid, p_key text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select not (private.is_super_admin() or private.has_permission('counters.manage')) and coalesce((
+    select bool_and(c.type = 'touchpoint' and coalesce(private.setting_value(c.entity_id, p_key, c.location_id, 'counter', c.id),
+      to_jsonb(p_key = 'touchpoint.can_book')) is distinct from 'true'::jsonb)
+    from public.user_counters uc join public.counters c on c.id = uc.counter_id
+    where uc.user_id = (select auth.uid()) and c.location_id = p_location and c.deleted_at is null), false)
+$$;
+revoke execute on function private.only_at_stops_without(uuid, text) from public, anon;
+
 create or replace function public.book(p_client_event_id uuid, p jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -138,6 +150,7 @@ begin
   v_person := private.resolve_person(v_entity, p);
   v_id := private.insert_booking(v_entity, p_client_event_id, v_person, nullif(p ->> 'shift_id', '')::uuid, p, 'counter');
   select location_id into v_loc from public.bookings where id = v_id;
+  if private.only_at_stops_without(v_loc, 'touchpoint.can_book') then perform private.fail('counter_cannot_book'); end if;
   perform private.note_consent(v_entity, v_person, v_loc, p);
   if jsonb_typeof(p -> 'quieter') = 'object' then
     perform private.write_event(v_entity, v_loc, 'prompt.shown', private.sub_event_id(p_client_event_id, 'quieter_shown'),
@@ -526,14 +539,17 @@ begin
      or not private.rate_hit('link_code:' || bl.entity_id || ':' || v_phone, 3, interval '15 minutes') then
     return jsonb_build_object('ok', false, 'reason', 'rate_limited');
   end if;
-  -- Each code is a message that costs the company money: at most 200 per branch in any 24 hours for all of them
-  -- together, and 8 for one mobile number.
+  -- Each code is a message that costs the company money: at most 400 per branch in any 24 hours for all of them
+  -- together, and 8 for one mobile number. One address gets 250 of them a day, so that it cannot use up the rest.
+  if not private.rate_hit('link_codes_day:' || bl.entity_id || ':' || coalesce(p_ip, '?'), 250, interval '24 hours') then
+    return jsonb_build_object('ok', false, 'reason', 'rate_limited');
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('qd_link_codes:' || bl.entity_id::text, 0));
   if (select count(*) from private.link_codes where entity_id = bl.entity_id and phone = v_phone and created_at > now() - interval '24 hours') >= 8 then
     return jsonb_build_object('ok', false, 'reason', 'rate_limited');
   end if;
   if (select count(*) from private.link_codes where entity_id = bl.entity_id and created_at > now() - interval '24 hours')
-     >= 200 * (select count(*) from public.locations where entity_id = bl.entity_id and deleted_at is null) then
+     >= 400 * (select count(*) from public.locations where entity_id = bl.entity_id and deleted_at is null) then
     return jsonb_build_object('ok', false, 'reason', 'daily_limit');
   end if;
   v_code := private.random_digits(6);
@@ -623,8 +639,10 @@ begin
 
   v_phone := private.clean_phone(p ->> 'phone');
   if v_phone is null then perform private.fail('invalid_phone'); end if;
-  if exists (select 1 from private.rate_limits where bucket = 'link_mobile:' || bl.entity_id || ':' || v_phone and hits >= 10
-             and window_start = to_timestamp(floor(extract(epoch from now()) / 3600) * 3600)) then
+  -- Ten from one address, forty from all together: a stranger alone cannot close the link for somebody else's number.
+  if exists (select 1 from private.rate_limits where window_start = to_timestamp(floor(extract(epoch from now()) / 3600) * 3600)
+             and (bucket = 'link_mobile:' || bl.entity_id || ':' || v_phone and hits >= 40
+               or bucket = 'link_mobile:' || bl.entity_id || ':' || v_phone || ':' || coalesce(p_ip, '?') and hits >= 10)) then
     perform private.fail('rate_limited');
   end if;
   -- Two requests for one number, also through the links of two branches, go one after the other.
@@ -641,14 +659,6 @@ begin
         and verified_at > now() - interval '30 minutes' and used_at is null
       for update;
     if v_verified is null then perform private.fail('code_required'); end if;
-  end if;
-
-  -- At most 2 link bookings per mobile per day (05 §3), counted on the day they are made.
-  v_today := private.business_date(bl.location_id);
-  if (select count(*) from public.bookings b join public.persons pr on pr.id = b.person_id join public.contacts ct on ct.id = pr.contact_id
-      where b.entity_id = bl.entity_id and b.source_kind = 'link' and ct.phone_e164 = v_phone
-        and private.business_date(b.location_id, b.created_at) = v_today) >= 2 then
-    perform private.fail('link_daily_limit');
   end if;
 
   if v_person is not null then
@@ -671,6 +681,14 @@ begin
   if exists (select 1 from public.bookings b where b.person_id = v_person and b.shift_id = v_shift.id and b.source_kind = 'link'
              and b.status = 'booked' and b.created_at > now() - interval '15 minutes') then
     perform private.fail('link_booked_already');
+  end if;
+
+  -- At most 2 link bookings per mobile per day (05 §3), counted on the day they are made.
+  v_today := private.business_date(bl.location_id);
+  if (select count(*) from public.bookings b join public.persons pr on pr.id = b.person_id join public.contacts ct on ct.id = pr.contact_id
+      where b.entity_id = bl.entity_id and b.source_kind = 'link' and ct.phone_e164 = v_phone
+        and private.business_date(b.location_id, b.created_at) = v_today) >= 2 then
+    perform private.fail('link_daily_limit');
   end if;
 
   v_id := private.insert_booking(bl.entity_id, v_cid, v_person, v_shift.id,
@@ -699,7 +717,10 @@ begin
 exception when sqlstate 'P0001' then
   if sqlerrm !~ '^QD:[a-z_]+$' or sqlerrm in ('QD:forbidden', 'QD:rate_limited', 'QD:client_event_id_required') then raise; end if;
   perform private.rate_hit('link_refused:' || coalesce(p_ip, '?'), 600, interval '1 hour');
-  if v_phone is not null and bl.id is not null then perform private.rate_hit('link_mobile:' || bl.entity_id || ':' || v_phone, 10, interval '1 hour'); end if;
+  if v_phone is not null and bl.id is not null then
+    perform private.rate_hit('link_mobile:' || bl.entity_id || ':' || v_phone, 40, interval '1 hour');
+    perform private.rate_hit('link_mobile:' || bl.entity_id || ':' || v_phone || ':' || coalesce(p_ip, '?'), 10, interval '1 hour');
+  end if;
   perform set_config('response.status', '400', true);
   return jsonb_build_object('refused', substr(sqlerrm, 4), 'message', sqlerrm);
 end;
@@ -743,7 +764,8 @@ begin
   update public.outbox set payload = '{}'::jsonb where id = any (v_ids) and payload <> '{}'::jsonb;
   if v_phone is not null then
     delete from private.link_codes where phone = v_phone and entity_id = p_entity;
-    delete from private.rate_limits where bucket in ('link_code:' || p_entity || ':' || v_phone, 'link_mobile:' || p_entity || ':' || v_phone);
+    delete from private.rate_limits where bucket in ('link_code:' || p_entity || ':' || v_phone, 'link_mobile:' || p_entity || ':' || v_phone)
+      or starts_with(bucket, 'link_mobile:' || p_entity || ':' || v_phone || ':');
   end if;
   -- The copies of answers keep their ids, so that a repeated press still does nothing twice.
   v_ids := array(

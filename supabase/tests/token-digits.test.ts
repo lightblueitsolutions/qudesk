@@ -1,6 +1,6 @@
 /** The digits of a token (D-0384) and the lines of the pickup slip (D-0385): plan M8. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cid, closeDb, errorOf } from "./helpers";
+import { cid, closeDb, errorOf, makeUser } from "./helpers";
 import { call, one, openBranch, rows, type OpenBranch, type Token } from "./open-branch";
 
 let b: OpenBranch;
@@ -79,6 +79,26 @@ describe("the lines of the pickup slip", () => {
 });
 
 describe("which touchpoint may book", () => {
+  it("a switch of the stop holds for whoever works only there, also when the request names no counter", async () => {
+    const clerk = await makeUser(b.org, "front_desk");
+    await rows(`insert into public.user_counters (entity_id, user_id, counter_id) values ($1, $2, $3)`, [b.org.entityId, clerk, b.stop]);
+    const soon = await b.shift(b.c2, b.arjun, 30, 400);
+    const seen = await b.walkIn(soon);
+    const booked = (n: number) => call(clerk, "book", [cid(), { phone: `+9198239990${n}`, name: "Asha", shift_id: soon }]);
+    const set = (key: string, on: boolean) => call(b.org.adminId, "set_setting", [cid(), "counter", b.stop, key, String(on)]);
+    expect(await errorOf(booked(10))).toBe("no error");
+    expect(await errorOf(call(clerk, "print_token", [seen.visit_id, false]))).toBe("no error");
+    expect(await errorOf(call(clerk, "print_token", [seen.visit_id, true]))).toBe("counter_cannot_reprint");
+    await set("touchpoint.can_book", false);
+    await set("counters.reprint_allowed", true);
+    expect(await errorOf(booked(11))).toBe("counter_cannot_book");
+    expect(await errorOf(call(clerk, "print_token", [seen.visit_id, true]))).toBe("no error");
+    // Whoever also works at the front desk is not held by the stop.
+    await rows(`insert into public.user_counters (entity_id, user_id, counter_id) values ($1, $2, $3)`, [b.org.entityId, clerk, b.front]);
+    expect(await errorOf(booked(12))).toBe("no error");
+    await set("touchpoint.can_book", true);
+  });
+
   it("is refused by the database where it is switched off", async () => {
     const shift = await b.make("save_shift", [b.org.locationId, null, { date: (await one<{ d: string }>(`select ($1::date + 1)::text d`, [b.today])).d, start: "10:00", end: "12:00", counter_id: b.c1, provider_id: b.leena }]);
     const book = () => call(b.org.adminId, "book", [cid(), { shift_id: shift, phone: "+919823990002", name: "Meera", source_counter_id: b.stop }]);

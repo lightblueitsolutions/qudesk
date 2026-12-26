@@ -114,7 +114,7 @@ const TOOLS: ToolDef[] = [
     name: "list_bookings",
     describe: (t) => ({
       title: t("{Booking_plural} for a day"),
-      description: t("The {booking_plural} at one {location} on one day, with reference, {provider}, half hour and status. {Person} names and mobile numbers are never shared with an AI app."),
+      description: t("The {booking_plural} at one {location} on one day, with reference, {provider}, the hours of the {shift} and status. {Person} names and mobile numbers are never shared with an AI app."),
       properties: { location: LOCATION_ARG(t), date: { type: "string", description: "The day, as YYYY-MM-DD. Leave out for today." } },
     }),
     annotations: READ,

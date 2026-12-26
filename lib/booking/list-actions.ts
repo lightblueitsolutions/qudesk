@@ -26,11 +26,17 @@ export async function checkListAction(_: ListState, f: FormData): Promise<ListSt
   const location = z.uuid().safeParse(f.get("location_id"));
   const shell = await loadShell();
   if (!location.success || shell.kind !== "tenant") return refuse("invalid_value");
+  // Asked before the file is opened; the database asks again.
+  if (!(shell.ctx.user.isSuperAdmin || shell.ctx.permissions.has("bookings.create"))) return refuse("forbidden");
   const sheet = await readUpload(f.get("file"));
   if (!sheet.ok) return refuse(sheet.code);
   const t = createT(shell.ctx.labels);
-  const parsed = parseBookingList(sheet.table, phoneCodeOf(shell.ctx), { provider: t("{Provider}"), shift_start: t("{Shift} start") });
-  if (!parsed.ok) return refuse(parsed.problem === "too_many" ? "list_too_long" : `upload_${parsed.problem}`);
+  const parsed = parseBookingList(sheet.table, phoneCodeOf(shell.ctx), { provider: t("{Provider}"), shift_start: t("{Shift} start") }, shell.ctx.clock.dateFormat === "MM/DD/YY");
+  if (!parsed.ok) {
+    const said = await refuse(parsed.problem === "too_many" ? "list_too_long" : `upload_${parsed.problem}`);
+    const word = { mobile: "Mobile", name: "Name", date: "Date", provider: t("{Provider}"), shift_start: t("{Shift} start") };
+    return said.step === "start" && parsed.columns?.length ? { ...said, error: `${said.error} (${parsed.columns.map((c) => word[c]).join(", ")})` } : said;
+  }
   const r = await rpc<CheckedRow[]>("check_booking_list", { p_location_id: location.data, p_rows: parsed.rows });
   return r.ok ? { step: "checked", rows: parsed.rows, checked: r.data, at: Date.now() } : refuse(r.code);
 }

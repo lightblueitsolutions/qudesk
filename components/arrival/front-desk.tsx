@@ -7,9 +7,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   checkInAction, declineSwitchAction, overrunCheckAction, walkInAction, type OverrunCheck, type TokenView,
 } from "@/lib/arrival/actions";
+import { Attempts, LINE_LOST } from "@/lib/arrival/attempts";
 import type { Prompt } from "@/lib/arrival/prompt";
 import { bookAction, moveBookingAction, startNoMobileAction, type Booked } from "@/lib/booking/actions";
-import { BookedDialog } from "@/components/booking/booked-dialog";
+import { BookedLater } from "@/components/booking/booked-later";
 import { ConsentTick, useConsentTick } from "@/components/booking/consent-tick";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
 import { ReadBack } from "@/components/booking/read-back";
@@ -81,6 +82,7 @@ export function FrontDesk(p: Props) {
   const [undo, setUndo] = useState<UndoItem | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [attempts] = useState(() => new Attempts());
   const [sheet, setSheet] = useState<{ id: string; token: string } | null>(null);
 
   const match = (...vals: (string | null | undefined)[]) => {
@@ -119,8 +121,8 @@ export function FrontDesk(p: Props) {
     next: { may: "can_book" | "can_move"; book: (shiftId: string, prompt: Prompt) => Promise<void> }) => {
     const r = await overrunCheckAction(shiftId);
     if (!r.ok || !r.data.over) return issue(shiftId);
-    await new Promise<void>((done) => {
-      const then = (work?: Promise<void>) => { setFlow(null); if (work) void work.then(done, done); else done(); };
+    await new Promise<void>((done, lost) => {
+      const then = (work?: Promise<void>) => { setFlow(null); if (work) void work.then(done, lost); else done(); };
       setFlow({
         step: "overrun", check: r.data, shiftId, close: () => then(),
         go: (chosen, answer) => then(issue(chosen, { prompt: "overrun", offered: (r.data.alternatives ?? []).map((a) => a.shift_id), answer })),
@@ -136,21 +138,23 @@ export function FrontDesk(p: Props) {
     if (!b.provider_on_shift && !switchShiftId) { setFlow({ step: "switch", booking: b }); return; }
     setBusy(true);
     setMessage(null);
-    const cid = crypto.randomUUID();
-    await withOverrun(switchShiftId ?? b.shift_id, async (shiftId, prompt) => {
-      const r = await checkInAction({
-        cid, bookingId: b.id, locationId: p.locationId, counterId: p.counterId,
-        switchShiftId: switchShiftId || shiftId !== b.shift_id ? shiftId : undefined,
-        prompt: prompt ?? (switchShiftId ? { prompt: "provider_switch", offered: [switchShiftId], answer: "accepted" } : undefined),
+    const cid = attempts.id(b.id);
+    const worked = () => attempts.done(b.id);
+    try {
+      await withOverrun(switchShiftId ?? b.shift_id, async (shiftId, prompt) => {
+        const r = await checkInAction({
+          cid, bookingId: b.id, locationId: p.locationId, counterId: p.counterId,
+          switchShiftId: switchShiftId || shiftId !== b.shift_id ? shiftId : undefined,
+          prompt: prompt ?? (switchShiftId ? { prompt: "provider_switch", offered: [switchShiftId], answer: "accepted" } : undefined),
+        });
+        if (r.ok) { worked(); issued(r.data); } else setMessage(r.error);
+      }, {
+        may: "can_move", book: async (shiftId, prompt) => {
+          const r = await moveBookingAction(b.id, { shiftId, prompt }, cid);
+          if (r.ok) { worked(); booked(r.data, b.phone, b.person_name ?? ""); } else setMessage(r.error);
+        },
       });
-      if (r.ok) issued(r.data); else setMessage(r.error);
-    }, {
-      may: "can_move", book: async (shiftId, prompt) => {
-        const r = await moveBookingAction(b.id, { shiftId, prompt }, cid);
-        if (r.ok) booked(r.data, b.phone, b.person_name ?? ""); else setMessage(r.error);
-      },
-    });
-    setBusy(false);
+    } catch { setMessage(LINE_LOST); } finally { setBusy(false); }
   }
 
   useEffect(() => {
@@ -361,7 +365,7 @@ export function FrontDesk(p: Props) {
           onClose={() => setFlow(null)} />
       ) : null}
       {flow?.step === "overrun" ? <OverrunDialog t={t} check={flow.check} shiftId={flow.shiftId} time={time} timeZone={p.timeZone} onAnswer={flow.go} onNext={flow.next} onClose={flow.close} /> : null}
-      {flow?.step === "booked" ? <BookedDialog {...p} t={t} booked={flow.booked} phone={flow.phone} personName={flow.name} time={time} onClose={() => setFlow(null)} /> : null}
+      {flow?.step === "booked" ? <BookedLater {...p} t={t} booked={flow.booked} phone={flow.phone} personName={flow.name} time={time} onClose={() => setFlow(null)} /> : null}
       {flow?.step === "token" ? (
         <TokenScreen t={t} labels={p.labels} token={flow.token} autoPrint={p.view.auto_print} onDone={() => setFlow(null)}
           onHeadcount={(eventId, n) => setUndo({ label: t("People with {token} {k} set to {n}", { k: flow.token.token, n }), eventId, at: Date.now() })} />
@@ -442,13 +446,14 @@ function WalkInDialog(p: Props & {
     if (!ready || !shift) return;
     setPending(true);
     setError(null);
-    const err = await p.issue({
+    let err: string | null;
+    try { err = await p.issue({
       cid, locationId: p.locationId, shiftId: shift.shift_id, noMobile, consentAgreed: consent.agreed, headcount, personName: noMobile ? name.trim() : m.personName,
       personId: !noMobile && m.person?.kind === "existing" ? m.person.id : undefined,
       phone: noMobile ? undefined : m.mobile ?? undefined,
       name: noMobile ? name.trim() || undefined : m.person?.kind === "new" ? m.name.trim() || undefined : undefined,
       overrideReason: needsReason ? reason.trim() : undefined,
-    });
+    }); } catch { err = LINE_LOST; }
     setPending(false);
     if (err) setError(err);
   }

@@ -1,6 +1,7 @@
 /** Bookings from a list (D-0387): plan M8, "100 rows with 5 faulty: the 5 are shown with reasons and nothing is saved until staff confirm". */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, cid, closeDb, errorOf, makeOrg, makeUser } from "./helpers";
+import { Client } from "pg";
+import { as, cid, closeDb, errorOf, makeOrg, makeUser, signedIn } from "./helpers";
 import { call, one, openBranch, rows, type OpenBranch } from "./open-branch";
 
 type Row = { row: number; phone: string; name: string; date: string; provider: string; shift: string };
@@ -105,7 +106,7 @@ describe("after booking", () => {
   it("needs an answer to the consent question, the right to book, and the caller's own company", async () => {
     expect(await errorOf(book([row()], null))).toBe("invalid_value");
     expect(await errorOf(check([]))).toBe("invalid_value");
-    expect(await errorOf(check(Array.from({ length: 501 }, () => row())))).toBe("invalid_value");
+    expect(await errorOf(check(Array.from({ length: 201 }, () => row())))).toBe("invalid_value");
     const other = await makeOrg("fromlist2");
     const mine = await book([row()]);
     expect(await errorOf(call(other.adminId, "booking_list", [mine.list_id]))).toBe("not_found");
@@ -116,10 +117,40 @@ describe("after booking", () => {
     expect(await errorOf(check([row()], caller))).toBe("forbidden");
   });
 
-  it("500 rows are booked in a few seconds", async () => {
-    const list = Array.from({ length: 500 }, () => row());
+  it("200 rows are booked in a few seconds", async () => {
+    const list = Array.from({ length: 200 }, () => row());
     const t = Date.now();
-    expect(await book(list)).toMatchObject({ ok: true, booked: 500 });
-    expect(Date.now() - t).toBeLessThan(8000);
+    expect(await book(list)).toMatchObject({ ok: true, booked: 200 });
+    expect(Date.now() - t).toBeLessThan(4000);
+  });
+
+  it("takes a day only as year, month, day: every other way of writing it means another day somewhere", async () => {
+    for (const date of ["05/06/27", "05-06-2027", "tomorrow", "2027-02-30", "20270605"]) expect((await check([row({ date })]))[0]!.problems, date).toContain("date");
+    for (const shift of ["9", "09:00:00", "25:00", "now"]) expect((await check([row({ shift })]))[0]!.problems, shift).toContain("shift");
+  });
+
+  it("two lists of two branches with the same days, the other way round, both go through", async () => {
+    const second = (await call<{ id: string }>(b.org.adminId, "create_location", [cid(), { name: "Second", location_code: "02", phone: "+914840000002", email: "second@example.invalid" }])).id;
+    await rows(`update public.locations set time_zone = $2, day_start_hour = 0 where id = $1`, [second, b.zone]);
+    const desk1 = await call<{ id: string }>(b.org.adminId, "save_counter", [cid(), second, null, { name: "Desk 1", type: "service" }]);
+    const maya = await b.make("save_provider", [null, { name: "Maya", location_ids: [second] }]);
+    const next = (await one<{ d: string }>(`select ($1::date + 1)::text d`, [day])).d;
+    await shift({ date: next });
+    for (const date of [day, next]) await b.make("save_shift", [second, null, { date, start: "09:00", end: "13:00", counter_id: desk1.id, provider_id: maya }]);
+    const list = (first: string, then: string, provider: string) => Array.from({ length: 60 }, (_, i) => row({ date: i < 30 ? first : then, provider }));
+    const send = async (location: string, sheet: Row[]) => {
+      const c = new Client({ connectionString: process.env.QD_TEST_DATABASE_URL });
+      await c.connect();
+      try {
+        await c.query("begin");
+        await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(await signedIn(b.org.adminId))]);
+        await c.query("set local role authenticated");
+        const r = await c.query(`select public.book_list($1, $2, $3, false) r`, [cid(), location, JSON.stringify(sheet)]);
+        await c.query("commit");
+        return r.rows[0].r as { ok: boolean };
+      } finally { await c.end(); }
+    };
+    const said = await Promise.all([send(b.org.locationId, list(day, next, "Leena")), send(second, list(next, day, "Maya"))]);
+    expect(said).toMatchObject([{ ok: true, booked: 60 }, { ok: true, booked: 60 }]);
   });
 });

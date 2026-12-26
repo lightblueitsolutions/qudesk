@@ -24,8 +24,9 @@ export function Modal({ open, onClose, title, size = "md", children, footer, hel
   }, [open]);
   return (
     <dialog ref={ref} onClose={onClose} className={`qd-modal ${WIDTH[size]}`} aria-label={title}>
+      {/* On a very low screen (a phone on its side, a magnified page) everything scrolls together, or the form would have no room. */}
       {open ? (
-        <div className="flex max-h-[90dvh] flex-col">
+        <div className="flex max-h-[90dvh] flex-col [@media(max-height:35rem)]:block [@media(max-height:35rem)]:overflow-y-auto">
           <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
             <h2 className="flex-1 truncate text-h2 font-semibold">{title}</h2>
             <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={onClose} aria-label="Close">

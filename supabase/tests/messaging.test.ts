@@ -306,7 +306,7 @@ describe("booking links", () => {
     }
   });
 
-  it("10 refused confirmations in an hour close the link for that number, 600 for that address, and a refusal leaves nothing behind (D-0289, D-0381)", async () => {
+  it("10 refused confirmations in an hour close the link for that number at that address, 600 for that address, and a refusal leaves nothing behind (D-0289, D-0381)", async () => {
     await call(org.adminId, "set_setting", [cid(), "organisation", null, "booking_links.require_code", true]);
     try {
       const addr = "192.0.2.99";
@@ -314,7 +314,7 @@ describe("booking links", () => {
       const said = new Set<string>();
       for (let i = 0; i < 10; i++) said.add(await errorOf(confirm({ phone: m, name: "Guess", token: `guess-${i}` }, addr)));
       expect([...said]).toEqual(["code_required"]);
-      expect(await errorOf(confirm({ phone: m, name: "Guess", token: "guess-11" }))).toBe("rate_limited");
+      expect(await errorOf(confirm({ phone: m, name: "Guess", token: "guess-11" }, addr))).toBe("rate_limited");
       expect(await errorOf(confirm({ phone: phone(), name: "Guess", token: "guess-12" }, addr))).toBe("code_required");
       const c = await db();
       expect((await c.query(`select hits from private.rate_limits where bucket = $1`, [`link_refused:${addr}`])).rows).toEqual([{ hits: 11 }]);

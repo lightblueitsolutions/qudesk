@@ -34,6 +34,7 @@ begin
   v_person := private.resolve_person(v_entity, p);
   v_id := private.insert_booking(v_entity, p_client_event_id, v_person, nullif(p ->> 'shift_id', '')::uuid, p, 'counter');
   select location_id into v_loc from public.bookings where id = v_id;
+  if private.only_at_stops_without(v_loc, 'touchpoint.can_book') then perform private.fail('counter_cannot_book'); end if;
   perform private.note_consent(v_entity, v_person, v_loc, p);
   if jsonb_typeof(p -> 'quieter') = 'object' then
     perform private.write_event(v_entity, v_loc, 'prompt.shown', private.sub_event_id(p_client_event_id, 'quieter_shown'),
@@ -107,7 +108,7 @@ begin
       and f.finish_at <= o.ends_at + make_interval(mins => coalesce(o.overrun_minutes, 15))) y(x);
   -- The next shift that still has a free place, so that one tap is enough. What this person may do with it is said with it.
   select jsonb_build_object('shift_id', n.id, 'business_date', n.business_date, 'starts_at', n.starts_at, 'ends_at', n.ends_at,
-    'can_book', private.has_permission('bookings.create'), 'can_move', private.has_permission('bookings.edit')) into v_next
+    'can_book', private.allowed_at('bookings.create', s.location_id), 'can_move', private.allowed_at('bookings.edit', s.location_id)) into v_next
   from public.shifts n where n.provider_id = s.provider_id and n.location_id = s.location_id and n.status = 'active' and n.starts_at >= s.ends_at
     and not private.shift_too_late(n) and (n.prebook_cap is null or private.shift_booked_count(n.id) < n.prebook_cap)
   order by n.starts_at limit 1;

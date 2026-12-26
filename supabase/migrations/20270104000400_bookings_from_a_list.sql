@@ -46,15 +46,17 @@ declare
   r jsonb; v_out jsonb := '[]'; v_bad text[]; v_date date; v_start time; v_provider uuid; n int; v_phone text; v_name text;
   s public.shifts; v_none public.shifts; v_seen text[] := '{}'; v_key text; v_more jsonb := '{}'; v_booked int;
 begin
-  if jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows) not between 1 and 500 then perform private.fail('invalid_value'); end if;
+  if jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows) not between 1 and 200 then perform private.fail('invalid_value'); end if;
   for r in select value from jsonb_array_elements(p_rows) loop
     v_bad := '{}'; s := v_none; v_date := null; v_start := null; v_provider := null;
     v_phone := btrim(coalesce(r ->> 'phone', '')); v_name := btrim(coalesce(r ->> 'name', ''));
     if v_phone = '' then v_bad := v_bad || 'phone_missing'::text; elsif v_phone !~ '^\+[1-9][0-9]{6,14}$' then v_bad := v_bad || 'phone'::text; end if;
     if v_name = '' then v_bad := v_bad || 'name_missing'::text; elsif char_length(v_name) > 80 then v_bad := v_bad || 'name_long'::text; end if;
-    begin v_date := nullif(btrim(coalesce(r ->> 'date', '')), '')::date; exception when others then null; end;
+    -- Only one way to write a day: 05/06 is another day in another country.
+    begin v_date := substring(btrim(coalesce(r ->> 'date', '')) from '^\d{4}-\d{2}-\d{2}$')::date; exception when others then null; end;
     if v_date is null then v_bad := v_bad || 'date'::text; elsif v_date < v_today then v_bad := v_bad || 'date_past'::text; end if;
-    begin v_start := nullif(btrim(coalesce(r ->> 'shift', '')), '')::time; exception when others then v_bad := v_bad || 'shift'::text; end;
+    if btrim(coalesce(r ->> 'shift', '')) !~ '^(([01]\d|2[0-3]):[0-5]\d)?$' then v_bad := v_bad || 'shift'::text;
+    else v_start := nullif(btrim(coalesce(r ->> 'shift', '')), '')::time; end if;
     select count(*)::int, (array_agg(p.id))[1] into n, v_provider from public.providers p join public.provider_locations pl on pl.provider_id = p.id and pl.location_id = p_location
       where p.entity_id = p_entity and p.deleted_at is null and lower(btrim(p.name)) = lower(btrim(coalesce(r ->> 'provider', '')));
     if n = 0 then v_bad := v_bad || 'provider'::text; elsif n > 1 then v_bad := v_bad || 'provider_twice'::text; end if;
@@ -111,12 +113,14 @@ begin
   perform private.lock_branch((select id from public.locations where id = p_location_id and entity_id = v_entity));
   perform private.require_location(p_location_id);
   if p_consent is null then perform private.fail('invalid_value'); end if;
+  if private.only_at_stops_without(p_location_id, 'touchpoint.can_book') then perform private.fail('counter_cannot_book'); end if;
   v_check := private.check_list(v_entity, p_location_id, p_rows);
   if exists (select 1 from jsonb_array_elements(v_check) x where x -> 'problems' <> '[]'::jsonb) then
     return jsonb_build_object('ok', false, 'rows', v_check);
   end if;
   insert into public.booking_lists (entity_id, location_id, consent, confirmed_by) values (v_entity, p_location_id, p_consent, (select auth.uid())) returning id into v_list;
-  for i in 0 .. jsonb_array_length(p_rows) - 1 loop
+  -- By day and number, so that two lists made at the same moment never wait for each other in a circle.
+  for i in select g from generate_series(0, jsonb_array_length(p_rows) - 1) g order by p_rows -> g ->> 'date', p_rows -> g ->> 'phone', g loop
     r := p_rows -> i; v_shift := (v_check -> i ->> 'shift_id')::uuid;
     -- The same name under the same number is the same visitor.
     select p.id into v_person from public.persons p join public.contacts c on c.id = p.contact_id

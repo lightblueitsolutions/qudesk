@@ -179,7 +179,7 @@ export async function moveBookingAction(
   if (!prompt.success) return fail("invalid_value");
   const r = await call<Booked>("move_booking", {
     p_client_event_id: clientEventId ?? cid(), p_booking_id: bookingId,
-    p: { shift_id: to.shiftId, override_reason: to.overrideReason?.trim() || null },
+    p: { shift_id: to.shiftId, prompt: prompt.data ?? null, override_reason: to.overrideReason?.trim() || null },
   });
   if (r.ok) revalidatePath("/bookings");
   return r;

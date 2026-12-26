@@ -242,6 +242,7 @@ begin
   perform private.require_location(v.location_id);
   if p_reprint then
     if not private.has_permission('visits.reprint') then perform private.fail('forbidden', 'visits.reprint'); end if;
+    if private.only_at_stops_without(v.location_id, 'counters.reprint_allowed') then perform private.fail('counter_cannot_reprint'); end if;
     perform private.audit(v_entity, 'visits.reprinted', 'visit', p_visit_id::text, '{}', v.location_id);
   end if;
   v_view := private.token_view(p_visit_id) - 'wa_phone' - 'template' - 'person_name';

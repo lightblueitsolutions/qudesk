@@ -141,13 +141,23 @@ describe("the limits of the public link follow the mobile number", () => {
     const shift = await later();
     const shared = "203.0.113.7";
     const said: string[] = [];
-    const visit = async () => {
-      const m = phone();
-      const meta = await server<{ ok: boolean; reason?: string }>("link_meta", [slug, link, shared]);
-      const day = await server<{ ok: boolean; reason?: string }>("link_day", [slug, link, tomorrow, shared]);
-      said.push(meta.reason ?? day.reason ?? await errorOf(confirm(shift, { phone: m }, shared)));
-    };
-    for (let i = 0; i < 25; i++) await Promise.all(Array.from({ length: 8 }, visit));
+    // Twenty at a time, each on a connection of its own, so that they really meet.
+    const visitors = Array.from({ length: 200 }, () => phone());
+    await Promise.all(Array.from({ length: 20 }, async () => {
+      const c = new Client({ connectionString: process.env.QD_TEST_DATABASE_URL });
+      await c.connect();
+      await c.query("set role anon");
+      const ask = async (fn: string, args: unknown[]) =>
+        (await c.query(`select public.${fn}($1, ${args.map((_, i) => `$${i + 2}`).join(", ")}) r`, [SERVER_SECRET, ...args])).rows[0].r as { ok?: boolean; reason?: string; refused?: string };
+      try {
+        for (let m = visitors.pop(); m; m = visitors.pop()) {
+          const meta = await ask("link_meta", [slug, link, shared]);
+          const day = await ask("link_day", [slug, link, tomorrow, shared]);
+          const r = await ask("link_confirm", [slug, link, { client_event_id: cid(), shift_id: shift, name: "Arjun", phone: m }, shared]);
+          said.push(meta.reason ?? day.reason ?? r.refused ?? (r.ok ? "no error" : "?"));
+        }
+      } finally { await c.end(); }
+    }));
     expect(said).toEqual(Array(200).fill("no error"));
     expect((await one<{ n: number }>(`select private.shift_booked_count($1, 'link') n`, [shift])).n).toBe(200);
   }, 60_000);
@@ -179,21 +189,36 @@ describe("the limits of the public link follow the mobile number", () => {
     expect((await overlapping(linkCall(await later(), { phone: m }), linkCall(there, { phone: m }, code))).slice(0, 2)).toEqual(["no error", "link_daily_limit"]);
   });
 
-  it("10 refused tries in an hour close the link for that number alone, from whatever address", async () => {
+  it("10 refused tries in an hour close a number for the address they came from; 40 from many addresses close it for all", async () => {
     const shift = await later();
     const m = phone();
-    for (let i = 0; i < 10; i++) expect(await errorOf(confirm(shift, { phone: m, name: "" }))).toBe("invalid_name");
-    expect(await errorOf(confirm(shift, { phone: m }))).toBe("rate_limited");
-    expect(await errorOf(confirm(shift, { phone: phone() }))).toBe("no error");
+    const stranger = "198.51.100.9";
+    for (let i = 0; i < 10; i++) expect(await errorOf(confirm(shift, { phone: m, name: "" }, stranger))).toBe("invalid_name");
+    expect(await errorOf(confirm(shift, { phone: m }, stranger))).toBe("rate_limited");
+    expect(await errorOf(confirm(shift, { phone: phone() }, stranger))).toBe("no error");
+    // The person themselves, at home, is not held by what a stranger did.
+    expect(await errorOf(confirm(shift, { phone: m }))).toBe("no error");
+    const n = phone();
+    for (let i = 0; i < 40; i++) expect(await errorOf(confirm(shift, { phone: n, name: "" }))).toBe("invalid_name");
+    expect(await errorOf(confirm(shift, { phone: n }))).toBe("rate_limited");
+  });
+
+  it("a repeated Confirm of the second visit of a day says it is booked, not that the day is used up", async () => {
+    const m = phone();
+    expect(await errorOf(confirm(await later(), { phone: m }))).toBe("no error");
+    const second = await later();
+    expect(await errorOf(confirm(second, { phone: m }))).toBe("no error");
+    expect(await errorOf(confirm(second, { phone: m }))).toBe("link_booked_already");
+    expect(await errorOf(confirm(await later(), { phone: m }))).toBe("link_daily_limit");
   });
 });
 
 describe("one-time codes cost money", () => {
-  it("one company sends at most 200 per branch in 24 hours, and 8 to one number; the next company still sends", async () => {
+  it("one company sends at most 400 per branch in 24 hours, 8 to one number and 250 to one address; the next company still sends", async () => {
     await call(b.org.adminId, "save_messaging_connection", [cid(), "sms", "test", "x".repeat(40), "••••abcd", "QUDESK"]);
     await server("messaging_test_result", [b.org.entityId, "sms", true, null]);
     await call(b.org.adminId, "set_setting", [cid(), "organisation", null, "booking_links.require_code", true]);
-    const ask = (m = phone()) => server<{ ok: boolean; reason?: string }>("link_request_code", [slug, link, m, ip()]);
+    const ask = (m = phone(), at = ip()) => server<{ ok: boolean; reason?: string }>("link_request_code", [slug, link, m, at]);
     const old = async (n: number, m: string | null, ago: string) => rows(
       `insert into private.link_codes (entity_id, link_id, phone, code_hash, expires_at, created_at)
        select $1, (select id from public.booking_links where code = $2), coalesce($4, '+91980000' || lpad(g::text, 4, '0')), 'x', now(), now() - $5::interval from generate_series(1, $3::int) g`, [b.org.entityId, link, n, m, ago]);
@@ -201,10 +226,14 @@ describe("one-time codes cost money", () => {
     await old(8, m, "3 hours");
     expect(await ask(m)).toMatchObject({ ok: false, reason: "rate_limited" });
     const branches = (await one<{ n: number }>(`select count(*)::int n from public.locations where entity_id = $1 and deleted_at is null`, [b.org.entityId])).n;
-    await old(200 * branches - 9, null, "20 hours");
+    await old(400 * branches - 9, null, "20 hours");
     expect(await ask()).toMatchObject({ ok: true });
     expect(await ask()).toMatchObject({ ok: false, reason: "daily_limit" });
     await rows(`update private.link_codes set created_at = created_at - interval '5 hours' where entity_id = $1 and created_at < now() - interval '19 hours'`, [b.org.entityId]);
+    expect(await ask()).toMatchObject({ ok: true });
+    // One address that has had its share of the day; everybody else still gets a code.
+    await rows(`insert into private.rate_limits (bucket, window_start, hits) values ($1, to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 250)`, [`link_codes_day:${b.org.entityId}:198.51.100.77`]);
+    expect(await ask(phone(), "198.51.100.77")).toMatchObject({ ok: false, reason: "rate_limited" });
     expect(await ask()).toMatchObject({ ok: true });
   });
 });

@@ -56,6 +56,18 @@ describe("the provider would finish late", () => {
     expect((await rows(`select 1 from public.events where booking_id = $1 and kind = 'prompt.answered'`, [r.booking_id])).length).toBe(1);
   });
 
+  it("moves somebody who booked on the link too, also where the places for the link are used up", async () => {
+    await rows(`update public.shifts set online_cap = 0 where id = $1`, [next]);
+    const person = (await call<View & { person_id: string }>(b.desk, "book", [cid(), { phone: "+919823009003", name: "Linked Three", shift_id: next }]));
+    const old = (await one<{ id: string }>(
+      `insert into public.bookings (entity_id, location_id, person_id, shift_id, provider_id, business_date, bracket_start, reference, ref_year, source_kind)
+       select s.entity_id, s.location_id, $2, s.id, s.provider_id, s.business_date, s.starts_at, 'T-late-2', 2026, 'link' from public.shifts s where s.id = $1 returning id`,
+      [late, person.person_id])).id;
+    expect((await check(b.desk, late)).next_shift?.shift_id).toBe(next);
+    const r = await call<View>(b.desk, "move_booking", [cid(), old, { shift_id: next }]);
+    expect(await one(`select source_kind from public.bookings where id = $1`, [r.booking_id])).toEqual({ source_kind: "link" });
+  });
+
   it("passes over a full shift, and offers nothing when none is left", async () => {
     await rows(`update public.shifts set prebook_cap = 1 where id = $1`, [next]);
     expect((await check(b.desk, late)).next_shift).toBeNull();

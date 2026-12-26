@@ -1,7 +1,7 @@
 "use client";
 
 import { PhoneBox } from "@/components/ui/phone-input";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { linkConfirmAction, linkDayAction, linkRequestCodeAction, linkVerifyCodeAction, type Confirmed } from "@/lib/booking-link/actions";
 import { BAND_CLASS } from "@/components/booking/band-class";
 import { quieterShift, type PublicShift } from "@/lib/booking-link/view";
@@ -61,12 +61,16 @@ export function LinkFlow(p: {
   const quieter = shift && shifts ? quieterShift(shifts, shift) : null;
   const ready = mobileDone && verified && nameOk && !!date && !!shift?.open;
 
+  const asked = useRef(0);
   async function pickDate(d: string) {
+    const mine = ++asked.current;
     setDate(d);
     setShifts(null);
     setShiftId(null);
     setError(null);
     const r = await linkDayAction(p.slug, p.code, d).catch(offline);
+    // Another day was pressed since: this answer belongs to the day before.
+    if (mine !== asked.current) return;
     if (r.ok) {
       setShifts(r.data);
       if (r.data.length === 1 && r.data[0]!.open) setShiftId(r.data[0]!.shiftId);

@@ -33,7 +33,7 @@ export function BookFromList({ labels, locationId, organisationName, sample, clo
         <div className="flex flex-wrap items-center gap-3">
           <input type="file" name="file" accept=".xlsx,.csv" required className="text-table" aria-label="Sheet" />
           <button type="submit" className={`qd-btn ${shown ? "qd-btn--secondary" : "qd-btn--primary"}`} disabled={checking}>{checking ? "Checking…" : "Check the list"}</button>
-          <a className="qd-btn qd-btn--ghost" download="booking-list.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(toCsv(sample))}`}>Download an empty sheet</a>
+          <a className="qd-btn qd-btn--ghost" download="booking-list.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent("\uFEFF" + toCsv(sample))}`}>Download an empty sheet</a>
         </div>
         <p className="text-caption text-ink-3">Nothing is saved before you confirm, and the file itself is never kept.</p>
         {state.step === "start" && state.error ? <p className="text-body text-bad" role="alert">{state.error}</p> : null}
@@ -82,7 +82,7 @@ function Checked({ t, rows, checked, changed, locationId, organisationName, cloc
               <thead><tr className="border-b border-line bg-sunken text-caption text-ink-3"><th className={TH}>Row</th><th className={TH}>Mobile</th><th className={TH}>Name</th><th className={TH}>What is wrong</th></tr></thead>
               <tbody>{wrong.map(({ r, c }) => (
                 <tr key={r.row} className="border-b border-line last:border-0">{person(r)}
-                  <td className={`${TD} text-bad`}>{c.problems.map((p) => <span key={p} className="block">{t(LIST_PROBLEMS[p] ?? "This row cannot be booked.")}</span>)}</td>
+                  <td className={`${TD} text-bad`}>{c.problems.map((p) => <span key={p} className="block">{t(LIST_PROBLEMS[p] ?? "This row cannot be booked.", { example: clock.dateFormat === "MM/DD/YY" ? "12/31/2026" : "31/12/2026" })}</span>)}</td>
                 </tr>
               ))}</tbody>
             </table>
@@ -92,7 +92,7 @@ function Checked({ t, rows, checked, changed, locationId, organisationName, cloc
       ) : null}
       {good.length ? (
         <>
-          <details>
+          <details open>
             <summary className="cursor-pointer text-table font-semibold">Show the rows that can be booked</summary>
             <div className="mt-2 max-h-96 overflow-auto rounded-panel border border-line" tabIndex={0}>
               <table className="w-full border-collapse text-table">
