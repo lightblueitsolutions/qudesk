@@ -12,6 +12,8 @@ export type Alarm = {
 
 export type MinuteDeps = {
   provision: () => Promise<number>;
+  /** Emails the Product Admins what is waiting in the console (D-0366). Answers how many lines went out. */
+  consoleMails: () => Promise<number>;
   signInPageAnswers: () => Promise<boolean>;
   /** The alarms to email now, or null when the database did not answer. */
   watch: (signInOk: boolean) => Promise<Alarm[] | null>;
@@ -33,16 +35,16 @@ const keyOf = (ids: number[]) => `alarms-${createHash("sha256").update(ids.join(
 /**
  * The every-minute job (D-0259): makes new sign-ins ready, looks at the sign-in page, lets the
  * database look at everything that must be happening, and emails each new alarm once. Making
- * sign-ins ready runs beside the watch and never holds it up.
+ * sign-ins ready and the console's emails run beside the watch and never hold it up.
  */
 export async function runMinute(d: MinuteDeps) {
   const started = d.now();
-  const provisioning = d.provision().catch(() => 0);
+  const beside = Promise.all([d.provision().catch(() => 0), d.consoleMails().catch(() => 0)]);
   const signIn = await d.signInPageAnswers().catch(() => false);
   const seen = await watchAndMail(d, signIn, started);
   const left = Math.max(PROVISION_MS - (d.now() - started), 0);
-  const provisioned = await Promise.race([provisioning, d.wait(left).then(() => 0)]);
-  return { provisioned, signIn, ...seen };
+  const [provisioned, consoleMails] = await Promise.race([beside, d.wait(left).then(() => [0, 0] as const)]);
+  return { provisioned, consoleMails, signIn, ...seen };
 }
 
 async function watchAndMail(d: MinuteDeps, signIn: boolean, started: number) {
