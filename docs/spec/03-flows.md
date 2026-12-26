@@ -381,7 +381,7 @@ A display is a paired device bound to counters. It shows and speaks calls, and e
 - **Privacy default:** token numbers only. Masked names (the first 3 letters, "Meh…") are an organisation opt-in per display, audited. Phones and internal tags never reach a TV.
 - **Screen health chip** in the top bar of each bound counter: "TV online", "TV offline 12 min", or "TV last online yesterday 9:14 PM". A heartbeat is sent every 30 seconds. The branch manager gets an in-app alert after 5 minutes offline, plus SMS or WhatsApp if connected.
 - **Offline calls are not replayed.** Calls made while a TV is offline are not played when it reconnects, because a late voice call sends the wrong person to the counter. The TV redraws the current state instead.
-- **Recovery.** A TV reconnects by itself within 30 seconds of the network returning, and after a power cut it reopens on its own.
+- **Recovery.** A TV reconnects by itself within 30 seconds of the network returning, and after a power cut it reopens on its own (on Android 10 and later once "Display over other apps" is allowed for it, D-0404). It keeps the built-in voice, so it speaks on when only the file store cannot be reached, and at once after a restart (D-0401).
 
 ---
 
@@ -392,7 +392,7 @@ There are two print templates, the queue token and the pickup slip, and any coun
 | Template | Prints when | Contents (each field has its own switch) |
 | --- | --- | --- |
 | Queue token | Automatically at check-in and walk-in (organisation switch, #59) | Organisation name and logo, token number large, provider, counter, hall, date and time, people ahead, estimated wait as a range (#60), booking reference if any, header and footer text, optional QR |
-| Pickup slip | At Ready (#61) | Token number and visitor name large, order time, ready time, stage duration (#62, can hide), instructions text (#63), optional QR |
+| Pickup slip | At Ready (#61) | Token number and visitor name large, "Received" and "Ready" with their times, "Took" from received to ready (#62, can hide; D-0400), instructions text (#63), optional QR |
 
 - **Paper and printer.** 80 mm thermal paper. Print through the browser to the counter PC's thermal printer, with Chrome in kiosk-printing mode so no dialog appears (Builder's call). The print page is a plain HTML layout sized for 80 mm (72 mm printable width) with no external assets.
 - **QR on prints** (#66, #67): one switch for all prints. The organisation pastes any link (review page, feedback form, website). The QR encodes a QuDesk short link (`/q/<code>`) that redirects to that link, so the destination can change without reprinting anything, and scans are counted per branch.

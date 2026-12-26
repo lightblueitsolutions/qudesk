@@ -217,13 +217,13 @@ The front desk keeps working without internet, from opening to closing and into 
 ## 7. Printing
 
 - `/print/token/<visit>` and `/print/slip/<order>` render a self-contained 80 mm HTML page, with the QR drawn server-side as SVG. The page calls `window.print()` on load and closes.
-- Counter PCs run Chrome with `--kiosk-printing` and the thermal printer set as default, so printing has no dialog. `docs/runbook.md` gives the exact shortcut setup for a counter PC.
+- Counter PCs run Chrome with `--kiosk-printing` and the thermal printer set as default, so printing has no dialog. `docs/sop/counter-pc-printing.md` gives the exact set-up of a counter PC.
 - Any 80 mm USB or network ESC/POS thermal printer with an operating system driver works.
 - The offline print template is a local copy of the token template held by the service worker.
 
 ## 8. The TV app and voice
 
 - **The display is a web page** (`/tv`) that works in any modern browser on a TV, a mini PC or a stick.
-- **Android TV wrapper.** A one-activity Kotlin WebView app that opens `/tv` full screen, keeps the screen on, starts on boot, reloads when the network returns, and allows audio without a tap. It is distributed as a signed APK for sideloading and has no logic of its own. It lives in `apps/tv-android/` in the same repository.
-- **Voice clips** are static audio files per language: numbers 1 to 999, "Token number", "please go to", "Recall", the D and P letters, and "counter" for the numbered fallback. They are generated once with a neural text-to-speech service and checked by a native speaker of each language; a sample of 20 clips is enough to approve a voice. Clips are served from storage, and the display preloads them. An organisation can upload its own recording for any clip, including one clip per counter name.
+- **Android TV wrapper.** A one-activity Kotlin WebView app that opens `/tv` full screen, keeps the screen on, starts on boot, reloads when the network returns, and allows audio without a tap. It is distributed as an APK for sideloading, signed with one permanent key (D-0403), and has no logic of its own. It lives in `apps/tv-android/` in the same repository.
+- **Voice clips** are static audio files per language: numbers 1 to 999, "Token number", "please go to", "Recall", the D and P letters, and "counter" for the numbered fallback. They are generated once with a neural text-to-speech service and checked by a native speaker of each language; a sample of 20 clips is enough to approve a voice. The clips of a language are one file in the public bucket `app-files`, named by its content; the display keeps it (D-0401, D-0402). An organisation can upload its own recording for any clip, including one clip per counter name.
 - **Playback** joins clips in order: "Token number" + "23" + "please go to" + "Desk 2". It plays once per enabled language, and calls are queued so they never overlap.

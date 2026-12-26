@@ -71,7 +71,7 @@ export const config = {
     // Everything on the console's address, files and prefetches included.
     { source: "/:path*", has: [{ type: "host", value: "product\\.admin\\.console\\..+" }] },
     {
-      source: "/((?!api/monitoring|api/auth/send-email|_next/static|_next/image|brand/|voice/|tv.apk|favicon.ico|sw.js|manifest.webmanifest).*)",
+      source: "/((?!api/monitoring|api/auth/send-email|_next/static|_next/image|brand/|tv.apk|favicon.ico|sw.js|manifest.webmanifest).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

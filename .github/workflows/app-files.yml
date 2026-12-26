@@ -1,0 +1,118 @@
+name: App files
+
+# Puts the built-in voice and the TV app where the TVs fetch them (D-0401 to D-0403): the public
+# Storage bucket "app-files". After each merge into `main` it adds what is not there yet and
+# never replaces a file. It holds no key of the live project: GitHub signs a pass for this run,
+# and the live app accepts only this file on `main` (lib/app-files/github-proof.ts).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: app-files
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  voice:
+    name: Built-in voice
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60 # the first time, the live app learns to take files from this same release
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Add what is not there yet
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx tsx scripts/app-files/publish.ts voice
+
+  tv-app-wanted:
+    name: Is this TV app there
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      build: ${{ steps.ask.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Is there a permanent key
+        id: key
+        run: |
+          if tr -d '[:space:]' < apps/tv-android/signing-certificate.txt | grep -Eqx '[0-9a-f]{64}'; then echo "made=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice::The TV app has no permanent signing key yet, so no TV app is offered."; fi
+      - if: steps.key.outputs.made == 'yes'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - if: steps.key.outputs.made == 'yes'
+        run: npm ci --ignore-scripts
+      - name: Ask
+        id: ask
+        if: steps.key.outputs.made == 'yes'
+        run: npx tsx scripts/app-files/publish.ts tv-app-wanted >> "$GITHUB_OUTPUT"
+
+  # Apart from the job that may add files: this one runs the tools of the build.
+  tv-app-build:
+    name: Build and sign the TV app
+    needs: tv-app-wanted
+    if: github.ref == 'refs/heads/main' && needs.tv-app-wanted.outputs.build == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The key lives in this GitHub environment, which gives it to runs on `main` only (docs/runbook.md).
+    environment: tv-app-key
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: "8.9"
+      - name: Build, sign, check the signature
+        env:
+          TV_KEYSTORE_BASE64: ${{ secrets.TV_KEYSTORE_BASE64 }}
+          TV_KEYSTORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
+          TV_KEY_ALIAS: ${{ secrets.TV_KEY_ALIAS }}
+          TV_KEY_PASSWORD: ${{ secrets.TV_KEY_PASSWORD }}
+        run: bash apps/tv-android/scripts/build-signed.sh qudesk-tv.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qudesk-tv-signed
+          path: qudesk-tv.apk
+          retention-days: 7
+
+  tv-app:
+    name: TV app
+    needs: tv-app-build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qudesk-tv-signed
+          path: art
+      - run: npx tsx scripts/app-files/publish.ts tv-app art/qudesk-tv.apk

@@ -1166,7 +1166,7 @@ Fri, 04 Dec 2026 · 09:41 AM     9 pt mono, centred
 {footer text}                   8 pt, centred
 ```
 
-**Pickup slip** (#61 to #63): same header; then "{ready}" label, the token at 40 pt mono, "{pipeline}", the person's name (the only print that carries a name, `07`), the stage durations table (stage name left, minutes right, 9 pt mono) when #62 is on, the instructions text, date and time, QR, footer.
+**Pickup slip** (#61 to #63): same header; then "{ready}" label, the token at 40 pt mono, "{pipeline}", the person's name (the only print that carries a name, `07`), "Received" and "Ready" with date and time, and "Took" when #62 is on (D-0400), the instructions text, QR, footer.
 
 ### 10.20 Product Admin Console (tier 0)
 

@@ -4,18 +4,18 @@ Every promise made for QuDesk, one row each: where it came from, its true state,
 
 Checked against the code at commit `2167a75` on 26 December 2026, starting from the full audit of the same commit. All four checks passed on that commit: [test run](https://github.com/lightblueitsolutions/qudesk/actions/runs/49138513292).
 
-The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 281 to 287 and 321 to 326 added by the finish plan.
+The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 281 to 287, 321 to 326 and 361 on added by the finish plan.
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 152 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 15 | In the product, and a milestone still completes or changes it. |
+| BUILT | 154 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 16 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 4 | Built inside, but people cannot use it yet. |
 | NOT BUILT | 28 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
 | SAFETY | 55 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **259** | |
+| **Total** | **262** | |
 
 **How to read it**
 
@@ -191,21 +191,21 @@ The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 28
 | --- | --- | --- | --- | --- | --- | --- |
 | 86 | Pair a TV with a code, unpair, preview | D-0030 | BUILT | db: `branch-structure`, db: `displays` | M15 |  |
 | 87 | Layouts: calls and next, side by side, pipeline board | D-0102, D-0103 | BUILT | db: `displays`, unit: `derivations/display` | M15 |  |
-| 88 | Voice in English and Malayalam | D-0067, D-0106 | HALF BUILT | unit: `tv/voice`, unit: `tv/phrases` | M12 | Plays correctly. A native speaker has not approved the clips. |
+| 88 | Voice in English and Malayalam | D-0067, D-0106, D-0401 | HALF BUILT | unit: `tv/voice`, unit: `tv/phrases`, browser: `tv-screen` | M12 | Plays correctly. A native speaker has not approved the clips. |
 | 89 | Upload your own voice clips | D-0068 | BUILT | db: `displays` | M15 |  |
 | 90 | Announcement line, masked names, hide first stage | D-0102, spec 05 | BUILT | db: `displays` | M15 |  |
 | 91 | Alert when a TV is offline | D-0069, D-0080 | HALF BUILT | db: `displays` | M9 | In the app only. M9 adds SMS and WhatsApp. |
-| 92 | Android TV app | D-0072 | HALF BUILT | `apps/tv-android/README.md` | M12 | Test build. M12 adds a permanent signing key. |
+| 92 | Android TV app | D-0072, D-0403 | HALF BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | The signed build is ready and waits for the permanent key. Not proven on a real TV. |
 
 ### Printing
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 93 | 80 mm token with your chosen layout | D-0125 | BUILT | unit: `print/token-fields`, unit: `print/fit-page`, db: `arrival` | M12 | Not proven on real paper; M12 prints one. |
+| 93 | 80 mm token with your chosen layout | D-0125 | BUILT | unit: `print/token-fields`, unit: `print/fit-page`, db: `arrival` | M12 | Fits in the browser test (`prints`). Not proven on real paper. |
 | 94 | Receipt head with logo, names and address | D-0126 | BUILT | `components/print/receipt-head.tsx`, db: `arrival` | M15 |  |
-| 95 | Pickup slip | Spec 05 #62, #63 | HALF BUILT | `app/print/slip/[orderId]/page.tsx` | M8 | M8 adds the choice of fields. M12 corrects the time shown. |
+| 95 | Pickup slip | Spec 05 #62, #63, D-0400 | HALF BUILT | unit: `print/slip-times`, browser: `prints` | M8 | Shows received, ready and the time between. M8 adds the choice of fields. |
 | 96 | QR code and bottom text on prints | Spec 05 #66, #67 | BUILT | db: `arrival` | M15 | See #193 for the scan count. |
-| 97 | Silent printing at the counter | D-0044 | BUILT | unit: `print/fit-page`, `docs/printing-setup.md` | M12 | Not proven on a real printer; M12 prints one. |
+| 97 | Silent printing at the counter | D-0044 | BUILT | unit: `print/fit-page`, browser: `prints`, `docs/sop/counter-pc-printing.md` | M12, M16 | Not proven on a real printer. |
 
 ### Messages
 
@@ -390,7 +390,7 @@ The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 28
 | 204 | Nightly totals without names | Spec 04 §5.1 | BUILT | db: `reports` | M15 |  |
 | 205 | Second made-up company with other words | Spec 09 §1 | BUILT | db: `demo-seed`, browser: `relabelled-organisation` | M15 |  |
 | 206 | Malayalam wording on the TV, prints and messages checked by a native speaker | Spec 02 §5.3, chat 5 Dec | NOT BUILT | Not proven | M12 | The words exist. No native speaker has read them. |
-| 207 | Counter PC and TV set-up explained on one page each | Spec 07 §2 | HALF BUILT | `docs/printing-setup.md`, `docs/runbook.md` | M12 | M12 rewrites them as one-page steps. |
+| 207 | Counter PC and TV set-up explained on one page each | Spec 07 §2 | BUILT | `docs/sop/counter-pc-printing.md`, `docs/sop/tv-setup.md` | M12, M16 | Not yet followed by a new employee. |
 | 208 | Breach response steps | Spec 07 §5 | BUILT | `docs/runbook.md` | M16 | Read again at handover. |
 | 209 | Credit line "Built by LIGHT BLUE IT SOLUTIONS" | Owner, 26 Dec | NOT BUILT | Not proven | M13 | Goes on the screen list so the prototype gives it a place. In the README now. |
 
@@ -453,3 +453,6 @@ The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 28
 | 324 | One row for each term; plan change, next term, taking a term back | v8.1 §24.7, D-0368 | BUILT | db: `console-companies` | M7 |  |
 | 325 | A support view that shows no person | Plan M7, D-0371 | SAFETY | Private list | M7 |  |
 | 326 | A note on Users, Counters and Displays when the plan is used up | D-0372 | BUILT | db: `plan-limits` | M7 |  |
+| 361 | A TV keeps the voice and speaks when the internet or the file store fails, also after a restart | Plan M12, D-0401 | BUILT | browser: `tv-screen`, unit: `tv/built-in-voice` | M12 |  |
+| 362 | A new version of the TV app goes over the old one and the TV stays paired | Plan M12, D-0403 | HALF BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | Proven on an Android device in the test run. Waits for the permanent key and a real TV. |
+| 363 | The TV app opens by itself after a power cut, also on Android 10 and later | Spec 03 §12, D-0404 | HALF BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | Not proven on a real TV. |

@@ -1,16 +1,19 @@
 name: Voice clips
 
-# Builds the built-in TV voice clips (03 §12) with a local neural voice (Piper). On a pull
-# request that changes the clip script, it commits them to public/voice/system/<language>/
-# on that pull request's branch; they are served with the app (D-0106), so no Storage key
-# is needed. Uses only free, local tools; no visitor data. It never commits to the branch of a
-# robot (dependency updates, error fixes): a robot's branch holds the robot's change only.
+# Builds the built-in TV voice (03 §12) with a local neural voice (Piper), on a pull request
+# that changes the clip script. A clip whose words did not change is taken over as it is, so a
+# clip that a speaker approved stays that very clip. Each language becomes one file (D-0401), kept
+# with the run for 90 days; the pull request gets only its name and checksum
+# (lib/app-files/voice.json). "App files" puts it live after the merge. No visitor data. It never
+# commits to the branch of a robot (dependency updates, error fixes): a robot's branch holds the
+# robot's change only.
 on:
   workflow_dispatch:
   pull_request:
     paths: ["scripts/voice/**"]
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -19,7 +22,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build and upload clips
+    name: Build the clips
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -32,9 +35,19 @@ jobs:
             voice: ml/ml_IN/meera/medium/ml_IN-meera-medium
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+      - run: npm ci --ignore-scripts
+      - name: The voice as it is now
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npx tsx scripts/voice/fetch.ts now
+          npx tsx scripts/voice/pack.ts unpack now/voice/${{ matrix.language }}-*.qdv "have/${{ matrix.language }}"
       - name: Install Piper and ffmpeg
         run: |
           python -m pip install --quiet piper-tts==1.2.0
@@ -45,17 +58,16 @@ jobs:
           base="https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/${{ matrix.voice }}"
           curl -fsSL -o model/voice.onnx "$base.onnx"
           curl -fsSL -o model/voice.onnx.json "$base.onnx.json"
-      - name: Generate clips
-        run: python3 -I scripts/voice/clips.py out ${{ matrix.language }} model/voice.onnx
-      - name: Upload the clips
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Build what changed
+        run: python3 -I scripts/voice/clips.py out ${{ matrix.language }} model/voice.onnx "$(basename '${{ matrix.voice }}')" "have/${{ matrix.language }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: voice-clips-${{ matrix.language }}
           path: out/${{ matrix.language }}
           retention-days: 7
 
   commit:
-    name: Commit the clips to the pull request
+    name: Keep the voice and name it in the pull request
     needs: build
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref != github.event.repository.default_branch && !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'autofix/')
     runs-on: ubuntu-latest
@@ -65,21 +77,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.head_ref }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: voice-clips-*
           path: art
+      - name: One file for each language
+        run: |
+          for l in en ml; do npx tsx scripts/voice/pack.ts pack "art/voice-clips-$l" "$l" "$(cat "art/voice-clips-$l/voice.txt")" packs; done
+          for l in en ml; do echo "$l=$(basename packs/voice/$l-*.qdv)" >> "$GITHUB_ENV"; done
+      # Named by content: "App files" finds it by this name (scripts/voice/fetch.ts).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.en }}
+          path: packs/voice/${{ env.en }}
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ml }}
+          path: packs/voice/${{ env.ml }}
+          retention-days: 90
       - name: Commit
         env:
           HEAD_BRANCH: ${{ github.head_ref }}
         run: |
           set -euo pipefail
-          for l in en ml; do
-            rm -rf "public/voice/system/$l" && mkdir -p "public/voice/system/$l"
-            cp -r "art/voice-clips-$l/." "public/voice/system/$l/"
-          done
-          git add public/voice/system
-          if git diff --cached --quiet; then echo "Clips unchanged"; exit 0; fi
+          git add lib/app-files/voice.json
+          if git diff --cached --quiet; then echo "Voice unchanged"; exit 0; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "Built-in voice clips (generated by the Voice clips workflow)"
+            commit -q -m "Built-in voice (generated by the Voice clips workflow)"
           git push origin "HEAD:refs/heads/$HEAD_BRANCH"

@@ -280,3 +280,16 @@ Built on `release/m5`; it goes live after milestone 4.
 - After a second review: the central dashboard reads on however short a page is, expected arrivals follow every change of a shift, and another clock counts the stored days again (D-0332, D-0333).
 
 Checks: `counted-day` in `supabase/tests` is a made-up day of 60 visits whose numbers were worked out by hand; all 16 reports, their downloads, Today, Live view and the central dashboard are compared with them, and reports 1, 6, 10 and 16 once more with a separate count of the raw event log. `true-reports`, `true-numbers`, `corrected-days` and `central-dashboard` hold one test for each fault that was found.
+
+## Milestone 12 of the finish plan: TV, voice and paper (2026-12-26)
+
+Built on `release/m12`; it goes live after milestones 7 and 8.
+
+- The pickup slip shows received, ready and the time between; long words stay on the paper (D-0400).
+- The voice and the TV app left the repository. A TV keeps its voice and speaks when the file store can't be reached (D-0401, D-0402).
+- The TV app has one permanent key, an update keeps the TV paired, and it opens by itself after a power cut on newer TVs too (D-0403, D-0404).
+- Two one-page guides: counter PC printing and TV set-up (D-0405).
+
+Checks: `tv-screen` and `prints` in `tests/e2e`, `lib/tv`, `lib/print`, `lib/app-files`, `scripts/app-files`, `files-wall` in `tests/stack`, and the workflow "TV app", which updates, refuses and restarts an Android device.
+
+Not proven: a real TV, a real 80 mm printer, a new employee with the guides, and the Malayalam voice and wording by a native speaker. These need hardware or people and move to M16 if they are not there.
