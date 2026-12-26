@@ -8,6 +8,7 @@ test("a date is shown and typed in the style of the location", async ({ page }) 
   const db = new Client({ connectionString: E2E.dbUrl });
   await db.connect();
   const set = (f: string | null) => db.query(`update public.locations set date_format = $1 where entity_id = (select id from public.entities where slug = 'demo') and deleted_at is null`, [f]);
+  const aiSwitch = (on: boolean) => db.query(`update public.users set ai_switched_on = $1 where username = 'demo' and entity_id = (select id from public.entities where slug = 'demo')`, [on]);
   const before = (await db.query(`select l.date_format f from public.locations l join public.entities e on e.id = l.entity_id where e.slug = 'demo' and l.deleted_at is null limit 1`)).rows[0].f as string | null;
   try {
     await set("DD/MM/YYYY");
@@ -52,6 +53,8 @@ test("a date is shown and typed in the style of the location", async ({ page }) 
     await page.keyboard.press("Escape");
 
     // A box is called by its own name, and an address that holds no date is an empty box, not a fault.
+    // This page has its boxes once the person's own AI switch is on (D-0420).
+    await aiSwitch(true);
     await page.goto("/profile/ai-assistant?from=abc&to=2026-13-40");
     await expect(page.getByRole("textbox", { name: "From", exact: true })).toHaveValue("");
     await expect(page.getByRole("textbox", { name: "To", exact: true })).toHaveValue("");
@@ -63,6 +66,7 @@ test("a date is shown and typed in the style of the location", async ({ page }) 
     await expect(page).toHaveURL(/from=2026-12-02/);
     await expect(page.getByText("02/12/2026")).toBeVisible();
   } finally {
+    await aiSwitch(false);
     await set(before);
     await db.end();
   }
