@@ -56,8 +56,9 @@ test("app and backup codes: asked on every new computer, and once only on the sa
   await first.waitForURL(/\/profile/);
   await expect(first.getByText("You have no backup codes.")).toBeVisible();
   await first.getByRole("button", { name: "Make new backup codes" }).click();
-  const codes = await first.getByTestId("backup-codes").locator("li").allInnerTexts();
-  expect(codes).toHaveLength(10);
+  const list = first.getByTestId("backup-codes").locator("li");
+  await expect(list).toHaveCount(10);
+  const codes = await list.allInnerTexts();
 
   // 2. The same computer again: the password is enough for 30 days.
   await own.clearCookies({ name: /^(sb-|qd_seen)/ });
@@ -76,6 +77,9 @@ test("app and backup codes: asked on every new computer, and once only on the sa
   const retry = await password(other);
   await expect(retry.getByRole("button", { name: "Email me a code instead" })).toHaveCount(0);
   await retry.getByRole("button", { name: "Use a backup code" }).click();
+  await retry.getByLabel("Backup code").fill("aaaaaaaaaa");
+  await retry.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(retry.locator(".qd-signin__error")).toContainText("not right");
   await retry.getByLabel("Backup code").fill(codes[0]!);
   await retry.getByRole("button", { name: "Sign in", exact: true }).click();
   await inside(retry);
@@ -103,5 +107,18 @@ test("an emailed code after the password, where the address can receive mail", a
   await typeCode(page, code);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL(/\/profile/); // no backup codes yet
+  await page.getByRole("button", { name: "Make new backup codes" }).click();
+  const list = page.getByTestId("backup-codes").locator("li");
+  await expect(list).toHaveCount(10);
+  const spare = await list.first().innerText();
   await context.close();
+
+  // The next new computer: the email does not arrive, a backup code opens the account instead.
+  const other = await browser.newContext();
+  const next = await password(other);
+  await next.getByRole("button", { name: "Use a backup code" }).click();
+  await next.getByLabel("Backup code").fill(spare);
+  await next.getByRole("button", { name: "Sign in", exact: true }).click();
+  await inside(next);
+  await other.close();
 });

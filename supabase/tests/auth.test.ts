@@ -20,6 +20,7 @@ describe("sign-in", () => {
   });
 
   it("resolves a username or email, ignoring case, to the stored email", async () => {
+    await (await db()).query(`delete from private.no_password_yet where user_id = $1`, [org.adminId]); // they have chosen a password
     const r1 = await lookup(username.toUpperCase());
     expect(r1.r.ok).toBe(true);
     const email = r1.r.email as string;

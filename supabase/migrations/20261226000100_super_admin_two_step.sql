@@ -3,9 +3,8 @@
 -- Super Admin role's own row says, two-factor is Mandatory, asked once every 30 days on each
 -- computer, with backup codes.
 --
--- What was allowed before the switch-on does not count afterwards: a computer remembered
--- before it, and a session opened before it by a Super Admin, are ignored by their time. No
--- row is deleted.
+-- A sign-in counts when it was made under this rule, so a Super Admin signs in once more when it
+-- starts and every remembered computer is asked again. No row is deleted.
 
 -- ---------------------------------------------------------------- 1. the moment it starts
 -- The time this migration runs, fixed for good.
@@ -22,9 +21,104 @@ returns boolean language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.is_super_admin_user(uuid) from public, anon, authenticated;
 
--- ---------------------------------------------------------------- 2. who it applies to
--- An address nobody can receive mail at (RFC 2606) gets no emailed code, so such an account
--- sets up the authenticator app at its next sign-in instead of being locked out.
+-- ---------------------------------------------------------------- 2. an account with no password yet
+-- A new organisation's first Super Admin is created without a password: the emailed code lets
+-- them in to choose one (07 §3.2). Two-factor starts for them with that password.
+create table private.no_password_yet (
+  user_id uuid primary key references public.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table private.no_password_yet enable row level security;
+revoke all on private.no_password_yet from public, anon, authenticated;
+
+create or replace function private.note_no_password()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.password_hash is null and private.is_super_admin_user(new.user_id) then
+    insert into private.no_password_yet (user_id) values (new.user_id) on conflict do nothing;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.note_no_password() from public, anon, authenticated;
+create trigger note_no_password after insert on private.auth_provisioning for each row execute function private.note_no_password();
+
+create or replace function private.apply_password_hash(p_user uuid, p_hash text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_hash !~ '^\$2[aby]\$(1[0-4]|0[4-9])\$[./A-Za-z0-9]{53}$' then perform private.fail('invalid_password'); end if;
+  delete from private.no_password_yet where user_id = p_user;
+  if exists (select 1 from auth.users where id = p_user) then
+    update auth.users set encrypted_password = p_hash where id = p_user;
+    delete from auth.sessions where user_id = p_user;
+  else
+    update private.auth_provisioning set password_hash = p_hash, done_at = null, attempts = 0, last_error = null, updated_at = now()
+      where user_id = p_user;
+    if not found then perform private.fail('not_found'); end if;
+  end if;
+end;
+$$;
+
+create or replace function public.password_changed()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_entity uuid := (select private.current_entity_id());
+begin
+  if (select auth.uid()) is null then perform private.fail('not_signed_in'); end if;
+  update public.users set force_password_reset = false, status = case when status = 'invited' then 'active' else status end
+    where id = (select auth.uid());
+  delete from private.no_password_yet where user_id = (select auth.uid());
+  delete from private.trusted_devices where user_id = (select auth.uid());
+  perform private.audit(v_entity, 'auth.password_changed', 'user', (select auth.uid())::text);
+end;
+$$;
+
+-- Someone who signed in with a password has one, however it was given to them.
+create or replace function public.auth_record_sign_in(p_secret text, p_user_id uuid, p_method text, p_ip text, p_user_agent text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.check_server_secret(p_secret);
+  if p_user_id is null or p_method not in ('password', 'code') then return; end if;
+  if not exists (select 1 from public.users u where u.id = p_user_id) then return; end if;
+  if p_method = 'password' then delete from private.no_password_yet where user_id = p_user_id; end if;
+  insert into private.sign_ins (user_id, method, ip, user_agent) values (p_user_id, p_method, left(p_ip, 64), left(p_user_agent, 300));
+  delete from private.sign_ins s where s.user_id = p_user_id
+    and s.id < (select x.id from private.sign_ins x where x.user_id = p_user_id order by x.id desc offset 49 limit 1);
+end;
+$$;
+
+-- The only Super Admin of an organisation lost the password and the second step: once the person
+-- is verified, this puts the account back to its first day (runbook). Run by hand, never by the app.
+create or replace function private.restart_super_admin(p_user uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_entity uuid;
+begin
+  if not private.is_super_admin_user(p_user) then perform private.fail('not_found'); end if;
+  select entity_id into v_entity from public.users where id = p_user;
+  perform private.apply_password_hash(p_user, extensions.crypt(gen_random_uuid()::text || gen_random_uuid()::text, extensions.gen_salt('bf', 10)));
+  delete from private.user_totp where user_id = p_user;
+  delete from private.backup_codes where user_id = p_user;
+  delete from private.trusted_devices where user_id = p_user;
+  update public.users set force_password_reset = true where id = p_user;
+  insert into private.no_password_yet (user_id) values (p_user) on conflict do nothing;
+  perform private.audit(v_entity, 'users.super_admin_restarted', 'user', p_user::text, '{}'::jsonb, null, 'system', null);
+end;
+$$;
+revoke all on function private.restart_super_admin(uuid) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------- 3. who it applies to
+-- An address nobody can receive mail at (RFC 2606) gets no emailed code: the app instead.
 create or replace function private.two_factor_state(p_user uuid)
 returns jsonb
 language plpgsql
@@ -51,7 +145,8 @@ begin
   v_days := case when v_admin then 30 else r.two_factor_remember_days end;
   return jsonb_build_object(
     'mode', v_mode,
-    'applies', v_mode = 'mandatory' or (v_mode = 'optional' and r.two_factor_on),
+    'applies', case when v_admin then not exists (select 1 from private.no_password_yet n where n.user_id = p_user)
+                    else v_mode = 'mandatory' or (v_mode = 'optional' and r.two_factor_on) end,
     'user_on', r.two_factor_on,
     'locked', r.two_factor_locked,
     'methods', to_jsonb(v_methods),
@@ -70,21 +165,35 @@ $$;
 create or replace function private.two_factor_applies(p_user uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce((
-    select ro.tier = 1 or ro.two_factor = 'mandatory' or (ro.two_factor = 'optional' and u.two_factor_on)
+    select case when ro.tier = 1 then not exists (select 1 from private.no_password_yet n where n.user_id = p_user)
+                else ro.two_factor = 'mandatory' or (ro.two_factor = 'optional' and u.two_factor_on) end
     from public.users u join public.roles ro on ro.id = u.role_id
     where u.id = p_user), false)
 $$;
 
--- ---------------------------------------------------------------- 3. sessions and computers from before
+-- ---------------------------------------------------------------- 4. sessions and computers from before
 -- True when the app vouched for this sign-in under the rule that holds now. Someone who is
 -- handed the Super Admin role signs in again: the session they accepted it with is older.
 create or replace function private.sign_in_counts(p_user uuid, p_complete boolean, p_started timestamptz)
 returns boolean language sql stable security definer set search_path = '' as $$
-  select coalesce(p_complete, false) and (not private.is_super_admin_user(p_user) or (
+  select coalesce(p_complete, false) and ((
     p_started >= private.two_step_since()
-    and not exists (select 1 from private.super_admin_handovers h where h.to_user = p_user and h.accepted_at > p_started)))
+    and not exists (select 1 from private.super_admin_handovers h where h.to_user = p_user and h.accepted_at > p_started))
+    or not private.is_super_admin_user(p_user))
 $$;
 revoke all on function private.sign_in_counts(uuid, boolean, timestamptz) from public, anon, authenticated;
+
+-- An AI app acts for a Super Admin only when it was connected after a second step under the rule
+-- that holds now, and only with the token given at that moment.
+create or replace function private.ai_connection_counts(p_user uuid, p_client uuid, p_session uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select not private.is_super_admin_user(p_user) or exists (
+    select 1 from private.ai_connections c join auth.sessions a on a.id = p_session and a.user_id = c.user_id
+    where c.user_id = p_user and c.client_id = p_client and c.ended_at is null
+      and private.sign_in_counts(p_user, true, c.connected_at)
+      and a.created_at between c.connected_at - interval '1 minute' and c.connected_at + interval '10 minutes')
+$$;
+revoke all on function private.ai_connection_counts(uuid, uuid, uuid) from public, anon, authenticated;
 
 create or replace function private.session_allowed()
 returns boolean language plpgsql stable security definer set search_path = '' as $$
@@ -95,7 +204,9 @@ declare
   v_started timestamptz;
   v_revoked boolean;
 begin
-  if v_client is not null then return private.ai_token_ok(v_client); end if;
+  if v_client is not null then
+    return private.ai_token_ok(v_client) and private.ai_connection_counts((select auth.uid()), v_client::uuid, v_sid);
+  end if;
   if v_sid is null then return true; end if;
   select s.sign_in_complete, s.created_at, s.revoked_at is not null into v_complete, v_started, v_revoked
     from private.app_sessions s where s.id = v_sid;
@@ -172,7 +283,7 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------- 4. the Super Admin role's section is fixed
+-- ---------------------------------------------------------------- 5. the Super Admin role's section is fixed
 create or replace function public.set_role_two_factor(p_client_event_id uuid, p_role_id uuid, p jsonb)
 returns jsonb
 language plpgsql

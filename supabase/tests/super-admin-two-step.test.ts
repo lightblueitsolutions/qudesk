@@ -9,6 +9,7 @@ let desk: string;
 beforeAll(async () => {
   org = await makeOrg("satwostep");
   desk = await makeUser(org, "front_desk");
+  await sql(`delete from private.no_password_yet where user_id = $1`, [org.adminId]); // the admin has chosen a password
 });
 afterAll(closeDb);
 
@@ -50,6 +51,65 @@ describe("who it applies to", () => {
     // Other roles still take their own setting.
     await asCommit(org.adminId, async (c) => c.query(`select public.set_role_two_factor($1, $2, $3)`, [cid(), await roleId(org.entityId, "front_desk"), { ...weaker, mode: "optional" }]));
     expect(await state(desk)).toMatchObject({ mode: "optional" });
+  });
+});
+
+describe("getting in without a password", () => {
+  it("a new organisation's Super Admin gets in with the emailed code to choose a password; then the second step applies", async () => {
+    const fresh = await makeOrg("safirst");
+    expect(await state(fresh.adminId)).toMatchObject({ mode: "mandatory", applies: false });
+    const s = await rawSession(fresh.adminId);
+    await complete(s, fresh.adminId);
+    await asCommit(fresh.adminId, (c) => c.query(`select public.password_changed()`));
+    expect(await state(fresh.adminId)).toMatchObject({ applies: true });
+    expect(await entityOf(fresh.adminId, s)).toBe(fresh.entityId); // the same sign-in goes on
+    expect(await entityOf(fresh.adminId, await rawSession(fresh.adminId))).toBeNull();
+  });
+
+  it("a password given by an administrator or used to sign in counts as one", async () => {
+    const [byHash, byUse] = [await makeOrg("sahash"), await makeOrg("sause")];
+    await sql(`select private.apply_password_hash($1, extensions.crypt('Sunrise-42-lamp', extensions.gen_salt('bf', 10)))`, [byHash.adminId]);
+    expect(await state(byHash.adminId)).toMatchObject({ applies: true });
+    await anon(`select public.auth_record_sign_in($1, $2, 'code', null, null) r`, [SERVER_SECRET, byUse.adminId]);
+    expect(await state(byUse.adminId)).toMatchObject({ applies: false });
+    await anon(`select public.auth_record_sign_in($1, $2, 'password', null, null) r`, [SERVER_SECRET, byUse.adminId]);
+    expect(await state(byUse.adminId)).toMatchObject({ applies: true });
+  });
+
+  it("a Super Admin who lost everything starts over, and the old password opens nothing", async () => {
+    const lost = await makeOrg("salost");
+    await sql(`insert into auth.users (id, email, encrypted_password) values ($1, $2, 'old')`, [lost.adminId, `lost-${randomUUID().slice(0, 6)}@example.test`]);
+    await sql(`delete from private.no_password_yet where user_id = $1`, [lost.adminId]);
+    await sql(`insert into private.backup_codes (user_id, code_hash) values ($1, repeat('a', 64))`, [lost.adminId]);
+    await sql(`select private.restart_super_admin($1)`, [lost.adminId]);
+    expect(await state(lost.adminId)).toMatchObject({ applies: false, has_app: false, backup_codes_left: 0 });
+    const [u] = await sql(`select a.encrypted_password <> 'old' changed, u.force_password_reset forced from auth.users a join public.users u using (id) where id = $1`, [lost.adminId]);
+    expect(u).toEqual({ changed: true, forced: true });
+    expect(await errorOf(sql(`select private.restart_super_admin($1)`, [desk]))).toBe("not_found");
+    for (const role of ["anon", "authenticated", "service_role"]) {
+      expect((await sql(`select has_function_privilege($1, 'private.restart_super_admin(uuid)', 'execute') ok`, [role]))[0].ok).toBe(false);
+    }
+  });
+});
+
+describe("AI apps", () => {
+  it("act for a Super Admin only with the token of a connection made after a second step", async () => {
+    const app = randomUUID();
+    const token = async (at: string) => {
+      const id = randomUUID();
+      await sql(`insert into auth.sessions (id, user_id, oauth_client_id, created_at) values ($1, $2, $3, now() + $4::interval)`, [id, org.adminId, app, at]);
+      return id;
+    };
+    const acts = (session: string) => asClaims({ sub: org.adminId, session_id: session, client_id: app }, async (c) => (await c.query(`select private.current_entity_id() e`)).rows[0].e as string | null);
+    await sql(`insert into auth.oauth_clients (id, client_name) values ($1, 'AI app')`, [app]);
+    await asCommit(org.adminId, (c) => c.query(`select public.set_ai_assistant_access($1, true)`, [cid()]));
+    expect(await anon(`select public.ai_connection_open($1, $2, $3, true) r`, [SERVER_SECRET, org.adminId, app])).toMatchObject({ ok: true });
+    const [given, later] = [await token("5 seconds"), await token("1 hour")];
+    expect(await acts(given)).toBe(org.entityId);
+    expect(await acts(later)).toBeNull();
+    await sql(`update private.ai_connections set connected_at = private.two_step_since() - interval '1 minute' where client_id = $1`, [app]);
+    await sql(`update auth.sessions set created_at = private.two_step_since() where id = $1`, [given]);
+    expect(await acts(given)).toBeNull();
   });
 });
 
