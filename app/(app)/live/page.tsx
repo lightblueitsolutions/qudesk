@@ -33,6 +33,11 @@ const EVENT_TEXT: Record<string, string> = {
 };
 const HALL_BAND = (pct: number) => (pct >= 100 ? "bg-fill-black" : pct >= 90 ? "bg-fill-red" : pct >= 70 ? "bg-fill-amber" : pct >= 40 ? "bg-fill-blue" : "bg-fill-green");
 
+const OFFLINE_REASON: Record<string, string> = {
+  possible_duplicate: "May repeat a check-in made meanwhile", past_hard_cap: "Passed a hard cap", shift_cancelled: "The {shift} was cancelled",
+  shift_over: "The {shift} was over when it was sent", booking_closed: "The {booking} was closed meanwhile", day_over: "Sent after the day had ended",
+};
+
 /** Live view (ux-spec 10.11, template C): read-only, refreshed live and every 15 seconds. */
 export default async function LivePage() {
   const ctx = await getShellContext();
@@ -129,7 +134,7 @@ export default async function LivePage() {
                   <span className="figures font-semibold">{r.token}</span>
                   <span className="text-ink-2">{r.provider ?? "—"}</span>
                   <span className="flex-1 text-caption text-ink-3">
-                    {r.reasons.length ? r.reasons.map((x) => (x === "possible_duplicate" ? "May repeat a check-in made meanwhile" : "Passed a hard cap")).join(" · ") : "Nothing to check"}
+                    {r.reasons.length ? r.reasons.map((x) => t(OFFLINE_REASON[x] ?? "")).filter(Boolean).join(" · ") : "Nothing to check"}
                   </span>
                   {r.reviewed ? <Badge tone="ok">Reviewed</Badge> : canReview ? <ReviewButton id={r.id} /> : null}
                 </li>

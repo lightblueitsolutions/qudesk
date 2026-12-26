@@ -8,11 +8,11 @@ The counts below are those of `release/m6`, with rows 241 to 243 and 261 to 263 
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 126 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 27 | In the product, and a milestone still completes or changes it. |
+| BUILT | 129 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 25 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 5 | Built inside, but people cannot use it yet. |
-| NOT BUILT | 33 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
+| NOT BUILT | 32 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
 | SAFETY | 50 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
 | **Total** | **246** | |
@@ -258,9 +258,9 @@ The counts below are those of `release/m6`, with rows 241 to 243 and 261 to 263 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 130 | Front desk check-in during a short outage | Spec 06, D-0094 | HALF BUILT | db: `offline`, browser: `offline-desk` | M6 | M6 completes how saved check-ins are sent. See #131 for a longer outage. |
-| 131 | Offline at opening or until closing | Spec 06 | HALF BUILT | db: `offline` | M6 | M6 adds a longer outage and a day change. |
-| 132 | Offline check-in of people who already booked | Spec 06 | NOT BUILT | Not proven | M6 | M6 builds it. |
+| 130 | Front desk check-in during a short outage | Spec 06, D-0094, D-0346 | BUILT | db: `offline`, browser: `offline-desk`, unit: `offline/queue` | M6 | See #131 for a longer outage. |
+| 131 | Offline at opening or until closing | Spec 06, D-0344, D-0345, D-0347 | BUILT | db: `offline-long`, browser: `offline-desk` | M6 | Today and the next two days with shifts. |
+| 132 | Offline check-in of people who already booked | Spec 06, D-0346 | BUILT | db: `offline-long`, browser: `offline-desk` | M6 |  |
 | 133 | Offline token print | D-0095 | BUILT | unit: `offline/queue`, browser: `offline-desk` | M15 |  |
 
 ### Privacy and retention

@@ -77,9 +77,12 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
         {tabs}
         {view.ok ? (
           <>
-          {can("visits.walk_in") ? (
-            <OfflineDesk labels={ctx.labels} locationId={loc.id} counterId={counter.id} countryCode={phoneCodeOf(ctx)}
-              timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat} canNoMobile={can("bookings.no_mobile")} />
+          {can("visits.walk_in") || can("visits.create") ? (
+            <OfflineDesk frame={{
+              entity_id: ctx.organisation.id, location_id: loc.id, counter_id: counter.id, organisation: ctx.organisation.name, location: loc.name,
+              labels: ctx.labels, country_code: phoneCodeOf(ctx), time_zone: loc.timeZone, time_format: ctx.clock.timeFormat,
+              can_walk_in: can("visits.walk_in"), can_no_mobile: can("bookings.no_mobile"),
+            }} />
           ) : null}
           <FrontDesk
             labels={ctx.labels} view={view.data} locationId={loc.id} counterId={counter.id} countryCode={phoneCodeOf(ctx)}

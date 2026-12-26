@@ -160,25 +160,40 @@ Screens never write tables. Each staff action is one database function call that
 | Day-end sweep | Every minute, on each open visit that is due: from 23:59 branch time of its business day, or 2 hours after its shift when that ends later (`private.day_end_due`, D-0309). Visits only where the nightly checkout switch is on (D-0141), bookings everywhere | Closes open visits, marks no-shows, closes Missed, re-spaces queue keys |
 | Outbox sender | Every minute (host cron calling a protected route with a secret) | Sends due messages |
 | Shift generation | Nightly | Keeps shifts generated from patterns 12 weeks ahead |
-| Token reservations | At each branch's day start | Clears yesterday's reservations |
 | Retention | Nightly | Removes identity per the privacy rules, for every visitor and every organisation (D-0340) |
-| Short-lived data | Hourly (`qudesk-link-codes`) | Deletes one-time codes after a day and the copies of answers after 48 hours (D-0342) |
+| Short-lived data | Hourly (`qudesk-link-codes`) | Deletes one-time codes after a day the copies of answers after 48 hours (D-0342), and reserved numbers after 35 days (D-0344) |
 | Audit chain check | Nightly | Verifies the hash chain and alerts the platform on a break |
 | Daily aggregates | Nightly | Identity-free daily totals per provider, counter, bracket and hour |
 | Notification expiry | Nightly | Deletes notifications older than 90 days; outbox rows older than 90 days |
 
 ## 5. Offline check-in at the front desk
 
-The front desk keeps working through a short internet outage; every other screen needs the connection.
+The front desk keeps working without internet, from opening to closing and into the next days; every other screen needs the connection (D-0344 to D-0347).
 
-- The front desk screen is an installable web app with a service worker that caches its shell.
-- Each front desk device holds 5 reserved token numbers for today, topped up whenever it is online.
-- **While offline**, a simple form takes name, mobile, provider and headcount, issues a reserved number and prints the token from a local template. The check-ins are kept in the device's IndexedDB.
-- **When back online**, they are sent one at a time with their `client_event_id` and the real arrival time (`client_occurred_at`), so waits are measured correctly and nothing is recorded twice.
-- These replays are checked in anyway but listed for a manager to review, labelled "Checked in offline":
-  - a replay that may duplicate a check-in made meanwhile (same mobile at the branch within 2 hours);
-  - a replay that passed a hard cap.
-- Replays from an earlier business day are refused and shown on the desk, so staff can check the person in again.
+**What the device keeps.** Whenever the front desk page is online it fetches, for today and the next two days that have shifts (within a week):
+
+- its reserved token numbers for each day: as many as the busiest day of the last 4 weeks, at least 20 and at most 200, from 999 downward; filled up again when fewer than 20 are left. The numbers given at the desk step over them;
+- the shifts, with provider, letter, counter and hours, and the moment each business day begins and ends;
+- the bookings of those days, for people with `visits.create`. The mobile is masked as on every screen.
+
+**Opening without internet.** A service worker keeps one page, `/offline-desk`, and its built files. The page is the same for everybody and holds nobody's data; the browser fills it from what the desk kept. Any page of the desk that cannot be reached leads to it. When the site answers again it opens the full desk by itself.
+
+**A check-in while offline.**
+
+- The form checks the date before it gives a number: the moment must lie in a day that is kept, and the clock may not stand before the last save. Otherwise it says what the computer's clock says and gives no number.
+- It takes name, mobile, provider, headcount and the consent tick, or finds a booking by name, last digits or reference. It gives the next free number of that day and prints the token from a local template.
+- Each check-in is a record of its own in IndexedDB, and its number is taken in the same step.
+
+**When the connection is back** each one is sent with its `client_event_id`, its day and its real arrival time, so waits are measured correctly and nothing is recorded twice.
+
+- One that cannot be sent now is passed over and tried again; the others go on. One made while others are being sent goes in the same round.
+- One that is refused stays on the desk with its name and the reason until somebody presses Try again or Clear.
+- A check-in from an earlier day goes into that day with its own token, as a visit that the day end closed. The desk says how many went into an earlier day.
+- A shift that was cancelled or is over, or a booking that was closed meanwhile, does not stop the check-in. The desk shows it until somebody presses Done.
+- No automatic token message goes out for a check-in older than 15 minutes.
+- A manager sees these in the live view, labelled "Checked in offline": a possible repeat (same mobile at the branch within 2 hours), a passed hard cap, and the cases above.
+
+**Names on the device** are locked with a key that this browser can use but not read out. Signing out, or being signed out, deletes the kept bookings and makes every other name unreadable; with nothing waiting the key goes too. While check-ins wait, Sign out asks first. What waits is sent when somebody of the organisation signs in on that device again. This protects against somebody who looks through the browser's files or pages, not against a technician with the running computer.
 
 ## 6. Messaging adapter
 

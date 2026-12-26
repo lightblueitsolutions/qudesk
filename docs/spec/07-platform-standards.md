@@ -68,7 +68,7 @@ Every signed-in page has:
 
 - the logo, linking home, and the module menu on the left (never collapsed to a hamburger on desktop);
 - in the top bar: a location picker for multi-location users (showing Location ID and name, labelled with the tenant's word), the clock, a Refresh button, the notification bell, and the user's first name with their employee ID;
-- a Sign out link that is always visible at the bottom of the left menu, not hidden in a menu. It is a POST server action with no confirmation.
+- a Sign out link that is always visible at the bottom of the left menu, not hidden in a menu. It is a POST server action with no confirmation, except on a computer where check-ins made without internet still wait to be sent (06 §5, D-0347).
 
 The active module is marked on the server from the route segment (no flash on load). A new-version pill (D-0100) polls `/api/version` (returns the deployed commit SHA) every minute and when the tab regains focus, and offers "Update", which reloads the page; this check never counts as user activity. TVs reload themselves once the board is quiet. The Refresh button calls `router.refresh()` to re-read data without a full reload.
 

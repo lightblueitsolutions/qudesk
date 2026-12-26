@@ -1,6 +1,6 @@
 import { Bot, LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
-import { signOutAction } from "@/lib/auth/actions";
+import { SignOutForm } from "@/components/offline/sign-out-form";
 import type { ShellUser } from "@/lib/context/types";
 import { formatText, type Labels } from "@/lib/labels/format";
 import { initials } from "@/lib/shifts/board";
@@ -45,12 +45,12 @@ export function ProfileMenu({ user, labels }: { user: ShellUser; labels: Labels 
             AI Assistant
           </Link>
         ) : null}
-        <form action={signOutAction}>
+        <SignOutForm>
           <button type="submit" data-testid="header-sign-out" className="flex h-10 w-full items-center gap-2 rounded-control px-3 text-left text-table text-bad hover:bg-bad-bg">
             <LogOut size={16} strokeWidth={1.75} aria-hidden />
             Sign out
           </button>
-        </form>
+        </SignOutForm>
       </div>
     </details>
   );
