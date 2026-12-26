@@ -766,6 +766,7 @@ async function accounts(c: Client, entityId: string, adminId: string | null, opt
          on conflict do nothing`,
         [u.id, u.email, String(u.id)]);
       await c.query(`delete from private.auth_provisioning where user_id = $1`, [u.id]);
+      await c.query(`delete from private.no_password_yet where user_id = $1`, [u.id]);
       await c.query(`update public.users set force_password_reset = false where id = $1`, [u.id]);
       await c.query("commit");
     } catch (e) {

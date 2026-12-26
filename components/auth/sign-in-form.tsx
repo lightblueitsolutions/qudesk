@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { ArrowLeft, ChevronRight, Eye, EyeOff, KeyRound, Lock, Mail, Smartphone, User } from "lucide-react";
-import { emailInstead, requestCode, signInWithPassword, verifyApp, verifyCode, type SignInState } from "@/lib/auth/actions";
+import { emailInstead, requestCode, resendSecondCode, signInWithPassword, verifyApp, verifyCode, type SignInState } from "@/lib/auth/actions";
 import { CodeInput } from "./code-input";
 
 const RESEND_AFTER = 30;
@@ -62,49 +62,68 @@ export function SignInForm() {
   const [hint, setHint] = useState(METHODS_HINT);
   const [wait, setWait] = useState(0);
   const [sends, setSends] = useState(0);
+  const [sentAt, setSentAt] = useState(0);
+  const [codeError, setCodeError] = useState<string>();
+  const [reqError, setReqError] = useState<string>();
 
-  // Second step (v6.1 §5.7): authenticator app, a backup code, or set up the app.
+  // Second step (v6.1 §5.7): an emailed code, the authenticator app, a backup code, or set up the
+  // app. One state holds what the screen shows, so nothing is left over from an earlier attempt.
   const [second, setSecond] = useState<SignInState>({ step: "app" });
   const [backup, setBackup] = useState(false);
-  const [pwState, pwAction, pwPending] = useActionState(async (prev: SignInState, fd: FormData) => {
+  const [notice, setNotice] = useState<string>();
+  const toPassword = (why?: string) => { setBackup(false); setNotice(why); setView("password"); };
+  const showError = (error?: string) => setSecond((s) => ({ ...s, error }));
+
+  const [, pwAction, pwPending] = useActionState(async (prev: SignInState, fd: FormData) => {
+    setNotice(undefined);
     const r = await signInWithPassword(prev, fd);
-    if (r.step === "code") { setFrom("password"); setView("code"); setSends(1); }
-    if (r.step === "app" || r.step === "enrol") { setSecond(r); setView(r.step); }
+    if (r.step === "code" || r.step === "app" || r.step === "enrol") { setSecond(r); setBackup(false); setView(r.step); }
+    if (r.step === "code") { setFrom("password"); setSends(1); setSentAt(Date.now()); }
+    if (r.step === "password") setNotice(r.error);
     return r;
   }, { step: "password" } as SignInState);
   const [reqState, reqAction, reqPending] = useActionState(async (prev: SignInState, fd: FormData) => {
     const r = await requestCode(prev, fd);
-    if (r.step === "code") { setView("code"); setSends((n) => n + 1); }
+    setReqError(r.step === "request_code" ? r.error : undefined);
+    if (r.step === "code") { setFrom("request"); setView("code"); setSends((n) => n + 1); setSentAt(Date.now()); setCodeError(undefined); }
     return r;
   }, { step: "request_code" } as SignInState);
-  const [codeState, codeAction, codePending] = useActionState(async (prev: SignInState, fd: FormData) => {
+  const [, codeAction, codePending] = useActionState(async (prev: SignInState, fd: FormData) => {
     const r = await verifyCode(prev, fd);
-    if (r.step === "request_code") { setFrom("request"); setView("request"); }
-    if (r.step === "app") { setSecond(r); setView("app"); }
+    if (r.step === "app") { setSecond(r); setBackup(false); setView("app"); }
+    else if (from === "password") { if (r.step === "code") showError(r.error); else toPassword(r.error); }
+    else if (r.step === "code") setCodeError(r.error);
+    else { setReqError(r.error); setView("request"); }
     return r;
   }, { step: "code" } as SignInState);
-  const [appState, appAction, appPending] = useActionState(async (prev: SignInState, fd: FormData) => {
+  const [, appAction, appPending] = useActionState(async (prev: SignInState, fd: FormData) => {
     const r = await verifyApp(prev, fd);
-    if (r.step === "password") setView("password");
+    if (r.step === "password") toPassword(r.error); else showError(r.error);
     return r;
   }, { step: "app" } as SignInState);
-  const [mailState, mailAction, mailPending] = useActionState(async () => {
+  const [, mailAction, mailPending] = useActionState(async () => {
     const r = await emailInstead();
-    if (r.step === "code") { setFrom("password"); setView("code"); setSends(1); }
-    if (r.step === "password") setView("password");
+    if (r.step === "code") { setSecond(r); setFrom("password"); setView("code"); setSends(1); setSentAt(Date.now()); }
+    else if (r.step === "password") toPassword(r.error);
+    else showError(r.error);
     return r;
   }, { step: "app" } as SignInState);
+  const [, againAction, againPending] = useActionState(async () => {
+    const r = await resendSecondCode();
+    if (r.step === "password") toPassword(r.error);
+    else { setSecond((s) => ({ ...r, canBackup: s.canBackup })); setSends((n) => n + 1); setSentAt(Date.now()); }
+    return r;
+  }, { step: "code" } as SignInState);
 
   useEffect(() => {
     if (view !== "code") return;
-    const started = Date.now();
-    const tick = () => setWait(Math.max(0, RESEND_AFTER - Math.floor((Date.now() - started) / 1000)));
+    const tick = () => setWait(Math.max(0, RESEND_AFTER - Math.floor((Date.now() - sentAt) / 1000)));
     const id = setInterval(tick, 1000);
     const first = setTimeout(tick, 0);
     return () => { clearInterval(id); clearTimeout(first); };
-  }, [view, reqState, pwState]);
+  }, [view, sentAt]);
 
-  const openMethods = (text: string) => { setHint(text); setView("methods"); };
+  const openMethods = (text: string) => { setHint(text); setNotice(undefined); setReqError(undefined); setCodeError(undefined); setView("methods"); };
 
   const identifierField = (error?: string) => (
     <SignInField id="identifier" label="Enter your username, email or mobile number" icon={<User aria-hidden />} error={error}>
@@ -126,7 +145,9 @@ export function SignInForm() {
   );
 
   if (view === "code") {
-    const sent = from === "password" ? (mailState.step === "code" ? mailState : pwState) : reqState;
+    const afterPassword = from === "password";
+    const sent = afterPassword ? second : reqState;
+    const wrong = afterPassword ? second.error : codeError;
     return (
       <form action={codeAction}>
         <div>
@@ -136,29 +157,34 @@ export function SignInForm() {
         <div>
           <span className="qd-signin__label">6-digit OTP</span>
           <CodeInput name="code" autoFocus />
-          {codeState.step === "code" && codeState.error ? <p className="qd-signin__error" role="alert">{codeState.error}</p> : null}
-          {reqState.step === "request_code" && reqState.error ? <p className="qd-signin__error" role="alert">{reqState.error}</p> : null}
+          {wrong ? <p className="qd-signin__error" role="alert">{wrong}</p> : null}
+          {!afterPassword && reqError ? <p className="qd-signin__error" role="alert">{reqError}</p> : null}
         </div>
         <button type="submit" className="qd-signin__submit" disabled={codePending}>Sign in</button>
         {sends < MAX_SENDS ? (
           <button
             type="submit"
-            formAction={reqAction}
+            formAction={afterPassword ? againAction : reqAction}
             formNoValidate
             name="identifier"
             value={identifier}
             className="qd-signin__link"
-            disabled={wait > 0 || reqPending || !identifier}
+            disabled={wait > 0 || reqPending || againPending || !identifier}
           >
             {wait > 0 ? `Resend OTP in ${wait} s` : "Resend OTP"}
           </button>
         ) : (
           <p className="qd-signin__note text-center">
             That was the last resend.{" "}
-            <button type="button" className="text-brand underline" onClick={() => { setSends(0); openMethods(METHODS_HINT); }}>Start again</button>
+            <button type="button" className="text-brand underline" onClick={() => { if (afterPassword) toPassword(); else { setSends(0); openMethods(METHODS_HINT); } }}>Start again</button>
           </p>
         )}
-        <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => setView(from)}>
+        {afterPassword && second.canBackup ? (
+          <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => { showError(undefined); setBackup(true); setView("app"); }}>
+            <KeyRound size={16} aria-hidden /> Use a backup code
+          </button>
+        ) : null}
+        <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => { if (afterPassword) toPassword(); else setView("request"); }}>
           <ArrowLeft size={16} aria-hidden /> Back
         </button>
       </form>
@@ -167,9 +193,7 @@ export function SignInForm() {
 
   if (view === "app" || view === "enrol") {
     const enrol = view === "enrol";
-    const qr = appState.qr ?? second.qr;
-    const key = appState.key ?? second.key;
-    const error = appState.error ?? mailState.error;
+    const { qr, key, error } = second;
     return (
       <form action={appAction}>
         <input type="hidden" name="kind" value={backup ? "backup" : "app"} />
@@ -209,11 +233,11 @@ export function SignInForm() {
           </button>
         ) : null}
         {!enrol && second.canBackup ? (
-          <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => setBackup((b) => !b)}>
-            {backup ? <><Smartphone size={16} aria-hidden /> Use the authenticator app</> : <><KeyRound size={16} aria-hidden /> Use a backup code</>}
+          <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => { showError(undefined); if (backup && second.step === "code") setView("code"); setBackup((b) => !b); }}>
+            {backup ? second.step === "code" ? <><Mail size={16} aria-hidden /> Use the emailed code</> : <><Smartphone size={16} aria-hidden /> Use the authenticator app</> : <><KeyRound size={16} aria-hidden /> Use a backup code</>}
           </button>
         ) : null}
-        <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => { setBackup(false); setView("password"); }}>
+        <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => toPassword()}>
           <ArrowLeft size={16} aria-hidden /> Start again
         </button>
       </form>
@@ -250,14 +274,13 @@ export function SignInForm() {
 
   if (view === "request") {
     const c = OTP_CHANNELS.find((x) => x.key === channel) ?? OTP_CHANNELS[0];
-    const error = reqState.step === "request_code" ? reqState.error : codeState.step === "request_code" ? codeState.error : undefined;
     return (
       <form action={reqAction}>
         <div>
           <h2 className="font-display text-h2 font-bold text-ink">{c.title}</h2>
           <p className="qd-signin__note mt-1">{c.detail}</p>
         </div>
-        {identifierField(error)}
+        {identifierField(reqError)}
         <button type="submit" className="qd-signin__submit" disabled={reqPending}>Send OTP</button>
         <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => openMethods(METHODS_HINT)}>
           <ArrowLeft size={16} aria-hidden /> Other ways to sign in
@@ -269,7 +292,7 @@ export function SignInForm() {
   return (
     <form action={pwAction}>
       {identifierField()}
-      <SignInField id="password" label="Password" icon={<Lock aria-hidden />} error={pwState.error}>
+      <SignInField id="password" label="Password" icon={<Lock aria-hidden />} error={notice}>
         <Input
           id="password"
           name="password"

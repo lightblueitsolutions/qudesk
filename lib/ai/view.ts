@@ -41,6 +41,7 @@ const ENDED: Record<string, string> = {
   admin: "Disconnected by an administrator", admin_all: "Disconnected by an administrator (Disconnect all)",
   tenant_off: "Disconnected: AI assistant access switched off", role_off: "Disconnected: role no longer allows AI assistant access",
   user_off: "Disconnected: account switched off", two_factor_reset: "Disconnected: two-factor sign-in was reset",
+  password_changed: "Disconnected: new password",
 };
 
 /** The action of one AI Activity row in plain words (§22.6 item 5). */

@@ -200,3 +200,4 @@ Built on `release/m1`; it goes live after the owner's yes.
 - The documents describe the environments as they are (D-0254).
 - The consent line promises only what works (D-0255).
 - The public booking link takes no bookings until its robot check has its keys, and says so (D-0256).
+- Two-step sign-in is always on for Super Admins (D-0257).

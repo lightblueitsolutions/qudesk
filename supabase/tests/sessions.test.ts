@@ -30,10 +30,11 @@ async function onDevice<T>(sub: string, session: string, fn: (c: Client) => Prom
   }
 }
 
-/** A Supabase session for the user, recorded by the proxy's first check. */
+/** A Supabase session for the user, recorded by the proxy's first check. A Super Admin's passes the second step first (D-0257). */
 async function signIn(user: string, ua = "Mozilla/5.0 (Windows NT 10.0) Chrome/130.0 Safari/537.36"): Promise<string> {
   const id = randomUUID();
   await (await db()).query(`insert into auth.sessions (id, user_id) values ($1, $2)`, [id, user]);
+  if (user === org.adminId) await as(null, (c) => c.query(`select public.auth_session_complete($1, $2, $3)`, [SERVER_SECRET, id, user]), { commit: true });
   expect(await check(id, user, ua)).toBe("ok");
   return id;
 }

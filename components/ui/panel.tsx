@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 
 /** Design-system panel: 52 px header with title, optional meta and actions, then the body. */
-export function Panel({ title, meta, actions, children, className = "", bodyClassName = "p-4" }: {
+export function Panel({ id, title, meta, actions, children, className = "", bodyClassName = "p-4" }: {
+  id?: string;
   title?: ReactNode; meta?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string;
 }) {
   return (
-    <section className={`flex min-w-0 flex-col rounded-panel border border-line bg-surface ${className}`}>
+    <section id={id} className={`flex min-w-0 flex-col rounded-panel border border-line bg-surface ${className}`}>
       {title ? (
         <div className="flex min-h-13 items-center gap-3 border-b border-line px-4 py-2">
           <div className="flex min-w-0 flex-1 flex-col">
