@@ -52,3 +52,26 @@ test("create a role in two steps with one report", async ({ page }) => {
     await db.end();
   }
 });
+
+/** On a slow device people type before the page's script runs. What they typed counts all the same. */
+test("a role name typed while the page still loads is kept, and Cancel asks first", async ({ page }) => {
+  const email = "demo-owner@example.invalid";
+  const device = await trustThisBrowser(email);
+  await page.context().addCookies([{ name: "qd_device", value: device, url: E2E.appUrl }]);
+  await signIn(page, "demo", email);
+
+  let letScriptsRun = () => {};
+  const typed = new Promise<void>((resolve) => { letScriptsRun = resolve; });
+  await page.route("**/_next/static/**/*.js", async (route) => { await typed; await route.continue(); });
+  await page.goto("/settings/roles?role=new", { waitUntil: "commit" });
+  await page.getByLabel("Role name").fill("Typed early");
+  letScriptsRun();
+  // The button does nothing until the page is ready; then the first press must ask, not leave.
+  const question = page.getByRole("dialog", { name: "Discard changes?" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Cancel" }).click({ timeout: 1_000 });
+    await expect(question).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page.getByLabel("Role name")).toHaveValue("Typed early");
+});
