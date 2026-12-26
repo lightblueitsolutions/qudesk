@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { setUnsaved } from "@/lib/ui/unsaved";
 import {
   ArrowLeft, BookUser, Building2, Calendar, CalendarClock, ChartColumn, Check, ChevronDown, ChevronRight, DoorOpen, FileChartColumn, Globe,
@@ -99,7 +99,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
   const allowEmpty = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   // What was typed before the page was ready to listen stands in the box, but was heard by nobody: Cancel would drop it without asking.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const typed = (k: string) => (formRef.current?.elements.namedItem(k) as HTMLInputElement | null)?.value;
     setName((n) => typed("name") ?? n);
     setDescription((d) => typed("description") ?? d);
