@@ -157,7 +157,7 @@ Screens never write tables. Each staff action is one database function call that
 | --- | --- | --- |
 | Display health | Every minute | Marks displays offline after 5 minutes without a heartbeat; writes `display.offline`; notifies the branch manager |
 | Idle checkout | Every 5 minutes | Closes visits per the checkout rules with the last activity time |
-| Day-end sweep | Every minute, acting on each branch with the nightly checkout switch on (D-0141) when its local time passes 23:59, on visits checked in before that 23:59 | Closes open visits, marks no-shows, closes Missed, re-spaces queue keys |
+| Day-end sweep | Every minute, on each open visit that is due: from 23:59 branch time of its business day, or 2 hours after its shift when that ends later (`private.day_end_due`, D-0309). Visits only where the nightly checkout switch is on (D-0141), bookings everywhere | Closes open visits, marks no-shows, closes Missed, re-spaces queue keys |
 | Outbox sender | Every minute (host cron calling a protected route with a secret) | Sends due messages |
 | Shift generation | Nightly | Keeps shifts generated from patterns 12 weeks ahead |
 | Token reservations | At each branch's day start | Clears yesterday's reservations |

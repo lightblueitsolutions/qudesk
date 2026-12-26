@@ -23,33 +23,51 @@ export const FALLBACK_SLOTS: readonly Slot[] = [
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+const minuteOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+/** How long a time lasts. One that ends at or before its start runs over midnight (D-0309). */
+export const slotMinutes = (s: Slot) => ((minuteOf(s.end) - minuteOf(s.start) + 1440) % 1440) || 1440;
+/** Longer than this over midnight is a typing mistake, not a night; the database says the same. */
+const LONGEST_NIGHT = 16 * 60;
+/** Start and end in minutes after the start of the business day, so a night stays in one piece. */
+const placeInDay = (s: Slot, dayStartHour: number) => {
+  const from = (minuteOf(s.start) - dayStartHour * 60 + 1440) % 1440;
+  return { from, to: from + slotMinutes(s) };
+};
+
 export const slotKey = (s: Slot) => `${s.start}-${s.end}`;
 
 const clean = (times: Iterable<Slot>) => {
   const seen = new Map<string, Slot>();
   for (const t of times) {
     const s: Slot = { ...t, start: t.start.slice(0, 5), end: t.end.slice(0, 5) };
-    if (!HHMM.test(s.start) || !HHMM.test(s.end) || s.end <= s.start) continue;
+    if (!HHMM.test(s.start) || !HHMM.test(s.end) || s.end === s.start || (s.end < s.start && slotMinutes(s) > LONGEST_NIGHT)) continue;
     if (!seen.has(slotKey(s))) seen.set(slotKey(s), s);
   }
   return seen;
 };
-export const bySlotTime = (a: Slot, b: Slot) => (a.start === b.start ? a.end.localeCompare(b.end) : a.start.localeCompare(b.start));
+/** Earliest first in the business day: 1 am comes after 8 pm when the day starts at 4. */
+export const bySlotTime = (dayStartHour = 0) => (a: Slot, b: Slot) => {
+  const [x, y] = [placeInDay(a, dayStartHour), placeInDay(b, dayStartHour)];
+  return x.from - y.from || x.to - y.to;
+};
 
 /**
  * The board's rows, earliest first: the saved shift times plus any other time in `onScreen`
  * (so every shift shown has a row). With no saved times, the `history` times stand in, and
  * with none of those, FALLBACK_SLOTS.
  */
-export function boardSlots(saved: Iterable<Slot>, onScreen: Iterable<Slot> = [], history: Iterable<Slot> = [], fallback: readonly Slot[] = FALLBACK_SLOTS): Slot[] {
+export function boardSlots(saved: Iterable<Slot>, onScreen: Iterable<Slot> = [], history: Iterable<Slot> = [], fallback: readonly Slot[] = FALLBACK_SLOTS, dayStartHour = 0): Slot[] {
   const rows = clean(saved);
   if (!rows.size) for (const [k, s] of clean(history)) rows.set(k, s);
   for (const [k, s] of clean(onScreen)) if (!rows.has(k)) rows.set(k, s);
-  return [...(rows.size ? rows.values() : fallback)].sort(bySlotTime);
+  return [...(rows.size ? rows.values() : fallback)].sort(bySlotTime(dayStartHour));
 }
 
-/** True when two same-day time ranges overlap (end is exclusive). */
-export const overlaps = (a: Slot, b: Slot) => a.start < b.end && b.start < a.end;
+/** True when two times of one business day overlap (end is exclusive). */
+export const overlaps = (a: Slot, b: Slot, dayStartHour = 0) => {
+  const [x, y] = [placeInDay(a, dayStartHour), placeInDay(b, dayStartHour)];
+  return x.from < y.to && y.from < x.to;
+};
 
 export interface Placed { date: string; start: string; end: string; providerId: string; counterId: string }
 
@@ -59,9 +77,9 @@ export interface Placed { date: string; start: string; end: string; providerId: 
  * provider already works then (the database refuses both; the board says so first).
  */
 export function pickCounter(
-  a: { date: string; slot: Slot; providerId: string; usual: string | null; counters: readonly string[]; placed: readonly Placed[] },
+  a: { date: string; slot: Slot; providerId: string; usual: string | null; counters: readonly string[]; placed: readonly Placed[]; dayStartHour?: number },
 ): { counterId: string | null; problem: "overlaps_provider" | "overlaps_counter" | null } {
-  const sameTime = a.placed.filter((p) => p.date === a.date && overlaps(p, a.slot));
+  const sameTime = a.placed.filter((p) => p.date === a.date && overlaps(p, a.slot, a.dayStartHour));
   if (sameTime.some((p) => p.providerId === a.providerId)) return { counterId: null, problem: "overlaps_provider" };
   const busy = new Set(sameTime.map((p) => p.counterId));
   const order = a.usual && a.counters.includes(a.usual) ? [a.usual, ...a.counters.filter((c) => c !== a.usual)] : [...a.counters];

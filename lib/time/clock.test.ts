@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidTimeZone, readClock, zoneAbbreviation } from "./clock";
+import { businessDate, isValidTimeZone, readClock, zoneAbbreviation } from "./clock";
 
 // 2026-12-04T03:27:32Z is 08:57:32 in Asia/Kolkata (UTC+05:30) on Fri 04 Dec 2026.
 const instant = new Date("2026-12-04T03:27:32Z");
@@ -30,4 +30,28 @@ describe("location clock", () => {
     expect(isValidTimeZone("Mars/Base")).toBe(false);
     expect(zoneAbbreviation(instant, "Asia/Kolkata")).toBe("IST");
   });
+});
+
+describe("the business day (D-0310)", () => {
+  it("begins at the location's own day-start hour, in its own zone", () => {
+    // 11:30 pm and 1:30 am in India are one business day when the day starts at 4.
+    expect(businessDate(new Date("2026-12-26T18:00:00Z"), "Asia/Kolkata", 4)).toBe("2026-12-26");
+    expect(businessDate(new Date("2026-12-26T20:00:00Z"), "Asia/Kolkata", 4)).toBe("2026-12-26");
+    expect(businessDate(new Date("2026-12-26T22:29:00Z"), "Asia/Kolkata", 4)).toBe("2026-12-26");
+    expect(businessDate(new Date("2026-12-26T22:30:00Z"), "Asia/Kolkata", 4)).toBe("2026-12-27");
+    expect(businessDate(new Date("2026-12-26T20:00:00Z"), "Asia/Kolkata", 0)).toBe("2026-12-27");
+  });
+  it("crosses the end of a month and a year", () => {
+    expect(businessDate(new Date("2027-01-01T01:00:00Z"), "Etc/GMT", 4)).toBe("2026-12-31");
+  });
+  it("is right on the days the clocks change", () => {
+    expect(businessDate(new Date("2026-03-29T01:30:00Z"), "Europe/Berlin", 4)).toBe("2026-03-28");
+    expect(businessDate(new Date("2026-03-29T02:00:00Z"), "Europe/Berlin", 4)).toBe("2026-03-29");
+  });
+});
+
+it("no screen works out \"today\" from the calendar (D-0310)", async () => {
+  const { globSync, readFileSync } = await import("node:fs");
+  const own = [...globSync("app/**/*.tsx"), ...globSync("components/**/*.tsx")].filter((f) => /"en-CA"/.test(readFileSync(f, "utf8")));
+  expect(own).toEqual([]);
 });

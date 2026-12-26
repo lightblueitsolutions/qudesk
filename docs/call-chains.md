@@ -9,7 +9,7 @@ v6.1 §13.4 (D-0207). Each main screen lists, in order, what one page load does 
 - **Independent reads run in parallel** with `Promise.all`. No query runs inside a loop over rows: where many items need data, there is one `*_many` call. For example, `bracket_inputs_many` serves every shift on the bookings screen at once (#97).
 - **Shared lists are cached per request**, e.g. `listProviders`, `listCounters`, `listDisplays`, `reportProviders` and `loadWorkspace`.
 - **Every request also hits the proxy** (`proxy.ts`). It checks the session claims locally. For page loads it also calls `auth_session_check` (§5.5), whose answer is cached for 60 s for client-side navigations (`lib/auth/session-check.ts`).
-- **Live updates.** Realtime messages carry only kinds and ids. A screen re-reads with `router.refresh()`, batched over 150 ms (`components/calling/use-live.ts`). There is also a safety re-read every 15 s, or 5 s on TVs (D-0184).
+- **Live updates.** Realtime messages carry only kinds and ids. A screen re-reads with `router.refresh()`, batched over 150 ms (`components/calling/use-live.ts`). There is also a safety re-read every 20 s while the tab is visible (D-0162), or 5 s on TVs (D-0184).
 
 ## Signed-in screens
 

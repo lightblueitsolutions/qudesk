@@ -8,6 +8,7 @@ import { Table, Td } from "@/components/ui/panel";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { CapField, Select } from "./fields";
 import { RecordSheet } from "./record-sheet";
+import { businessDate } from "@/lib/time/clock";
 import { screenById } from "@/lib/settings/screens";
 import { ClosedDateForm } from "./setup-client";
 
@@ -33,7 +34,7 @@ const PATTERNS_NAME = screenById("shift-patterns")!.name;
 async function shiftKit(ctx: ShellContext, loc: Loc, week: string | null) {
   const t = createT(ctx.labels);
   const tz = loc.timeZone ?? ctx.clock.timeZone;
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
+  const today = businessDate(new Date(), tz, loc.dayStartHour);
   const monday = mondayOf(week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week : today);
   const sunday = addDays(monday, 6);
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);

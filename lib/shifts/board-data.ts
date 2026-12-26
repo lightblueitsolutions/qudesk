@@ -10,6 +10,7 @@ export interface BoardShift {
 }
 
 export interface ShiftBoardData {
+  dayStartHour: number;
   slots: Slot[];
   /** How many shift times the tenant saved for this location (0 means the rows are suggested). */
   savedTimes: number;
@@ -40,7 +41,7 @@ const hhmmIn = (tz: string) => {
  * uses (patterns plus the last four weeks), who may work here, the service counters and
  * how many live bookings each shift holds (a shift with bookings is not dragged).
  */
-export async function shiftBoard(locationId: string, tz: string, from: string, to: string): Promise<ShiftBoardData> {
+export async function shiftBoard(locationId: string, tz: string, dayStartHour: number, from: string, to: string): Promise<ShiftBoardData> {
   const [shifts, recent, counters, { rows: providers, locations }, patterns, closed, saved] = await Promise.all([
     listShifts(locationId, from, to), listShifts(locationId, addDays(from, -28), addDays(from, -1)), listCounters(locationId),
     listProviders(), listPatterns(locationId), listClosedDates(locationId, from), listShiftTimes(locationId),
@@ -64,7 +65,8 @@ export async function shiftBoard(locationId: string, tz: string, from: string, t
   const usual = usualCounters([...patterns, ...recent, ...shifts].map((s) => ({ providerId: s.provider_id, counterId: s.counter_id })));
 
   return {
-    slots: boardSlots(saved.map(({ id, name, start_time, end_time, ...caps }) => ({ id, name, start: start_time, end: end_time, caps })), onScreen, history),
+    dayStartHour,
+    slots: boardSlots(saved.map(({ id, name, start_time, end_time, ...caps }) => ({ id, name, start: start_time, end: end_time, caps })), onScreen, history, undefined, dayStartHour),
     savedTimes: saved.length,
     shifts: shifts.map((s) => ({
       id: s.id, providerId: s.provider_id, counterId: s.counter_id, hallId: s.hall_id, date: s.business_date,

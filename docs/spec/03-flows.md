@@ -18,7 +18,7 @@ A tenant sets up in this order. Everything the front desk touches daily hangs of
 4. **Pipelines**: name ("Kit issue"), 2 to 5 stage names in order, which counters may send a visit in (the pipeline's entry counters), optional capacity.
 5. **Users**: one role each, assigned branches, and counter assignments. A user assigned to several counters picks today's counter after sign-in.
 6. **Providers**: name, target service minutes, branches. Link a user account if they will use the provider screen.
-7. **Shifts**: provider x date x start to end x service counter, with pre-book cap, walk-in cap and online cap (each hard or soft) and an overrun limit (Default 15 min). Shifts are created four ways:
+7. **Shifts**: provider x date x start to end x service counter, with pre-book cap, walk-in cap and online cap (each hard or soft) and an overrun limit (Default 15 min). A shift may end on the next day, up to the start of the next business day: 8:00 PM to 1:00 AM is one shift (D-0311). Shifts are created four ways:
    - on the Shifts board (left menu): drag a provider onto one of the location's shift times, or tap the provider then the time, and Confirm (owner change, D-0122);
    - by hand;
    - by "Copy last week";
@@ -339,13 +339,15 @@ A visit closes one of three ways, and its recorded checkout time is always the l
 | --- | --- | --- | --- | --- |
 | Manual | Front desk taps Check out | Any open visit, including urgent exits before service | Now | Complete if served, otherwise incomplete ("left before service"). A visitor called more than 3 minutes earlier counts as served (D-0300) |
 | Idle timer | X hours after the last activity (Default 2 h, #49) | Only when the last activity was a touchpoint tap or a pipeline stage. Never while Waiting, Called or In service, and never when the last activity was check-in | The last activity's time | Complete if served, otherwise incomplete (D-0058) |
-| Day-end sweep | Daily at 11:59 PM branch time (fixed time, #51; on by default, each branch has its own switch to turn it off, D-0141, D-0240) | Every visit still open that was checked in before that 11:59 PM, whatever the day-start hour | The last activity's time | Complete if served at least once, otherwise incomplete |
+| Day-end sweep | Daily at 11:59 PM branch time (fixed time, #51; on by default, each branch has its own switch to turn it off, D-0141, D-0240) | Every visit still open of a business day whose 11:59 PM has passed. A visit whose shift still runs then, or ends later, is left alone and closes 2 hours after that shift ends (D-0309) | The last activity's time | Complete if served at least once, otherwise incomplete |
 
 A visitor who checked in and left silently stays open until the day-end sweep. Incomplete visits are kept out of timing averages and get their own Walked out report: count, wait before leaving, and provider. (Builder's call: a visitor who waited 90 minutes and left is the most expensive event of the day, and dropping them would make the reports look healthiest on the worst days.)
 
+Which shift counts for the close (D-0309): the shifts the visitor stands in, at their newest hours. A visitor in no shift waits for the last shift of the branch. Two hours become longer when the shift's overrun limit is longer. Somebody who came after 11:59 PM has at least 2 hours. A close that a manager reversed stays reversed until the next 11:59 PM.
+
 The day-end sweep also:
 
-- marks still-booked bookings as no-shows;
+- marks still-booked bookings as no-shows, by the same time rule, also where the branch switched the close off;
 - moves Missed tokens to closed;
 - re-spaces the queue keys.
 

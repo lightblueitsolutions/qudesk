@@ -6,14 +6,14 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 119 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 30 | In the product, and a milestone still completes or changes it. |
+| BUILT | 122 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 28 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 5 | Built inside, but people cannot use it yet. |
-| NOT BUILT | 36 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
-| SAFETY | 48 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
+| NOT BUILT | 35 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
+| SAFETY | 50 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **243** | |
+| **Total** | **245** | |
 
 **How to read it**
 
@@ -99,7 +99,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 35 | Warning when changing a visitor's usual provider | Spec 05 #39 to #41 | BUILT | db: `calling` | M15 |  |
 | 36 | Provider sends a message to operators | Spec 05 #21 | BUILT | db: `calling` | M15 |  |
 | 37 | Undo within 60 seconds | Spec 03 | BUILT | db: `calling`, db: `arrival`, db: `onward` | M15 |  |
-| 38 | Served, or walked out, recorded correctly | Spec 02, 03 | HALF BUILT | db: `finish-and-credit`, db: `reports` | M4 | Done for Finish and checkout (D-0300). The nightly close follows in M4. |
+| 38 | Served, or walked out, recorded correctly | Spec 02, 03 | BUILT | db: `finish-and-credit`, db: `day-end`, db: `reports` | M4 | Finish, checkout and the nightly close follow one rule (D-0300, D-0309). |
 
 ### Providers and shifts
 
@@ -113,7 +113,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 44 | Upload shifts from a sheet | Spec 05 #2 | BUILT | db: `shifts`, unit: `shifts/sheet` | M15 |  |
 | 45 | Pre-book, walk-in and online limits, soft or hard | Spec 05 #12 to #14 | BUILT | db: `booking`, db: `arrival`, db: `shifts` | M15 |  |
 | 46 | Shift handover between providers at one counter | Spec 02 | BUILT | db: `shift-handover`, db: `after-handover` | M15 | The running shift keeps its counter; each shift has its own line (D-0301). |
-| 47 | Shifts past midnight | Spec 02 day-start | NOT BUILT | Not proven | M4 | M4 builds it. |
+| 47 | Shifts past midnight | Spec 02 day-start | BUILT | db: `day-end`, unit: `shifts/board`, unit: `time/clock` | M4 | Up to the start of the next business day (D-0311). |
 
 ### Registration and booking
 
@@ -171,7 +171,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 78 | Check out at the desk | Spec 03 §12 | BUILT | db: `finish-and-credit`, db: `onward` | M15 | Called more than 3 minutes earlier counts as served (D-0300). |
 | 79 | Automatic checkout after idle hours | Spec 05 #49 | BUILT | db: `finish-and-credit`, db: `onward` | M15 | Complete only if someone served the visitor (D-0058). |
-| 80 | Clear everyone at 11:59 pm, switch per branch | D-0141, D-0240 | HALF BUILT | db: `onward` | M4 | M4 leaves out a branch that is still open. |
+| 80 | Clear everyone at 11:59 pm, switch per branch | D-0141, D-0240 | BUILT | db: `day-end`, db: `onward`, db: `job-faults` | M4 | A shift that ends later is left alone; it closes 2 hours after its end (D-0309). |
 | 81 | Choose the closing time yourself | Chat 12 Dec | DROPPED | Decision | Dropped | The owner kept 11:59 pm. |
 
 ### Front desk
@@ -428,10 +428,10 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 234 | Request limits per visitor address | Spec 07 §3.11 | SAFETY | Private list | M1 to M3 |  |
 | 235 | Password rules: forced change, lock after 5 wrong tries, stolen-password check | Spec 07 §3.2, §8 | SAFETY | Private list | M1 to M3 |  |
 | 236 | Restore to any minute (point-in-time recovery) | Spec 07 §8 | SAFETY | Private list | M16 |  |
-| 237 | A booked visitor who never came becomes a no-show at the nightly close | Spec 03 §11 | BUILT | `supabase/migrations/20261212500200_day_end_inherited_zone.sql` | M4 | No test of its own yet; M4 adds one while it changes the nightly close. |
+| 237 | A booked visitor who never came becomes a no-show at the nightly close | Spec 03 §11 | BUILT | db: `day-end` | M4 | Once, and never while the shift of the booking still runs. |
 | 238 | Automatic booking, token and ready messages, held back in quiet hours | Spec 03 §14 | BACKEND ONLY | db: `messaging` | M9 | Depends on #99 or #100. |
 | 239 | Which languages visitors get (English, Malayalam) | Spec 05 §2 | BUILT | unit: `settings/controls`, db: `displays` | M15 |  |
-| 240 | Front desk lists: booked, waiting, in service, incomplete, checked out, missed, last seen at | Spec 03 §15 | BUILT | `components/arrival/front-desk.tsx`, db: `onward` | M15 | M4 re-checks who lands in Incomplete. |
+| 240 | Front desk lists: booked, waiting, in service, incomplete, checked out, missed, last seen at | Spec 03 §15 | BUILT | `components/arrival/front-desk.tsx`, db: `day-end`, db: `onward` | M15 | Incomplete holds only visitors whom nobody served (D-0300, D-0309). |
 | 241 | Suspend an organisation, or give one without a Super Admin a new one, by a tested script | Plan M2 (A1) | SAFETY | Private list | M1 to M3 |  |
 | 242 | A reminder before a key or token ends | Plan M2 (P9) | SAFETY | Private list | M1 to M3 |  |
 | 243 | A release in a safe order; a failed database change stops the website | Plan M2 (P6) | SAFETY | Private list | M1 to M3 |  |

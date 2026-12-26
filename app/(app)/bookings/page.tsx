@@ -8,7 +8,7 @@ import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { bookingsScreen } from "@/lib/booking/data";
-import { formatBusinessDate, zonedParts } from "@/lib/time/clock";
+import { businessDate, formatBusinessDate } from "@/lib/time/clock";
 import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -27,8 +27,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
   if (!loc || !can("bookings.view")) {
     return <PageFrame ctx={ctx} crumb="" title={t("{Booking_plural}")}><Forbidden ctx={ctx} /></PageFrame>;
   }
-  const p = zonedParts(new Date(), loc.timeZone);
-  const today = `${p.year}-${p.month}-${p.day}`;
+  const today = businessDate(new Date(), loc.timeZone, loc.dayStartHour);
   const asked = one((await searchParams).date);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
   const data = await bookingsScreen(loc.id, date);

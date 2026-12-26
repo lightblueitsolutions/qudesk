@@ -126,6 +126,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   invalid_block: "Use hard or soft.",
   invalid_date: "Enter a date as YYYY-MM-DD.",
   end_before_start: "The end must be after the start.",
+  shift_past_day_start: "This {shift} runs past the start of the next business day. Nights can run until the day-start hour of the {location} (Settings, {Location_plural}). Set a later hour there, or make two {shift_plural}.",
   not_a_service_counter: "{Shift_plural} are for {counter_type.service_plural} only.",
   invalid_overrun: "Enter 0 to 240 minutes.",
   date_closed: "The {location} is closed that day.",
