@@ -117,7 +117,7 @@ A booking link creates exactly the same booking as the desk does, so check-in do
 - **Spam guards, always on** (they stay on even when the one-time code is on):
   1. A separate online cap per shift, so link bookings can never use up the desk's quota.
   2. At most 2 link bookings per mobile per day.
-  3. A Cloudflare Turnstile check on Confirm.
+  3. A Cloudflare Turnstile check on Confirm. Without its keys the page says online booking is not open and takes none (D-0256).
   4. Rate limits: 20 page loads per minute and 5 confirmations per hour per IP.
 
   Link bookings carry an "Online" badge at check-in.

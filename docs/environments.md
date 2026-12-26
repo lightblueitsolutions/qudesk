@@ -27,7 +27,7 @@ Every variable is listed in `.env.example` with an empty value. Values live only
 | `QD_AUTH_EMAIL_READY` | Vercel, Production | `1` once staff email works (D-0200, D-0211) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Vercel, Production | The app's own Resend key and sender for every staff email (D-0243) |
 | `SEND_EMAIL_HOOK_SECRET` | Vercel, Production, server only | The Supabase Send Email hook secret, checked by `/api/auth/send-email` (D-0243) |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Vercel, Production | The robot check on the public booking page |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Vercel, Production | The robot check on the public booking page. Without both, the page takes no bookings (D-0256) |
 | `NEXT_PUBLIC_SITE_URL` | Vercel, Production | The address in links that leave the app. `NEXT_PUBLIC_APP_URL` is still read as a fallback, and CI sets it |
 | `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_DSN` | Vercel, Production | Where errors are reported (D-0153, D-0241). An address, not a key |
 | `SENTRY_AUTH_TOKEN` | Vercel, Production, and GitHub secrets | Uploads source maps at build time; the Sentry poll in GitHub uses its own |

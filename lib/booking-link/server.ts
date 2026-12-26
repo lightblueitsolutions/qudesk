@@ -1,6 +1,7 @@
 import "server-only";
 
 import { headers } from "next/headers";
+import { currentRobotCheck } from "@/lib/booking-link/robot-check";
 import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
 
 /**
@@ -24,15 +25,10 @@ export async function linkRpc<T>(fn: string, args: Record<string, unknown>): Pro
   return { ok: false, code: "unexpected" };
 }
 
-// Cloudflare's documented test keys (always pass) stand in until the owner's keys exist.
-const TEST_SITE_KEY = "1x00000000000000000000AA";
-const TEST_SECRET = "1x0000000000000000000000000000000AA";
-
-export const turnstileSiteKey = () => process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || TEST_SITE_KEY;
-
 export async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
-  if (!token || token.length > 2048) return false;
-  const body = new URLSearchParams({ secret: process.env.TURNSTILE_SECRET_KEY || TEST_SECRET, response: token });
+  const check = currentRobotCheck();
+  if (!check || !token || token.length > 2048) return false;
+  const body = new URLSearchParams({ secret: check.secret, response: token });
   if (ip !== "unknown") body.set("remoteip", ip);
   try {
     const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body, signal: AbortSignal.timeout(8000) });

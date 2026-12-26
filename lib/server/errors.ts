@@ -193,6 +193,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   test_failed: "The test message was not accepted. Check the keys and the template ID.",
   template_id_missing: "Enter the template ID approved for this message.",
   link_closed: "This link is not taking {booking_plural} right now.",
+  link_no_robot_check: "Online {booking} is not open right now.",
   link_daily_limit: "This mobile number already has 2 {booking_plural} from links today.",
   code_required: "Enter the code we sent to your mobile first.",
   otp_wrong: "That code is not right. Check the message and try again.",
