@@ -24,10 +24,12 @@ export interface ToolContext {
 }
 
 /** What the tool did, for AI Activity (§22.7): plain words, never personal data. */
-export interface ToolOutcome { result: ToolResult; action: string; changed: boolean; refused: boolean; recordType?: string; recordId?: string; link?: string }
+export interface ToolOutcome { result: ToolResult; action: string; changed: boolean; refused: boolean; recordType?: string; recordId?: string; link?: string;
+  /** A fault of QuDesk itself: which function and the database's code, for Sentry. */
+  fault?: string }
 
 class Refused extends Error {
-  constructor(public code: string, public text?: string) { super(code); }
+  constructor(public code: string, public text?: string, public fault?: string) { super(code); }
 }
 
 const str = (v: unknown, max = 80) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -46,7 +48,7 @@ async function call<D = unknown>(ctx: ToolContext, fn: string, args: Record<stri
   const { data, error } = await ctx.db.rpc(fn, args);
   if (error) {
     const m = /^QD:([a-z_]+)/.exec(error.message ?? "");
-    throw new Refused(m?.[1] ?? "unexpected");
+    throw m ? new Refused(m[1]!) : new Refused("unexpected", undefined, `${fn} ${error.code || "no answer"}`);
   }
   return data as D;
 }
@@ -130,7 +132,7 @@ const TOOLS: ToolDef[] = [
     name: "find_token",
     describe: (t) => ({
       title: t("Find a {token}"),
-      description: t("Look up a {token} number or {booking} reference at one {location}: its state, {provider} and times."),
+      description: t("Look up a {token} number of today, or a {booking} reference from 90 days ago on, at one {location}: its state, {provider} and times."),
       properties: { location: LOCATION_ARG(t), query: { type: "string", description: t("The {token} number or {booking} reference.") } },
       required: ["query"],
     }),
@@ -146,7 +148,7 @@ const TOOLS: ToolDef[] = [
         return { result: textResult(JSON.stringify(data), { result: data }), action: ctx.t("Looked up {token} {number}", { number: token.token }), changed: false,
           recordType: "token", recordId: token.token };
       }
-      const booking = await findBooking(ctx, loc.id, q).catch((e: unknown) => {
+      const booking = await findBooking(ctx, loc.id, q, true).catch((e: unknown) => {
         if (byNumber && e instanceof Refused && e.code === "forbidden") return null; // it was a number, and there is none
         throw e;
       });
@@ -233,10 +235,13 @@ const TOOLS: ToolDef[] = [
 interface FoundBooking { id: string; reference: string; provider_name?: string; bracket_start?: string }
 const REFERENCE = /^[A-Za-z0-9-]{1,30}$/;
 
-/** Only by the whole reference: the search of the screen also finds names and numbers. */
-async function findBooking(ctx: ToolContext, locationId: string, ref: string): Promise<FoundBooking | null> {
-  const rows = await call<FoundBooking[]>(ctx, "search_bookings", { p_location_id: locationId, p_q: ref, p_from: null });
-  return rows.find((r) => r.reference?.toLowerCase() === ref.toLowerCase()) ?? null;
+/** Only by the whole reference: the search of the screen also finds names and numbers. A reference comes back every year, so today and later go first. */
+async function findBooking(ctx: ToolContext, locationId: string, ref: string, past = false): Promise<FoundBooking | null> {
+  const from = async (day: string | null) => (await call<FoundBooking[]>(ctx, "search_bookings", { p_location_id: locationId, p_q: ref, p_from: day }))
+    .filter((r) => r.reference?.toLowerCase() === ref.toLowerCase());
+  const coming = (await from(null))[0];
+  if (coming || !past) return coming ?? null;
+  return (await from(new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10))).at(-1) ?? null;
 }
 
 async function bookingByRef(ctx: ToolContext, locationId: string, ref: string): Promise<FoundBooking> {
@@ -267,7 +272,8 @@ export async function runTool(ctx: ToolContext, name: string, args: Record<strin
     const code = e instanceof Refused ? e.code : "unexpected";
     if (code === "ai_access_ended" || code === "not_signed_in" || code === "session_ended") throw e;
     const text = e instanceof Refused && e.text ? e.text : ctx.t(messageFor(code));
-    return { result: textResult(text, undefined, true), action: ctx.t("Refused: {what}", { what: def.name.replace(/_/g, " ") }), changed: isWriteTool(name), refused: true };
+    return { result: textResult(text, undefined, true), action: ctx.t("Refused: {what}", { what: def.name.replace(/_/g, " ") }), changed: isWriteTool(name), refused: true,
+      ...(e instanceof Refused ? (e.fault ? { fault: e.fault } : {}) : { fault: `${name} ${e instanceof Error ? e.name : "failed"}` }) };
   }
 }
 

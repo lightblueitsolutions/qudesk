@@ -1,6 +1,7 @@
 /** v8.1 §22 AI connector: the role tick, the person's own switch, the gate, ending connections, audit (D-0212..D-0216, D-0420..D-0423). */
 import { randomUUID } from "node:crypto";
-import type { Client } from "pg";
+import { readFileSync } from "node:fs";
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, asClaims, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, type Org, withAiProof } from "./helpers";
 
@@ -174,6 +175,18 @@ describe("refused calls are recorded (§22.7)", () => {
     expect(await refusals(stranger)).toEqual([]);
   });
 
+  it("somebody who must set a new password first: the app has to connect again", async () => {
+    const org = await makeOrg("aih");
+    await turnOn(org.adminId);
+    const app = await newApp("Claude");
+    await open(org.adminId, app);
+    const t = await aiToken(org.adminId, app);
+    await q(`update public.users set force_password_reset = true where id = $1`, [org.adminId]);
+    expect(await entityOf(t)).toBeNull();
+    await say(t);
+    expect((await refusals(org.adminId))[0].diff).toMatchObject({ reason: "sign_in_again" });
+  });
+
   it("a connection that asks too often is recorded as that", async () => {
     const org = await makeOrg("aif");
     await turnOn(org.adminId);
@@ -182,6 +195,69 @@ describe("refused calls are recorded (§22.7)", () => {
     const t = await aiToken(org.adminId, app);
     await say(t);
     expect((await refusals(org.adminId))[0].diff).toMatchObject({ ai_app: "ChatGPT", reason: "too_many_calls" });
+  });
+});
+
+describe("the change itself (D-0420)", () => {
+  it("whoever is connected stays connected, nobody else is switched on, and a tick without effect does not start to have one", async () => {
+    const file = readFileSync("supabase/migrations/20270106000100_ai_one_tick_per_role.sql", "utf8");
+    const steps = file.slice(file.indexOf("update public.users u set ai_switched_on"), file.indexOf("-- ---------------------------------------------------------------- 2."));
+    const on = await makeOrg("aij");
+    const off = await makeOrg("aik");
+    const c = await db();
+    await c.query("begin");
+    try {
+      await c.query(`update public.entities set ai_assistant_on = (id = $1) where id in ($1, $2)`, [on.entityId, off.entityId]);
+      await c.query(`update public.roles set ai_assistant = true where entity_id in ($1, $2)`, [on.entityId, off.entityId]);
+      await c.query(`update public.users set ai_access_on = true where entity_id in ($1, $2)`, [on.entityId, off.entityId]);
+      const app = await newApp("Claude");
+      await c.query(`insert into private.ai_connections (entity_id, user_id, client_id, client_name) values ($1, $2, $3, 'Claude')`, [on.entityId, on.adminId, app]);
+      await c.query(steps);
+      expect((await c.query(`select id from public.users where entity_id in ($1, $2) and ai_switched_on`, [on.entityId, off.entityId])).rows).toEqual([{ id: on.adminId }]);
+      const ticks = (await c.query(`select e.id, count(*) filter (where r.ai_assistant)::int n, count(*)::int m from public.roles r join public.entities e on e.id = r.entity_id
+        where e.id in ($1, $2) and r.tier <> 1 group by 1`, [on.entityId, off.entityId])).rows as { id: string; n: number; m: number }[];
+      const left = ticks.find((t) => t.id === on.entityId)!;
+      expect(left.n).toBe(left.m);
+      expect(ticks.find((t) => t.id === off.entityId)!.n).toBe(0);
+      expect((await c.query(`select 1 from private.ai_connections where user_id = $1 and ended_at is null`, [on.adminId])).rows).toHaveLength(1);
+    } finally {
+      await c.query("rollback");
+    }
+  });
+});
+
+describe("the tick goes while somebody presses Allow (§22.5)", () => {
+  it("the connection that is just being made ends too, and does not come back with the tick", async () => {
+    const org = await makeOrg("aig");
+    const user = await makeUser(org, "front_desk");
+    const role = await roleId(org.entityId, "front_desk");
+    const other = await roleId(org.entityId, "branch_manager");
+    await tickRole(org, role, true);
+    const app = await newApp("Claude");
+    const takeAway: [string, () => Promise<unknown>, () => Promise<unknown>][] = [
+      ["the tick of the role", () => tickRole(org, role, false), () => tickRole(org, role, true)],
+      ["the person's own switch", () => turnOn(user, false), () => turnOn(user)],
+      ["another role without it", () => q(`update public.users set role_id = $2 where id = $1`, [user, other]),
+        () => q(`update public.users set role_id = $2 where id = $1`, [user, role])],
+    ];
+    const two = new Client({ connectionString: process.env.QD_TEST_DATABASE_URL });
+    await two.connect();
+    try {
+      for (const [what, away, back] of takeAway) {
+        await turnOn(user);
+        await two.query("begin");
+        expect((await two.query(`select public.ai_connection_open($1, $2, $3, true) r`, [SERVER_SECRET, user, app])).rows[0].r, what).toMatchObject({ ok: true });
+        const going = away();
+        await new Promise((r) => setTimeout(r, 300));
+        await two.query("commit");
+        await going;
+        expect((await q(`select count(*)::int n from private.ai_connections where user_id = $1 and ended_at is null`, [user]))[0].n, what).toBe(0);
+        await back();
+        expect(await entityOf(await aiToken(user, app)), what).toBeNull();
+      }
+    } finally {
+      await two.end();
+    }
   });
 });
 
@@ -342,11 +418,12 @@ describe("the Super Admin's AI Assistant screen (§22.7)", () => {
     expect(all.some((r) => r.tool === "list_bookings" && r.action === "Viewed today's bookings")).toBe(true);
   });
 
-  it("Connections and Disconnect all are for the Super Admin only, even for a role that manages roles", async () => {
+  it("Connections, Disconnect all and the download are for the Super Admin only, even for a role that manages roles", async () => {
     const org = await makeOrg("aic");
     const manager = await makeUser(org, "branch_manager");
-    await q(`insert into public.role_permissions (entity_id, role_id, permission_key) values ($1, $2, 'roles.manage') on conflict do nothing`,
+    await q(`insert into public.role_permissions (entity_id, role_id, permission_key) values ($1, $2, 'roles.manage'), ($1, $2, 'audit.export') on conflict do nothing`,
       [org.entityId, await roleId(org.entityId, "branch_manager")]);
+    expect(await errorOf(asCommit(manager, (x) => x.query(`select public.ai_activity_exported($1, 1)`, [cid()])))).toBe("forbidden");
     expect(await errorOf(as(manager, (x) => x.query(`select public.ai_connections_list()`)))).toBe("forbidden");
     expect(await errorOf(asCommit(manager, (x) => x.query(`select public.ai_disconnect($1, null, 'all')`, [cid()])))).toBe("forbidden");
     const list = await as(org.adminId, async (x) => (await x.query(`select public.ai_connections_list() r`)).rows[0].r as unknown[]);

@@ -15,8 +15,11 @@ const NOT_A_VISITOR = new Set([
 
 const DATE_OR_TIME = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}(:?\d{2})?)?)?$/;
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-/** Eight digits or more, however they are spaced. */
-const PHONE = /\+?\(?\d(?:[\s().\-–]*\d){7,}/g;
+/** Eight digits or more, in any script and however they are spaced. */
+const PHONE = /\+?\(?\p{Nd}(?:[\s().\-–/]*\p{Nd}){7,}/gu;
+/** QuDesk makes these itself, from a prefix, the day and a running number; the other tools need them whole. */
+const REFERENCES = new Set(["reference", "booking_reference"]);
+const REFERENCE = /^[A-Z0-9-]{1,30}$/i;
 
 const withoutNumbers = (s: string) => (DATE_OR_TIME.test(s) || ID.test(s) ? s : s.replace(PHONE, "[removed]"));
 
@@ -25,7 +28,7 @@ export function scrubForAi(v: unknown): unknown {
   if (v && typeof v === "object") {
     return Object.fromEntries(Object.entries(v)
       .filter(([k]) => NOT_A_VISITOR.has(k) || !MAY_HOLD_A_PERSON.test(k))
-      .map(([k, x]) => [withoutNumbers(k), scrubForAi(x)]));
+      .map(([k, x]) => [withoutNumbers(k), REFERENCES.has(k) && typeof x === "string" && REFERENCE.test(x) ? x : scrubForAi(x)]));
   }
   if (typeof v === "string") return withoutNumbers(v);
   if (typeof v === "number" && Number.isInteger(v) && Math.abs(v) >= 1e9) return "[removed]";

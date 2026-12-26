@@ -33,7 +33,9 @@ describe("apps up to version 2025-11-25", () => {
   it("refuses unknown tools, methods, shapes and versions", async () => {
     expect(await handleMcp(server, msg("tools/call", { name: "drop_everything" }))).toMatchObject({ body: { error: { code: -32602 } } });
     expect(await handleMcp(server, msg("resources/list"))).toMatchObject({ body: { error: { code: -32601 } } });
-    expect(await handleMcp(server, { hello: 1 })).toMatchObject({ body: { error: { code: -32600 } } });
+    for (const m of [{ hello: 1 }, { ...msg("ping"), id: null }, { ...msg("ping"), id: {} }, { ...msg("ping"), id: 1.5 }]) {
+      expect(await handleMcp(server, m)).toMatchObject({ body: { id: null, error: { code: -32600 } } });
+    }
     expect(await handleMcp(server, msg("tools/list"), { version: "1999-01-01" })).toMatchObject({ status: 400, body: { error: { code: -32022 } } });
   });
   it("answers a batch in its order, and not more than it should", async () => {
@@ -48,7 +50,7 @@ describe("apps up to version 2025-11-25", () => {
 });
 
 describe("the limit on how often an app may ask", () => {
-  it("counts every message but a ping, not only the tools", async () => {
+  it("counts every message that asks for something, not only the tools", async () => {
     asked = 0;
     for (const m of [msg("initialize"), msg("tools/list"), msg("tools/call", { name: "today_summary" }), msg("nonsense"), msg("ping")]) await handleMcp(server, m);
     expect(asked).toBe(4);
@@ -92,7 +94,7 @@ describe("apps from version 2026-07-28", () => {
     expect(await modern("tools/list", {}, {}, server, { [`${META}clientCapabilities`]: undefined })).toMatchObject({ status: 400, body: { error: { code: -32602 } } });
     expect(await handleMcp(server, msg("tools/list"), { version: MODERN_VERSION, method: "tools/list" })).toMatchObject({ status: 400, body: { error: { code: -32602 } } });
     expect(await modern("resources/list")).toMatchObject({ status: 404, body: { error: { code: -32601 } } });
-    expect(await modern("initialize")).toMatchObject({ status: 404 });
+    for (const gone of ["initialize", "ping"]) expect(await modern(gone)).toMatchObject({ status: 404 });
     expect(await handleMcp(server, [msg("tools/list")], { version: MODERN_VERSION })).toMatchObject({ status: 400 });
     expect(await handleMcp(server, { jsonrpc: "2.0", method: "notifications/cancelled" }, { version: MODERN_VERSION })).toEqual({ status: 202, body: null });
   });
@@ -108,14 +110,15 @@ describe("what an AI app may not read", () => {
     expect(scrubForAi({ second_person: "x", nickname: "x", contactText: "x", visitor_label: "x", Remarks: "x", waiting: 3 })).toEqual({ waiting: 3 });
   });
   it("a number inside another text, however it is written", () => {
-    for (const n of ["9876543210", "+91 98765 43210", "98765-43210", "(0484) 123 4567", "98 76 54 32 10"]) {
+    for (const n of ["9876543210", "+91 98765 43210", "98765-43210", "(0484) 123 4567", "98 76 54 32 10", "98765/43210", "९८७६५४३२१०"]) {
       expect(scrubForAi({ name: `Kit issue ${n}!` })).toEqual({ name: "Kit issue [removed]!" });
     }
     expect(scrubForAi({ total: 9876543210, waiting: 12 })).toEqual({ total: "[removed]", waiting: 12 });
   });
   it("dates, times, ids and references are not numbers of a person", () => {
     const keep = { from: "2026-12-27", at: "2026-12-26T20:37:19.900135+00:00", t: "2026-12-27 08:30:00+05:30", z: "2026-12-27T08:30:00.000Z",
-      id: "12345678-1234-1234-1234-123456789012", reference: "RD-2041", hours: "08:00 to 12:30" };
+      id: "12345678-1234-1234-1234-123456789012", reference: "BK-261226-0002", booking_reference: "1226-1000", hours: "08:00 to 12:30" };
     expect(scrubForAi(keep)).toEqual(keep);
+    expect(scrubForAi({ reference: "call 98765 43210" })).toEqual({ reference: "call [removed]" });
   });
 });

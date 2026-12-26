@@ -108,17 +108,18 @@ describe("no name and no number of a visitor reaches an AI app", () => {
   });
 
   it("in any report, for one branch or all, for any period", async () => {
-    let filled = 0;
+    const filled = new Set<string>();
     for (const r of REPORTS) {
       for (const args of [{ report: r.id }, { report: r.id, location: "all", period: "today" }, { report: r.id, from: b.today, to: b.today }]) {
         const out = await run("run_report", args);
         expect(`${r.id}: ${out.refused}`).toBe(`${r.id}: false`);
         expect(out.text).not.toMatch(FOUND);
         const data = out.result.structuredContent as { rows?: unknown[] };
-        if (data.rows?.length) filled++;
+        if (data.rows?.length) filled.add(r.id);
       }
     }
-    expect(filled).toBeGreaterThan(10); // not proven by empty reports
+    // Not proven by empty reports. These five read nothing here; none of their functions reads a person, a contact or a typed reason.
+    expect(REPORTS.map((r) => r.id).filter((id) => !filled.has(id)).sort()).toEqual(["discipline", "forecast", "pipeline", "transfers", "uptime"]);
   });
 
   it("when it checks somebody in or cancels, or asks with a name or a number", async () => {
@@ -157,6 +158,34 @@ describe("the answers stay right", () => {
     await rows(`update public.locations set time_zone = $2, day_start_hour = 5 where id = $1`, [b.org.locationId, zone]);
     expect(calls[0]!.p_date).toBe((await one<{ d: string }>(`select private.business_date($1)::text d`, [b.org.locationId])).d);
     await rows(`update public.locations set time_zone = $2, day_start_hour = $3 where id = $1`, [b.org.locationId, before.time_zone, before.day_start_hour]);
+  });
+
+  it("a booking reference arrives whole in every format a company can choose, and works for a lookup", async () => {
+    const sl = await b.shift(b.c2, b.arjun, 200, 260);
+    const id = await reportDay(b, b.today).booking(sl);
+    const real = (await one<{ reference: string }>(`select reference from public.bookings where id = $1`, [id])).reference;
+    for (const ref of ["BK-1226-001", "BK-1226-0002", "BK-261226-000003", "1226-0004", "261226-05", "000006", "LONGPREFIX-1226-1000"]) {
+      await rows(`update public.bookings set reference = $2 where id = $1`, [id, ref]);
+      const list = (await run("list_bookings", { date: b.today })).result.structuredContent as { bookings: { reference: string }[] };
+      expect(list.bookings.map((x) => x.reference)).toContain(ref);
+      expect((await run("find_token", { query: ref })).result.structuredContent).toMatchObject({ result: { reference: ref } });
+    }
+    await rows(`update public.bookings set reference = $2 where id = $1`, [id, real]);
+  });
+
+  it("a lookup finds the booking of yesterday that the list showed", async () => {
+    const yesterday = (await one<{ d: string }>(`select ($1::date - 1)::text d`, [b.today])).d;
+    const list = (await run("list_bookings", { date: yesterday })).result.structuredContent as { bookings: { reference: string }[] };
+    const ref = list.bookings[0]!.reference;
+    expect((await run("find_token", { query: ref })).result.structuredContent).toMatchObject({ result: { reference: ref, business_date: yesterday } });
+  });
+
+  it("a fault inside a tool is told to QuDesk with the name of the function and nothing else", async () => {
+    const broken = { ...context(), db: { rpc: async () => ({ data: null, error: { code: "57014", message: `canceling ${NAME}` } }) } as unknown as SupabaseClient };
+    const out = await tools.runTool(broken, "live_view", {});
+    expect(out.refused).toBe(true);
+    expect(out.fault).toBe("live_view 57014");
+    expect((await run("find_token", { query: "99999" })).fault).toBeUndefined();
   });
 
   it("a token or a reference that is not there is said to be not there", async () => {

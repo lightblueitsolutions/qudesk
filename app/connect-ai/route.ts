@@ -40,8 +40,9 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * A page in a browser may only call this over https (the protocol asks for this check). It gains nothing by it: no cookie
- * counts here, only the token in the message.
+ * The protocol asks for a look at Origin, against web pages that use the browser of somebody who is signed in. That can't
+ * happen here: no cookie counts, only the token in the message, and no other site may read the answer. So any https site
+ * passes, because nobody can list the AI apps to come (D-0423).
  */
 function strangeOrigin(req: NextRequest): boolean {
   const origin = req.headers.get("origin");

@@ -27,7 +27,7 @@ export interface ToolResult { content: { type: "text"; text: string }[]; structu
 
 export interface Server {
   name: string; version: string; instructions: string;
-  /** Counts one request against the limits. Text when there were too many; it is shown as it is. */
+  /** Counts one message against the limits. Text when there were too many; it is shown as it is. */
   begin: () => Promise<string | null>;
   listTools: () => Promise<ToolDescriptor[]>;
   callTool: (name: string, args: Record<string, unknown>) => Promise<ToolResult>;
@@ -44,7 +44,8 @@ export interface Answer { status: number; body: Reply | Reply[] | null }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isRequest = (m: unknown): m is Request =>
-  isObject(m) && m.jsonrpc === "2.0" && typeof m.method === "string" && (m.params === undefined || isObject(m.params));
+  isObject(m) && m.jsonrpc === "2.0" && typeof m.method === "string" && (m.params === undefined || isObject(m.params))
+  && (m.id === undefined || typeof m.id === "string" || Number.isInteger(m.id));
 
 const error = (id: Id, code: number, message: string, data?: unknown): Reply =>
   ({ jsonrpc: "2.0", id, error: { code, message, ...(data === undefined ? {} : { data }) } });
@@ -64,7 +65,6 @@ function plain(v: string | null | undefined): string | null {
 
 /** What both generations share. */
 async function answer(server: Server, m: Request, id: Id): Promise<Reply> {
-  if (m.method === "ping") return { jsonrpc: "2.0", id, result: {} };
   const tooMany = await server.begin();
   if (m.method === "tools/list") {
     return tooMany ? error(id, CODE.tooMany, tooMany) : { jsonrpc: "2.0", id, result: { tools: await server.listTools() } };
@@ -84,6 +84,7 @@ async function older(server: Server, m: unknown): Promise<Reply | null> {
   if (!isRequest(m)) return error(null, CODE.invalidRequest, "Invalid request");
   if (m.id === undefined) return null; // notifications/initialized, notifications/cancelled, ...
   const id = m.id;
+  if (m.method === "ping") return { jsonrpc: "2.0", id, result: {} }; // gone since 2026-07-28
   if (m.method !== "initialize") return answer(server, m, id);
   const tooMany = await server.begin();
   if (tooMany) return error(id, CODE.tooMany, tooMany);

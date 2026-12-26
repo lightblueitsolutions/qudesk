@@ -15,6 +15,18 @@ const shot = (page: Page, name: string) => page.screenshot({ path: `test-results
 
 interface App { name: string; id: string; modern: boolean; authorize: string; token: string; resource: string; verifier: string }
 
+/** The three places the protocol tells an app to look, in its order. The local stack doesn't pass on a path behind the first two; the fourth is its own. */
+async function signInServer(issuer: string): Promise<unknown> {
+  const { origin, pathname } = new URL(issuer);
+  for (const place of [`/.well-known/oauth-authorization-server${pathname}`, `/.well-known/openid-configuration${pathname}`,
+    `${pathname}/.well-known/openid-configuration`, `${pathname}/.well-known/oauth-authorization-server`]) {
+    const r = await fetch(origin + place);
+    const says = r.ok && r.headers.get("content-type")?.includes("json") ? ((await r.json()) as { registration_endpoint?: string }) : null;
+    if (says?.registration_endpoint) return says;
+  }
+  throw new Error(`${issuer} does not say how to sign in`);
+}
+
 /** What an AI app does with nothing but the link: it is refused, told where to sign in, and introduces itself. */
 async function newApp(name: string, modern: boolean): Promise<App> {
   const shut = await fetch(LINK, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
@@ -22,8 +34,7 @@ async function newApp(name: string, modern: boolean): Promise<App> {
   const where = /resource_metadata="([^"]+)"/.exec(shut.headers.get("www-authenticate") ?? "")![1]!;
   const resource = (await (await fetch(where)).json()) as { resource: string; authorization_servers: string[] };
   expect(resource.resource).toBe(LINK);
-  const issuer = new URL(resource.authorization_servers[0]!);
-  const server = (await (await fetch(`${issuer.origin}/.well-known/oauth-authorization-server${issuer.pathname}`)).json()) as
+  const server = (await signInServer(resource.authorization_servers[0]!)) as
     { registration_endpoint: string; authorization_endpoint: string; token_endpoint: string; code_challenge_methods_supported: string[] };
   expect(server.code_challenge_methods_supported).toContain("S256");
   const made = await fetch(server.registration_endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({

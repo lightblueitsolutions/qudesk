@@ -34,7 +34,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `ai_connection_open` | anon | server RPC secret; called by the connect page after sign-in and two-factor; checks that AI is open for the organisation, plan, role, user switch; rate limited; connections and refusals audited | connect page (§22.2, D-0213) |
 | `ai_connections_list` | signed in | Super Admin; refused through an AI token | AI Assistant rule screen (§22.4) |
 | `ai_disconnect` | signed in | own connection, or anyone's / all for the Super Admin; ends consent and the app's Supabase sessions; audited; refused through an AI token | §22.4, §22.6 |
-| `ai_tool_begin` | signed in (AI token) | AI gate; called for every message; rate limited per user (60/min) and per organisation (300/min) | /connect-ai endpoint (§22.3) |
+| `ai_tool_begin` | signed in (AI token) | AI gate; called once for every request, and for each further message of a batch; rate limited per user (60/min) and per organisation (300/min) | /connect-ai endpoint (§22.3) |
 | `ai_tool_log` | signed in (AI token) | writes one AI Activity row for the caller's own connection, only through QuDesk's AI address (D-0281); plain words built by QuDesk, scrubbed | /connect-ai endpoint (§22.7) |
 | `ai_refused` | signed in (AI token) | writes one AI Activity line for the caller's own connection, at most one in ten minutes, only through QuDesk's AI address (D-0281); the reason is found by the database | /connect-ai endpoint (§22.7) |
 | `my_ai_state` | signed in | the caller's own AI access and connections | connect page, AI Assistant page |

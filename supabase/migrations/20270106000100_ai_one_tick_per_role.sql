@@ -4,7 +4,8 @@
 -- the whole organisation is gone, and so are the two AI permissions: everybody's connections and AI Activity are for
 -- the Super Admin. Everything starts Off. Until the owner opens it to all, only the demo organisation may connect.
 --
--- Nothing is deleted. `entities.ai_assistant_on` and `users.ai_access_on` stay, and nothing reads them any more.
+-- This file deletes nothing. The seed that runs after it takes the two AI permissions out of the catalogue, with any tick
+-- a role has on them. `entities.ai_assistant_on` and `users.ai_access_on` stay, and nothing reads them any more.
 
 -- ---------------------------------------------------------------- 1. Off for everyone at the start
 alter table public.users add column ai_switched_on boolean not null default false;
@@ -134,6 +135,43 @@ begin
       jsonb_build_object('on', coalesce(p_on, false), 'before', v_before));
   end if;
   return private.receipt_put(v_entity, p_client_event_id, 'set_my_ai_access', jsonb_build_object('ok', true));
+end;
+$$;
+create or replace function public.ai_connection_open(p_secret text, p_user uuid, p_client uuid, p_commit boolean default true)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_entity uuid;
+  v_reason text;
+  v_name text;
+  v_id uuid;
+begin
+  perform private.check_server_secret(p_secret);
+  -- The person and their role stand still until this connection is written. So whoever takes the tick, the role or the
+  -- switch away at the same moment waits, and then ends this connection too.
+  select u.entity_id into v_entity from public.users u where u.id = p_user for share;
+  perform 1 from public.roles r where r.id = (select u.role_id from public.users u where u.id = p_user) for share;
+  v_name := private.ai_client_name(p_client);
+  v_reason := private.ai_refusal(p_user);
+  if v_reason is null and v_name is null then v_reason := 'unknown_app'; end if;
+  if v_reason is null and not private.rate_hit('ai_connect:' || p_user, 20, interval '10 minutes') then v_reason := 'rate_limited'; end if;
+  if v_reason is not null then
+    if v_entity is not null then
+      perform private.audit(v_entity, 'ai.refused', 'ai_connection', null,
+        jsonb_build_object('ai_app', coalesce(v_name, 'AI assistant'), 'reason', v_reason, 'step', 'connect'), null, 'user', p_user);
+    end if;
+    return jsonb_build_object('ok', false, 'reason', v_reason);
+  end if;
+  if not p_commit then return jsonb_build_object('ok', true, 'ai_app', v_name); end if;
+  select c.id into v_id from private.ai_connections c where c.user_id = p_user and c.client_id = p_client and c.ended_at is null;
+  if v_id is null then
+    insert into private.ai_connections (entity_id, user_id, client_id, client_name)
+      values (v_entity, p_user, p_client, v_name) returning id into v_id;
+  else
+    update private.ai_connections set connected_at = now(), client_name = v_name where id = v_id;
+  end if;
+  perform private.audit(v_entity, 'ai.connected', 'ai_connection', v_id::text,
+    jsonb_build_object('ai_app', v_name, 'connection', v_id), null, 'user', p_user);
+  return jsonb_build_object('ok', true, 'ai_app', v_name, 'id', v_id);
 end;
 $$;
 create or replace function public.my_ai_state()
@@ -412,7 +450,7 @@ begin
   if c.id is null or not private.rate_hit('ai_refused:' || c.id, 1, interval '10 minutes') then return; end if;
   perform private.audit(c.entity_id, 'ai.refused', 'ai_connection', c.id::text, jsonb_build_object('ai_app', c.client_name,
     'connection', c.id, 'step', 'use', 'reason', coalesce(private.ai_refusal(v_uid),
-      case when c.ended_at is not null then 'ended' when private.session_allowed() then 'too_many_calls' else 'sign_in_again' end)), null, 'user', v_uid);
+      case when c.ended_at is not null then 'ended' when (select private.current_entity_id()) is not null then 'too_many_calls' else 'sign_in_again' end)), null, 'user', v_uid);
 end;
 $$;
 

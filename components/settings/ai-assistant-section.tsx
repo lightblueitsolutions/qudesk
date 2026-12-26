@@ -36,12 +36,12 @@ export async function AiAssistantSection({ ctx, filters }: { ctx: ShellContext; 
       description={t("{User_plural} can connect an AI assistant they already use (Claude, ChatGPT and others) to their own account. The AI can see and do only what that {user} can, and everything it does is recorded under their name.")}
       scope="Every change here is audited">
       <SettingsCard title="Who can use it">
+        {withheld ? <div className="mb-3"><AiLocked why={withheld} testId="ai-locked" /></div> : null}
         <ol className="ml-5 list-decimal space-y-1 text-table text-ink-2" data-testid="ai-who-can-use-it">
           <li>In <Link href="/settings/roles" className="text-brand underline">Roles</Link>, open each role that may use it and switch on <strong>Allow AI assistant (MCP)</strong>.</li>
           <li>{t("Each {user} of those roles then switches it on for themselves, on their own AI Assistant page.")}</li>
           <li>{t("To stop AI for everyone, switch it off on the roles. That disconnects their {user_plural} at once.")}</li>
         </ol>
-        {withheld ? <div className="mt-3"><AiLocked why={withheld} testId="ai-locked" /></div> : null}
       </SettingsCard>
 
       <SettingsCard title="Connections" description={rows.length ? `${rows.length} connected` : undefined} flush
