@@ -1,7 +1,7 @@
 /** Arrival and the event engine (08 phase 4 checks). */
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
+import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, SERVER_SECRET, signedIn, type Org } from "./helpers";
 
 let org: Org;
 let desk: string;
@@ -87,12 +87,13 @@ describe("tokens", () => {
   it("fifty concurrent arrivals get fifty distinct consecutive numbers", async () => {
     const before = (await (await db()).query(`select coalesce(max(token_number), 0) n from public.visits where location_id = $1 and token_series = 'main'`, [org.locationId])).rows[0].n as number;
     const url = process.env.QD_TEST_DATABASE_URL ?? "postgres://postgres@localhost:54329/qudesk_test";
+    const claims = await signedIn(desk);
     const numbers = await Promise.all(Array.from({ length: 50 }, async (_, i) => {
       const c = new Client({ connectionString: url });
       await c.connect();
       try {
         await c.query("begin");
-        await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: desk, role: "authenticated" })]);
+        await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
         await c.query("set local role authenticated");
         const r = await c.query(`select public.walk_in($1, $2) r`, [cid(), { phone: `+9198000020${String(i).padStart(2, "0")}`, name: `C${i}`, shift_id: shiftL, override_reason: "Load test" }]);
         await c.query("commit");
@@ -210,8 +211,12 @@ describe("prints and privacy", () => {
     const t = await walkIn(desk, { phone: "+919800005001", name: "Print Person", shift_id: shiftL, override_reason: "Print test" });
     const p = await call<Record<string, unknown>>(desk, "print_token", [t.visit_id, false]);
     expect(JSON.stringify(p)).not.toMatch(/Print Person|9800005001/);
-    const tp = await makeUser(org, "touchpoint");
-    const view = await as(tp, (c) => c.query(`select public.front_desk_view($1) r`, [org.locationId]));
+    // A desk without the right to full numbers; whoever does no desk work gets no desk view (D-0285).
+    const masked = await makeUser(org, "front_desk_queue");
+    await (await db()).query(`delete from public.role_permissions p using public.users u where u.id = $1 and p.role_id = u.role_id and p.permission_key = 'contacts.phone_full'`, [masked]);
+    await expect(as(await makeUser(org, "touchpoint"), (c) => c.query(`select public.front_desk_view($1) r`, [org.locationId]))).rejects.toThrow(/forbidden/);
+    const view = await as(masked, (c) => c.query(`select public.front_desk_view($1) r`, [org.locationId]));
+    expect(JSON.stringify(view.rows[0].r)).toMatch(/Print Person/);
     expect(JSON.stringify(view.rows[0].r)).not.toMatch(/9800005001/);
   });
 

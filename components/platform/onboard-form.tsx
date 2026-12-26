@@ -59,16 +59,8 @@ export function OnboardForm({ plans }: { plans: { id: string; name: string }[] }
         <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2">
           <Field label="Word for a branch"><TextInput name="location_word" placeholder={GENERIC_PACK.location.singular} maxLength={30} /></Field>
           <Field label="Plural"><TextInput name="location_word_plural" placeholder={GENERIC_PACK.location.plural} maxLength={30} /></Field>
-          <Field label="ID format">
-            <select name="location_id_format" defaultValue="numeric" className="qd-select">
-              <option value="numeric">Numbers (zero-padded)</option>
-              <option value="letters">Letters</option>
-              <option value="alphanumeric">Letters and numbers</option>
-            </select>
-          </Field>
-          <Field label="Digits (numbers format)"><TextInput name="location_id_width" type="number" min={2} max={6} defaultValue={2} /></Field>
           <Field label="First branch name"><TextInput name="location_name" required maxLength={120} /></Field>
-          <Field label="First branch ID (optional)" help="Left blank, the next number is used."><TextInput name="location_code" maxLength={12} className="figures" /></Field>
+          <Field label="First branch ID (optional)" help="1 to 15 capital letters, digits, hyphens or dots. Left blank, it is 01."><TextInput name="location_code" maxLength={15} pattern="[A-Za-z0-9.\-]{1,15}" className="figures uppercase" /></Field>
         </div>
       </Panel>
       <Panel title="Super admin" meta="Tier 1. Must change the password at first sign-in.">

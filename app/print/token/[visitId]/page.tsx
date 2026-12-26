@@ -5,12 +5,12 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { PrintFit } from "@/components/print/print-fit";
 import { ReceiptHead } from "@/components/print/receipt-head";
-import { loadShell } from "@/lib/context/shell";
+import { openShell } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { qrSvg } from "@/lib/print/qr";
 import { tokenFieldsOf, type HeadData } from "@/lib/print/token-fields";
 import { rpc } from "@/lib/server/rpc";
-import { formatBusinessDate, formatTimeOf } from "@/lib/time/clock";
+import { formatDayOf, formatTimeOf } from "@/lib/time/clock";
 
 export const metadata: Metadata = { title: "Print" };
 
@@ -28,7 +28,7 @@ interface PrintData {
  * the times (booked for, checked in, approximate wait), and the tenant's QR and text last. Never a visitor's name or phone (non-negotiable 12).
  */
 export default async function PrintTokenPage({ params, searchParams }: PageProps<"/print/token/[visitId]">) {
-  const shell = await loadShell();
+  const shell = await openShell();
   if (shell.kind !== "tenant") redirect("/sign-in");
   const ctx = shell.ctx;
   const t = createT(ctx.labels);
@@ -43,11 +43,11 @@ export default async function PrintTokenPage({ params, searchParams }: PageProps
   const host = (await headers()).get("host");
   const qr = d.qr_code && host ? qrSvg(`https://${host}/q/${d.qr_code}`) : null;
   const booked = f.booked && d.booked_from && d.booked_to && d.booked_date
-    ? `${formatBusinessDate(d.booked_date)} · ${time(d.booked_from)} – ${time(d.booked_to)}` : null;
+    ? `${formatDayOf(d.booked_from, tz, ctx.clock.dateFormat)} · ${time(d.booked_from)} – ${time(d.booked_to)}` : null;
   const wait = d.shows_wait && d.estimate ? `About ${d.estimate.low} to ${d.estimate.high} min` : null;
   const rows: [string, string][] = [];
   if (booked) rows.push([t("{Booking}"), booked]);
-  if (f.time) rows.push(["Checked in", `${formatBusinessDate(d.business_date)} · ${time(d.checked_in_at)}`]);
+  if (f.time) rows.push(["Checked in", `${formatDayOf(d.checked_in_at, tz, ctx.clock.dateFormat)} · ${time(d.checked_in_at)}`]);
   if (wait) rows.push(["Waiting time", wait]);
   if (f.ahead) rows.push(["Ahead of you", String(d.ahead)]);
 

@@ -14,8 +14,9 @@ import { computeBracketFill, type BracketInputs } from "@/lib/derivations/bracke
 import { blockBracketCandidates, blockFill } from "@/lib/derivations/shift-block";
 import { createT, type Labels } from "@/lib/labels/format";
 import type { DayBooking } from "@/lib/booking/data";
-import { formatBusinessDate, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { formatDayOf, formatTimeOf, WRITTEN, type TimeFormat } from "@/lib/time/clock";
 import { BAND_CLASS } from "./bracket-why";
+import { DateBox } from "@/components/ui/date-box";
 
 type Clock = { timeZone: string; timeFormat: TimeFormat };
 
@@ -103,6 +104,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
 
   // Move: date and the provider's shift; the stored bracket is chosen for the desk (D-0118).
   const [day, setDay] = useState(today);
+  const [wrongDate, setWrongDate] = useState(false);
   const [shifts, setShifts] = useState<DayShift[] | null>(null);
   const [shiftId, setShiftId] = useState("");
   const [candidates, setCandidates] = useState<string[] | null>(null);
@@ -148,7 +150,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
     <>
       <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setMode("view")}>Back</button>
       <button type="button" className="qd-btn qd-btn--primary"
-        disabled={pending || !shift || !candidates?.length || (overCap && (shift.prebook_block === "hard" || !canOverride || override.trim().length < 3))}
+        disabled={pending || wrongDate || !shift || !candidates?.length || (overCap && (shift.prebook_block === "hard" || !canOverride || override.trim().length < 3))}
         onClick={() => run(async () => {
           let last: { ok: boolean; error?: string; code?: string } = { ok: false };
           for (const bracketStart of candidates ?? []) {
@@ -183,7 +185,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
           <div className="flex flex-col gap-3">
             <label className="qd-field">
               <span className="qd-label">New date</span>
-              <input type="date" min={today} value={day} onChange={(e) => { setDay(e.target.value); setShifts(null); setShiftId(""); setCandidates(null); }} className="qd-input w-44" />
+              <DateBox aria-label="New date" min={today} value={day} onProblem={setWrongDate} onValue={(d) => { setDay(d); setShifts(null); setShiftId(""); setCandidates(null); }} />
             </label>
             <label className="qd-field">
               <span className="qd-label">{t("{Provider}")}</span>
@@ -230,7 +232,7 @@ export function CallListButton({ labels, locationId, timeZone, timeFormat }: Clo
     if (!r.ok) { setError(r.error); void load(); }
   }
   const text = (i: CallItem) => t("Your {booking} {ref} with {name} on {d} is cancelled. Please call us or book again.", {
-    ref: i.reference, name: i.provider_name, d: formatBusinessDate(i.business_date),
+    ref: i.reference, name: i.provider_name, d: formatDayOf(i.bracket_start, timeZone, WRITTEN),
   });
   return (
     <>

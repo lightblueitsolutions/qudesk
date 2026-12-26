@@ -45,6 +45,8 @@ export function isPublicPath(pathname: string): boolean {
     pathname.startsWith("/b/") ||
     pathname.startsWith("/q/") ||
     pathname === "/suspended" ||
+    // The page a front desk keeps for a time without internet: the same for everybody, nobody's data in it (D-0347).
+    pathname === "/offline-desk" ||
     // The AI connector endpoint (v6.1 §22.1): AI apps call it with their own bearer token,
     // and its OAuth discovery documents are public by design.
     pathname === "/connect-ai" ||

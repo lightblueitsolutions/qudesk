@@ -1,0 +1,139 @@
+name: Nightly backup
+
+# Every night: the whole database and every uploaded file, locked with the owner's password on
+# this machine, kept in the private store outside Supabase, then restored into an empty private
+# database and compared (D-0262). Nothing of it is kept in GitHub: no artifact, no cache, no log.
+on:
+  schedule:
+    # Three chances a night: GitHub starts scheduled work late, on some days by hours, and
+    # drops some. A run does nothing when the last checked backup is less than 18 hours old.
+    - cron: "43 22 * * *" # 04:13 in India, after the nightly jobs of the database
+    - cron: "43 1 * * *" # 07:13
+    - cron: "43 5 * * *" # 11:13
+  workflow_dispatch:
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  backup:
+    name: Back up, lock, restore and compare
+    # From another branch this would run that branch's change on the live project.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Back up, lock, restore and compare
+        id: look
+        continue-on-error: true # the steps below decide whether this is a new fault
+        timeout-minutes: 60
+        env:
+          QD_ONLY_IF_OLD: ${{ github.event_name == 'schedule' && '1' || '' }}
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          npm ci --ignore-scripts
+          npx tsx scripts/backup/cli.ts nightly
+      - name: Was the email sent already
+        id: told
+        if: steps.look.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci/one-email.sh backup.yml 20 "Back up, lock, restore and compare"
+      - name: Already told
+        if: steps.look.outcome == 'failure' && steps.told.outputs.told == 'yes'
+        run: |
+          echo "::warning::The backup did not finish. Its step above says why. The email about it went out already."
+      - name: Tell the owner
+        if: steps.look.outcome == 'failure' && steps.told.outputs.told != 'yes'
+        run: |
+          echo "::error::The backup did not finish. Its step above says why."
+          exit 1
+
+  awake:
+    name: The app is awake
+    # From another branch this would run that branch's change on the live project.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: The app is awake
+        id: look
+        continue-on-error: true # the steps below decide whether this is a new fault
+        timeout-minutes: 10
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          npm ci --ignore-scripts
+          npx tsx scripts/backup/cli.ts awake
+      - name: Was the email sent already
+        id: told
+        if: steps.look.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci/one-email.sh backup.yml 20 "The app is awake"
+      - name: Already told
+        if: steps.look.outcome == 'failure' && steps.told.outputs.told == 'yes'
+        run: |
+          echo "::warning::The app that sends every other alarm is not awake, or cannot send its emails. Its step above says which. The email about it went out already."
+      - name: Tell the owner
+        if: steps.look.outcome == 'failure' && steps.told.outputs.told != 'yes'
+        run: |
+          echo "::error::The app that sends every other alarm is not awake, or cannot send its emails. Its step above says which."
+          exit 1
+
+  ends:
+    name: Every copy has its last day
+    # From another branch this would run that branch's change on the live project.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Every copy has its last day
+        id: look
+        continue-on-error: true # the steps below decide whether this is a new fault
+        timeout-minutes: 15
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          npm ci --ignore-scripts
+          npx tsx scripts/backup/cli.ts ends
+      - name: Was the email sent already
+        id: told
+        if: steps.look.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci/one-email.sh backup.yml 20 "Every copy has its last day"
+      - name: Already told
+        if: steps.look.outcome == 'failure' && steps.told.outputs.told == 'yes'
+        run: |
+          echo "::warning::The backup copies are safe, but old ones may stay too long. The step above says where, docs/runbook.md what to do. The email about it went out already."
+      - name: Tell the owner
+        if: steps.look.outcome == 'failure' && steps.told.outputs.told != 'yes'
+        run: |
+          echo "::error::The backup copies are safe, but old ones may stay too long. The step above says where, docs/runbook.md what to do."
+          exit 1

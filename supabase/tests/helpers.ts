@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
+import { AI_PROOF_HEADER, aiProof as proofFor } from "../../lib/auth/ai-proof";
+import { SERVER_SECRET } from "./global-setup";
 
-export { SERVER_SECRET } from "./global-setup";
+export { SERVER_SECRET };
 
 let client: Client | null = null;
 
@@ -20,6 +22,27 @@ export async function closeDb() {
 }
 
 /**
+ * The claims of a user signed in through QuDesk's own sign-in page: a Supabase session that
+ * QuDesk's server has recorded (D-0280). The same session is used again while it still counts.
+ */
+export async function signedIn(sub: string): Promise<{ sub: string; role: "authenticated"; session_id: string }> {
+  const r = await (await db()).query(`select qd_test.session_of($1) id`, [sub]);
+  return { sub, role: "authenticated", session_id: r.rows[0].id };
+}
+
+/** A Supabase session made without QuDesk: what a right username and password alone give. */
+export async function rawSession(sub: string): Promise<string> {
+  return (await (await db()).query(`insert into auth.sessions (id, user_id) values (gen_random_uuid(), $1) returning id`, [sub])).rows[0].id;
+}
+
+/** The proof QuDesk's server adds to every call it makes with an AI app's token (D-0281). */
+export const aiProof = (claims: Record<string, unknown>, at = Math.floor(Date.now() / 1000), secret = SERVER_SECRET) =>
+  proofFor(`h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`, secret, at * 1000);
+/** Sets the request header that carries it, for tests that set the claims themselves. */
+export const withAiProof = (c: Client, claims: Record<string, unknown>) =>
+  c.query(`select set_config('request.headers', $1, true)`, [JSON.stringify({ [AI_PROOF_HEADER]: aiProof(claims) })]);
+
+/**
  * Runs fn inside a transaction as a Supabase role with the given JWT subject, then rolls
  * back unless commit is true. Mirrors what PostgREST does per request.
  */
@@ -29,9 +52,10 @@ export async function as<T>(
   opts: { role?: "authenticated" | "anon" | "service_role"; commit?: boolean } = {},
 ): Promise<T> {
   const c = await db();
+  const claims = sub ? { ...(await signedIn(sub)), role: opts.role ?? "authenticated" } : { role: "anon" };
   await c.query("begin");
   try {
-    await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(sub ? { sub, role: opts.role ?? "authenticated" } : { role: "anon" })]);
+    await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
     await c.query(`set local role ${opts.role ?? (sub ? "authenticated" : "anon")}`);
     const out = await fn(c);
     await c.query(opts.commit ? "commit" : "rollback");
@@ -50,7 +74,11 @@ export const cid = () => randomUUID();
 /** Error code from a QD:<code> exception, or the raw message. */
 export async function errorOf(p: Promise<unknown>): Promise<string> {
   try {
-    await p;
+    const r = await p;
+    // A refusal that stays recorded is an answer (D-0284); the caller gets it as an error with status 403.
+    const row = (r as { rows?: Record<string, unknown>[] } | null)?.rows?.[0];
+    const answer = (row ? Object.values(row)[0] : r) as { refused?: string } | null | undefined;
+    if (answer && typeof answer === "object" && answer.refused) return answer.refused;
   } catch (e) {
     const m = (e as Error).message;
     return m.startsWith("QD:") ? m.slice(3) : m;
@@ -99,8 +127,8 @@ export async function makeOrg(tag: string, extra: Record<string, unknown> = {}):
     }]),
   );
   const r = res.rows[0].r;
-  // The provisioning job would create the auth user; tests mark the user active directly.
-  await (await db()).query(`update public.users set status = 'active' where id = $1`, [r.user_id]);
+  // The admin would choose a password from the emailed link; tests mark the user active directly.
+  await (await db()).query(`update public.users set status = 'active', force_password_reset = false where id = $1`, [r.user_id]);
   return { entityId: r.entity_id, adminId: r.user_id, locationId: r.location_id, orgNumber: r.org_number };
 }
 
@@ -119,7 +147,7 @@ export async function makeUser(org: Org, templateKey: string, locationIds: strin
     }]),
   );
   const id = res.rows[0].r.id as string;
-  await (await db()).query(`update public.users set status = 'active' where id = $1`, [id]);
+  await (await db()).query(`update public.users set status = 'active', force_password_reset = false where id = $1`, [id]);
   return id;
 }
 
@@ -137,15 +165,21 @@ export async function useNoonZone(locationId: string): Promise<{ zone: string; b
   return { zone, before };
 }
 
-/** Runs fn with exactly these JWT claims (session_id, client_id, ...) as `authenticated`, then rolls back. */
-export async function asClaims<T>(claims: Record<string, unknown>, fn: (c: Client) => Promise<T>): Promise<T> {
+/**
+ * Runs fn with exactly these JWT claims (session_id, client_id, ...) as `authenticated`, then
+ * rolls back. An AI app's token comes through QuDesk's AI address unless `direct` is set.
+ */
+export async function asClaims<T>(claims: Record<string, unknown>, fn: (c: Client) => Promise<T>, opts: { direct?: boolean; commit?: boolean } = {}): Promise<T> {
   const c = await db();
   await c.query("begin");
   try {
     await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ role: "authenticated", ...claims })]);
+    if (claims.client_id && !opts.direct) await withAiProof(c, claims);
     await c.query("set local role authenticated");
-    return await fn(c);
+    const out = await fn(c);
+    if (opts.commit) await c.query("commit");
+    return out;
   } finally {
-    await c.query("rollback");
+    await c.query("rollback"); // after a commit there is nothing left to take back
   }
 }

@@ -1,3 +1,4 @@
+import { FinishLeaving } from "@/components/offline/finish-leaving";
 import type { Metadata } from "next";
 import { SignInLayout } from "@/components/auth/sign-in-layout";
 import { ConnectPanel } from "@/components/ai/connect-panel";
@@ -22,6 +23,7 @@ export default async function ConnectAllowPage({ searchParams }: PageProps<"/con
   const lead = view.kind === "expired" || view.kind === "redirect" ? "Link your AI assistant to your QuDesk account." : `${appName} wants to connect to your account.`;
   return (
     <SignInLayout eyebrow="AI assistant" title={title} lead={lead}>
+      <FinishLeaving />
       <ConnectPanel
         authorizationId={validAuthorizationId(aid) ? aid : ""}
         view={view.kind}

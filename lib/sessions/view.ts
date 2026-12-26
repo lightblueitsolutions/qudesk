@@ -1,5 +1,6 @@
 import { describeUserAgent } from "@/lib/format/user-agent";
 import type { SessionView } from "@/components/sessions/session-list";
+import { formatWhen, type ClockSettings } from "@/lib/time/clock";
 
 /** One row of my_sessions / list_sessions (v6.1 §5.5). */
 export interface SessionRow {
@@ -9,10 +10,8 @@ export interface SessionRow {
 }
 
 /** Formats database rows for the session list, in the viewer's time zone. */
-export function toSessionViews(rows: SessionRow[] | null | undefined, timeZone: string): SessionView[] {
-  const when = (iso: string) => new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit", month: "short", hour: "numeric", minute: "2-digit", timeZone,
-  }).format(new Date(iso));
+export function toSessionViews(rows: SessionRow[] | null | undefined, clock: Pick<ClockSettings, "timeZone" | "timeFormat" | "dateFormat">): SessionView[] {
+  const when = (iso: string) => formatWhen(iso, clock);
   return (rows ?? []).map((r) => ({
     id: r.id, userId: r.user_id, userName: r.user_name || r.username || "",
     device: describeUserAgent(r.user_agent), place: r.place || "Unknown", ip: r.ip || "Unknown",

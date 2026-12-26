@@ -77,6 +77,7 @@ export async function seedDemo(c: Client, opts: SeedOptions = {}): Promise<SeedR
     const booked = await upcomingBookings(c, ctx, opts.bookingDays ?? 7);
     log(`demo: ${booked} upcoming bookings added`);
   }
+  await signOutAll(c);
   // Accounts are applied on every run, so passwords added later as secrets take effect.
   for (const [slug, adminOf] of [["demo", true], ["demo-bank", false]] as const) {
     const r = await c.query(
@@ -110,10 +111,11 @@ async function seedOrg(c: Client, plan: string, slug: string, log: (m: string) =
     await c.query(`update public.plans set active = true where id = $1`, [plan]);
     await c.query(`insert into public.platform_admins (user_id, username, full_name, email) values ($1, $2, 'Demo seed', $3)`,
       [seedAdmin, `seed_${seedAdmin.slice(0, 8)}`, `seed-${seedAdmin.slice(0, 8)}@example.invalid`]);
-    await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: seedAdmin, role: "authenticated" })]);
+    await signInAs(c, seedAdmin);
     await c.query(`set local role authenticated`);
     r = (await c.query(`select public.platform_create_organisation($1, $2) r`, [randomUUID(), payload])).rows[0].r;
     await c.query(`reset role`);
+    await signOutAll(c);
     await c.query(`delete from public.platform_admins where user_id = $1`, [seedAdmin]);
     await c.query(`update public.plans set active = false where id = $1`, [plan]);
     await c.query("commit");
@@ -123,7 +125,7 @@ async function seedOrg(c: Client, plan: string, slug: string, log: (m: string) =
   }
   const ctx = { entityId: String(r.entity_id), locationId: String(r.location_id), adminId: String(r.user_id) };
   // As the provisioning job would after the account is made; the auth account comes later.
-  await c.query(`update public.users set status = 'active' where id = $1`, [ctx.adminId]);
+  await c.query(`update public.users set status = 'active', force_password_reset = false where id = $1`, [ctx.adminId]);
   // The details the first-login setup asks for (v4.1 §2.5, D-0148), so the demo opens straight in. Synthetic.
   await c.query(
     `update public.entities set support_name = 'Demo help desk', support_email = 'help@example.invalid', support_phone = '+914840000100',
@@ -140,7 +142,7 @@ const label = (key: string, singular: string, plural: string) => ({ key, singula
 function demoOrgPayload(plan: string) {
   return {
     name: "QuDesk Demo", slug: "demo", plan_id: plan, location_word: "Centre", location_word_plural: "Centres",
-    location_id_format: "numeric", location_id_width: 2, country: "IN", country_code: "+91", time_zone: "Asia/Kolkata",
+    country: "IN", country_code: "+91", time_zone: "Asia/Kolkata",
     location: { name: "Central Service Centre", location_code: "01" },
     admin: { username: "demo", full_name: "Owner", email: "demo-owner@example.invalid" },
     labels: [label("provider", "Advisor", "Advisors"), label("person", "Customer", "Customers"), label("hall", "Lounge", "Lounges"),
@@ -151,7 +153,7 @@ function demoOrgPayload(plan: string) {
 function bankOrgPayload(plan: string) {
   return {
     name: "Demo Branch Bank", slug: "demo-bank", plan_id: plan, location_word: "Branch", location_word_plural: "Branches",
-    location_id_format: "letters", location_id_width: 3, country: "IN", country_code: "+91", time_zone: "Asia/Kolkata",
+    country: "IN", country_code: "+91", time_zone: "Asia/Kolkata",
     location: { name: "Main Branch", location_code: "MBR" },
     admin: { username: "demo-bank", full_name: "Bank Admin", email: "demo-bank-admin@example.invalid" },
     labels: [label("provider", "Teller", "Tellers"), label("person", "Customer", "Customers"), label("token", "Ticket", "Tickets"),
@@ -159,12 +161,46 @@ function bankOrgPayload(plan: string) {
   };
 }
 
+/** The sessions this run opened, and the bare accounts it made for them (Supabase ties a session to an account). */
+const opened = new WeakMap<Client, { sessions: Map<string, string>; accounts: string[] }>();
+
+/** Acts as the user until the transaction ends, in a session recorded like a sign-in through QuDesk (D-0280). */
+async function signInAs(c: Client, user: string): Promise<void> {
+  const mine = opened.get(c) ?? { sessions: new Map<string, string>(), accounts: [] };
+  opened.set(c, mine);
+  let session = mine.sessions.get(user);
+  if (!session) {
+    session = randomUUID();
+    const made = await c.query(`insert into auth.users (id, email) values ($1, $2) on conflict (id) do nothing returning id`, [user, `seed-${user}@example.invalid`]);
+    if (made.rowCount) mine.accounts.push(user);
+    await c.query(`insert into auth.sessions (id, user_id) values ($1, $2)`, [session, user]);
+    await c.query(
+      `insert into private.app_sessions (id, entity_id, user_id, sign_in_complete, second_step_at, second_step_by)
+         values ($1, (select entity_id from public.users where id = $2), $2, true, now(), 'app')`,
+      [session, user]);
+    mine.sessions.set(user, session);
+  }
+  await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: user, role: "authenticated", session_id: session })]);
+}
+
+/** Takes back the seed's own sessions and bare accounts, so nobody is left signed in. */
+async function signOutAll(c: Client): Promise<void> {
+  const mine = opened.get(c);
+  if (!mine) return;
+  opened.delete(c);
+  const sessions = [...mine.sessions.values()];
+  await c.query(`delete from private.app_sessions where id = any ($1::uuid[])`, [sessions]);
+  await c.query(`delete from auth.sessions where id = any ($1::uuid[])`, [sessions]);
+  await c.query(`delete from auth.users where id = any ($1::uuid[])`, [mine.accounts]);
+}
+
 /** Calls a public function as the user, in its own transaction, and returns its result. */
 async function call<T = Row>(c: Client, user: string, fn: string, args: unknown[]): Promise<T> {
   const ph = args.map((_, i) => `$${i + 1}`).join(", ");
+  await signInAs(c, user); // opened before the transaction, so a refused call does not take it back
   await c.query("begin");
   try {
-    await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: user, role: "authenticated" })]);
+    await signInAs(c, user);
     await c.query(`set local role authenticated`);
     const r = await c.query(`select public.${fn}(${ph}) r`, args);
     await c.query("commit");
@@ -184,7 +220,7 @@ async function staff(c: Client, ctx: Ctx, username: string, fullName: string, te
   const u = await call(c, ctx.adminId, "create_user", [randomUUID(), {
     username, full_name: fullName, email: `${username}@example.invalid`, role_id: await roleOf(c, ctx.entityId, template), location_ids: [ctx.locationId],
   }]);
-  await c.query(`update public.users set status = 'active' where id = $1`, [id(u)]);
+  await c.query(`update public.users set status = 'active', force_password_reset = false where id = $1`, [id(u)]);
   return id(u);
 }
 
