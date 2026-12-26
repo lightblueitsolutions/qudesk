@@ -12,17 +12,24 @@ export function isJobRequest(request: Request): boolean {
 }
 
 /**
- * Asks a job route to run now (fire and forget), so a new user can sign in within
- * seconds instead of waiting for the next scheduled run. The request carries only the
- * cron secret; the service key stays inside the job (instructions §9).
+ * The address the app calls itself on. In production, the production domain: the
+ * per-deployment URL (VERCEL_URL) sits behind Vercel's deployment protection, which answered
+ * the kick with 401 before the job ran (D-0136).
  */
-export function kickJob(path: string): void {
-  // In production, the production domain: the per-deployment URL (VERCEL_URL) sits behind
-  // Vercel's deployment protection, which answered the kick with 401 before the job ran
-  // (D-0136). The every-minute Vercel cron catches anything a kick misses.
+export function jobBaseUrl(): string | null {
   const prod = process.env.VERCEL_ENV === "production" ? process.env.VERCEL_PROJECT_PRODUCTION_URL : undefined;
   const host = prod ?? process.env.VERCEL_URL;
-  const base = (process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL) ?? (host ? `https://${host}` : null);
+  return (process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL) ?? (host ? `https://${host}` : null);
+}
+
+/**
+ * Asks a job route to run now (fire and forget), so a new user can sign in within
+ * seconds instead of waiting for the next scheduled run. The request carries only the
+ * cron secret; the service key stays inside the job (instructions §9). The every-minute job
+ * catches anything a kick misses.
+ */
+export function kickJob(path: string): void {
+  const base = jobBaseUrl();
   const secret = process.env.CRON_SECRET;
   if (!base || !secret) return;
   const headers: Record<string, string> = { authorization: `Bearer ${secret}` };

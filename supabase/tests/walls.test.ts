@@ -701,4 +701,115 @@ describe("people of more than one branch, people who left, and modules that are 
     expect(await err(u, "counter_view", [c])).toBe("no error");
     expect(await start()).toBe(`/w/${c}`);
   });
+
+  it("a service counter whose provider does not sign in is for those who call there, not for the whole branch", async () => {
+    const c = await make(org.adminId, "save_counter", [cid(), a1.location, null, { name: "Free desk", type: "service", default_hall_id: a1.hall2 }]);
+    const plain = await make(org.adminId, "save_provider", [cid(), null, { name: "No login two", location_ids: [a1.location] }]);
+    const menu = async (u: string) => (await run<{ id: string }[]>(u, "my_workspaces", [a1.location])).map((w) => w.id);
+    const callers = await makeUser(org, "provider", [a1.location]);
+    const lead2 = await makeUser(org, "front_desk_queue", [a1.location]);
+    await assign(lead2, a1.location, [], [a1.hall2]);
+    const check = async () => {
+      expect(await err(operator, "counter_view", [c])).toBe("not_your_counter"); // their waiting area is the other one
+      expect(await menu(operator)).not.toContain(c);
+      for (const u of [tpUser, stageUser, viewer]) {
+        expect(await err(u, "counter_view", [c])).toMatch(/^(not_your_counter|forbidden)$/);
+        expect(await menu(u)).not.toContain(c);
+      }
+      for (const u of [callers, lead2]) {
+        expect(await err(u, "counter_view", [c])).toBe("no error");
+        expect(await menu(u)).toContain(c);
+      }
+    };
+    await check(); // nobody is on it today
+    // Where calling is off for them, the counter is closed too.
+    const half = await makeUser(org, "provider", [a1.location, a2.location]);
+    expect(await menu(half)).toContain(c);
+    await off(half, a1.location, "calling");
+    expect(await menu(half)).not.toContain(c);
+    expect(await err(half, "counter_view", [c])).toBe("not_your_counter");
+    // A stage of a multi-stage job may stand at a service counter: whoever moves jobs on works there as well.
+    const helper = await makeUser(org, "pipeline_stage", [a1.location]);
+    expect(await menu(helper)).not.toContain(c);
+    await make(org.adminId, "save_pipeline", [cid(), a1.location, null, { name: "Counter job", stages: [{ name: "Prepare", counter_id: c }, { name: "Done" }], entry_counter_ids: [a1.entry] }]);
+    expect(await menu(helper)).toContain(c);
+    expect(await err(helper, "pipeline_view", [c])).toBe("no error");
+    const today = (await sql(`select private.business_date($1)::text d`, [a1.location]))[0]!.d;
+    await make(org.adminId, "save_shift", [cid(), a1.location, null, { date: today, start: local(-60), end: local(60), counter_id: c, provider_id: plain }]);
+    expect(await err(operator, "counter_view", [c])).toBe("not_your_counter");
+    expect(await err(callers, "counter_view", [c])).toBe("no error");
+    expect(await menu(tpUser)).not.toContain(c);
+  });
+
+  it("the front desk's lists are closed where arrivals are off for the person", async () => {
+    const u = await makeUser(org, "front_desk_queue", [a1.location, a2.location]);
+    await off(u, a1.location, "arrival");
+    for (const [f, a] of [["front_desk_view", [a1.location, null]], ["front_desk_lists", [a1.location]]] as [string, unknown[]][]) expect([f, await err(u, f, a)]).toEqual([f, "module_excluded"]);
+    expect(await err(u, "front_desk_view", [a2.location, null])).toBe("no error");
+    expect(await err(u, "front_desk_lists", [a2.location])).toBe("no error");
+  });
+
+  it("where the register is off, its visitors count as another branch's", async () => {
+    const everywhere = await makeUser(org, "branch_manager", [a1.location]);
+    await sql(`update public.roles set location_scope = 'all' where id = (select role_id from public.users where id = $1)`, [everywhere]);
+    try {
+      for (const u of [await makeUser(org, "front_desk", [a1.location, a2.location]), everywhere]) {
+        const find = async (q: string) => (await run<{ contact_id: string }[]>(u, "register_search", [q])).map((r) => r.contact_id);
+        expect(await find("")).toEqual(expect.arrayContaining([a1.contact, a2.contact]));
+        await off(u, a2.location, "register");
+        expect(await find("")).toContain(a1.contact);
+        expect(await find("")).not.toContain(a2.contact);
+        expect(await find("Visitor of A2")).toEqual([]);
+        expect(await find(a2.phone)).toEqual([a2.contact]);
+        expect(await err(u, "register_contact", [a2.contact])).toBe("not_found");
+        expect((await run<{ can_change: boolean }>(u, "register_contact", [a2.contact, a2.phone])).can_change).toBe(false);
+        await off(u, a1.location, "register");
+        for (const [f, a] of [["register_search", [a2.phone]], ["register_contact", [a2.contact, a2.phone]]] as [string, unknown[]][])
+          expect([f, await err(u, f, a)]).toEqual([f, "forbidden"]);
+      }
+    } finally {
+      await sql(`update public.roles set location_scope = 'assigned' where id = (select role_id from public.users where id = $1)`, [everywhere]);
+    }
+  });
+
+  it("the menu and the start page name no waiting area the person cannot open", async () => {
+    const u = await makeUser(org, "front_desk_queue", [a1.location]);
+    const start = async () => (await as(u, (x) => x.query(`select public.my_landing_page() p`))).rows[0].p;
+    await sql(`update public.users set landing_page = $2 where id = $1`, [u, `/w/hall/${a1.hall2}`]);
+    expect(await start()).toBe(`/w/hall/${a1.hall2}`);
+    await assign(u, a1.location, [], [a1.hall]);
+    expect(await start()).toBeNull();
+    await assign(u, a1.location, [], [a1.hall2]);
+    expect(await start()).toBe(`/w/hall/${a1.hall2}`);
+    await off(u, a1.location, "calling");
+    expect(await start()).toBeNull();
+    expect(await run(u, "my_halls", [a1.location])).toEqual([]);
+    expect((await run<{ kind: string }[]>(u, "my_workspaces", [a1.location])).filter((w) => w.kind === "hall")).toEqual([]);
+  });
+
+  it("a rule of a branch is not set where settings are off for the person", async () => {
+    const u = await makeUser(org, "branch_manager", [a1.location, a2.location]);
+    const set = (l: string) => err(u, "set_setting", [cid(), "location", l, "halls.multiple", "true"]);
+    expect(await set(a1.location)).toBe("no error");
+    await off(u, a1.location, "settings");
+    expect(await set(a1.location)).toBe("scope_forbidden");
+    expect(await set(a2.location)).toBe("no error");
+    // Each rule follows its own module: what belongs to the set-up of a branch stays open here, and closes with that one.
+    const print = async () => [await err(u, "set_setting", [cid(), "counter", a1.front, "counters.auto_print", "false"]), await err(u, "reset_setting", [cid(), "counter", a1.front, "counters.auto_print"])];
+    expect(await print()).toEqual(["no error", "no error"]);
+    await off(u, a1.location, "setup");
+    expect(await print()).toEqual(["scope_forbidden", "scope_forbidden"]);
+  });
+
+  it("reports leave out a branch where they are off for the person", async () => {
+    const u = await makeUser(org, "branch_manager", [a1.location, a2.location]);
+    const board = async () => (await run<{ locations: { location_id: string }[] }>(u, "central_dashboard", ["today"])).locations.map((l) => l.location_id);
+    const report = (l: string[]) => err(u, "report_run", ["mix", { location_ids: l, period: "7d" }]);
+    expect((await board()).sort()).toEqual([a1.location, a2.location].sort());
+    expect(await report([a2.location])).toBe("no error");
+    await off(u, a2.location, "monitoring");
+    expect(await board()).toEqual([a1.location]);
+    expect(await report([a2.location])).toBe("location_forbidden");
+    expect(await report([a1.location])).toBe("no error");
+  });
 });
