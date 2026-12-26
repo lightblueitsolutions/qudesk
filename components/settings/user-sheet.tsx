@@ -77,6 +77,8 @@ const newCid = () => crypto.randomUUID();
 const GROUP_ORDER: LandingOption["group"][] = ["Main", "Workspaces", "Reports", "Settings", "Personal"];
 type Step = "details" | "where" | "modules" | "signin";
 
+const freshCids = () => ({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid(), rename: newCid() });
+
 /**
  * Add or edit one user (D-0138), in four steps:
  * 1. Details: who they are and their role (the role decides what they may do inside a module).
@@ -85,8 +87,6 @@ type Step = "details" | "where" | "modules" | "signin";
  *    role already allows; it never adds to it.
  * 4. Sign-in: password (when adding), start page and account actions.
  */
-const freshCids = () => ({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid(), rename: newCid() });
-
 export function UserSheet(p: Props) {
   const t = createT(p.labels);
   const u = p.user;
