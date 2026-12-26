@@ -81,6 +81,8 @@ $$;
 create or replace function private.ai_users_changed()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
+  -- A tick that is being taken from the new role at this moment is waited for.
+  if new.role_id is distinct from old.role_id then perform 1 from public.roles r where r.id = new.role_id for share; end if;
   if new.status not in ('active', 'invited') and old.status in ('active', 'invited') then
     perform private.ai_end_where(new.entity_id, new.id, null, 'user_off', (select auth.uid()));
   elsif new.role_id is distinct from old.role_id
@@ -141,15 +143,22 @@ create or replace function public.ai_connection_open(p_secret text, p_user uuid,
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_entity uuid;
+  v_role uuid;
   v_reason text;
   v_name text;
   v_id uuid;
 begin
   perform private.check_server_secret(p_secret);
-  -- The person and their role stand still until this connection is written. So whoever takes the tick, the role or the
-  -- switch away at the same moment waits, and then ends this connection too.
-  select u.entity_id into v_entity from public.users u where u.id = p_user for share;
-  perform 1 from public.roles r where r.id = (select u.role_id from public.users u where u.id = p_user) for share;
+  select u.entity_id into v_entity from public.users u where u.id = p_user;
+  -- The role and the person stand still until this connection is written. So whoever takes the tick, the role or the
+  -- switch away at the same moment waits, and then ends this connection too. The role first, as save_role does.
+  while p_commit loop
+    select u.role_id into v_role from public.users u where u.id = p_user;
+    exit when not found;
+    perform 1 from public.roles r where r.id = v_role for share;
+    perform 1 from public.users u where u.id = p_user and u.role_id = v_role for share;
+    exit when found; -- else the person moved to another role meanwhile
+  end loop;
   v_name := private.ai_client_name(p_client);
   v_reason := private.ai_refusal(p_user);
   if v_reason is null and v_name is null then v_reason := 'unknown_app'; end if;

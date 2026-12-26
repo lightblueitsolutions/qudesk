@@ -143,15 +143,16 @@ const TOOLS: ToolDef[] = [
       if (!REFERENCE.test(q)) throw new Refused("invalid_request", ctx.t("Give a {token} number or a {booking} reference."));
       const byNumber = /^([A-Za-z]-?)?\d{1,5}$/.test(q);
       const token = byNumber ? await call<{ token: string } | null>(ctx, "find_token", { p_location_id: loc.id, p_q: q }) : null;
-      if (token) {
-        const data = scrubForAi(token) as Record<string, unknown>;
-        return { result: textResult(JSON.stringify(data), { result: data }), action: ctx.t("Looked up {token} {number}", { number: token.token }), changed: false,
-          recordType: "token", recordId: token.token };
-      }
       const booking = await findBooking(ctx, loc.id, q, true).catch((e: unknown) => {
-        if (byNumber && e instanceof Refused && e.code === "forbidden") return null; // it was a number, and there is none
+        if (byNumber && e instanceof Refused && e.code === "forbidden") return null; // it was a number; bookings are not for this role
         throw e;
       });
+      if (token) {
+        // A company may choose references that are only a number, so one number can be both.
+        const data = { result: scrubForAi(token), ...(booking ? { booking: scrubForAi(booking) } : {}) };
+        return { result: textResult(JSON.stringify(booking ? data : data.result), data), action: ctx.t("Looked up {token} {number}", { number: token.token }), changed: false,
+          recordType: "token", recordId: token.token };
+      }
       if (!booking) throw new Refused("not_found", ctx.t("No {token} and no {booking} like that at this {location}."));
       const data = scrubForAi(booking) as Record<string, unknown>;
       return { result: textResult(JSON.stringify(data), { result: data }), action: ctx.t("Looked up {booking} {ref}", { ref: booking.reference }), changed: false,

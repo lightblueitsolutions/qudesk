@@ -95,6 +95,24 @@ describe("the limits", () => {
   });
 });
 
+describe("a fault of QuDesk", () => {
+  it("in the middle of a batch keeps the answers that are already there", async () => {
+    let n = 0;
+    Object.defineProperty(given.rpc, "ai_tool_begin", { get: () => (++n === 2 ? { data: null, error: { code: "57014", message: "canceling statement" } } : { data: null, error: null }) });
+    const r = await ask({ batch: 3 });
+    expect(r.status).toBe(200);
+    const answers = r.body as unknown as { id: number; result: { isError?: boolean } }[];
+    expect(answers.map((a) => [a.id, a.result.isError ?? false])).toEqual([[1, false], [2, true], [3, false]]);
+    expect(reported).toEqual(["connect-ai: ai_tool_begin: 57014"]);
+  });
+
+  it("inside a tool is reported by the name of the function and its code", async () => {
+    given.rpc.my_ai_state = { data: null, error: { code: "57014", message: "canceling Made up" } };
+    expect((await ask()).body?.result?.isError).toBe(true);
+    expect(reported).toEqual(["connect-ai: tool my_access: my_ai_state 57014"]);
+  });
+});
+
 describe("no line, no answer", () => {
   it("what was read stays here when AI Activity can't be written", async () => {
     const fine = await ask();

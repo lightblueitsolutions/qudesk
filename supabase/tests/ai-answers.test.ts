@@ -167,13 +167,21 @@ describe("the answers stay right", () => {
     const sl = await b.shift(b.c2, b.arjun, 200, 260);
     const id = await reportDay(b, b.today).booking(sl);
     const real = (await one<{ reference: string }>(`select reference from public.bookings where id = $1`, [id])).reference;
-    for (const ref of ["BK-1226-001", "BK-1226-0002", "BK-261226-000003", "1226-0004", "261226-05", "000006", "LONGPREFIX-1226-1000"]) {
+    for (const ref of ["BK-1226-001", "BK-1226-0002", "BK-261226-000003", "1226-0004", "261226-05", "000006", "9907", "Z-977", "LONGPREFIX-1226-1000"]) {
       await rows(`update public.bookings set reference = $2 where id = $1`, [id, ref]);
       const list = (await run("list_bookings", { date: b.today })).result.structuredContent as { bookings: { reference: string }[] };
       expect(list.bookings.map((x) => x.reference)).toContain(ref);
       expect((await run("find_token", { query: ref })).result.structuredContent).toMatchObject({ result: { reference: ref } });
     }
     await rows(`update public.bookings set reference = $2 where id = $1`, [id, real]);
+  });
+
+  it("a number that is a token and a booking gives both", async () => {
+    const number = token.token;
+    await rows(`update public.bookings set reference = $2 where reference = $1 and location_id = $3`, [reference, number, b.org.locationId]);
+    expect((await run("find_token", { query: number })).result.structuredContent).toMatchObject({ result: { token: number }, booking: { reference: number } });
+    await rows(`update public.bookings set reference = $1 where reference = $2 and location_id = $3`, [reference, number, b.org.locationId]);
+    expect((await run("find_token", { query: number })).result.structuredContent).not.toHaveProperty("booking");
   });
 
   it("a lookup finds the booking of yesterday that the list showed", async () => {

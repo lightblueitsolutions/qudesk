@@ -10,6 +10,7 @@ import { sessionIdOf } from "@/lib/auth/session-check";
 import { textResult, type Server } from "./protocol";
 import { runTool, toolDescriptors, Refused, type ToolContext } from "./tools";
 
+const TRY_AGAIN = "QuDesk could not answer that just now. Try again.";
 const ENDED = new Set(["ai_access_ended", "not_signed_in", "session_ended"]);
 const codeOf = (error: { message?: string }) => /^QD:([a-z_]+)/.exec(error.message ?? "")?.[1] ?? "unexpected";
 
@@ -83,7 +84,13 @@ export async function serverFor(token: string, version: string): Promise<Server>
     // The first message is the request that was counted above; the others of an older app's batch count on their own.
     begin: async () => {
       if (first) { first = false; return null; }
-      return countOne(db, token);
+      try {
+        return await countOne(db, token);
+      } catch (e) {
+        if (e instanceof NeedsSignIn) throw e;
+        report(e instanceof Error ? e.message : "failed");
+        return TRY_AGAIN; // the messages before this one have been done, so their answers must arrive
+      }
     },
     listTools: async () => toolDescriptors(t),
     callTool: async (name, args) => {
@@ -102,7 +109,7 @@ export async function serverFor(token: string, version: string): Promise<Server>
       if (error) {
         // What an AI app reads always leaves a line. Without the line it gets nothing; a change is in the audit log by itself.
         report(`ai_tool_log: ${error.code ?? "?"}`);
-        if (!out.changed) return textResult("QuDesk could not answer that just now. Try again.", undefined, true);
+        if (!out.changed) return textResult(TRY_AGAIN, undefined, true);
       }
       return out.result;
     },

@@ -144,7 +144,9 @@ export async function handleMcp(server: Server, body: unknown, h: McpHeaders = {
   }
   const named = isRequest(body) && isObject(body.params?._meta) && `${META}protocolVersion` in body.params._meta;
   if (isRequest(body) && (named || h.version === MODERN_VERSION)) return newer(server, body, h);
-  if (!olderHeader) return { status: 400, body: wrongVersion(isRequest(body) ? body.id ?? null : null, h.version) };
+  if (!olderHeader) {
+    return { status: 400, body: h.version === MODERN_VERSION ? error(null, CODE.invalidRequest, "Invalid request") : wrongVersion(isRequest(body) ? body.id ?? null : null, h.version) };
+  }
   const r = await older(server, body);
   return r ? { status: statusOf(r) ?? 200, body: r } : { status: 202, body: null };
 }

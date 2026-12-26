@@ -94,6 +94,9 @@ describe("apps from version 2026-07-28", () => {
     expect(await modern("tools/list", {}, {}, server, { [`${META}clientCapabilities`]: undefined })).toMatchObject({ status: 400, body: { error: { code: -32602 } } });
     expect(await handleMcp(server, msg("tools/list"), { version: MODERN_VERSION, method: "tools/list" })).toMatchObject({ status: 400, body: { error: { code: -32602 } } });
     expect(await modern("resources/list")).toMatchObject({ status: 404, body: { error: { code: -32601 } } });
+    for (const bad of [{ ...msg("tools/list"), id: null }, { ...msg("tools/list"), params: [] }]) {
+      expect(await handleMcp(server, bad, { version: MODERN_VERSION, method: "tools/list" })).toMatchObject({ status: 400, body: { id: null, error: { code: -32600 } } });
+    }
     for (const gone of ["initialize", "ping"]) expect(await modern(gone)).toMatchObject({ status: 404 });
     expect(await handleMcp(server, [msg("tools/list")], { version: MODERN_VERSION })).toMatchObject({ status: 400 });
     expect(await handleMcp(server, { jsonrpc: "2.0", method: "notifications/cancelled" }, { version: MODERN_VERSION })).toEqual({ status: 202, body: null });
@@ -110,7 +113,7 @@ describe("what an AI app may not read", () => {
     expect(scrubForAi({ second_person: "x", nickname: "x", contactText: "x", visitor_label: "x", Remarks: "x", waiting: 3 })).toEqual({ waiting: 3 });
   });
   it("a number inside another text, however it is written", () => {
-    for (const n of ["9876543210", "+91 98765 43210", "98765-43210", "(0484) 123 4567", "98 76 54 32 10", "98765/43210", "९८७६५४३२१०"]) {
+    for (const n of ["9876543210", "+91 98765 43210", "98765-43210", "(0484) 123 4567", "98 76 54 32 10", "98765/43210", "98765\u201143210", "98765\u221243210", "98765\u00b743210", "98765\u200b43210", "98765_43210", "98765\u201443210", "९८७६५४३२१०"]) {
       expect(scrubForAi({ name: `Kit issue ${n}!` })).toEqual({ name: "Kit issue [removed]!" });
     }
     expect(scrubForAi({ total: 9876543210, waiting: 12 })).toEqual({ total: "[removed]", waiting: 12 });
@@ -119,6 +122,7 @@ describe("what an AI app may not read", () => {
     const keep = { from: "2026-12-27", at: "2026-12-26T20:37:19.900135+00:00", t: "2026-12-27 08:30:00+05:30", z: "2026-12-27T08:30:00.000Z",
       id: "12345678-1234-1234-1234-123456789012", reference: "BK-261226-0002", booking_reference: "1226-1000", hours: "08:00 to 12:30" };
     expect(scrubForAi(keep)).toEqual(keep);
+    expect(scrubForAi({ name: "Room 26/12/2026" })).toEqual({ name: "Room 26/12/2026" });
     expect(scrubForAi({ reference: "call 98765 43210" })).toEqual({ reference: "call [removed]" });
   });
 });

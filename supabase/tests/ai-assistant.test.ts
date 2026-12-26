@@ -239,6 +239,7 @@ describe("the tick goes while somebody presses Allow (§22.5)", () => {
       ["the person's own switch", () => turnOn(user, false), () => turnOn(user)],
       ["another role without it", () => q(`update public.users set role_id = $2 where id = $1`, [user, other]),
         () => q(`update public.users set role_id = $2 where id = $1`, [user, role])],
+      ["the person is suspended", () => q(`update public.users set status = 'suspended' where id = $1`, [user]), () => q(`update public.users set status = 'active' where id = $1`, [user])],
     ];
     const two = new Client({ connectionString: process.env.QD_TEST_DATABASE_URL });
     await two.connect();
@@ -255,6 +256,59 @@ describe("the tick goes while somebody presses Allow (§22.5)", () => {
         await back();
         expect(await entityOf(await aiToken(user, app)), what).toBeNull();
       }
+    } finally {
+      await two.end();
+    }
+  });
+
+  it("somebody who moves to a role that loses its tick at that moment is disconnected, whoever comes first", async () => {
+    const org = await makeOrg("ail");
+    const user = await makeUser(org, "front_desk");
+    const [from, to] = [await roleId(org.entityId, "front_desk"), await roleId(org.entityId, "branch_manager")];
+    const app = await newApp("Claude");
+    const two = new Client({ connectionString: process.env.QD_TEST_DATABASE_URL });
+    await two.connect();
+    const move = (c: { query: Client["query"] }) => c.query(`update public.users set role_id = $2 where id = $1`, [user, to]);
+    const untick = (c: { query: Client["query"] }) => c.query(`update public.roles set ai_assistant = false where id = $1`, [to]);
+    try {
+      for (const [first, second] of [[move, untick], [untick, move]] as const) {
+        await q(`update public.users set role_id = $2 where id = $1`, [user, from]);
+        await tickRole(org, from, true);
+        await tickRole(org, to, true);
+        await turnOn(user);
+        expect(await open(user, app)).toMatchObject({ ok: true });
+        await two.query("begin");
+        await first(two);
+        const other = second(await db());
+        await new Promise((r) => setTimeout(r, 300));
+        await two.query("commit");
+        await other;
+        expect((await q(`select count(*)::int n from private.ai_connections where user_id = $1 and ended_at is null`, [user]))[0].n, first === move ? "the move first" : "the tick first").toBe(0);
+      }
+    } finally {
+      await two.end();
+    }
+  });
+
+  it("a role that is being saved and a person who presses Allow don't block each other", async () => {
+    const org = await makeOrg("ain");
+    const user = await makeUser(org, "front_desk");
+    const role = await roleId(org.entityId, "front_desk");
+    await tickRole(org, role, true);
+    await turnOn(user);
+    const app = await newApp("Claude");
+    const two = new Client({ connectionString: process.env.QD_TEST_DATABASE_URL });
+    await two.connect();
+    try {
+      // What save_role does: the role first, then the start page of everybody on it.
+      await two.query("begin");
+      await two.query(`select 1 from public.roles where id = $1 for update`, [role]);
+      const opening = open(user, app);
+      opening.catch(() => undefined);
+      await new Promise((r) => setTimeout(r, 300));
+      await two.query(`update public.users set landing_page = null where id = $1`, [user]);
+      await two.query("commit");
+      expect(await opening).toMatchObject({ ok: true });
     } finally {
       await two.end();
     }
