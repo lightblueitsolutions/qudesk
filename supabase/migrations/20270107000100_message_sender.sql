@@ -79,7 +79,7 @@ begin
   end if;
   v_tpl := private.template_for(o.entity_id, o.location_id, o.kind, o.language);
   return jsonb_build_object('id', o.id, 'attempt', o.attempts + 1, 'entity_id', o.entity_id, 'kind', o.kind, 'channel', o.channel, 'language', o.language,
-    'to', p_phone, 'values', v_vals, 'body', v_tpl -> 'body', 'provider_template_id', v_tpl -> 'provider_template_id',
+    'to', p_phone, 'values', v_vals, 'body', v_tpl -> 'body', 'provider_template_id', v_tpl -> 'provider_template_id', 'provider_language', v_tpl -> 'provider_language',
     'labels', jsonb_build_object(
       'organisation', (select jsonb_object_agg(lb.key, jsonb_build_object('singular', lb.singular, 'plural', lb.plural)) from public.labels lb
                        where lb.entity_id = o.entity_id and lb.location_id is null and lb.language = 'en'),

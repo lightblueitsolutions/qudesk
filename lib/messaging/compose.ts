@@ -20,6 +20,8 @@ export interface OutboxRow {
   values: Record<string, string | number | null | undefined>;
   body: string | null;
   provider_template_id: string | null;
+  /** The language the template was approved in at WhatsApp, such as en_US. */
+  provider_language?: string | null;
   labels: { organisation: LabelOverrides | null; location: LabelOverrides | null };
 }
 
@@ -40,6 +42,7 @@ export function composeMessage(row: OutboxRow): OutgoingMessage {
     to: row.to,
     text: fillTemplate(template, labels, values),
     templateId: row.provider_template_id,
+    templateLanguage: row.provider_language ?? null,
     variables: templateFields(template).map((f) => values[f] ?? ""),
     language,
   };

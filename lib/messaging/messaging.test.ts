@@ -62,7 +62,7 @@ describe("provider keys", () => {
 });
 
 describe("adapters", () => {
-  const msg = { to: "+919876543210", text: "x", templateId: "t1", variables: ["A", "B"], language: "en" as const };
+  const msg = { to: "+919876543210", text: "x", templateId: "t1", templateLanguage: null, variables: ["A", "B"], language: "en" as const };
   it("MSG91 sends a flow with VAR1..n and digits-only mobiles", async () => {
     const f = vi.fn(async () => new Response(JSON.stringify({ type: "success", message: "id-1" }), { status: 200 }));
     const r = await msg91Adapter({ authkey: "k" }, "QUDESK", f as unknown as typeof fetch).send(msg);
@@ -70,6 +70,27 @@ describe("adapters", () => {
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://control.msg91.com/api/v5/flow/");
     expect(JSON.parse(String(init.body))).toMatchObject({ flow_id: "t1", sender: "QUDESK", recipients: [{ mobiles: "919876543210", VAR1: "A", VAR2: "B" }] });
+  });
+  it("WhatsApp asks for the template in the language it was approved in", async () => {
+    const asked = async (over: object) => {
+      const f = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: "wamid.1" }] }), { status: 200 }));
+      await whatsappCloudAdapter({ access_token: "a", phone_number_id: "123" }, f as unknown as typeof fetch).send({ ...msg, ...over });
+      return JSON.parse(String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body)).template.language.code;
+    };
+    expect(await asked({ templateLanguage: "en_US" })).toBe("en_US");
+    expect(await asked({})).toBe("en");
+    expect(await asked({ language: "ml" })).toBe("ml");
+    expect(composeMessage(row({ provider_language: "en_GB" })).templateLanguage).toBe("en_GB");
+  });
+  it("WhatsApp: too many messages at once and a pause at Meta are tried again, a number without WhatsApp is not", async () => {
+    const say = async (status: number, code: number) => {
+      const f = vi.fn(async () => new Response(JSON.stringify({ error: { code, message: "text with a number 919876543210" } }), { status }));
+      return whatsappCloudAdapter({ access_token: "a", phone_number_id: "123" }, f as unknown as typeof fetch).send(msg);
+    };
+    expect(await say(400, 131056)).toEqual({ ok: false, error: "whatsapp_131056", retry: true });
+    expect(await say(400, 80007)).toMatchObject({ retry: true });
+    expect(await say(400, 131026)).toEqual({ ok: false, error: "whatsapp_131026", retry: false });
+    expect(await say(404, 132001)).toEqual({ ok: false, error: "whatsapp_132001", retry: false });
   });
   it("WhatsApp sends a template with body parameters; 5xx is retried, 4xx is not", async () => {
     const ok = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: "wamid.1" }] }), { status: 200 }));

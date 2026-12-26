@@ -12,6 +12,8 @@ export interface OutgoingMessage {
   text: string;
   /** DLT flow id (MSG91) or approved template name (WhatsApp). */
   templateId: string | null;
+  /** WhatsApp: the language the template was approved in, such as en_US. Null means en or ml. */
+  templateLanguage: string | null;
   /** Values in the order the template's {{fields}} appear. */
   variables: string[];
   language: "en" | "ml";
@@ -64,6 +66,9 @@ export function msg91Adapter(keys: Record<string, string>, sender: string | null
   };
 }
 
+/** Meta's own codes for "too fast" and "not now". It answers some of them with 400, like a message it will never take. */
+const META_LATER = new Set([1, 2, 4, 80007, 130429, 131000, 131016, 131056, 131057, 133004]);
+
 export function whatsappCloudAdapter(keys: Record<string, string>, f: Fetch = fetch): MessagingAdapter {
   return {
     async send(m) {
@@ -81,15 +86,17 @@ export function whatsappCloudAdapter(keys: Record<string, string>, f: Fetch = fe
             type: "template",
             template: {
               name: m.templateId,
-              language: { code: m.language === "ml" ? "ml" : "en" },
+              language: { code: m.templateLanguage ?? (m.language === "ml" ? "ml" : "en") },
               components: m.variables.length ? [{ type: "body", parameters: m.variables.map((text) => ({ type: "text", text })) }] : [],
             },
           }),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
-        const body = (await res.json().catch(() => ({}))) as { messages?: { id?: string }[] };
+        const body = (await res.json().catch(() => ({}))) as { messages?: { id?: string }[]; error?: { code?: number } };
         if (res.ok && body.messages?.[0]?.id) return { ok: true, id: body.messages[0].id };
-        return failure(res.status, `whatsapp_${res.status}`);
+        const code = body.error?.code;
+        if (typeof code !== "number") return failure(res.status, `whatsapp_${res.status}`);
+        return { ok: false, error: `whatsapp_${code}`, retry: res.status === 429 || res.status >= 500 || META_LATER.has(code) };
       } catch {
         return failure(0, "whatsapp_network");
       }
