@@ -4,18 +4,18 @@ import { MessageCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
-  bookingDayAction, bracketInputsAction, callListAction, cancelBookingAction, markReachedAction, moveBookingAction,
+  bookingDayAction, callListAction, cancelBookingAction, markReachedAction, moveBookingAction,
   type CallItem, type DayShift,
 } from "@/lib/booking/actions";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { computeBracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";
-import { blockBracketCandidates, blockFill } from "@/lib/derivations/shift-block";
+import { blockFill } from "@/lib/derivations/shift-block";
 import { createT, type Labels } from "@/lib/labels/format";
 import type { DayBooking } from "@/lib/booking/data";
 import { formatDayOf, formatTimeOf, WRITTEN, type TimeFormat } from "@/lib/time/clock";
-import { BAND_CLASS } from "./bracket-why";
+import { BAND_CLASS } from "./band-class";
 import { DateBox } from "@/components/ui/date-box";
 
 type Clock = { timeZone: string; timeFormat: TimeFormat };
@@ -54,7 +54,7 @@ export function BookingsTable({ labels, bookings, locationId, today, timeZone, t
   const t = useMemo(() => createT(labels), [labels]);
   const time = (iso: string) => formatTimeOf(iso, timeZone, timeFormat);
   const [open, setOpen] = useState<DayBooking | null>(null);
-  const head = ["Reference", t("{Person}"), "Mobile", t("{Provider}"), t("{Bracket}"), "Source", "Booked by", "Booked at", ""];
+  const head = ["Reference", t("{Person}"), "Mobile", t("{Provider}"), t("{Shift}"), "Source", "Booked by", "Booked at", ""];
   return (
     <>
       <div className="overflow-x-auto" tabIndex={0}>
@@ -73,7 +73,7 @@ export function BookingsTable({ labels, bookings, locationId, today, timeZone, t
                 <td className="px-3.5">{b.person_name ?? "—"} {b.no_mobile ? <Badge tone="warn">No mobile</Badge> : null}</td>
                 <td className="px-3.5 figures">{b.phone ?? "—"}</td>
                 <td className="px-3.5">{b.provider_name}</td>
-                <td className="px-3.5 figures">{time(b.bracket_start)}</td>
+                <td className="px-3.5 figures">{time(b.starts_at)}–{time(b.ends_at)}</td>
                 <td className="px-3.5">{b.source_kind === "link" ? <Badge tone="info">Online</Badge> : "Desk"}</td>
                 <td className="px-3.5">{b.booked_by ?? "—"}</td>
                 <td className="px-3.5 figures">{time(b.created_at)}</td>
@@ -102,12 +102,11 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  // Move: date and the provider's shift; the stored bracket is chosen for the desk (D-0118).
+  // Move: date and the provider's shift (D-0118).
   const [day, setDay] = useState(today);
   const [wrongDate, setWrongDate] = useState(false);
   const [shifts, setShifts] = useState<DayShift[] | null>(null);
   const [shiftId, setShiftId] = useState("");
-  const [candidates, setCandidates] = useState<string[] | null>(null);
   const [override, setOverride] = useState("");
   useEffect(() => {
     if (mode !== "move") return;
@@ -115,15 +114,6 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
     void bookingDayAction(locationId, day).then((r) => { if (alive) setShifts(r.ok ? r.data : []); });
     return () => { alive = false; };
   }, [mode, day, locationId]);
-  useEffect(() => {
-    if (!shiftId) return;
-    let alive = true;
-    void bracketInputsAction(shiftId).then((r) => {
-      if (!alive) return;
-      setCandidates(r.ok ? blockBracketCandidates(computeBracketFill(r.data), { isToday: !!r.data.isToday, now: r.data.now ?? new Date().toISOString(), bufferMinutes: 30 }) : []);
-    });
-    return () => { alive = false; };
-  }, [shiftId]);
   const shift = shifts?.find((s) => s.shift_id === shiftId);
   const overCap = !!shift && shift.prebook_cap !== null && shift.booked >= shift.prebook_cap;
 
@@ -150,15 +140,8 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
     <>
       <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setMode("view")}>Back</button>
       <button type="button" className="qd-btn qd-btn--primary"
-        disabled={pending || wrongDate || !shift || !candidates?.length || (overCap && (shift.prebook_block === "hard" || !canOverride || override.trim().length < 3))}
-        onClick={() => run(async () => {
-          let last: { ok: boolean; error?: string; code?: string } = { ok: false };
-          for (const bracketStart of candidates ?? []) {
-            last = await moveBookingAction(booking.id, { shiftId, bracketStart, overrideReason: overCap ? override : undefined }, cid);
-            if (last.ok || last.code !== "same_day_too_soon") break;
-          }
-          return last;
-        })}>
+        disabled={pending || wrongDate || !shift || shift.too_late || (overCap && (shift.prebook_block === "hard" || !canOverride || override.trim().length < 3))}
+        onClick={() => run(() => moveBookingAction(booking.id, { shiftId, overrideReason: overCap ? override : undefined }, cid))}>
         Move
       </button>
     </>
@@ -171,7 +154,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
           <dt className="text-ink-3">{t("{Person}")}</dt><dd>{booking.person_name ?? "—"}</dd>
           <dt className="text-ink-3">Mobile</dt><dd className="figures">{booking.phone ?? (booking.no_mobile ? "None" : "—")}</dd>
           <dt className="text-ink-3">{t("{Provider}")}</dt><dd>{booking.provider_name}</dd>
-          <dt className="text-ink-3">{t("{Bracket}")}</dt><dd className="figures">{time(booking.bracket_start)}</dd>
+          <dt className="text-ink-3">{t("{Shift}")}</dt><dd className="figures">{time(booking.starts_at)}–{time(booking.ends_at)}</dd>
           <dt className="text-ink-3">Booked by</dt><dd>{booking.booked_by ?? (booking.source_kind === "link" ? "Online" : "—")}</dd>
         </dl>
         {mode === "cancel" ? (
@@ -185,11 +168,11 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
           <div className="flex flex-col gap-3">
             <label className="qd-field">
               <span className="qd-label">New date</span>
-              <DateBox aria-label="New date" min={today} value={day} onProblem={setWrongDate} onValue={(d) => { setDay(d); setShifts(null); setShiftId(""); setCandidates(null); }} />
+              <DateBox aria-label="New date" min={today} value={day} onProblem={setWrongDate} onValue={(d) => { setDay(d); setShifts(null); setShiftId(""); }} />
             </label>
             <label className="qd-field">
               <span className="qd-label">{t("{Provider}")}</span>
-              <select className="qd-select" value={shiftId} onChange={(e) => { setShiftId(e.target.value); setCandidates(null); }}>
+              <select className="qd-select" value={shiftId} onChange={(e) => setShiftId(e.target.value)}>
                 <option value="">{shifts === null ? "Loading…" : shifts.length ? "Choose" : t("No {shift} on this date")}</option>
                 {(shifts ?? []).map((s) => {
                   const hard = s.prebook_cap !== null && s.booked >= s.prebook_cap && s.prebook_block === "hard";
@@ -197,7 +180,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
                 })}
               </select>
             </label>
-            {shiftId && candidates !== null && candidates.length === 0 ? <p className="text-body text-ink-3">{t("Too late to book this {shift} today.")}</p> : null}
+            {shift?.too_late ? <p className="text-body text-ink-3">{t("Too late to book this {shift} today.")}</p> : null}
             {overCap && shift?.prebook_block === "soft" ? (
               canOverride ? (
                 <label className="qd-field">
@@ -232,7 +215,7 @@ export function CallListButton({ labels, locationId, timeZone, timeFormat }: Clo
     if (!r.ok) { setError(r.error); void load(); }
   }
   const text = (i: CallItem) => t("Your {booking} {ref} with {name} on {d} is cancelled. Please call us or book again.", {
-    ref: i.reference, name: i.provider_name, d: formatDayOf(i.bracket_start, timeZone, WRITTEN),
+    ref: i.reference, name: i.provider_name, d: formatDayOf(i.starts_at, timeZone, WRITTEN),
   });
   return (
     <>
@@ -255,7 +238,7 @@ export function CallListButton({ labels, locationId, timeZone, timeFormat }: Clo
                 <tr key={i.id} className="h-12 border-b border-line last:border-0">
                   <td className="px-3">{i.person_name ?? "—"}</td>
                   <td className="px-3 figures">{i.phone ?? "—"}</td>
-                  <td className="px-3 figures">{i.reference} · {time(i.bracket_start)}</td>
+                  <td className="px-3 figures">{i.reference} · {time(i.starts_at)}–{time(i.ends_at)}</td>
                   <td className="px-3">
                     {i.wa_phone ? (
                       <a className="qd-btn qd-btn--secondary qd-btn--sm" target="_blank" rel="noreferrer"

@@ -157,10 +157,10 @@ test("two AI apps connect with only the link, get no visitor's name or number, a
 
     // The day with the most bookings at a location of the manager: today may be a holiday.
     const mine = (await say(claude, c.access_token, "tools/call", { name: "my_access", arguments: {} })).result!.structuredContent as { locations: { id: string; code: string }[] };
-    const [full] = await query<{ location: string; date: string; n: number }>(`select l.code location, b.business_date::text date, count(*)::int n from public.bookings b
-      join public.locations l on l.id = b.location_id where l.id = any($1::uuid[]) group by 1, 2 order by 3 desc limit 1`, [mine.locations.map((l) => l.id)]);
+    const [full] = await query<{ id: string; date: string; n: number }>(`select location_id id, business_date::text date, count(*)::int n from public.bookings
+      where location_id = any($1::uuid[]) group by 1, 2 order by 3 desc limit 1`, [mine.locations.map((l) => l.id)]);
     expect(full!.n).toBeGreaterThan(5);
-    const day = { location: full!.location, date: full!.date };
+    const day = { location: mine.locations.find((l) => l.id === full!.id)!.code, date: full!.date };
 
     for (const [app, token] of [[claude, c.access_token], [chatgpt, g.access_token]] as const) {
       const tools = (await say(app, token, "tools/list")).result!.tools as { name: string }[];

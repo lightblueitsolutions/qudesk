@@ -116,7 +116,7 @@ const TOOLS: ToolDef[] = [
     name: "list_bookings",
     describe: (t) => ({
       title: t("{Booking_plural} for a day"),
-      description: t("The {booking_plural} at one {location} on one day, with reference, {provider}, half hour and status. {Person} names and mobile numbers are never shared with an AI app."),
+      description: t("The {booking_plural} at one {location} on one day, with reference, {provider}, the hours of the {shift} and status. {Person} names and mobile numbers are never shared with an AI app."),
       properties: { location: LOCATION_ARG(t), date: { type: "string", description: "The day, as YYYY-MM-DD. Leave out for today." } },
     }),
     annotations: READ,
@@ -221,7 +221,7 @@ const TOOLS: ToolDef[] = [
       if (reason.length < 3) throw new Refused("reason_required", ctx.t("Ask the person for the reason, then call cancel_booking again with it."));
       const booking = await bookingByRef(ctx, loc.id, str(a.reference, 30));
       if (a.confirm !== true) {
-        const preview = { will_cancel: { reference: booking.reference, provider: booking.provider_name, half_hour: booking.bracket_start }, confirm_needed: true };
+        const preview = { will_cancel: { reference: booking.reference, provider: booking.provider_name, from: booking.starts_at, to: booking.ends_at }, confirm_needed: true };
         return { result: textResult(ctx.t("Ask the person to confirm, then call cancel_booking again with confirm true. {json}", { json: JSON.stringify(preview) }), preview),
           action: ctx.t("Asked to confirm cancelling {booking} {ref}", { ref: booking.reference }), changed: false, recordType: "booking", recordId: booking.id };
       }
@@ -232,7 +232,7 @@ const TOOLS: ToolDef[] = [
   },
 ];
 
-interface FoundBooking { id: string; reference: string; provider_name?: string; bracket_start?: string }
+interface FoundBooking { id: string; reference: string; provider_name?: string; starts_at?: string; ends_at?: string }
 const REFERENCE = /^[A-Za-z0-9-]{1,30}$/;
 
 /** Only by the whole reference: the search of the screen also finds names and numbers. A reference comes back every year, so today and later go first. */

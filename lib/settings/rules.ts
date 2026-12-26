@@ -10,6 +10,6 @@ export const PRINTING_KEYS = new Set(["print.token_template", "print.token_shows
  * are edited elsewhere; label overrides live on Settings, Words.
  */
 export function ruleSettings(): SettingDef[] {
-  return SETTINGS.filter((s) => !s.fixed && !s.storedOn && !s.key.startsWith("messages.") && s.key !== "booking_links.require_code" && !PRINTING_KEYS.has(s.key) && s.key !== "labels.overrides"
+  return SETTINGS.filter((s) => !s.fixed && !s.hidden && !s.storedOn && !s.key.startsWith("messages.") && s.key !== "booking_links.require_code" && !PRINTING_KEYS.has(s.key) && s.key !== "labels.overrides"
     && (s.levels.includes("organisation") || s.levels.includes("location")));
 }

@@ -35,6 +35,8 @@ export interface SettingDef {
   /** "table.column" when the value is a column (or join table) of a record, edited on that record's form (D-0027). */
   storedOn?: string;
   permission: string;
+  /** Nothing reads it yet, so no form shows it (D-0386). */
+  hidden?: boolean;
 }
 
 const B = { kind: "boolean" } as const;
@@ -45,7 +47,7 @@ const tpl: SettingType = { kind: "template", maxLength: 1000 };
 
 export const SETTINGS: readonly SettingDef[] = [
   // ---- 05 §1: the 67 ----
-  { key: "booking.book_button_roles", ref: "#1", title: "Which {user_plural} get the Book {token} button", type: { kind: "json" }, default: "role_permission:bookings.create", levels: ["role"], permission: "roles.manage" },
+  { key: "booking.book_button_roles", ref: "#1", title: "Which {user_plural} get the Book {token} button", type: { kind: "json" }, default: "role_permission:bookings.create", levels: [], fixed: true, permission: "roles.manage" },
   { key: "shifts.spreadsheet_upload", ref: "#2", title: "Weekly {shift} upload by spreadsheet", type: B, default: true, levels: ["location"], permission: "booking_rules.manage" },
   { key: "shifts.times_per_day", ref: "#3", title: "{Provider} {shift} times per day", type: { kind: "json" }, default: "from_pattern", levels: ["shift"], storedOn: "shifts.starts_at", permission: "shifts.manage" },
   { key: "booking.reference_format", ref: "#4", title: "{Booking_ref} format", type: { kind: "json" }, default: { prefix: "BK", date: "MMDD", sequenceDigits: 3 }, levels: ["organisation"], permission: "booking_rules.manage" },
@@ -53,7 +55,7 @@ export const SETTINGS: readonly SettingDef[] = [
   { key: "booking.no_mobile_countdown_seconds", ref: "#6", title: "No-mobile booking countdown", type: int(10, 10, "seconds"), default: 10, levels: [], fixed: true, permission: "booking_rules.manage" },
   { key: "halls.name", ref: "#7", title: "{Hall} names", type: { kind: "text", maxLength: 60 }, default: "label:hall", levels: ["hall"], storedOn: "halls.name", permission: "halls.manage" },
   { key: "counters.name", ref: "#8", title: "{Counter_type.service} names", type: { kind: "text", maxLength: 60 }, default: "Counter {n}", levels: ["counter"], storedOn: "counters.name", permission: "counters.manage" },
-  { key: "halls.multiple", ref: "#9", title: "Multiple {hall_plural}", type: B, default: false, levels: ["location"], permission: "queue_rules.manage" },
+  { key: "halls.multiple", ref: "#9", title: "Multiple {hall_plural}", type: B, default: true, levels: [], fixed: true, permission: "queue_rules.manage" },
   { key: "halls.operator_halls", ref: "#10", title: "Which {queue_operator_plural} run which {hall_plural}", type: { kind: "json" }, default: "all_halls", levels: ["user"], storedOn: "user_halls", permission: "users.manage" },
   { key: "shifts.hall", ref: "#11", title: "Which {hall} a {provider} sits in, per day", type: { kind: "json" }, default: "counter_default_hall", levels: ["shift"], storedOn: "shifts.hall_id", permission: "shifts.manage" },
   { key: "shifts.walkin_cap", ref: "#12", title: "{Walk_in} limit per {provider} per {shift}", type: int(0, 999), default: null, levels: ["shift"], storedOn: "shifts.walkin_cap", permission: "shifts.manage" },
@@ -78,7 +80,7 @@ export const SETTINGS: readonly SettingDef[] = [
   { key: "queue.grace_minutes", ref: "#31", title: "Grace time before Call next returns to the centre", type: int(3, 3, "minutes"), default: 3, levels: [], fixed: true, permission: "queue_rules.manage" },
   { key: "touchpoint.can_book", ref: "#32", title: "{Counter_type.touchpoint_plural} can book future {token_plural}", type: B, default: true, levels: ["counter"], permission: "counters.manage" },
   { key: "touchpoint.can_walk_in", ref: "#33", title: "{Counter_type.touchpoint_plural} can issue {walk_in} {token_plural}", type: B, default: false, levels: [], fixed: true, permission: "queue_rules.manage" },
-  { key: "booking.same_day_buffer_minutes", ref: "#34", title: "Minimum gap between a same-day {booking} and its {bracket} (B)", type: int(0, 240, "minutes"), default: 30, levels: ["location"], permission: "booking_rules.manage" },
+  { key: "booking.same_day_buffer_minutes", ref: "#34", title: "Same-day {booking_plural} close this long before the {shift} ends", type: int(0, 240, "minutes"), default: 30, levels: ["location"], permission: "booking_rules.manage" },
   { key: "queue.returning_places", ref: "#35", title: "Where a {returning} {person} is inserted (P)", type: int(0, 20, "places"), default: 2, levels: ["location"], permission: "queue_rules.manage" },
   { key: "prompts.wait_gap_minutes", ref: "#36", title: "Wait-gap transfer prompt (X)", type: int(5, 240, "minutes"), default: 30, levels: ["location"], permission: "prompt_rules.manage" },
   { key: "prompts.overrun_enabled", ref: "#37", title: "Overrun transfer prompt", type: B, default: true, levels: ["location"], permission: "prompt_rules.manage" },
@@ -115,9 +117,10 @@ export const SETTINGS: readonly SettingDef[] = [
 
   // ---- 05 §2: settings from decisions and standards ----
   { key: "tokens.start_number", ref: "§2:token_start", title: "{Token} starting number", type: int(1, 9999), default: 1, levels: ["location"], storedOn: "locations.token_start", permission: "locations.manage" },
+  { key: "tokens.min_digits", ref: "owner:D-0384", title: "{Token} number shows at least this many digits", type: int(1, 3), default: 3, levels: ["organisation"], permission: "queue_rules.manage" },
   { key: "provider.display_prefix", ref: "§2:display_prefix", title: "{Provider} display prefix (letter)", type: { kind: "text", maxLength: 1 }, default: null, levels: ["provider"], storedOn: "providers.display_prefix", permission: "providers.manage" },
   { key: "shifts.caps", ref: "§2:shift_caps", title: "{Shift} caps: pre-book, {walk_in}, online, each hard or soft", type: { kind: "json" }, default: null, levels: ["shift"], storedOn: "shifts.online_cap", permission: "shifts.manage" },
-  { key: "touchpoint.who_may_book", ref: "§2:who_may_book", title: "Who may book: per {counter_type.touchpoint} {counter}", type: B, default: "per_#32", levels: ["counter"], permission: "counters.manage" },
+  { key: "touchpoint.who_may_book", ref: "§2:who_may_book", title: "Who may book: per {counter_type.touchpoint} {counter}", type: B, default: "per_#32", levels: [], fixed: true, permission: "counters.manage" },
   { key: "labels.overrides", ref: "§2:label_overrides", title: "Label overrides", type: { kind: "json" }, default: null, levels: ["organisation", "location"], permission: "terminology.manage" },
   { key: "languages.visitor", ref: "§2:visitor_languages", title: "{Person} languages on", type: { kind: "json" }, default: ["en"], levels: ["organisation"], permission: "general_rules.manage" },
   { key: "display.masked_names", ref: "§2:masked_names", title: "Masked names on TV", type: B, default: false, levels: ["display"], storedOn: "displays.privacy", permission: "displays.manage" },
@@ -135,13 +138,13 @@ export const SETTINGS: readonly SettingDef[] = [
   { key: "organisation.location_word", ref: "§2:location_word", title: "{Location} display word and ID format", type: { kind: "json" }, default: { word: "Location", format: "numeric", width: 2 }, levels: ["organisation"], storedOn: "entities.location_word", permission: "organisation.manage" },
   { key: "organisation.theme", ref: "§2:theme", title: "Theme colour and logo", type: { kind: "json" }, default: null, levels: ["organisation"], storedOn: "entities.theme_colour", permission: "organisation.manage" },
   { key: "privacy.retention_years", ref: "§2:retention", title: "Retention period for identity", type: { kind: "enum", options: ["1", "2", "3"] }, default: "3", levels: ["organisation"], permission: "retention.manage" },
-  { key: "notifications.channels", ref: "§2:notification_channels", title: "Notification channels (in-app always on)", type: { kind: "json" }, default: { email: false, push: false, sms: false, whatsapp: false }, levels: ["organisation"], permission: "general_rules.manage" },
+  { key: "notifications.channels", ref: "§2:notification_channels", title: "Notification channels (in-app always on)", type: { kind: "json" }, default: { email: false, push: false, sms: false, whatsapp: false }, levels: ["organisation"], hidden: true, permission: "general_rules.manage" },
   // ux-spec §2.6: one per-user theme preference, recorded in 05 §2 by the UX spec.
   { key: "user.theme", ref: "§2:user_theme", title: "Appearance", type: en("light", "dark"), default: "device", levels: ["user"], permission: "users.manage" },
 
   // ---- Owner-approved additions (decision log) ----
   { key: "user.landing_page", ref: "owner:D-0011", title: "Default landing page", type: { kind: "text", maxLength: 200 }, default: "by_role", levels: ["user"], permission: "users.landing_page" },
-  { key: "regional.country", ref: "owner:D-0014", title: "Country", type: { kind: "text", maxLength: 2 }, default: "IN", levels: ["organisation", "location"], permission: "general_rules.manage" },
+  { key: "regional.country", ref: "owner:D-0014", title: "Country", type: { kind: "text", maxLength: 2 }, default: "IN", levels: ["organisation", "location"], storedOn: "entities.default_country", permission: "general_rules.manage" },
   { key: "regional.country_code", ref: "owner:D-0014", title: "Country code", type: { kind: "text", maxLength: 5 }, default: "+91", levels: ["organisation", "location"], permission: "general_rules.manage" },
   { key: "location.logo", ref: "owner:D-0102", title: "Logo for this location's TVs", type: { kind: "json" }, default: null, levels: ["location"], storedOn: "locations.logo_path", permission: "locations.manage" },
   { key: "display.announcement", ref: "owner:D-0102", title: "TV announcement line", type: { kind: "text", maxLength: 140 }, default: null, levels: ["display"], storedOn: "displays.announcement", permission: "displays.manage" },

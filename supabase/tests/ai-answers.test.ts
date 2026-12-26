@@ -136,9 +136,12 @@ describe("no name and no number of a visitor reaches an AI app", () => {
 
 describe("the answers stay right", () => {
   it("dates and times arrive as they are", async () => {
-    const day = (await run("list_bookings", { date: b.today })).result.structuredContent as { bookings: { bracket_start: string }[] };
+    const day = (await run("list_bookings", { date: b.today })).result.structuredContent as { bookings: { starts_at: string; ends_at: string; bracket_start?: string }[] };
     expect(day.bookings.length).toBeGreaterThan(0);
-    for (const x of day.bookings) expect(Date.parse(x.bracket_start)).not.toBeNaN();
+    for (const x of day.bookings) {
+      expect(Date.parse(x.starts_at)).toBeLessThan(Date.parse(x.ends_at));
+      expect(x.bracket_start).toBeUndefined();
+    }
     const report = (await run("run_report", { report: "service", period: "7d" })).result.structuredContent as { from: string; to: string };
     expect(report.from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(report.to).toMatch(/^\d{4}-\d{2}-\d{2}$/);

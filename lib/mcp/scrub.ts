@@ -27,7 +27,8 @@ export function scrubForAi(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(scrubForAi);
   if (v && typeof v === "object") {
     return Object.fromEntries(Object.entries(v)
-      .filter(([k]) => NOT_A_VISITOR.has(k) || !MAY_HOLD_A_PERSON.test(k))
+      // bracket_start: the half hour the database keeps for its forecasts; nobody was told it (D-0380).
+      .filter(([k]) => k !== "bracket_start" && (NOT_A_VISITOR.has(k) || !MAY_HOLD_A_PERSON.test(k)))
       .map(([k, x]) => [withoutNumbers(k), REFERENCES.has(k) && typeof x === "string" && REFERENCE.test(x) ? x : scrubForAi(x)]));
   }
   if (typeof v === "string") return withoutNumbers(v);

@@ -189,7 +189,7 @@ describe("concurrency", () => {
 describe("direct tokens and returning", () => {
   it("a direct token is a D-series token, straight in service at the counter", async () => {
     const d = await call<{ visit_id: string; token: string }>(provUser, "direct_token", [cid(), c1, null]);
-    expect(d.token).toMatch(/^D-?1$/);
+    expect(d.token).toMatch(/^D-001$/);
     const q = await (await db()).query(`select state, label, called_by_counter_id from public.queue_entries where visit_id = $1`, [d.visit_id]);
     expect(q.rows[0]).toEqual({ state: "in_service", label: "direct", called_by_counter_id: c1 });
     await drain(c1, queueL);

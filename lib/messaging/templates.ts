@@ -84,7 +84,7 @@ export function unknownFields(kind: MessageKind, body: string): string[] {
 /** Made-up values for the preview beside the editor (§11.4). Never real data. */
 export const SAMPLE_VALUES: Record<string, string> = {
   organisation: "Sample Service Centre", location: "Main Road", token: "A-012", reference: "BK-4821",
-  date: "Mon 14 Dec", bracket: "10:30 AM", provider: "Arjun", position: "3", counter: "Desk 1", code: "482913", display: "Hall TV",
+  date: "Mon 14 Dec", bracket: "9:00 AM - 1:00 PM", provider: "Arjun", position: "3", counter: "Desk 1", code: "482913", display: "Hall TV",
 };
 
 /** Characters that fit the plain SMS alphabet (GSM 03.38); the extension set counts twice. */

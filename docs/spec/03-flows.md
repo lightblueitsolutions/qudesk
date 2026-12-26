@@ -43,18 +43,26 @@ A booking reserves a place on a provider's shift and returns a reference. It nev
 1. **Book Token** sits in the top bar for every user with booking permission (front desk by default; touchpoint staff when that counter allows it).
 2. **Mobile first**, with the country code pre-filled from the organisation's country (+91 for India). The screen lists every person under that number with their last visit date and provider. Pick one, or add a person (name only).
 3. **Date, then provider.** Only providers with a shift that date appear, each showing shift times and pre-book places left ("Leena 9:00 AM to 1:00 PM · 12 of 40 left").
-4. **Arrival time (bracket)**: 30-minute brackets inside the shift, each coloured by bracket fill (section 3). A bracket is a preference, not a slot: the visitor still joins the queue by check-in time.
-   > **Owner change 2026-12-06 (D-0118):** the desk no longer picks a 30-minute bracket. It picks the provider's shift (a block of a few hours), shown with booked against its pre-book limit and the block's expected fill colour. The engine still stores a bracket start on the booking (the earliest one the same-day buffer allows) for forecasts and the reference message; the desk never chooses it. Only hard caps refuse.
-5. **Read-back pop-up**, centred and medium-sized: mobile, name, date, provider, shift time, bracket. The staff member reads it aloud and taps Confirm. The consent line is shown here with a tick "Read out and agreed" that starts empty and is not needed to go on (see `07-platform-standards.md`, privacy; D-0341).
+4. **The shift is what is booked** (D-0118, D-0380): a block of a few hours, shown with booked against its pre-book limit and the block's expected fill colour. Nobody chooses or reads a 30-minute time, at the desk or on a link: every list, message and page gives the hours of the shift. The database still keeps a half hour on the booking, for forecasts, and chooses it itself.
+5. **Read-back pop-up**, centred and medium-sized: mobile, name, date, provider, shift. The staff member reads it aloud and taps Confirm. The consent line is shown here with a tick "Read out and agreed" that starts empty and is not needed to go on (see `07-platform-standards.md`, privacy; D-0341).
 6. **Reference shown large**. The primary button is **Send on WhatsApp** (a wa.me link to the visitor's number with the organisation's template filled in). "Send to another number" is secondary. "Don't send" is a small text link. If a messaging provider is connected and the booking confirmation is switched on, the confirmation is also sent automatically.
 
 **Rules**
 
 - **No mobile number.** A side link "Book without mobile number" starts a fixed 10-second countdown before the form unlocks (#6). The booking attaches to an anonymous person and is flagged. The data discipline report counts these per user.
 - **Source.** Every booking records its source counter and user (or booking link), so a booking made at a touchpoint counts as that touchpoint's lead.
-- **Same-day buffer.** A same-day booking must start its bracket at least B minutes after the booking time (Default 30, #34). Otherwise the screen says to issue a walk-in instead. This stops walk-ins being disguised as pre-bookings.
+- **Same-day buffer.** Same-day bookings of a shift close B minutes before it ends (Default 30, #34; D-0380). After that the screen says to issue a walk-in instead. This stops walk-ins being disguised as pre-bookings.
 - **Caps.** The shift's pre-book cap decides whether a booking is allowed at all (hard or soft). Bracket fill never blocks.
 - **Cancel or move.** Front desk can cancel a booking (reason required) or move its date or provider. Both are logged. A cancelled shift cancels its bookings and opens a call list of the affected people (name, masked mobile, a wa.me button, a "reached" tick).
+
+### 2.1 Bookings from a list (#58, D-0387)
+
+For a sheet that somebody hands over. Bookings, "Book from a list"; it needs the permission to book.
+
+1. **Upload.** The first row holds the column names: Mobile, Name, Date, Provider (in the company's own word) and Shift start. The start is needed only when the provider has more than one shift that day. At most 200 rows and 1 MB. A date is read in the order the branch writes it, or as 2027-01-31; a time as 09:00. A CSV file must be saved as UTF-8, so that every script stays readable. An empty sheet with the right names can be downloaded.
+2. **Check.** Every row is read and checked: the number, the date, the provider, the shift, the cap, the same person twice. The rows with a mistake stand in a table with the reason in words. Nothing is saved.
+3. **Confirm.** One question covers the list: did everybody agree to get messages? No answer is chosen beforehand. Then the good rows are booked together, all or none, after a second check in the database. A row that no longer fits stops the whole list and is shown. The answer of a list never undoes a no that somebody gave for themselves.
+4. **Messages.** The booked people stand in a list with one WhatsApp button each, for those who agreed. A company that switched the automatic confirmation on gets it for these too, under the same rules as for any booking (07 §5).
 
 ---
 
@@ -112,23 +120,25 @@ A booking link creates exactly the same booking as the desk does, so check-in do
   - a scope: the whole branch, or one provider;
   - an on/off switch (Default off, #64).
 
-  URLs use the organisation's slug and a short random link code, never internal IDs. Example: `/b/demo/k7Q2`.
+  URLs use the organisation's slug and a random link code of 32 bytes, never internal IDs. Only its SHA-256 is stored: the full address is shown once, with a QR code, when it is made. A new address ends the old one; a short code from before D-0383 works for 30 days more at most.
 - **Visitor flow**:
   1. Mobile number.
   2. One-time code, only if switched on.
   3. Name.
   4. Date.
-  5. Provider, showing online places left.
-  6. Arrival bracket, shown as colours only with no counts, plus the quieter suggestion.
-  7. A consent line, then Confirm.
+  5. Provider and shift, showing the hours, the online places left and one colour for how busy it looks, with no counts (D-0380). When the chosen shift looks full, the quietest other shift that day is offered.
+  6. A consent line, then Confirm.
+
+  The page carries the company's logo and, when the branch has one, its phone number.
 
   The success page shows the reference large with a "Send to my WhatsApp" button (a wa.me link to the visitor's own number).
 - **One-time code** can be switched on only when the organisation has connected SMS or WhatsApp API, and it picks the channel (#65). Trying to switch it on without a connection shows: "This needs an SMS or WhatsApp connection. Set it up in Settings, Messaging, then turn this on." The switch stays off, and the server refuses the change too.
 - **Spam guards, always on** (they stay on even when the one-time code is on):
   1. A separate online cap per shift, so link bookings can never use up the desk's quota.
   2. At most 2 link bookings per mobile per day.
-  3. A Cloudflare Turnstile check on Confirm. Without its keys the page says online booking is not open and takes none (D-0256).
-  4. Rate limits: 20 page loads per minute and 5 confirmations per hour per IP.
+  3. A Cloudflare Turnstile check on Confirm, and before every one-time code (D-0381). When it does not load, the page says so and offers "Try again" and the branch's phone number (D-0382). Without its keys the page says online booking is not open and takes none (D-0256).
+  4. Limits that follow the mobile number (D-0381): 3 codes in 15 minutes and 8 in 24 hours, 10 refused tries an hour from one address and 40 from all of them, one booking of the same shift from one press. One internet address stands for very many phones, so its own limits are only a high ceiling: 600 page loads a minute and 600 confirmations an hour.
+  5. All one-time codes of a company together: at most 200 per branch in 24 hours, because each costs money (D-0381).
 
   Link bookings carry an "Online" badge at check-in.
 - **Privacy.** Without a one-time code, the public page never lists names already registered under a mobile; anyone typing a number would otherwise see that household's names. The visitor types their name, and the front desk matches it to the existing person at check-in. With a verified code, the page may offer the names already under that number.
@@ -163,7 +173,7 @@ When the projected finish for the chosen provider is later than their shift end 
 
 - Projected finish = now + (waiting tokens + 1) × the provider's typical time (`04` §5.1).
 - Only providers in the same hall who can finish within their own limit are offered.
-- If none can, the desk gets a one-tap booking for the provider's next shift.
+- If none can, the desk gets a one-tap booking for the provider's next shift (the next one with a free place; the message names its day and hours): a walk-in is booked there, somebody with a booking is moved there. No token prints (D-0388).
 - The offer and the visitor's answer are logged.
 
 ### 5.4 The token screen
@@ -367,7 +377,7 @@ The day-end sweep also:
 
 A display is a paired device bound to counters. It shows and speaks calls, and every bound counter can see at a glance whether its TV is alive.
 
-- **Pairing.** The TV shows a 6-digit code (valid 15 minutes) and a QR code. An admin enters the code in Settings, Displays and picks the counters it serves. No staff login ever happens on a TV. The TV then holds only a long random device secret, and the database stores its hash. Unpairing revokes it at once.
+- **Pairing.** The TV shows a 6-digit code (valid 15 minutes) and a QR code. An admin enters the code in Settings, Displays and picks the counters it serves. Only wrong codes count: ten in 15 minutes stop that person for the rest of them (D-0389). No staff login ever happens on a TV. The TV then holds only a long random device secret, and the database stores its hash. Unpairing revokes it at once.
 - **Layouts** (organisation picks one per TV, #22):
   - current calls large, with the next five below (Default);
   - one column per provider;
@@ -395,7 +405,7 @@ There are two print templates, the queue token and the pickup slip, and any coun
 | Pickup slip | At Ready (#61) | Token number and visitor name large, order time, ready time, stage duration (#62, can hide), instructions text (#63), optional QR |
 
 - **Paper and printer.** 80 mm thermal paper. Print through the browser to the counter PC's thermal printer, with Chrome in kiosk-printing mode so no dialog appears (Builder's call). The print page is a plain HTML layout sized for 80 mm (72 mm printable width) with no external assets.
-- **QR on prints** (#66, #67): one switch for all prints. The organisation pastes any link (review page, feedback form, website). The QR encodes a QuDesk short link (`/q/<code>`) that redirects to that link, so the destination can change without reprinting anything, and scans are counted per branch.
+- **QR on prints** (#66, #67): one switch for all prints. The organisation pastes any link (review page, feedback form, website). The QR encodes a QuDesk short link (`/q/<code>`) that redirects to that link, so the destination can change without reprinting anything, and scans are counted per branch. The code is 32 bytes, a new one per branch and month; it works to the end of the next month (D-0383).
 - **Print content.** Each template has a switch per field, header and footer text, and a logo. There is no drag-and-drop designer: on 80 mm paper that is weeks of work for little gain.
 
 ---

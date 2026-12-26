@@ -252,6 +252,19 @@ Built on `release/m7`; it goes live after milestone 6.
 
 Checks: `fixed-numbers`, `console-sign-in`, `console-pages`, `console-companies`, `plan-limits` and `organisation-deletion` in `supabase/tests`, and the browser test `console`, from the set-up page to a new Super Admin who sees their own payment, at 360, 768 and 1366 pixels. Every line of v8.1 §24.10 has a test; that the Product ID is not in Git, Vercel or Sentry is looked up once by hand after the release.
 
+## Milestone 8 of the finish plan: booking and the public link (2026-12-27)
+
+Built on `release/m8`; it goes live after milestone 7.
+
+- Every booking names a shift, at the desk and on the link, and one limit counts both (D-0380).
+- The link counts per mobile number first, has a robot check before every code and never ends in a grey button (D-0381, D-0382).
+- New links are long and shown once; short ones and old printed codes end in peace (D-0383).
+- Tokens show three digits; one counter's or pipeline's settings stand on its own form; what does nothing is not shown (D-0384 to D-0386).
+- Bookings from an Excel list, with the mistakes shown first (D-0387).
+- The read-back and the consent stay above the button; "Book the next shift" is one tap; only wrong TV codes count (D-0388, D-0389).
+
+Checks: `booking-by-shift` (200 visitors behind one address, desk and link on one limit), `long-links`, `token-digits`, `booking-list` (100 rows, 5 faulty) and `next-shift` in `supabase/tests`, and the browser tests `public-booking`, `booking-link`, `booking-list` and `beside-confirm`.
+
 ## Milestone 6 of the finish plan: privacy, and working without internet (2026-12-26)
 
 Built on `release/m6`; it goes live after the owner's yes, and after milestone 5.

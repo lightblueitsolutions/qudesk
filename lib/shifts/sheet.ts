@@ -15,7 +15,7 @@ export const SHEET_REQUIRED: SheetColumn[] = ["date", "start", "end", "counter",
 
 export type ParseResult = { ok: true; rows: SheetRecord[] } | { ok: false; problem: "empty" | "missing_columns" | "too_many_rows"; columns?: string[] };
 
-const pad = (n: number) => String(n).padStart(2, "0");
+export const pad = (n: number) => String(n).padStart(2, "0");
 
 function cellText(v: unknown, column: SheetColumn): string {
   if (v === null || v === undefined) return "";
@@ -36,7 +36,7 @@ function cellText(v: unknown, column: SheetColumn): string {
   return s;
 }
 
-const normaliseHeader = (h: unknown) => String(h ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_").replace(/\(.*\)/, "").replace(/_+$/, "");
+export const normaliseHeader = (h: unknown) => String(h ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_").replace(/\(.*\)/, "").replace(/_+$/, "");
 
 /** First row is the header; blank rows are dropped. */
 export function parseShiftSheet(table: unknown[][], maxRows = 2000): ParseResult {

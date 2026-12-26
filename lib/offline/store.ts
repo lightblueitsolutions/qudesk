@@ -5,6 +5,7 @@
  * away, and the key too when nothing waits to be sent. A sign-in that has run out by itself
  * (07 §3.2) counts as signed out here too, also without internet.
  */
+import { tokenText } from "@/lib/format/token";
 import type { CheckIn, Day, Desk, KeptBooking, Who } from "./queue";
 import { deskNow, freeNumbers } from "./queue";
 import type { Labels } from "@/lib/labels/format";
@@ -136,7 +137,7 @@ export const addCheckIn = (record: Omit<CheckIn, "token_number" | "token">, who:
   const day = desk?.days.find((d) => d.business_date === record.business_date);
   const n = day ? freeNumbers(day, taken.filter((x) => x.location_id === record.location_id))[0] : undefined;
   if (n === undefined) { tx.abort(); return null; }
-  const made: CheckIn = { ...record, token_number: n, token: `${who.prefix ? `${who.prefix}-` : ""}${n}` };
+  const made: CheckIn = { ...record, token_number: n, token: tokenText(who.prefix, n, day!.token_digits) };
   tx.objectStore(CHECK_INS).put({ ...made, box } satisfies Stored);
   if (!shut) tx.objectStore(KV).put(Date.now(), "last_use");
   await finished(tx);

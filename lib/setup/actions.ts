@@ -3,12 +3,13 @@
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { readSheet } from "read-excel-file/node";
 import { z } from "zod";
 import { messageFor } from "@/lib/server/errors";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
-import { parseCsv, parseShiftSheet } from "@/lib/shifts/sheet";
+import { readUpload } from "@/lib/server/upload";
+import { parseShiftSheet } from "@/lib/shifts/sheet";
+import { saveRecordSettings } from "./record-settings";
 import type { ActionState } from "@/lib/admin/actions";
 
 /**
@@ -116,6 +117,11 @@ export async function saveRecordAction(kind: RecordKind, _: ActionState, f: Form
       if (!h.ok) return failed(h.code);
     }
   }
+  const saved = id ?? r.data?.id;
+  if (kind === "counter" && saved) {
+    const code = await saveRecordSettings("counter", saved, f);
+    if (code) return failed(code);
+  }
   revalidatePath(spec.path);
   if (spec.path === "/settings/shift-patterns") revalidatePath("/shifts");
   return { ok: true, at: Date.now() };
@@ -147,11 +153,14 @@ export async function savePipelineAction(_: ActionState, f: FormData): Promise<A
     entry: z.array(uuid).max(100),
   }).safeParse({ name: str(f, "name"), capacity: str(f, "capacity"), stages, entry: f.getAll("entry_counter_ids").map(String) });
   if (!parsed.success) return failed(stages.length < 2 || stages.length > 5 ? "invalid_stage_count" : "invalid_name");
-  const r = await rpc("save_pipeline", {
+  const r = await rpc<{ id?: string }>("save_pipeline", {
     p_client_event_id: cidOf(f), p_location_id: str(f, "location_id"), p_pipeline_id: str(f, "id") || null,
     p: { name: parsed.data.name, capacity: parsed.data.capacity ? Number(parsed.data.capacity) : null, stages: parsed.data.stages, entry_counter_ids: parsed.data.entry },
   });
   if (!r.ok) return failed(r.code);
+  const saved = str(f, "id") || r.data?.id;
+  const code = saved ? await saveRecordSettings("pipeline", saved, f) : null;
+  if (code) return failed(code);
   revalidatePath("/settings/pipelines");
   return { ok: true, at: Date.now() };
 }
@@ -186,19 +195,9 @@ export async function unpairDisplayAction(_: ActionState, f: FormData): Promise<
 export interface UploadState extends ActionState { problems?: { row: number; column: string | null; problem: string }[]; saved?: number }
 
 export async function uploadShiftsAction(_: UploadState, f: FormData): Promise<UploadState> {
-  const file = f.get("file");
-  if (!(file instanceof File) || file.size === 0) return failed("empty_upload");
-  if (file.size > 2 * 1024 * 1024) return failed("upload_too_large");
-  let table: unknown[][];
-  try {
-    const name = file.name.toLowerCase();
-    if (name.endsWith(".csv")) table = parseCsv(await file.text());
-    else if (name.endsWith(".xlsx")) table = (await readSheet(Buffer.from(await file.arrayBuffer()))) as unknown[][];
-    else return failed("upload_wrong_type");
-  } catch {
-    return failed("upload_unreadable");
-  }
-  const parsed = parseShiftSheet(table);
+  const sheet = await readUpload(f.get("file"));
+  if (!sheet.ok) return failed(sheet.code);
+  const parsed = parseShiftSheet(sheet.table);
   if (!parsed.ok) return { ...(await failed(`upload_${parsed.problem}`)), problems: parsed.columns?.map((c) => ({ row: 1, column: c, problem: "missing_column" })) };
   const r = await rpc<{ ok: boolean; saved?: number; errors?: UploadState["problems"] }>("upload_shifts", {
     p_client_event_id: cidOf(f), p_location_id: str(f, "location_id"), p_rows: parsed.rows,
