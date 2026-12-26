@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   checkInAction, declineSwitchAction, overrunCheckAction, walkInAction, type OverrunCheck, type TokenView,
 } from "@/lib/arrival/actions";
+import { CONSENT_LINE } from "@/lib/booking/consent-line";
 import { startNoMobileAction } from "@/lib/booking/actions";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "@/components/booking/mobile-person";
@@ -512,7 +513,7 @@ function WalkInDialog(p: Props & {
         </section>
         {ready && !noMobile ? (
           <p className="text-caption text-ink-3">
-            {t("Your name and mobile are kept by {org} for {booking_plural} and {visit} updates, shared across its {location_plural}. Reply STOP or ask at the {counter_type.front_desk} to stop messages.", { org: p.organisationName })}
+            {t(CONSENT_LINE, { org: p.organisationName })}
           </p>
         ) : null}
         {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}
