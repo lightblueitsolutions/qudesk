@@ -9,7 +9,7 @@
 
 **There are no test links.** Vercel builds `main` and nothing else (`vercel.json`, D-0249). Every test that needs data runs in the build workspace or in CI, on made-up data. Vercel's Preview and Development settings hold no live key and no live address, so a test link made by hand would have no database to open.
 
-A merge to `main` puts the website and its migrations live by itself. That is why it needs the owner's yes first: see "The only approval rule" in `CLAUDE.md`.
+A merge to `main` puts the website and its migrations live by itself. That is why it happens only under one rule: see "The only approval rule" in `CLAUDE.md`.
 
 ## Variables
 
