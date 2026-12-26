@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IDLE_COOKIE } from "@/lib/auth/cookies";
 import { checkSession } from "@/lib/auth/session-proxy";
 import { sign } from "@/lib/auth/signed";
+import { failWith } from "@/lib/server/fail";
 import { fetchThatGivesUp, fetchWithLimit } from "@/lib/server/trouble";
+import { supabaseAnon, supabaseServer } from "@/lib/supabase/server";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, getAll: () => [], set: () => undefined }) }));
 
 const SECRET = "s".repeat(64);
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -36,6 +41,7 @@ describe("a sign-in service that fails", () => {
   it.each([
     ["refuses the connection", async () => { throw new TypeError("fetch failed"); }],
     ["answers with an error", async () => new Response("{}", { status: 503 })],
+    ["has had too many calls from this website", async () => new Response(`{"code":"over_request_rate_limit"}`, { status: 429, headers: { "content-type": "application/json" } })],
   ])("%s: the clear page comes within seconds, and a public page still opens", async (_, answer) => {
     const calls = vi.fn(answer);
     vi.stubGlobal("fetch", calls);
@@ -43,6 +49,7 @@ describe("a sign-in service that fails", () => {
     expect(res.status).toBe(503);
     expect(took).toBeLessThan(3_000);
     expect(calls).toHaveBeenCalledTimes(2);
+    expect(res.headers.get("set-cookie") ?? "").not.toMatch(/sb-db-auth-token=;/); // still signed in
     expect((await open("/sign-in")).res.headers.get("x-middleware-next")).toBe("1");
   });
 });
@@ -59,9 +66,36 @@ describe("a call nobody answers", () => {
     expect(calls).toHaveBeenCalledTimes(2);
   });
 
+  it("ends at the door also when the answer starts and never finishes", async () => {
+    vi.stubGlobal("fetch", async () => new Response(new ReadableStream({ start() { /* no byte ever comes */ } }), { status: 200, headers: { "content-type": "application/json" } }));
+    const door = fetchThatGivesUp(30, 60);
+    const res = await door.fetch("http://db.test/a");
+    expect(await Promise.race([res.json(), door.lost])).toBeNull();
+    await expect(door.fetch("http://db.test/a")).rejects.toThrow("fetch failed");
+  });
+
+  it("is made once by the real database library, for reading as well", async () => {
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => { const c = new AbortController(); setTimeout(() => c.abort(new DOMException("too long", "TimeoutError")), 5); return c.signal; });
+    const calls = vi.fn(silent);
+    vi.stubGlobal("fetch", calls);
+    const { error } = await supabaseAnon().from("users").select("id");
+    expect(error).not.toBeNull();
+    expect(calls).toHaveBeenCalledTimes(1);
+    calls.mockClear();
+    await (await supabaseServer()).from("users").select("id");
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+
+  it("the message about it does not ask the database for the organisation's words", async () => {
+    const calls = vi.fn(silent);
+    vi.stubGlobal("fetch", calls);
+    expect(await failWith("unreachable")).toMatchObject({ ok: false, code: "unreachable" });
+    expect(calls).not.toHaveBeenCalled();
+  });
+
   it("ends everywhere else too, and the caller's own stop still works", async () => {
     vi.stubGlobal("fetch", silent);
-    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => { expect(ms).toBe(15_000); const c = new AbortController(); setTimeout(() => c.abort(new Error("too long")), 20); return c.signal; });
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => { expect(ms).toBe(10_000); const c = new AbortController(); setTimeout(() => c.abort(new Error("too long")), 20); return c.signal; });
     await expect(fetchWithLimit("http://db.test/a")).rejects.toThrow("too long");
     const mine = new AbortController();
     setTimeout(() => mine.abort(new Error("mine")), 1);

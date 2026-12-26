@@ -16,6 +16,7 @@ export async function supabaseServer() {
   const jar = await cookies();
   return createServerClient(url, key, {
     global: { fetch: fetchWithLimit },
+    db: { retry: false }, // the library would wait for a silent database four times over (D-0288)
     cookies: {
       getAll: () => jar.getAll(),
       setAll: (list) => {
@@ -36,7 +37,7 @@ export async function supabaseServer() {
  */
 export function supabaseAnon() {
   const { url, key } = supabaseEnv();
-  return createClient(url, key, { global: { fetch: fetchWithLimit }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+  return createClient(url, key, { global: { fetch: fetchWithLimit }, db: { retry: false }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 }
 
 export function serverRpcSecret(): string {
@@ -55,6 +56,7 @@ export function supabaseAs(accessToken: string) {
   const { url, key } = supabaseEnv();
   return createClient(url, key, {
     global: { fetch: fetchWithLimit, headers: { Authorization: `Bearer ${accessToken}`, [AI_PROOF_HEADER]: aiProof(accessToken, serverRpcSecret()) } },
+    db: { retry: false },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }
