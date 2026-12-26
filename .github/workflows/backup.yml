@@ -39,7 +39,9 @@ jobs:
         env:
           QD_ONLY_IF_OLD: ${{ github.event_name == 'schedule' && '1' || '' }}
           BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
-          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
         run: |
@@ -96,4 +98,42 @@ jobs:
         if: steps.look.outcome == 'failure' && steps.told.outputs.told != 'yes'
         run: |
           echo "::error::The app that sends every other alarm is not awake, or cannot send its emails. Its step above says which."
+          exit 1
+
+  ends:
+    name: Every copy has its last day
+    # From another branch this would run that branch's change on the live project.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Every copy has its last day
+        id: look
+        continue-on-error: true # the steps below decide whether this is a new fault
+        timeout-minutes: 15
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          npm ci --ignore-scripts
+          npx tsx scripts/backup/cli.ts ends
+      - name: Was the email sent already
+        id: told
+        if: steps.look.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci/one-email.sh backup.yml 20 "Every copy has its last day"
+      - name: Already told
+        if: steps.look.outcome == 'failure' && steps.told.outputs.told == 'yes'
+        run: |
+          echo "::warning::The backup copies are safe, but old ones may stay too long. The step above says where, docs/runbook.md what to do. The email about it went out already."
+      - name: Tell the owner
+        if: steps.look.outcome == 'failure' && steps.told.outputs.told != 'yes'
+        run: |
+          echo "::error::The backup copies are safe, but old ones may stay too long. The step above says where, docs/runbook.md what to do."
           exit 1
