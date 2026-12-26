@@ -157,15 +157,21 @@ describe("displays", () => {
     const gone = await tv("Removed", "paired_at, last_heartbeat_at, deleted_at|now() - interval '20 days', now() - interval '1 day', now() - interval '1 day'");
     const again = await tv("Paired again", "paired_at, last_heartbeat_at|now() - interval '1 hour', now()");
     await rows(`select private.audit($1, 'displays.paired', 'display', $2, '{}', $3)`, [b.org.entityId, again, b.org.locationId]);
-    // The audit trail is never changed; the test moves the clock of the row it just wrote.
-    await rows(`alter table public.audit_logs disable trigger user`);
-    await rows(`update public.audit_logs set created_at = now() - interval '20 days' where resource_id = $1`, [again]);
-    await rows(`alter table public.audit_logs enable trigger user`);
+    // The audit trail is never changed; the test moves the clock of the row it just wrote, and puts it back below.
+    const written = await one<{ at: string }>(`select created_at::text at from public.audit_logs where resource_id = $1`, [again]);
+    const moveTo = async (at: string) => {
+      await rows(`alter table public.audit_logs disable trigger user`);
+      await rows(`update public.audit_logs set created_at = $2::timestamptz where resource_id = $1`, [again, at]);
+      await rows(`alter table public.audit_logs enable trigger user`);
+    };
+    await moveTo(new Date(Date.parse(written.at) - 20 * 24 * 3600_000).toISOString());
     await tv("New", "paired_at, last_heartbeat_at|now() - interval '1 day', now()");
     await rows(`insert into public.display_outages (entity_id, location_id, display_id, started_at, ended_at) values ($1, $2, $3, $4, $5)`,
       [b.org.entityId, b.org.locationId, gone, await d.at("10:00"), await d.at("10:45")]);
     const r = await d.report("uptime");
+    await moveTo(written.at);
     expect(Object.fromEntries(r.rows.map((x) => [x.display, x.offline_min]))).toEqual({ Removed: 45, "Paired again": 0 });
+    expect(await rows(`select * from private.audit_chain_breaks($1)`, [b.org.entityId])).toEqual([]);
   });
 });
 
