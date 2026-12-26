@@ -9,5 +9,5 @@ import { messageFor } from "@/lib/server/errors";
 export async function failWith(code: string, field?: string): Promise<ActionState> {
   const shell = await loadShell();
   const labels = shell.kind === "tenant" ? shell.ctx.labels : GENERIC_LABELS;
-  return { ok: false, error: formatText(messageFor(code), labels), field, at: Date.now() };
+  return { ok: false, error: formatText(messageFor(code), labels), code, field, at: Date.now() };
 }

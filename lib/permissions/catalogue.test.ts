@@ -14,7 +14,7 @@ describe("permission catalogue", () => {
   it("has unique, well-formed keys", () => {
     const keys = PERMISSIONS.map((p) => p.key);
     expect(new Set(keys).size).toBe(keys.length);
-    for (const k of keys) expect(k).toMatch(/^[a-z_]+(\.[a-z_]+)+$/);
+    for (const k of keys) expect(k).toMatch(/^[a-z_]+(\.[a-z0-9_]+)+$/); // the standard names one with a digit: users.reset_2fa
   });
 
   it("covers every key in spec 04 §2 (split into finer keys by D-0010, D-0151 and the v6 settings screens, D-0157)", () => {

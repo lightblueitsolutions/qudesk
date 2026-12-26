@@ -175,7 +175,8 @@ async function signInAs(c: Client, user: string): Promise<void> {
     if (made.rowCount) mine.accounts.push(user);
     await c.query(`insert into auth.sessions (id, user_id) values ($1, $2)`, [session, user]);
     await c.query(
-      `insert into private.app_sessions (id, entity_id, user_id, sign_in_complete) values ($1, (select entity_id from public.users where id = $2), $2, true)`,
+      `insert into private.app_sessions (id, entity_id, user_id, sign_in_complete, second_step_at, second_step_by)
+         values ($1, (select entity_id from public.users where id = $2), $2, true, now(), 'app')`,
       [session, user]);
     mine.sessions.set(user, session);
   }

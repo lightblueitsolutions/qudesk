@@ -7,7 +7,8 @@
  * write: every write is also refused in the database (private.require_entity).
  */
 
-export type SessionAnswer = "ok" | "revoked" | "idle" | "daily";
+/** second_step: signed in, but nothing opens until the second step is given (D-0287). */
+export type SessionAnswer = "ok" | "revoked" | "idle" | "daily" | "second_step";
 
 export const SESSION_CACHE_MS = 60_000;
 const MAX_ENTRIES = 5_000;
@@ -75,7 +76,7 @@ export async function askDatabase(
     });
     if (!res.ok) return null;
     const v = (await res.json()) as unknown;
-    return v === "ok" || v === "revoked" || v === "idle" || v === "daily" ? v : null;
+    return v === "ok" || v === "revoked" || v === "idle" || v === "daily" || v === "second_step" ? v : null;
   } catch {
     return null;
   }

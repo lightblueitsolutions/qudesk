@@ -14,9 +14,9 @@ interface DbLocation {
 }
 
 interface DbShell {
-  kind: "tenant" | "product_admin" | "set_password" | "none";
+  kind: "tenant" | "product_admin" | "set_password" | "second_step" | "none";
   user: { id: string; full_name: string; username: string; employee_id: string | null; avatar_path: string | null;
-    theme: Theme | null; landing_page: string | null; status: string; role_name?: string; ai_assistant?: boolean };
+    theme: Theme | null; landing_page: string | null; status: string; two_factor_by?: string | null; role_name?: string; ai_assistant?: boolean };
   entity: { id: string; org_number: string; slug: string; name: string; setup_completed?: boolean; location_word: string; location_word_plural: string;
     theme_colour: string | null; logo_path: string | null; default_country: string; default_country_code: string };
   is_super_admin: boolean;
@@ -33,6 +33,8 @@ export type ShellResult =
   | { kind: "no_access" }
   /** The database gives this person nothing until they have chosen a password (D-0280). */
   | { kind: "set_password" }
+  /** Two-factor applies and this session has not passed the second step: nothing opens until it has (D-0287). */
+  | { kind: "second_step" }
   | { kind: "product_admin"; fullName: string; username: string; labels: ShellContext["labels"] }
   | { kind: "tenant"; ctx: ShellContext; landingPage: string | null };
 
@@ -64,6 +66,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
   const s = data as DbShell;
   if (s.kind === "none") return { kind: "no_access" };
   if (s.kind === "set_password") return { kind: "set_password" };
+  if (s.kind === "second_step") return { kind: "second_step" };
   if (s.kind === "product_admin") return { kind: "product_admin", fullName: s.user.full_name, username: s.user.username, labels: labelsFrom(s.labels) };
 
   // An org-level location-word override in labels wins over the organisation column.
@@ -83,6 +86,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
         avatarUrl: null,
         isSuperAdmin: s.is_super_admin,
         aiAssistant: s.user.ai_assistant === true,
+        twoFactorBy: s.user.two_factor_by ?? null,
       },
       locations: s.locations.map(toLocation),
       currentLocation: current ? toLocation(current) : null,

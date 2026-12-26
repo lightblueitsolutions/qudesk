@@ -32,6 +32,8 @@ describe("sign-in", () => {
   it("reports two-factor from the role: off by default, on when the role makes it mandatory (D-0197)", async () => {
     const c = await db();
     const { role_id: role, username: name } = (await c.query(`select role_id, username from public.users where id = $1`, [await makeUser(org, "front_desk")])).rows[0];
+    // An address that could receive mail: the made-up ones cannot, and those use the app only (D-0287).
+    await c.query(`update public.users set email = username || '@fixture-mail.in' where username = $1`, [name]);
     expect((await lookup(name)).r.two_factor).toMatchObject({ mode: "off", applies: false });
     await c.query(`update public.roles set two_factor = 'mandatory' where id = $1`, [role]);
     const on = (await lookup(name)).r;

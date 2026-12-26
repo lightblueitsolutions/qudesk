@@ -5,7 +5,7 @@
  * two locations, a user with a module exclusion), every permission key and no user at all.
  * The old definitions are copied below as session-temporary functions, with the rule of
  * D-0280 added: a person who is invited or must change their password belongs to no
- * organisation yet. Other test files leave such people behind, so this compares them too.
+ * organisation yet, nor does one whose second step is still due (D-0287). Other test files leave such people behind, so this compares them too.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDb, db, makeOrg, makeUser, signedIn, type Org } from "./helpers";
@@ -13,7 +13,8 @@ import { closeDb, db, makeOrg, makeUser, signedIn, type Org } from "./helpers";
 const OLD = `
 create function pg_temp.current_entity_id() returns uuid language sql stable as $f$
   select u.entity_id from public.users u join public.entities e on e.id = u.entity_id
-  where u.id = (select auth.uid()) and u.status = 'active' and not u.force_password_reset and e.status = 'active' $f$;
+  where u.id = (select auth.uid()) and u.status = 'active' and not u.force_password_reset and e.status = 'active'
+    and not private.second_step_due(u.id, nullif((select auth.jwt()) ->> 'session_id', '')::uuid) $f$;
 create function pg_temp.is_super_admin() returns boolean language sql stable as $f$
   select coalesce((select r.tier = 1 from public.users u join public.roles r on r.id = u.role_id
     where u.id = (select auth.uid()) and u.entity_id = (select pg_temp.current_entity_id())), false) $f$;
