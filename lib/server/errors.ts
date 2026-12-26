@@ -151,6 +151,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   upload_empty: "The sheet has no rows under the header.",
   upload_missing_columns: "The sheet is missing required columns.",
   upload_too_many_rows: "Upload at most 2000 rows at a time.",
+  list_too_long: "Upload at most 500 rows at a time.",
   upload_too_large: "The file is over 2 MB.",
   upload_wrong_type: "Upload an .xlsx or .csv file.",
   upload_unreadable: "That file could not be read. Save it again as .xlsx or .csv.",

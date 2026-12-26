@@ -9,9 +9,11 @@ const WIDTH = { sm: "qd-modal--sm", md: "qd-modal--md", lg: "qd-modal--lg" } as 
  * Centred dialog (ux-spec §6.24) on <dialog>: focus is trapped and Escape closes it.
  * Only for the actions the spec lists as dialogs; everything else happens in place.
  */
-export function Modal({ open, onClose, title, size = "md", children, footer, helper }: {
+export function Modal({ open, onClose, title, size = "md", children, footer, helper, pinned }: {
   open: boolean; onClose: () => void; title: string; size?: keyof typeof WIDTH;
   children: ReactNode; footer?: ReactNode; helper?: ReactNode;
+  /** Stays in sight right above the footer while the rest scrolls: what must be read before the big button. */
+  pinned?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -31,6 +33,7 @@ export function Modal({ open, onClose, title, size = "md", children, footer, hel
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+          {pinned ? <div className="flex max-h-[45dvh] shrink-0 flex-col gap-3 overflow-y-auto border-t border-line px-5 py-3" data-testid="modal-pinned">{pinned}</div> : null}
           {footer ? (
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-sunken px-5 py-3">
               {helper ? <span className="mr-auto text-caption text-ink-3">{helper}</span> : null}

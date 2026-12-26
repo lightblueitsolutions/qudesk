@@ -195,6 +195,9 @@ These controls apply to every row below. Each one is proved by a database test t
 | `start_super_admin_handover` | signed in | server RPC secret (sent only after the caller's fresh code is checked); Super Admin only; same organisation; audited; notifies | invites and handover (D-0149) |
 | `my_super_admin_offer` | signed in | only the caller's own open offer | invites and handover (D-0149) |
 | `accept_super_admin_handover` | signed in | server RPC secret (after the receiver's fresh code); offer open, unexpired, giver still Super Admin; audited; notifies every Super Admin | invites and handover (D-0149) |
+| `book_list` | signed in | permission `bookings.create`; location in scope; idempotent (client event id); audited; all rows or none, checked again; at most 500 rows | bookings from a list, D-0387 |
+| `booking_list` | signed in | permission `bookings.create`; location in scope; names and numbers by the caller's own rights; a number for a message only with consent | bookings from a list, D-0387 |
+| `booking_lists_recent` | signed in | permission `bookings.create`; location in scope; no names | bookings from a list, D-0387 |
 | `cancel_super_admin_handover` | signed in | giver or receiver only; audited | invites and handover (D-0149) |
 | `set_user_location_modules` | signed in | permission `users.edit`; manageable user; location in caller's scope; exclusions only (can never add); audited; nobody with more rights than the caller, refusals recorded (D-0284) | per-location modules (D-0150) |
 | `my_landing_page` | signed in | member; only the caller's own row; returns the page only while their role allows it; a counter or waiting area only while working there (D-0285) | roles scope and landing |
@@ -260,7 +263,9 @@ These controls apply to every row below. Each one is proved by a database test t
 | `tap` | signed in | permission `touches.create`; idempotent (client event id); event; at that counter (D-0285) | touchpoints pipelines checkout |
 | `today_summary` | signed in | permission `reports.view`; location in scope | reports |
 | `central_dashboard` | signed in | permission `reports.view`; `reports.compare_locations` when the caller sees more than one location; only the caller's locations where reports are on for them (first 50) | Central dashboard (D-0230) |
+| `check_booking_list` | signed in | permission `bookings.create`; location in scope; writes nothing; at most 500 rows | bookings from a list, D-0387 |
 | `end_old_booking_code` | signed in | permission `booking_links.manage`; location in scope; idempotent (client event id); audited | branch structure |
+| `mark_list_sent` | signed in | permission `bookings.create`; location in scope; idempotent (client event id) | bookings from a list, D-0387 |
 | `qr_register` | anon | server RPC secret; takes only the SHA-256 of a code; an end at most 70 days away | printed QR, D-0383 |
 | `renew_booking_link` | signed in | permission `booking_links.manage`; location in scope; idempotent (client event id); audited; takes only the SHA-256 of the new code | branch structure, D-0383 |
 | `token_view` | signed in | permission `visits.view`; location in scope; whole number with `contacts.phone_full` only (D-0285) | visits and tokens |

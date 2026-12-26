@@ -225,6 +225,7 @@ function OfflineForm({ t, frame, desk, day, by, bookings, used, onClose, onIssue
   const found = booking ? [] : findBookings(bookings, q, used).slice(0, 6);
   return (
     <Modal open onClose={onClose} size="md" title="Offline check-in"
+      pinned={by && consent.mobile ? <ConsentTick t={t} organisationName={desk.organisation} consent={consent} /> : null}
       footer={<>
         <button type="button" className="qd-btn qd-btn--secondary" onClick={onClose}>Cancel</button>
         <button type="button" className="qd-btn qd-btn--primary" disabled={saving} onClick={() => void submit()}>Issue and print</button>
@@ -275,7 +276,6 @@ function OfflineForm({ t, frame, desk, day, by, bookings, used, onClose, onIssue
           <span className="qd-label">People</span>
           <input type="number" min={1} max={50} className="qd-input figures w-24" value={headcount} onChange={(e) => setHeadcount(Number(e.target.value))} />
         </label>
-        {by ? <ConsentTick t={t} organisationName={desk.organisation} consent={consent} /> : null}
         {error ? <p role="alert" className="text-caption text-bad">{error}</p> : null}
         <button type="submit" hidden />
       </form>

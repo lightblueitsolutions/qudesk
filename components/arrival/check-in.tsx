@@ -13,7 +13,11 @@ import { Badge } from "@/components/ui/panel";
 import { matchesBooking, type CheckInMode } from "@/lib/derivations/check-in-search";
 import { createT, type Labels } from "@/lib/labels/format";
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
-import { OverrunDialog, SwitchDialog, type DeskBooking } from "./front-desk";
+import type { Prompt } from "@/lib/arrival/prompt";
+import { moveBookingAction, type Booked } from "@/lib/booking/actions";
+import { BookedDialog } from "@/components/booking/booked-dialog";
+import { nextShiftAnswer, OverrunDialog } from "./overrun-dialog";
+import { SwitchDialog, type DeskBooking } from "./front-desk";
 import { TokenScreen } from "./token-screen";
 import { UndoBar, type UndoItem } from "./undo-bar";
 
@@ -28,7 +32,8 @@ export interface CheckInProps {
 
 type Flow =
   | { step: "switch"; booking: DeskBooking }
-  | { step: "overrun"; check: OverrunCheck; shiftId: string; go: (shiftId: string, answer: string) => void }
+  | { step: "overrun"; check: OverrunCheck; shiftId: string; go: (shiftId: string, answer: string) => void; next?: (shiftId: string) => void }
+  | { step: "booked"; booked: Booked; phone: string | null }
   | { step: "token"; token: TokenView }
   | null;
 
@@ -106,11 +111,11 @@ function CheckInDialog(p: CheckInProps & { t: T; onClose: () => void; onIssued: 
     if (!b.provider_on_shift && !switchShiftId) { setFlow({ step: "switch", booking: b }); return; }
     setBusy(true);
     setError(null);
-    const issue = async (shiftId: string, prompt?: object) => {
+    const issue = async (shiftId: string, prompt?: Prompt) => {
       const r = await checkInAction({
         cid, bookingId: b.id, locationId: p.locationId, counterId: p.counterId, headcount,
         switchShiftId: switchShiftId || shiftId !== b.shift_id ? shiftId : undefined,
-        prompt: (prompt ?? (switchShiftId ? { prompt: "provider_switch", offered: [switchShiftId], answer: "accepted" } : undefined)) as never,
+        prompt: prompt ?? (switchShiftId ? { prompt: "provider_switch", offered: [switchShiftId], answer: "accepted" } : undefined),
       });
       if (r.ok) p.onIssued(r.data, setup?.auto_print ?? true); else setError(r.error);
     };
@@ -120,7 +125,13 @@ function CheckInDialog(p: CheckInProps & { t: T; onClose: () => void; onIssued: 
       setFlow({ step: "overrun", check: check.data, shiftId, go: (chosen, answer) => {
         setFlow(null);
         void issue(chosen, { prompt: "overrun", offered: (check.data.alternatives ?? []).map((a) => a.shift_id), answer }).then(() => setBusy(false));
-      } });
+      }, next: check.data.next_shift?.can_move ? (chosen) => {
+        setFlow(null);
+        void moveBookingAction(b.id, { shiftId: chosen, prompt: nextShiftAnswer(chosen) }, cid).then((r) => {
+          setBusy(false);
+          if (r.ok) { setFlow({ step: "booked", booked: r.data, phone: b.phone }); router.refresh(); } else setError(r.error);
+        });
+      } : undefined });
       return;
     }
     await issue(shiftId);
@@ -215,7 +226,10 @@ function CheckInDialog(p: CheckInProps & { t: T; onClose: () => void; onIssued: 
           onClose={() => setFlow(null)} />
       ) : null}
       {flow?.step === "overrun" ? (
-        <OverrunDialog t={t} check={flow.check} shiftId={flow.shiftId} time={time} onAnswer={flow.go} onClose={() => { setFlow(null); setBusy(false); }} />
+        <OverrunDialog t={t} check={flow.check} shiftId={flow.shiftId} time={time} timeZone={p.timeZone} onAnswer={flow.go} onNext={flow.next} onClose={() => { setFlow(null); setBusy(false); }} />
+      ) : null}
+      {flow?.step === "booked" ? (
+        <BookedDialog {...p} t={t} booked={flow.booked} phone={flow.phone} personName={flow.booked.person_name ?? ""} time={time} onClose={p.onClose} />
       ) : null}
     </>
   );

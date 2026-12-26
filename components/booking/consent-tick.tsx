@@ -14,13 +14,11 @@ export function useConsentTick(mobile: string | null) {
   return { mobile, agreed: mobile !== null && agreedFor === mobile, tick: (on: boolean) => setAgreedFor(on ? mobile : null) };
 }
 
-/** It appears last, often below the edge of the pop-up: bring it into view, or nobody would tick it. */
-const show = (el: HTMLDivElement | null) => el?.scrollIntoView({ block: "nearest" });
-
+/** Give it to the pop-up as `pinned`: beside the big button, or nobody would tick it. */
 export function ConsentTick({ t, organisationName, consent }: { t: ReturnType<typeof createT>; organisationName: string; consent: ReturnType<typeof useConsentTick> }) {
   if (consent.mobile === null) return null;
   return (
-    <div className="flex flex-col gap-2" ref={show}>
+    <div className="flex flex-col gap-2">
       <p className="text-caption text-ink-3">{t(CONSENT_LINE, { org: organisationName })}</p>
       <label className="flex items-start gap-2 text-table">
         <input type="checkbox" className="qd-check mt-0.5" checked={consent.agreed} onChange={(e) => consent.tick(e.target.checked)} data-testid="consent-tick" />

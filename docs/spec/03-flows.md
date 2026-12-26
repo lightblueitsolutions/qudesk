@@ -55,6 +55,15 @@ A booking reserves a place on a provider's shift and returns a reference. It nev
 - **Caps.** The shift's pre-book cap decides whether a booking is allowed at all (hard or soft). Bracket fill never blocks.
 - **Cancel or move.** Front desk can cancel a booking (reason required) or move its date or provider. Both are logged. A cancelled shift cancels its bookings and opens a call list of the affected people (name, masked mobile, a wa.me button, a "reached" tick).
 
+### 2.1 Bookings from a list (#58, D-0387)
+
+For a sheet that somebody hands over. Bookings, "Book from a list"; it needs the permission to book.
+
+1. **Upload.** The first row holds the column names: Mobile, Name, Date, Provider (in the company's own word) and Shift start. The start is needed only when the provider has more than one shift that day. At most 500 rows. An empty sheet with the right names can be downloaded.
+2. **Check.** Every row is read and checked: the number, the date, the provider, the shift, the cap, the same person twice. The rows with a mistake stand in a table with the reason in words. Nothing is saved.
+3. **Confirm.** One question covers the list: did everybody agree to get messages? No answer is chosen beforehand. Then the good rows are booked together, all or none, after a second check in the database. A row that no longer fits stops the whole list and is shown.
+4. **Messages.** The booked people stand in a list with one WhatsApp button each, for those who agreed. Nothing is sent by itself.
+
 ---
 
 ## 3. Bracket fill: the expected rush per half hour
@@ -164,7 +173,7 @@ When the projected finish for the chosen provider is later than their shift end 
 
 - Projected finish = now + (waiting tokens + 1) × the provider's typical time (`04` §5.1).
 - Only providers in the same hall who can finish within their own limit are offered.
-- If none can, the desk gets a one-tap booking for the provider's next shift.
+- If none can, the desk gets a one-tap booking for the provider's next shift, with its day and time on the button: a walk-in is booked there, somebody with a booking is moved there. No token prints (D-0388).
 - The offer and the visitor's answer are logged.
 
 ### 5.4 The token screen

@@ -1,8 +1,7 @@
 "use client";
 
 import { TOP_BAR_BUTTON } from "@/components/shell/top-bar-button";
-import { PhoneBox } from "@/components/ui/phone-input";
-import { Footprints, MessageCircle, Plus } from "lucide-react";
+import { Footprints, Plus } from "lucide-react";
 import Link from "next/link";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import {
@@ -10,16 +9,18 @@ import {
   type Booked, type DayShift,
 } from "@/lib/booking/actions";
 import { overrunCheckAction, walkInAction, walkInSetupAction, type OverrunCheck, type TokenView, type WalkInSetup } from "@/lib/arrival/actions";
-import { OverrunDialog } from "@/components/arrival/front-desk";
+import { nextShiftAnswer, OverrunDialog } from "@/components/arrival/overrun-dialog";
+import type { Prompt } from "@/lib/arrival/prompt";
 import { TokenScreen } from "@/components/arrival/token-screen";
 import { computeBracketFill, type BracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";
 import { blockFill } from "@/lib/derivations/shift-block";
 import { createT, type Labels } from "@/lib/labels/format";
-import { fillTemplate, PROVIDED_TEMPLATES, waMeLink } from "@/lib/messaging/templates";
-import { formatBusinessDate, formatDayOf, formatTimeOf, messageSpan, WRITTEN, type TimeFormat } from "@/lib/time/clock";
+import { formatBusinessDate, formatDayOf, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { Modal } from "@/components/ui/modal";
 import { CountdownConfirm } from "./countdown-confirm";
 import { BAND_CLASS } from "./band-class";
+import { BookedDialog } from "./booked-dialog";
+import { ReadBack } from "./read-back";
 import { ConsentTick, useConsentTick } from "./consent-tick";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
 import type { DateBoxProps } from "@/components/ui/date-box";
@@ -192,13 +193,19 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
       if (r.ok && r.data.over) { setOverrun({ check: r.data, shiftId: walkShift.shift_id }); setPending(false); return; }
       await issueWalkIn(walkShift.shift_id);
     } else if (shift) {
-      const r = await bookAction({
-        cid, locationId: p.locationId, shiftId: shift.shift_id, noMobile, ...personFields,
-        overrideReason: needsReason ? reason.trim() : undefined, consentAgreed: consent.agreed,
-      });
-      if (r.ok) setDone(r.data); else setError(r.error);
+      await book(shift.shift_id);
     }
     setPending(false);
+  }
+
+  async function book(chosenShift: string, prompt?: Prompt) {
+    setPending(true);
+    const r = await bookAction({
+      cid, locationId: p.locationId, shiftId: chosenShift, noMobile, ...personFields,
+      overrideReason: !prompt && needsReason ? reason.trim() : undefined, consentAgreed: consent.agreed, prompt,
+    });
+    setPending(false);
+    if (r.ok) setDone(r.data); else setError(r.error);
   }
 
   async function issueWalkIn(chosenShift: string, prompt?: object) {
@@ -211,7 +218,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
     if (r.ok) setToken(r.data); else setError(r.error);
   }
 
-  if (done) return <Confirmed t={t} booked={done} props={p} phone={noMobile ? null : m.mobile} personName={personName} time={time} onClose={p.onClose} />;
+  if (done) return <BookedDialog {...p} t={t} booked={done} phone={noMobile ? null : m.mobile} personName={personName} time={time} onClose={p.onClose} />;
   if (token) return <TokenScreen t={t} labels={p.labels} token={token} autoPrint={setup?.auto_print ?? true} onDone={p.onClose} onHeadcount={() => {}} />;
 
   const noShifts = (
@@ -228,6 +235,31 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
       size="lg"
       title={walk ? t("{Walk_in} {token}") : t("Book {token}")}
       helper="Read the details back before you confirm."
+      pinned={ready || error ? (
+        <>
+          {ready ? (
+            <>
+              <ReadBack
+                rows={walk && walkShift ? [
+                  ["Mobile", noMobile ? "None" : m.mobile ?? "", true],
+                  [t("{Person}"), personName || "—", false],
+                  [t("{Provider}"), walkShift.provider_name, false],
+                  ["When", t("Now, today's {queue}"), false],
+                  ["People", String(headcount), true],
+                ] : shift ? [
+                  ["Mobile", noMobile ? "None" : m.mobile ?? "", true],
+                  [t("{Person}"), personName || "—", false],
+                  ["Date", day === p.today && formatDayOf(shift.starts_at, p.timeZone, dateStyle) === formatBusinessDate(day, dateStyle) ? `Today, ${formatBusinessDate(day, dateStyle)}` : formatDayOf(shift.starts_at, p.timeZone, dateStyle, true), false],
+                  [t("{Provider}"), shift.provider_name, false],
+                  [t("{Shift}"), `${time(shift.starts_at)}–${time(shift.ends_at)}`, true],
+                ] : []}
+              />
+              <ConsentTick t={t} organisationName={p.organisationName} consent={consent} />
+            </>
+          ) : null}
+          {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}
+        </>
+      ) : null}
       footer={
         <>
           <button type="button" className="qd-btn qd-btn--secondary" onClick={p.onClose}>Cancel</button>
@@ -349,27 +381,6 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
           </>
         )}
 
-        {ready ? (
-          <Step n={4} done={false} locked={false} title="Read back">
-            <ReadBack
-              rows={walk && walkShift ? [
-                ["Mobile", noMobile ? "None" : m.mobile ?? "", true],
-                [t("{Person}"), personName || "—", false],
-                [t("{Provider}"), walkShift.provider_name, false],
-                ["When", t("Now, today's {queue}"), false],
-                ["People", String(headcount), true],
-              ] : shift ? [
-                ["Mobile", noMobile ? "None" : m.mobile ?? "", true],
-                [t("{Person}"), personName || "—", false],
-                ["Date", day === p.today && formatDayOf(shift.starts_at, p.timeZone, dateStyle) === formatBusinessDate(day, dateStyle) ? `Today, ${formatBusinessDate(day, dateStyle)}` : formatDayOf(shift.starts_at, p.timeZone, dateStyle, true), false],
-                [t("{Provider}"), shift.provider_name, false],
-                [t("{Shift}"), `${time(shift.starts_at)}–${time(shift.ends_at)}`, true],
-              ] : []}
-            />
-            <ConsentTick t={t} organisationName={p.organisationName} consent={consent} />
-          </Step>
-        ) : null}
-        {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}
       </div>
       {countdown ? <CountdownConfirm
         open
@@ -382,12 +393,13 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
         {t("Without a mobile number this {person} gets no updates and cannot be found again. Ask once more for a number.")}
       </CountdownConfirm> : null}
       {overrun ? (
-        <OverrunDialog t={t} check={overrun.check} shiftId={overrun.shiftId} time={time} onClose={() => setOverrun(null)}
+        <OverrunDialog t={t} check={overrun.check} shiftId={overrun.shiftId} time={time} timeZone={p.timeZone} onClose={() => setOverrun(null)}
           onAnswer={(chosen, answer) => {
             const offeredIds = (overrun.check.alternatives ?? []).map((a) => a.shift_id);
             setOverrun(null);
             void issueWalkIn(chosen, { prompt: "overrun", offered: offeredIds, answer });
-          }} />
+          }}
+          onNext={overrun.check.next_shift?.can_book ? (next) => { setOverrun(null); void book(next, nextShiftAnswer(next)); } : undefined} />
       ) : null}
     </Modal>
   );
@@ -420,78 +432,3 @@ function Step({ n, done, locked, title, children }: { n: number; done: boolean; 
   );
 }
 
-function ReadBack({ rows }: { rows: [string, string, boolean][] }) {
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-body">
-      {rows.map(([k, v, mono]) => (
-        <div key={k} className="contents">
-          <dt className="text-ink-3">{k}</dt>
-          <dd className={`font-medium ${mono ? "figures" : ""}`}>{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function Confirmed({ t, booked, props, phone, personName, time, onClose }: {
-  t: T; booked: Booked; props: BookTokenProps; phone: string | null; personName: string; time: (iso: string) => string; onClose: () => void;
-}) {
-  const dateStyle = useDateStyle();
-  const [other, setOther] = useState<string | null>(null);
-  const [otherCc, setOtherCc] = useState(props.countryCode);
-  const otherE164 = other === null ? "" : `${otherCc}${other.replace(/\D/g, "").replace(/^0+/, "")}`;
-  const template = typeof booked.template === "string" && booked.template !== "provided"
-    ? booked.template : PROVIDED_TEMPLATES["messages.booking_reference_template"];
-  const text = fillTemplate(template, props.labels, {
-    reference: booked.reference, organisation: booked.organisation_name, location: booked.location_name,
-    date: formatDayOf(booked.starts_at, props.timeZone, WRITTEN), bracket: messageSpan(booked, props.timeZone, props.timeFormat), provider: booked.provider_name,
-  });
-  const masked = phone ? `••••••${phone.slice(-4)}` : "";
-  const otherValid = other !== null && /^\+[1-9][0-9]{6,14}$/.test(otherE164);
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      size="sm"
-      title={t("{Booking} confirmed")}
-      footer={
-        <>
-          <button type="button" className="qd-btn qd-btn--ghost" onClick={onClose}>{"Don't send"}</button>
-          {other === null ? (
-            <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setOther("")}>Send to another number</button>
-          ) : (
-            <a className={`qd-btn qd-btn--secondary ${otherValid ? "" : "pointer-events-none opacity-50"}`} aria-disabled={!otherValid}
-              href={otherValid ? waMeLink(otherE164, text) : undefined} target="_blank" rel="noreferrer" onClick={onClose}>
-              Send to this number
-            </a>
-          )}
-          {phone ? (
-            <a className="qd-btn qd-btn--primary" href={waMeLink(phone, text)} target="_blank" rel="noreferrer" onClick={onClose} data-testid="send-whatsapp">
-              <MessageCircle size={16} aria-hidden /> Send on WhatsApp
-            </a>
-          ) : null}
-        </>
-      }
-    >
-      <div className="flex flex-col items-center gap-3 text-center">
-        <span className="text-caption text-ink-3">{t("{Booking_ref}")}</span>
-        <span className="figures text-ref font-bold" data-testid="booking-reference">{booked.reference}</span>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-left text-body">
-          <dt className="text-ink-3">{t("{Person}")}</dt>
-          <dd className="font-medium">{personName || "—"}{masked ? <span className="figures text-ink-3"> · {masked}</span> : null}</dd>
-          <dt className="text-ink-3">When</dt>
-          <dd className="figures font-medium">{formatDayOf(booked.starts_at, props.timeZone, dateStyle)}, {time(booked.starts_at)}–{time(booked.ends_at)}</dd>
-          <dt className="text-ink-3">{t("{Provider}")}</dt>
-          <dd className="font-medium">{booked.provider_name}</dd>
-        </dl>
-        {booked.no_mobile ? <span className="text-caption text-warn">{t("Flagged: {booking} without a mobile number.")}</span> : null}
-        {other !== null ? (
-          <label className="qd-field w-full text-left">
-            <span className="qd-label">Other number</span>
-            <PhoneBox dial={otherCc} onDial={setOtherCc} value={other} onValue={setOther} autoFocus />
-          </label>
-        ) : null}
-      </div>
-    </Modal>
-  );
-}

@@ -1,0 +1,78 @@
+import { expect, test, type Page } from "@playwright/test";
+import { Client } from "pg";
+import { E2E } from "./env";
+import { signIn, trustThisBrowser } from "./helpers";
+
+/**
+ * What must be read before the big button stands beside it, at every size (D-0388), and a provider
+ * who would finish late: one tap books the next shift (03 §5.3).
+ */
+async function db<T extends object>(sql: string, args: unknown[] = []): Promise<T[]> {
+  const c = new Client({ connectionString: E2E.dbUrl });
+  await c.connect();
+  try { return (await c.query<T>(sql, args)).rows; } finally { await c.end(); }
+}
+const owner = "demo-owner@example.invalid";
+/** In sight without scrolling, wherever the form above stands. */
+async function beside(page: Page, confirm: string) {
+  for (const top of [0, 100_000]) {
+    await page.locator("dialog[open] .overflow-y-auto").first().evaluate((el, y) => { el.scrollTop = y; }, top);
+    for (const id of ["read-back", "consent-tick", confirm]) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+  }
+}
+
+for (const size of [{ width: 1366, height: 768 }, { width: 768, height: 1024 }, { width: 360, height: 740 }]) {
+  test(`the read-back and the consent stand beside the button at ${size.width}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const tag = String(Date.now()).slice(-6);
+    await page.context().addCookies([{ name: "qd_device", value: await trustThisBrowser(owner), url: E2E.appUrl }]);
+    await signIn(page, "demo", owner);
+    await page.goto("/bookings");
+    await page.getByRole("button", { name: "Book token" }).first().click();
+    await page.getByTestId("mode-walk-in").click();
+    await page.getByTestId("mode-book").click();
+    await expect(page.getByTestId("read-back")).toBeHidden();
+    await page.getByTestId("book-mobile").fill(`98${tag}21`);
+    await page.getByTestId("book-name").fill(`Beside ${tag}`);
+    await page.getByTestId("day-1").click();
+    await page.getByTestId("book-shift").first().click();
+    await expect(page.getByTestId("read-back")).toContainText(`Beside ${tag}`);
+    await beside(page, "confirm-booking");
+    await page.screenshot({ path: `test-results/screens/beside-confirm-${size.width}.png` });
+  });
+}
+
+test("the provider would finish late: one tap books the walk-in into the next shift, and moves somebody who had a booking", async ({ page }) => {
+  await signIn(page, "demo-reception");
+  const [l] = await db<{ id: string }>(`select l.id from public.locations l join public.entities e on e.id = l.entity_id where e.slug = 'demo' order by l.created_at limit 1`);
+  const open = await db<{ id: string; ends_at: Date; overrun_minutes: number; name: string; next: string | null }>(
+    `select s.id, s.ends_at, s.overrun_minutes, p.name, (select n.id from public.shifts n where n.provider_id = s.provider_id and n.location_id = s.location_id and n.status = 'active'
+       and n.starts_at >= s.ends_at order by n.starts_at limit 1) as next
+     from public.shifts s join public.providers p on p.id = s.provider_id where s.location_id = $1 and private.shift_open_now(s) order by s.starts_at, p.name`, [l!.id]);
+  const mine = open.find((s) => s.next)!;
+  const tag = String(Date.now()).slice(-6);
+  try {
+    // Every shift of this moment ends in two minutes: nobody can finish in time.
+    await db(`update public.shifts set ends_at = now() + interval '2 minutes', overrun_minutes = 0, walkin_cap = null where id = any($1)`, [open.map((s) => s.id)]);
+    await page.reload();
+    await page.getByRole("button", { name: "Walk-in", exact: true }).click();
+    await page.getByTestId("walkin-mobile").fill(`98${tag}31`);
+    await page.getByTestId("walkin-name").fill(`Late ${tag}`);
+    await page.getByTestId("walkin-provider").filter({ hasText: mine.name }).click();
+    await beside(page, "issue-token");
+    await page.getByTestId("issue-token").click();
+    await expect(page.getByTestId("overrun-check")).toContainText(`of ${mine.name} is`);
+    await page.screenshot({ path: "test-results/screens/overrun-next.png" });
+    await page.getByTestId("overrun-next").click();
+    await expect(page.getByTestId("booking-reference")).toBeVisible();
+    await page.screenshot({ path: "test-results/screens/overrun-booked.png" });
+    const reference = await page.getByTestId("booking-reference").innerText();
+    const [b] = await db<{ later: boolean; answer: string; visits: number }>(
+      `select b.shift_id <> $2 later, (select data ->> 'answer' from public.events where booking_id = b.id and kind = 'prompt.answered') answer,
+         (select count(*)::int from public.visits where person_id = b.person_id) visits
+       from public.bookings b where b.reference = $1 and b.location_id = $3 order by b.created_at desc limit 1`, [reference, mine.id, l!.id]);
+    expect(b).toEqual({ later: true, answer: "next_shift", visits: 0 });
+  } finally {
+    for (const s of open) await db(`update public.shifts set ends_at = $2, overrun_minutes = $3 where id = $1`, [s.id, s.ends_at, s.overrun_minutes]);
+  }
+});

@@ -1,5 +1,6 @@
 "use server";
 
+import { promptSchema, type Prompt } from "@/lib/arrival/prompt";
 import { createHash, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
@@ -8,6 +9,7 @@ import { readPayload, signPayload } from "@/lib/auth/signed";
 import { loadShell } from "@/lib/context/shell";
 import type { BracketInputs } from "@/lib/derivations/bracket-fill";
 import { toBracketInputs, type RawBracketInputs } from "@/lib/booking/bracket-inputs";
+import { sourceCounter } from "@/lib/booking/source-counter";
 import { formatText, GENERIC_LABELS } from "@/lib/labels/format";
 import { messageFor } from "@/lib/server/errors";
 import { kickOutbox } from "@/lib/jobs/auth";
@@ -117,18 +119,13 @@ const bookInput = z.object({
   /** Somebody ticked "read out and agreed" (D-0341). Nothing else records a consent. */
   consentAgreed: z.boolean().default(false),
   quieter: z.object({ offered: z.string(), taken: z.boolean() }).optional(),
+  prompt: promptSchema,
 });
 export type BookInput = z.input<typeof bookInput>;
 
 export interface Booked {
-  booking_id: string; reference: string; business_date: string; starts_at: string; ends_at: string; no_mobile: boolean;
+  booking_id: string; reference: string; person_name: string | null; business_date: string; starts_at: string; ends_at: string; no_mobile: boolean;
   provider_name: string; location_name: string; organisation_name: string; template: unknown;
-}
-
-/** The source counter is the counter this user chose today at this branch, if any (03 §2 Source). */
-async function sourceCounter(locationId: string): Promise<string | null> {
-  const [loc, id] = ((await cookies()).get("qd_counter")?.value ?? "").split(":");
-  return loc === locationId && id && uuid.safeParse(id).success ? id : null;
 }
 
 export async function bookAction(input: BookInput): Promise<Result<Booked>> {
@@ -148,6 +145,7 @@ export async function bookAction(input: BookInput): Promise<Result<Booked>> {
       override_reason: i.overrideReason || null,
       consent_agreed: i.consentAgreed,
       quieter: i.quieter ?? null,
+      prompt: i.prompt ?? null,
     },
   });
   if (r.ok) {
@@ -174,10 +172,12 @@ export async function cancelBookingAction(bookingId: string, reason: string, cli
 }
 
 export async function moveBookingAction(
-  bookingId: string, to: { shiftId: string; overrideReason?: string }, clientEventId?: string,
-): Promise<Result<{ booking_id: string; reference: string }>> {
+  bookingId: string, to: { shiftId: string; overrideReason?: string; prompt?: Prompt }, clientEventId?: string,
+): Promise<Result<Booked>> {
   if (!uuid.safeParse(bookingId).success || !uuid.safeParse(to.shiftId).success) return fail("invalid_shift");
-  const r = await call<{ booking_id: string; reference: string }>("move_booking", {
+  const prompt = promptSchema.safeParse(to.prompt);
+  if (!prompt.success) return fail("invalid_value");
+  const r = await call<Booked>("move_booking", {
     p_client_event_id: clientEventId ?? cid(), p_booking_id: bookingId,
     p: { shift_id: to.shiftId, override_reason: to.overrideReason?.trim() || null },
   });

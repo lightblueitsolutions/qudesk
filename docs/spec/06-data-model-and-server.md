@@ -45,6 +45,8 @@ One shared Postgres database (Supabase). Every tenant table carries `entity_id`,
 | `display_counters` | entity_id, display_id, counter_id |  |
 | `display_pairings` | entity_id (null until confirmed), code_hash, expires_at, confirmed_display_id | Short-lived pairing codes |
 | `booking_links` | entity_id, location_id, provider_id (nullable), label, code_hash (SHA-256 of the address, unique), code (only links from before D-0383) with code_ends_at, active |  |
+| `booking_lists` | entity_id, location_id, created_by, consent_agreed, row counts | A list that was booked (D-0387); the file is not kept |
+| `booking_list_rows` | entity_id, list_id, booking_id, position, sent_at | Which booking came from which row; no name or number here |
 | `short_links` | entity_id, location_id, code, destination_url, scans | QR on prints |
 | `tags` | entity_id, name, colour, deleted_at |  |
 | `messaging_connections` | entity_id, channel (sms/whatsapp), provider, encrypted_keys, sender_id, status, verified_at | Keys encrypted; never readable by the browser |
@@ -125,7 +127,7 @@ Screens never write tables. Each staff action is one database function call that
 
 | Area | Actions |
 | --- | --- |
-| Booking | `book`, `cancel_booking`, `move_booking`, `bracket_fill` (read), `explain_bracket` (read) |
+| Booking | `book`, `check_booking_list` (read), `book_list`, `mark_list_sent`, `cancel_booking`, `move_booking`, `bracket_fill` (read), `explain_bracket` (read) |
 | Arrival | `check_in`, `walk_in`, `overrun_check` (read, before the token), `set_headcount`, `checkout`, `reprint` |
 | Calling | `call_next`, `finish_visitor`, `call_again`, `move_back_and_call_next`, `call_token` (manual), `direct_token` |
 | Moves | `mark_returning`, `transfer`, `last_visit_guard` (read), `answer_prompt` |

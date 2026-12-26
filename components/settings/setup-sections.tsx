@@ -12,7 +12,9 @@ import { Field, TextInput } from "@/components/ui/field";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, OptionalCard, Primary, RowActions, SettingsCard, SettingsPage, Steps } from "./layout";
 import { peopleAbove } from "@/lib/admin/data";
-import { CheckList, Select, Toggle } from "./fields";
+import { CheckList, Select, SettingToggle, Toggle } from "./fields";
+import { recordSettings } from "@/lib/setup/record-settings";
+import { SLIP_SWITCHES, slipFieldsOf } from "@/lib/print/slip-fields";
 import { CopyLink, PairDisplay } from "./setup-client";
 import { DisplayPreview, VoiceClips, VoiceTest } from "./display-tools";
 import { RecordSheet } from "./record-sheet";
@@ -105,7 +107,8 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
   if (!loc) return <NoLocation ctx={ctx} />;
   const t = createT(ctx.labels);
   const [halls, counters, staff, users, displays, deskHalls] = await Promise.all([listHalls(loc.id), listCounters(loc.id), counterStaff(), locationUsers(loc.id), listDisplays(loc.id), counterHalls()]);
-  const fixed = [...await peopleAbove(users.map((u) => u.id))];
+  const [own, above] = await Promise.all([recordSettings("counter", counters.map((c) => c.id)), peopleAbove(users.map((u) => u.id))]);
+  const fixed = [...above];
   const hallOpts = halls.map((h) => ({ id: h.id, label: h.name ?? t.word("hall") }));
   const userOpts = users.map((u) => ({ id: u.id, label: u.full_name }));
   const userName = new Map(users.map((u) => [u.id, u.full_name]));
@@ -131,6 +134,15 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
         <Field label={t("{Hall_plural} this desk runs")} help={t("For a {counter_type.front_desk}: whoever works here is the {queue_operator} for these, with a tab for each on the desk.")}>
           <CheckList name="desk_hall_ids" options={hallOpts} checked={c ? deskHalls.get(c.id) ?? [] : []} empty={t("No {hall_plural} yet.")} />
         </Field>
+      ) : null}
+      {c?.type === "touchpoint" ? (
+        <Field label={t("What this {counter_type.touchpoint} may do")}>
+          <SettingToggle name="touchpoint.can_book" on={own.get(c.id)?.["touchpoint.can_book"] !== false} label={t("Book a {token} for another day")} />
+          <SettingToggle name="counters.reprint_allowed" on={own.get(c.id)?.["counters.reprint_allowed"] === true} label={t("Print a {token} again")} />
+        </Field>
+      ) : null}
+      {c?.type === "front_desk" ? (
+        <Field label="Printing"><SettingToggle name="counters.auto_print" on={own.get(c.id)?.["counters.auto_print"] !== false} label={t("Print the {token} by itself after check-in")} /></Field>
       ) : null}
       <Field label="Who may work here" help={t("None on means everyone at this {location}.")}>
         <CheckList name="user_ids" options={userOpts} checked={c ? staff.get(c.id) ?? [] : []} fixed={fixed} fixedNote={FIXED_NOTE} empty={t("No {user_plural} at this {location} yet.")} />
@@ -168,11 +180,34 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
 
 // ---------------------------------------------------------------- pipelines
 
+/** What stands on the {pickup_slip} of one {counter_type.pipeline} (05 #61 to #63). */
+function SlipFields({ t, own }: { t: T; own: Record<string, unknown> }) {
+  const on = slipFieldsOf(own["print.slip_template"]);
+  const text = typeof own["print.slip_instructions"] === "string" ? own["print.slip_instructions"] : "";
+  const words = { pipeline: t("Name of the {counter_type.pipeline}"), name: t("Name of the {person}"), received: "Time it was received", ready: t("Time it was {ready}") };
+  return (
+    <>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="qd-label mb-1">{t("On the {pickup_slip}")}</legend>
+        <input type="hidden" name="was:print.slip_template" value={JSON.stringify(on)} />
+        {SLIP_SWITCHES.map((k) => <Toggle key={k} name={`print.slip_template.${k}`} checked={on[k]} label={words[k]} />)}
+        <SettingToggle name="print.slip_shows_stage_durations" on={own["print.slip_shows_stage_durations"] !== false} label="How long it took" />
+        <span className="qd-help">{t("The {token} number always prints.")}</span>
+      </fieldset>
+      <Field label={t("Text under the {pickup_slip} (optional)")}>
+        <input type="hidden" name="was:print.slip_instructions" value={JSON.stringify(text)} />
+        <textarea name="print.slip_instructions" defaultValue={text} maxLength={300} rows={3} className="qd-input" />
+      </Field>
+    </>
+  );
+}
+
 export async function PipelinesSection({ ctx }: { ctx: ShellContext }) {
   const loc = ctx.currentLocation;
   if (!loc) return <NoLocation ctx={ctx} />;
   const t = createT(ctx.labels);
   const [{ rows, stages, entry }, counters] = await Promise.all([listPipelines(loc.id), listCounters(loc.id)]);
+  const slips = can(ctx, "templates.manage") ? await recordSettings("pipeline", rows.map((r) => r.id)) : null;
   const counterOpts = counters.map((c) => ({ id: c.id, label: `${c.name} · ${typeWord(t, c.type)}` }));
   const counterName = new Map(counters.map((c) => [c.id, c.name]));
   const fields = (p?: (typeof rows)[number]) => {
@@ -200,6 +235,7 @@ export async function PipelinesSection({ ctx }: { ctx: ShellContext }) {
         <Field label={t("Entry {counter_plural}")} help={t("The {counter_plural} that may send a {visit} in.")}>
           <CheckList name="entry_counter_ids" options={counterOpts} checked={p ? entry.get(p.id) ?? [] : []} empty={t("Add {counter_plural} first.")} />
         </Field>
+        {p && slips ? <SlipFields t={t} own={slips.get(p.id) ?? {}} /> : null}
         <p className="text-caption text-ink-3">{t("Changing the stages starts a new version. Earlier {order_plural} keep their stage names.")}</p>
       </>
     );

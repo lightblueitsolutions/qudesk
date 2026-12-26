@@ -10,7 +10,7 @@ This list was final for the first build; since D-0252 it is open, and each new s
 
 | # | Customisation | Final | Default | Level |
 | --- | --- | --- | --- | --- |
-| 1 | Which users get the Book Token button | Setting (by role permission) | Front desk roles | Role |
+| 1 | Which users get the Book Token button | Fixed: whoever may book, by role permission (D-0386) | Front desk roles | Role |
 | 2 | Weekly shift upload by spreadsheet | Setting | On | Branch |
 | 3 | Provider shift times per day | Setting | From pattern | Shift |
 | 4 | Booking reference format | Setting | Prefix + MMDD + 3-digit sequence | Organisation |
@@ -18,7 +18,7 @@ This list was final for the first build; since D-0252 it is open, and each new s
 | 6 | No-mobile booking countdown | Fixed | 10 s | – |
 | 7 | Hall names | Setting | Generic label for hall | Hall |
 | 8 | Service counter names | Setting | "Counter 1" etc. | Counter |
-| 9 | Multiple halls | Setting | One default hall | Branch |
+| 9 | Multiple halls | Fixed: always possible (D-0386) | One default hall | Branch |
 | 10 | Which queue operators run which halls | Setting | All halls of the branch | User |
 | 11 | Which hall a provider sits in, per day | Setting | Counter's default hall | Shift |
 | 12 | Walk-in limit per provider per shift | Setting | None | Shift |
@@ -70,7 +70,7 @@ This list was final for the first build; since D-0252 it is open, and each new s
 | 58 | Provider can call out of order | Setting | Off | User |
 | 59 | Queue token print template | Setting | All fields on | Branch |
 | 60 | Approximate wait printed on the token | Setting | On | Branch |
-| 61 | Pickup slip print template | Setting | All fields on | Pipeline |
+| 61 | Pickup slip print template: pipeline, visitor's name, received, ready (D-0385) | Setting | All fields on | Pipeline |
 | 62 | Stage duration on the pickup slip | Setting | On | Pipeline |
 | 63 | Instructions text on the pickup slip | Setting | Empty | Pipeline |
 | 64 | Booking links on or off | Setting | Off | Booking link |
@@ -83,9 +83,10 @@ This list was final for the first build; since D-0252 it is open, and each new s
 | Setting | Default | Level |
 | --- | --- | --- |
 | Token starting number | 1 | Branch |
+| Token number shows at least 1, 2 or 3 digits: 7 reads 007 (D-0384) | 3 | Organisation |
 | Provider display prefix (letter) | None | Provider |
 | Shift caps: pre-book, walk-in, online, each hard or soft | None | Shift |
-| Who may book: per touchpoint counter | Per #32 | Counter |
+| Who may book: per touchpoint counter (the same switch as #32, D-0386) | Per #32 | Counter |
 | Label overrides (on top of the generic pack) | None | Organisation, branch |
 | Visitor languages on (English, Malayalam in this build; more as data) | English | Organisation |
 | Masked names on TV | Off | Display |
@@ -101,7 +102,7 @@ This list was final for the first build; since D-0252 it is open, and each new s
 | Location display word | "Location" | Organisation |
 | Theme colour and logo | Product default | Organisation |
 | Retention period for identity (1, 2 or 3 years) | 3 years | Organisation |
-| Notification channel master switches (email, push, SMS, WhatsApp; in-app always on) | In-app only | Organisation |
+| Notification channel master switches (email, push, SMS, WhatsApp; in-app always on) | In-app only; not shown until the channels work (D-0386) | Organisation |
 
 ## 3. Fixed values that are not settings
 
