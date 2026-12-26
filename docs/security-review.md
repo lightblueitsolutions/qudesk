@@ -62,7 +62,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_otp_request` | anon + signed in | server RPC secret; rate limited | auth support |
 | `auth_otp_result` | anon + signed in | server RPC secret; audited | auth support |
 | `auth_resolve_identifier` | anon + signed in | server RPC secret; returns a username only to the server, never says whether a number exists | mobile-number sign-in (D-0154) |
-| `auth_session_check` | anon | server RPC secret; records the device on first sight only when Supabase holds the session and two-factor does not apply to the user (D-0219); applies revocation and the organisation auto sign-out; forced sign-outs audited | sessions (v6.1 §5.5, D-0201) |
+| `auth_session_check` | anon | server RPC secret; records the device on first sight only when Supabase holds the session and two-factor does not apply to the user (D-0219, D-0257); applies revocation and the organisation auto sign-out; forced sign-outs audited | sessions (v6.1 §5.5, D-0201) |
 | `auth_session_complete` | anon | server RPC secret; called by the app at the end of every sign-in; marks that Supabase session complete (only for its own user) so the database accepts it where two-factor applies | sessions (v6.1 §5.7, D-0219) |
 | `auth_signed_out` | signed in | audited; marks only the caller's own current session signed out | auth support, sessions (D-0201) |
 | `auth_trust_device` | anon + signed in | server RPC secret | auth support |
@@ -137,12 +137,12 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_totp_get` | anon + signed in | server RPC secret; returns the sealed (AES-GCM) authenticator secret only to the app's server; refuses a locked account | D-0198 |
 | `auth_totp_result` | anon + signed in | server RPC secret; a used time step is refused (no replay); a wrong code counts as a failed sign-in | D-0198 |
 | `auth_totp_enrol` | anon + signed in | server RPC secret; only when no authenticator is set up yet, after the password and one right code; audited | D-0198 |
-| `auth_backup_code_use` | anon + signed in | server RPC secret; Super Admin roles with backup codes on; hash only; each code once; wrong counts as a failed sign-in; audited | D-0199 |
+| `auth_backup_code_use` | anon + signed in | server RPC secret; Super Admins only; hash only; each code once; wrong counts as a failed sign-in; audited | D-0199 |
 | `my_two_factor` | signed in | own state only | D-0197 |
 | `set_my_two_factor` | signed in | own; role Optional; off only when the role lets users and they are not locked in; audited | D-0197 |
 | `save_my_authenticator` | signed in | own; role allows the app; the app's server checked one code first; ends trusted devices; audited | D-0198 |
-| `new_my_backup_codes` | signed in | own; Super Admin role with backup codes on; 10 hashes; cancels the old set; audited | D-0199 |
-| `set_role_two_factor` | signed in | roles.manage; the role's keys and scope grantable; the Super Admin role only by a Super Admin; audited with before and after | D-0197 |
+| `new_my_backup_codes` | signed in | own; Super Admins only; 10 hashes; cancels the old set; audited | D-0199 |
+| `set_role_two_factor` | signed in | roles.manage; the role's keys and scope grantable; refused for the Super Admin role, where two-factor is always on (D-0257); audited with before and after | D-0197 |
 | `set_user_two_factor` | signed in | users.manage; user manageable by the caller; audited | D-0197 |
 | `reset_user_two_factor` | signed in | Super Admin only; removes authenticator, backup codes, trusted devices; audited; user notified | D-0200 |
 | `link_request_code` | anon + signed in | server RPC secret; rate limited | booking links public |

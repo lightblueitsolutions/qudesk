@@ -54,7 +54,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
   const groups: SheetGroup[] = PERMISSION_GROUPS.map((g) => ({
     id: g.id, title: t(g.title), summary: t(g.summary), icon: g.icon, module: g.id !== ROLE_ONLY_GROUP, items: g.keys.map((k) => ({ key: k, label: t(desc.get(k) ?? k), sensitive: SENSITIVE.has(k) })),
   }));
-  const sheetRoles: SheetRole[] = roles.map((r) => ({ id: r.id, name: name(r.name), tier: r.tier, scope: r.location_scope, permissions: perms.get(r.id) ?? [], twoFactor: r.two_factor }));
+  const sheetRoles: SheetRole[] = roles.map((r) => ({ id: r.id, name: name(r.name), tier: r.tier, scope: r.location_scope, permissions: perms.get(r.id) ?? [], twoFactor: r.tier === 1 ? "mandatory" : r.two_factor }));
   const sheetLocs = locations.map((l) => ({ id: l.id, code: l.location_code, name: l.name }));
   const counterNamesOf = (userId: string) => records.counters.filter((c) => c.assignees.includes(userId)).map((c) => allCounterNames.get(c.id) ?? "");
   const common = {

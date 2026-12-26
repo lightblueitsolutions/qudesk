@@ -70,7 +70,7 @@ export default async function ProfilePage() {
           ) : <p className="text-table text-ink-3">{t("Not set yet. Your super admin adds it in Settings, {Organisation}.")}</p>}
         </Panel>
         {twoFactor ? (
-          <Panel title="Two-factor sign-in" meta="A second step after your password" className="narrow:col-span-8">
+          <Panel title="Two-factor sign-in" meta="A second step after your password" className="scroll-mt-20 narrow:col-span-8" id="two-factor">
             <TwoFactorCard s={twoFactor as MyTwoFactor} />
           </Panel>
         ) : null}

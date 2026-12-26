@@ -1,6 +1,6 @@
 /** Sign-in support (08 phase 1 check 1; 07 §3.2). */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, closeDb, db, errorOf, makeOrg, SERVER_SECRET, type Org } from "./helpers";
+import { as, closeDb, db, errorOf, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
 
 let org: Org;
 let username: string;
@@ -25,17 +25,17 @@ describe("sign-in", () => {
     const email = r1.r.email as string;
     const r2 = await lookup(email.toUpperCase());
     expect(r2.r.user_id).toBe(org.adminId);
-    expect(r1.r.mfa_required).toBe(false); // two-factor is off for every role by default (D-0197)
+    expect(r1.r.mfa_required).toBe(true); // always for a Super Admin (D-0257)
   });
 
   it("reports two-factor from the role: off by default, on when the role makes it mandatory (D-0197)", async () => {
     const c = await db();
-    const role = (await c.query(`select role_id from public.users where id = $1`, [org.adminId])).rows[0].role_id;
-    expect((await lookup(username)).r.two_factor).toMatchObject({ mode: "off", applies: false });
+    const { role_id: role, username: name } = (await c.query(`select role_id, username from public.users where id = $1`, [await makeUser(org, "front_desk")])).rows[0];
+    expect((await lookup(name)).r.two_factor).toMatchObject({ mode: "off", applies: false });
     await c.query(`update public.roles set two_factor = 'mandatory' where id = $1`, [role]);
-    const on = (await lookup(username)).r;
+    const on = (await lookup(name)).r;
     expect(on.mfa_required).toBe(true);
-    expect(on.two_factor).toMatchObject({ mode: "mandatory", applies: true, methods: ["email", "app"], remember_days: 0, has_app: false });
+    expect(on.two_factor).toMatchObject({ mode: "mandatory", applies: true, methods: ["email", "app"], remember_days: 7, has_app: false });
     await c.query(`update public.roles set two_factor = 'off' where id = $1`, [role]);
   });
 

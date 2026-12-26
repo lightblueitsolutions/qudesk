@@ -1,0 +1,217 @@
+-- Two-factor sign-in is compulsory for every Super Admin (finish plan Default 15; D-0257,
+-- replaces D-0177). It is worked out here, so no role or user row is changed: whatever the
+-- Super Admin role's own row says, two-factor is Mandatory, asked once every 30 days on each
+-- computer, with backup codes.
+--
+-- What was allowed before the switch-on does not count afterwards: a computer remembered
+-- before it, and a session opened before it by a Super Admin, are ignored by their time. No
+-- row is deleted.
+
+-- ---------------------------------------------------------------- 1. the moment it starts
+-- The time this migration runs, fixed for good.
+do $$
+begin
+  execute format('create or replace function private.two_step_since() returns timestamptz language sql immutable set search_path = '''' as $f$ select %L::timestamptz $f$', now());
+end;
+$$;
+revoke all on function private.two_step_since() from public, anon, authenticated;
+
+create or replace function private.is_super_admin_user(p_user uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.users u join public.roles ro on ro.id = u.role_id where u.id = p_user and ro.tier = 1)
+$$;
+revoke all on function private.is_super_admin_user(uuid) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------- 2. who it applies to
+-- An address nobody can receive mail at (RFC 2606) gets no emailed code, so such an account
+-- sets up the authenticator app at its next sign-in instead of being locked out.
+create or replace function private.two_factor_state(p_user uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare r record; v_admin boolean; v_mode text; v_methods text[]; v_days int;
+begin
+  select u.two_factor_on, u.two_factor_locked, u.last_sign_in_at, u.email, ro.tier, ro.two_factor, ro.two_factor_methods,
+         ro.two_factor_remember_days, ro.two_factor_self_off, ro.two_factor_backup_codes, e.super_admin_first_code,
+         t.confirmed_at is not null has_app,
+         (select count(*) from private.backup_codes b where b.user_id = u.id and b.used_at is null) codes_left
+  into r
+  from public.users u join public.roles ro on ro.id = u.role_id join public.entities e on e.id = u.entity_id
+  left join private.user_totp t on t.user_id = u.id
+  where u.id = p_user;
+  if not found then return null; end if;
+  v_admin := r.tier = 1;
+  v_mode := case when v_admin then 'mandatory' else r.two_factor end;
+  v_methods := case when not v_admin then r.two_factor_methods
+                    when r.email ~* '[@.](test|example|invalid|localhost|example\.(com|net|org))$' then array['app']
+                    else array['email', 'app'] end;
+  v_days := case when v_admin then 30 else r.two_factor_remember_days end;
+  return jsonb_build_object(
+    'mode', v_mode,
+    'applies', v_mode = 'mandatory' or (v_mode = 'optional' and r.two_factor_on),
+    'user_on', r.two_factor_on,
+    'locked', r.two_factor_locked,
+    'methods', to_jsonb(v_methods),
+    'remember_days', v_days,
+    -- The user may switch it off in their profile: role Optional, users may turn it off, not locked in.
+    'may_turn_off', v_mode = 'optional' and r.two_factor_self_off and not r.two_factor_locked,
+    'may_turn_on', v_mode = 'optional',
+    'has_app', r.has_app,
+    'backup_codes', v_admin,
+    'backup_codes_left', r.codes_left,
+    'first_code', r.super_admin_first_code and v_admin and r.last_sign_in_at is null and 'email' = any (v_methods));
+end;
+$$;
+
+-- Cheap form of two_factor_state(...)->'applies' for the per-statement check below.
+create or replace function private.two_factor_applies(p_user uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((
+    select ro.tier = 1 or ro.two_factor = 'mandatory' or (ro.two_factor = 'optional' and u.two_factor_on)
+    from public.users u join public.roles ro on ro.id = u.role_id
+    where u.id = p_user), false)
+$$;
+
+-- ---------------------------------------------------------------- 3. sessions and computers from before
+-- True when the app vouched for this sign-in under the rule that holds now. Someone who is
+-- handed the Super Admin role signs in again: the session they accepted it with is older.
+create or replace function private.sign_in_counts(p_user uuid, p_complete boolean, p_started timestamptz)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce(p_complete, false) and (not private.is_super_admin_user(p_user) or (
+    p_started >= private.two_step_since()
+    and not exists (select 1 from private.super_admin_handovers h where h.to_user = p_user and h.accepted_at > p_started)))
+$$;
+revoke all on function private.sign_in_counts(uuid, boolean, timestamptz) from public, anon, authenticated;
+
+create or replace function private.session_allowed()
+returns boolean language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_sid uuid := nullif((select auth.jwt()) ->> 'session_id', '')::uuid;
+  v_client text := nullif((select auth.jwt()) ->> 'client_id', '');
+  v_complete boolean;
+  v_started timestamptz;
+  v_revoked boolean;
+begin
+  if v_client is not null then return private.ai_token_ok(v_client); end if;
+  if v_sid is null then return true; end if;
+  select s.sign_in_complete, s.created_at, s.revoked_at is not null into v_complete, v_started, v_revoked
+    from private.app_sessions s where s.id = v_sid;
+  if v_revoked then return false; end if;
+  if private.sign_in_counts((select auth.uid()), v_complete, v_started) then return true; end if;
+  return not private.two_factor_applies((select auth.uid()));
+end;
+$$;
+
+create or replace function public.auth_session_check(p_secret text, p_session uuid, p_user uuid,
+  p_user_agent text default null, p_ip text default null, p_place text default null)
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  s private.app_sessions;
+  v_entity uuid;
+  v_idle integer;
+  v_daily timestamptz;
+begin
+  perform private.check_server_secret(p_secret);
+  if p_session is null or p_user is null then return 'revoked'; end if;
+  select * into s from private.app_sessions where id = p_session for update;
+  if not found then
+    select u.entity_id into v_entity from public.users u join public.entities e on e.id = u.entity_id
+      where u.id = p_user and u.status in ('active', 'invited') and e.status = 'active';
+    if v_entity is null then return 'ok'; end if; -- product admins and suspended orgs: handled elsewhere
+    if not exists (select 1 from auth.sessions a where a.id = p_session and a.user_id = p_user) then return 'revoked'; end if;
+    if private.two_factor_applies(p_user) then return 'revoked'; end if;
+    insert into private.app_sessions (id, entity_id, user_id, user_agent, ip, place, sign_in_complete)
+      values (p_session, v_entity, p_user, left(p_user_agent, 300), left(p_ip, 64), left(p_place, 120), true)
+      on conflict (id) do nothing;
+    return 'ok';
+  end if;
+  if s.user_id <> p_user or s.revoked_at is not null then return 'revoked'; end if;
+  if not private.sign_in_counts(p_user, s.sign_in_complete, s.created_at) and private.two_factor_applies(p_user) then return 'revoked'; end if;
+  if not exists (select 1 from auth.sessions a where a.id = s.id) then
+    -- Ended by Supabase (expired, or a password set by an administrator).
+    perform private.end_sessions(array[s.id], 'signed_out', null);
+    return 'revoked';
+  end if;
+
+  v_idle := coalesce((private.setting_value(s.entity_id, 'security.auto_sign_out_idle_hours') #>> '{}')::integer, 8);
+  if s.last_seen_at < now() - make_interval(hours => v_idle) then
+    perform private.end_sessions(array[s.id], 'idle', null);
+    return 'idle';
+  end if;
+  v_daily := private.last_daily_sign_out(s.entity_id, s.user_id);
+  if v_daily is not null and s.created_at < v_daily then
+    perform private.end_sessions(array[s.id], 'daily', null);
+    return 'daily';
+  end if;
+  if s.last_seen_at < now() - interval '30 seconds' or s.ip is distinct from left(p_ip, 64) then
+    update private.app_sessions set last_seen_at = now(), updated_at = now(),
+      ip = coalesce(left(p_ip, 64), ip), place = coalesce(left(p_place, 120), place)
+      where id = s.id;
+  end if;
+  return 'ok';
+end;
+$$;
+
+-- A computer remembered before the switch-on is asked again. Its old cookie never counts again
+-- for anyone, so the app gives that computer a new one.
+create or replace function public.auth_device_trusted(p_secret text, p_user_id uuid, p_device text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_hash text := encode(extensions.digest(p_device, 'sha256'), 'hex');
+begin
+  perform private.check_server_secret(p_secret);
+  return p_device is not null
+    and exists (select 1 from private.trusted_devices d where d.user_id = p_user_id and d.device_hash = v_hash and d.expires_at > now())
+    and not exists (select 1 from private.trusted_devices d where d.device_hash = v_hash and d.created_at < private.two_step_since());
+end;
+$$;
+
+-- ---------------------------------------------------------------- 4. the Super Admin role's section is fixed
+create or replace function public.set_role_two_factor(p_client_event_id uuid, p_role_id uuid, p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_entity uuid := private.require_permission('roles.manage');
+  v_prior jsonb;
+  r public.roles;
+  v_mode text := p ->> 'mode';
+  v_methods text[];
+  v_days int;
+  v_self boolean := coalesce((p ->> 'self_off')::boolean, false);
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'set_role_two_factor');
+  if v_prior is not null then return v_prior; end if;
+  select * into r from public.roles where id = p_role_id and entity_id = v_entity and deleted_at is null;
+  if r.id is null then perform private.fail('not_found'); end if;
+  if r.tier = 1 then perform private.fail('two_factor_super_admin_fixed'); end if;
+  perform private.require_grantable(private.role_permission_keys(p_role_id));
+  perform private.require_scope_grantable(r.location_scope);
+  if v_mode is null or v_mode not in ('off', 'optional', 'mandatory') then perform private.fail('invalid_setting'); end if;
+  begin
+    v_methods := array(select distinct x from jsonb_array_elements_text(p -> 'methods') x order by x);
+    v_days := (p ->> 'remember_days')::int;
+  exception when others then perform private.fail('invalid_setting');
+  end;
+  if cardinality(v_methods) not between 1 and 2 or not (v_methods <@ array['email', 'app']) or v_days is null or v_days not between 0 and 30 then
+    perform private.fail('invalid_setting');
+  end if;
+  if v_mode = 'mandatory' then v_self := false; end if;
+  update public.roles set two_factor = v_mode, two_factor_methods = v_methods, two_factor_remember_days = v_days,
+    two_factor_self_off = v_self
+  where id = p_role_id;
+  perform private.audit(v_entity, 'roles.two_factor_changed', 'role', p_role_id::text,
+    jsonb_build_object('mode', v_mode, 'methods', v_methods, 'remember_days', v_days, 'self_off', v_self)
+    || jsonb_build_object('before', jsonb_build_object('mode', r.two_factor, 'methods', r.two_factor_methods,
+       'remember_days', r.two_factor_remember_days, 'self_off', r.two_factor_self_off)));
+  return private.receipt_put(v_entity, p_client_event_id, 'set_role_two_factor', jsonb_build_object('ok', true));
+end;
+$$;
