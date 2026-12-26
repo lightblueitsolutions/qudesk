@@ -29,16 +29,19 @@ vi.mock("next/headers", () => ({
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); } }));
 vi.mock("@/lib/supabase/server", () => {
   const token = `h.${Buffer.from(JSON.stringify({ session_id: "0b3c1e0e-1d2f-4a51-9a52-6c7f8e9d0a1b" })).toString("base64url")}.s`;
-  const client = () => ({
+  // A client that signed somebody in speaks as that person, and the sign-in functions answer only the website.
+  const client = () => { let person = false; return ({
     auth: {
       signInWithPassword: async ({ password }: { password: string }) => {
         const error = world.authError ?? (password === world.password ? null : { code: "invalid_credentials" });
+        person = !error;
         return { data: { session: error ? null : { access_token: token, refresh_token: "r" } }, error };
       },
       getUser: async () => ({ data: { user: { id: "u1", email: "asha@example.test" } } }),
       signOut: async () => { world.signedOut++; return {}; },
     },
     rpc: async (name: string, args: Record<string, unknown> = {}) => {
+      if (person && name.startsWith("auth_")) return { data: null, error: { code: "42501", message: `permission denied for function ${name}` } };
       world.calls.push({ name, args });
       if (name === "password_save" && !world.refuses) world.saved = String(args.p_password_hash);
       const data = name === "auth_login_lookup" ? (world.locked ? { ok: false, reason: "locked" } : { ok: true, user_id: "u1", email: "asha@example.test", two_factor: null })
@@ -47,7 +50,7 @@ vi.mock("@/lib/supabase/server", () => {
         : null;
       return { data, error: name === "password_save" && world.refuses ? { message: "QD:invalid_password" } : null };
     },
-  });
+  }); };
   return { serverRpcSecret: () => "s".repeat(64), supabaseAnon: client, supabaseServer: async () => client() };
 });
 

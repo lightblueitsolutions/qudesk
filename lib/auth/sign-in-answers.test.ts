@@ -29,14 +29,16 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); } }));
 vi.mock("@/lib/supabase/server", () => {
-  const client = () => ({
+  // A client that signed somebody in speaks as that person, and the sign-in functions answer only the website.
+  const client = () => { let person = false; return ({
     auth: {
       signInWithPassword: async (args: Record<string, unknown>) => { world.auth.push({ name: "password", args }); return { data: { session: null }, error: world.authError ?? { code: "invalid_credentials" } }; },
       signInWithOtp: async (args: Record<string, unknown>) => { world.auth.push({ name: "send", args }); return { error: null }; },
-      verifyOtp: async (args: Record<string, unknown>) => { world.auth.push({ name: "verify", args }); return { data: { session: world.session }, error: world.session ? null : { code: "otp_expired" } }; },
+      verifyOtp: async (args: Record<string, unknown>) => { world.auth.push({ name: "verify", args }); person = !!world.session; return { data: { session: world.session }, error: world.session ? null : { code: "otp_expired" } }; },
       signOut: async () => { world.ended++; return {}; },
     },
     rpc: async (name: string, args: Record<string, unknown> = {}) => {
+      if (person && name.startsWith("auth_")) return { data: null, error: { code: "42501", message: `permission denied for function ${name}` } };
       world.calls.push({ name, args });
       const known = args.p_identifier === "asha";
       const data = name === "auth_login_lookup" ? (world.locked ? { ok: false, reason: "locked" } : known ? { ok: true, ...KNOWN, two_factor: null, try: 7 } : { ok: false, reason: "unknown", try: 8 })
@@ -46,7 +48,7 @@ vi.mock("@/lib/supabase/server", () => {
         : null;
       return { data, error: null };
     },
-  });
+  }); };
   return { serverRpcSecret: () => "s".repeat(64), supabaseAnon: client, supabaseServer: async () => client() };
 });
 

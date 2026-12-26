@@ -28,15 +28,16 @@ vi.mock("next/headers", () => ({
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); } }));
 vi.mock("@/lib/supabase/server", () => {
   const session = { access_token: "a.b.c", refresh_token: "r" };
-  const client = () => ({
+  // A client that signed somebody in speaks as that person, and the sign-in functions answer only the website.
+  const client = () => { let person = false; return ({
     auth: {
-      signInWithPassword: async () => ({ data: { session }, error: null }),
+      signInWithPassword: async () => { person = true; return { data: { session }, error: null }; },
       signInWithOtp: async () => { if (!world.mail) world.mails++; return { error: world.mail }; },
       verifyOtp: async () => ({ data: { session: null }, error: { code: "otp_expired" } }),
-      setSession: async () => ({ data: { session }, error: null }),
+      setSession: async () => { person = true; return { data: { session }, error: null }; },
       signOut: async () => ({}),
     },
-    rpc: async (name: string, args: Record<string, unknown>) => (name === "auth_session_complete" && world.steps.push(args.p_second_step), {
+    rpc: async (name: string, args: Record<string, unknown>) => person && name.startsWith("auth_") ? { data: null, error: { code: "42501" } } : (name === "auth_session_complete" && world.steps.push(args.p_second_step), {
       data: name === "auth_login_lookup" ? { ok: true, user_id: "u1", email: "owner@example.com", two_factor: world.state }
         : name === "auth_two_factor_state" ? world.state
         : name === "auth_otp_request" ? { ok: world.otpOk }
@@ -47,7 +48,7 @@ vi.mock("@/lib/supabase/server", () => {
         : null,
       error: null,
     }),
-  });
+  }); };
   return { serverRpcSecret: () => "s".repeat(64), supabaseAnon: client, supabaseServer: async () => client() };
 });
 
