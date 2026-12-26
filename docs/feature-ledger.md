@@ -4,18 +4,18 @@ Every promise made for QuDesk, one row each: where it came from, its true state,
 
 Checked against the code at commit `2167a75` on 26 December 2026, starting from the full audit of the same commit. All four checks passed on that commit: [test run](https://github.com/lightblueitsolutions/qudesk/actions/runs/49138513292).
 
-The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 281 to 287, 321 to 326 and 361 on added by the finish plan.
+The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 281 to 287, 321 to 326 and 361 on added by the finish plan.
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 164 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 10 | In the product, and a milestone still completes or changes it. |
+| BUILT | 174 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 8 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 0 | A screen with nothing behind it. |
-| BACKEND ONLY | 4 | Built inside, but people cannot use it yet. |
-| NOT BUILT | 26 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
-| SAFETY | 55 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
+| BACKEND ONLY | 0 | Built inside, but people cannot use it yet. |
+| NOT BUILT | 24 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
+| SAFETY | 56 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **262** | |
+| **Total** | **265** | |
 
 **How to read it**
 
@@ -194,7 +194,7 @@ The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 2
 | 88 | Voice in English and Malayalam | D-0067, D-0106, D-0401 | HALF BUILT | unit: `tv/voice`, unit: `tv/phrases`, browser: `tv-screen` | M12 | Plays correctly. A native speaker has not approved the clips. |
 | 89 | Upload your own voice clips | D-0068 | BUILT | db: `displays` | M15 |  |
 | 90 | Announcement line, masked names, hide first stage | D-0102, spec 05 | BUILT | db: `displays` | M15 |  |
-| 91 | Alert when a TV is offline | D-0069, D-0080 | HALF BUILT | db: `displays` | M9 | In the app only. M9 adds SMS and WhatsApp. |
+| 91 | Alert when a TV is offline | D-0069, D-0080 | BUILT | db: `staff-notices`, browser: `automatic-messages` | M9 | In the app always; by email, SMS and WhatsApp when switched on (D-0446). SMS and WhatsApp with the pretend provider only. |
 | 92 | Android TV app | D-0072, D-0403 | HALF BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | The signed build is ready and waits for the permanent key. Not proven on a real TV. |
 
 ### Printing
@@ -212,12 +212,12 @@ The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 2
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 98 | WhatsApp by click (wa.me), free | Spec 10 §2 row 11 | BUILT | unit: `messaging/templates` | M15 |  |
-| 99 | Automatic SMS through MSG91 | D-0074 | BACKEND ONLY | db: `messaging`, unit: `messaging/messaging` | M9 | Set-up page and sender exist. Sending by itself does not run yet; no real message was ever sent. |
-| 100 | Automatic WhatsApp through Meta | D-0074 | BACKEND ONLY | db: `messaging`, unit: `messaging/messaging` | M9 | As #99. |
-| 101 | "You are 3 places away" message | Spec 05 #55, #56 | BACKEND ONLY | db: `messaging` | M9 | Depends on #99 or #100. |
+| 99 | Automatic SMS through MSG91 | D-0074 | BUILT | db: `message-sender`, `messaging`, unit: `messaging/messaging`, browser: `automatic-messages` | M9 | Sent by itself within a minute, once, with the pretend provider (D-0440, D-0441). With a real MSG91 account: not proven, no company has one yet. |
+| 100 | Automatic WhatsApp through Meta | D-0074 | BUILT | db: `message-sender`, `template-approval`, unit: `messaging/messaging` | M9 | As #99, with the approved language (D-0442). With a real Meta account: not proven. |
+| 101 | "You are 3 places away" message | Spec 05 #55, #56 | BUILT | db: `messaging`, `message-sender` | M9 | As #99; dropped when it is no longer true (D-0441). |
 | 102 | Message templates with preview, reset and approval | D-0204, D-0209 | BUILT | db: `template-approval`, db: `template-fields` | M15 |  |
 | 103 | Delivery log | D-0156 | BUILT | db: `messaging` | M5 | Says when there are messages older than the last 100 (D-0328). |
-| 104 | Visitor replies STOP | Consent text | NOT BUILT | Not proven | M9 | M9 builds it. |
+| 104 | Visitor replies STOP | Consent text | BUILT | db: `stop-replies`, unit: `messaging/replies`, browser: `automatic-messages` | M9 | SMS and WhatsApp (D-0443). The shape of MSG91's replies is not documented, so it is not proven with a real account. |
 | 105 | Email to visitors | Spec 10 | DROPPED | Decision | Dropped | Owner decision (D-0187). |
 
 ### Booking links
@@ -285,7 +285,7 @@ The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 2
 | --- | --- | --- | --- | --- | --- | --- |
 | 140 | Settings menu in the standard's order, with search | D-0155 to D-0160 | BUILT | browser: `every-nav-link`, browser: `settings-rows`, db: `settings-v6` | M15 |  |
 | 141 | The 67 numbered settings of spec 05 | Spec 05, D-0384 to D-0386 | BUILT | unit: `settings/registry`, unit: `settings/controls` | M15 | What does nothing is not shown. |
-| 142 | Staff notification channels | Spec 05 §2, D-0386 | NOT BUILT | Not proven | M9 | Hidden until M9 builds them. |
+| 142 | Staff notification channels | Spec 05 §2, D-0386 | BUILT | db: `staff-notices`, browser: `automatic-messages` | M9 | Email, SMS and WhatsApp; each shows only when it works (D-0446). |
 | 143 | Automatic sign-out after idle hours or at a time | D-0202 | SAFETY | Private list | M1 to M3 |  |
 | 144 | Dark and light theme | Spec | BUILT | `components/shell/theme-toggle.tsx`, `lib/theme/actions.ts` | M15 |  |
 | 145 | Number of digits in the token number | Chat 7 Dec, D-0384 | BUILT | db: `token-digits`, unit: `format/token` | M15 | At least three digits (007); a company may choose 1, 2 or 3. |
@@ -377,7 +377,7 @@ The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 2
 | 191 | TV health shown at each counter | Spec 03 §12 | BUILT | `components/tv/health-chip.tsx`, unit: `derivations/display` | M15 |  |
 | 192 | Calls missed while a TV was offline are not replayed | Spec 03 §12 | BUILT | db: `displays` | M15 |  |
 | 193 | Number of QR scans per branch | Spec 03 §13 | BUILT | db: `counted-day` | M5 | In report 11 (D-0326). |
-| 194 | Notification centre in the app (bell, unread count) | Spec 07 §3.9 | HALF BUILT | `components/shell/notification-bell.tsx`, `app/(app)/notifications/page.tsx` | M9 | Works. M9 deletes notices after 90 days and completes the list of events. |
+| 194 | Notification centre in the app (bell, unread count) | Spec 07 §3.9 | BUILT | db: `staff-notices`, browser: `codes-by-mobile` | M9 | List of events in code, notices end after 90 days (D-0445). |
 | 195 | Profile photo | Spec 07 §3.7, D-0004 | NOT BUILT | Not proven | M11 | Initials show today. There is no upload. |
 | 196 | Company colour and logo | Spec 05 §2 | BUILT | `components/settings/organisation-form.tsx`, `lib/theme/brand-colour.ts` | M15 |  |
 | 197 | Clock settings: show, 12 or 24 hours, seconds, date | Spec 07 §3.5 | BUILT | unit: `time/clock`, `components/shell/clock.tsx` | M15 |  |
@@ -431,7 +431,7 @@ The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 2
 | 235 | Password rules: forced change, lock after 5 wrong tries, stolen-password check | Spec 07 §3.2, §8 | SAFETY | Private list | M1 to M3 |  |
 | 236 | Restore to any minute (point-in-time recovery) | Spec 07 §8 | SAFETY | Private list | M16 |  |
 | 237 | A booked visitor who never came becomes a no-show at the nightly close | Spec 03 §11 | BUILT | db: `day-end` | M4 | Once, and never while the shift of the booking still runs. |
-| 238 | Automatic booking, token and ready messages, held back in quiet hours | Spec 03 §14 | BACKEND ONLY | db: `messaging` | M9 | Depends on #99 or #100. |
+| 238 | Automatic booking, token and ready messages, held back in quiet hours | Spec 03 §14 | BUILT | db: `messaging`, `message-sender`, browser: `automatic-messages` | M9 | As #99. |
 | 239 | Which languages visitors get (English, Malayalam) | Spec 05 §2 | BUILT | unit: `settings/controls`, db: `displays` | M15 |  |
 | 240 | Front desk lists: booked, waiting, in service, incomplete, checked out, missed, last seen at | Spec 03 §15 | BUILT | `components/arrival/front-desk.tsx`, db: `day-end`, db: `onward` | M15 | Incomplete holds only visitors whom nobody served (D-0300, D-0309). |
 | 241 | Suspend an organisation, or give one without a Super Admin a new one, by a tested script | Plan M2 (A1) | SAFETY | Private list | M1 to M3 |  |
@@ -456,3 +456,6 @@ The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 2
 | 361 | A TV keeps the voice and speaks when the internet or the file store fails, also after a restart | Plan M12, D-0401 | BUILT | browser: `tv-screen`, unit: `tv/built-in-voice` | M12 |  |
 | 362 | A new version of the TV app goes over the old one and the TV stays paired | Plan M12, D-0403 | HALF BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | Proven on an Android device in the test run. Waits for the permanent key and a real TV. |
 | 363 | The TV app opens by itself after a power cut, also on Android 10 and later | Spec 03 §12, D-0404 | BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | Not proven on a real TV. |
+| 401 | A message that waits or was being sent when the server stopped goes on by itself; its content is emptied | Plan M9 (Msg-3, Msg-4), D-0440, D-0441 | BUILT | db: `message-sender` | M9 |  |
+| 402 | Warning at 50 staff emails in 24 hours | Plan P21, D-0447 | BUILT | db: `staff-notices`, unit: `email/send` | M9 | The free plan stops at 100. |
+| 403 | One email key, and a one-page guide for the day email fails | v8.1 §11.6, D-0447 | SAFETY | Private list | M9 |  |
