@@ -9,12 +9,13 @@ These controls apply to every row below. Each one is proved by a database test t
 | Control | How | Proved by |
 | --- | --- | --- |
 | Tenant isolation | Every tenant table has `entity_id`, row-level security, a read policy built on `(select private.current_entity_id())`, and an `(entity_id, …)` index. No table grants insert, update or delete to `anon` or `authenticated`. | `isolation.test.ts` (every public table, two organisations, each role) |
-| Writes only through checked functions | Every write is a `security definer` function with `set search_path = ''`. It calls `private.require_permission` (an active member whose role holds the key) or `require_product_admin` before any read or write. | `users-roles.test.ts`, the permission cases in each feature test |
+| Writes only through checked functions | Every write is a `security definer` function with `set search_path = ''`. It calls `private.require_permission` (an active member whose role holds the key), or `private.console_admin` and `private.console_writer` (a live console session, and for a write a second step from the last 5 minutes) before any read or write. | `users-roles.test.ts`, the permission cases in each feature test |
 | Location scope | A function that takes a location, counter or record id checks that it belongs to the caller's organisation and assigned locations (`require_location`, `require_counters_at`, `record_location`). Otherwise it refuses with `location_forbidden` or `not_found`. | the "other organisation" cases in each feature test |
 | Counters and waiting areas | One rule each: `private.at_counter`, `private.runs_hall`. Every function that takes a counter, waiting area or multi-stage job uses them (D-0285). | `walls.test.ts` |
 | Every function with foreign numbers | Each function is called with another organisation's numbers and with numbers that exist nowhere; the answers must be equal. The same is done for another location's numbers. New functions join by themselves. | `walls.test.ts` |
 | Tables | A table no screen reads directly has the policy `…_no_direct_read`. Staff, providers and everything tied to a counter, waiting area, TV or multi-stage job stop at the reader's locations. | `walls.test.ts` |
 | What anon can run | `anon` can execute only the 34 functions listed below as "anon + signed in" or "anon". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
+| What anon can run | `anon` can execute only the 77 functions listed below as "anon + signed in" or "anon". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
 | Private helpers | Nothing in schema `private` can be run by `anon`. `authenticated` can run only the ten policy helpers. | `exposure.test.ts` |
 | Job functions | Only `service_role` can run the provisioning job functions, and only after the route's job secret check. pg_cron jobs run inside the database. | `exposure.test.ts` |
 | Idempotency | Every write takes a client event id. A repeated call returns the first result and writes nothing again. | `receipt` cases in feature tests |
@@ -49,6 +50,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `GET /api/tv` | A paired TV | Device secret from the TV's cookie, checked by `display_feed` and `display_heartbeat`. Token numbers only. |
 | `/offline-desk` page | Anyone | Static page without data (D-0347). The browser fills it from what a signed-in desk kept: names locked, deleted or unreadable after sign-out. It asks only `/api/desk` whether QuDesk answers. |
 | `GET, POST /api/desk` | Signed in | Session checked in the proxy; POST only from our own origin. Keeps (`reserve_tokens`), sends (`offline_check_in`) or signs out; the database checks the rights. |
+| Every path on the console address | Anyone, but nothing without its own session | One route handler; the proxy sends that address there and nowhere else, and any other address gets a 404. Form posts only from its own origin; plain pages with one small script of their own, allowed by a nonce; no caching. It calls only the `console_*` functions, with the server secret (D-0363, D-0370). |
 | `/tv`, `/b/...`, `/q/...` pages | Anyone | Pairing, the public booking link (rate limited, phone code, Turnstile) and the QR redirect. Each calls only the anon functions listed below, with the server secret. |
 | Signed-in pages and server actions | Signed in | Each action validates with Zod, then calls one function below as the user. The service key is never on a user request path. |
 
@@ -138,6 +140,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `hall_desk_view` | signed in | permission `calls.manage`, `has contacts.view`; location in scope; running that waiting area (D-0285) | calling |
 | `issue_otc_token` | signed in | permission `orders.otc_token`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event; at that counter (D-0285) | touchpoints pipelines checkout |
 | `job_alarms_emailed` | service role (jobs) | granted to the service role only; marks alarms as emailed | watch |
+| `job_deletion_done` | service role (jobs) | granted to the service role only; marks accounts and files as removed | Deletion of an organisation (D-0373) |
+| `job_deletion_step` | service role (jobs) | granted to the service role only; removes rows only of an organisation a Product Admin deleted | Deletion of an organisation (D-0373) |
 | `job_kick_ok` | anon + signed in | server RPC secret | messaging |
 | `job_provisioning_done` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check | auth support |
 | `job_provisioning_pending` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check; returns an admin-set bcrypt hash, cleared by `job_provisioning_done` | auth support, admin set password |
@@ -175,6 +179,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `my_counters` | signed in | location in scope | branch structure |
 | `my_sign_ins` | signed in | only the caller's own rows (last 20), and none until a due password is chosen | sign-in history (D-0146) |
 | `my_sessions` | signed in | only the caller's own live sessions | sessions (D-0201) |
+| `my_plan_room` | signed in | only the kinds the caller may add, and only when the plan is used up; read only | Note on the Users, Counters and Displays pages (D-0372) |
 | `my_subscription` | signed in | permission `settings.view`; read only | Subscription page (D-0146) |
 | `master_usage` | signed in | the master's own manage permission; location in scope; counts only | mark inactive (D-0147) |
 | `delete_master` | signed in | the master's own manage permission; location in scope; refuses when any record names it; audited | mark inactive (D-0147) |
@@ -216,11 +221,45 @@ These controls apply to every row below. Each one is proved by a database test t
 | `password_save` | signed in | server RPC secret; own; from a recorded session only, never through an AI token; needs the current password checked unless `password_change_needs` says otherwise; takes only a bcrypt hash (checked); clears the forced change, signs out other devices, ends a Super Admin's AI connections; audited. Supabase Auth itself saves no password (`private.guard_auth_password` on `auth.users`, for everyone) | D-0257, D-0282 |
 | `pipeline_view` | signed in | permission `contacts.view`; location in scope; at that counter (D-0285) | touchpoints pipelines checkout |
 | `workspace_view` | signed in (security invoker) | runs as the caller: `my_counters` scope, then each part's own checks (`counter_view`, `front_desk_view`, `pipeline_view`, `hall_view`, `display_health`) | counter workspace (D-0168) |
-| `platform_create_organisation` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
-| `platform_organisations` | signed in | product admin (tier 0) | organisations users roles |
-| `platform_set_organisation_status` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
-| `platform_support_view` | signed in | product admin (tier 0); audited | organisations users roles |
-| `platform_upsert_plan` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
+| `console_activity` | anon | server RPC secret; live console session; the console's own log, 100 rows a page | Product Admin Console (v8.1 §24, D-0363) |
+| `console_add_term` | anon | server RPC secret; live console session and a second step from the last 5 minutes; once per press; audited in both logs | Product Admin Console (v8.1 §24) |
+| `console_admins` | anon | server RPC secret; live console session; names and state of the Product Admins, never a secret | Product Admin Console (v8.1 §24, D-0363) |
+| `console_app_done` | anon | server RPC secret; step from the first screen; each authenticator step and backup code once; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_app_try` | anon | server RPC secret; step from the first screen; counted before it is judged; the sealed authenticator secret, which only the server can open | Product Admin Console (v8.1 §24, D-0363) |
+| `console_cancel_term` | anon | server RPC secret; live console session and a second step from the last 5 minutes; reason; refuses a paid or the only term; audited in both logs | Product Admin Console (v8.1 §24) |
+| `console_change_password` | anon | server RPC secret; live console session and a second step from the last 5 minutes; bcrypt hash only; ends the other sessions; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_change_plan` | anon | server RPC secret; live console session and a second step from the last 5 minutes; once per press (client event id); audited in both logs | Product Admin Console (v8.1 §24) |
+| `console_confirm_done` | anon | server RPC secret; live console session; each authenticator step and backup code once; five wrong ones end the session; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_confirm_try` | anon | server RPC secret; live console session; counted before it is judged | Product Admin Console (v8.1 §24, D-0363) |
+| `console_create_organisation` | anon | server RPC secret; live console session and a second step from the last 5 minutes; once per press; audited in both logs | Product Admin Console (v8.1 §24) |
+| `console_delete_organisation` | anon | server RPC secret; fresh second step, 90 days suspended, a backup from the last 36 hours, the typed ID and a reason; written in the console's log | Product Admin Console (v8.1 §24) |
+| `console_deletion` | anon | server RPC secret; read only: since when a suspended organisation can be deleted, the last backup, and how far a deletion is | Product Admin Console (v8.1 §24) |
+| `console_details_done` | anon | server RPC secret; the try it judges, once; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_details_try` | anon | server RPC secret; counted before it is judged; five wrong in 10 minutes close the name and the address for 30 minutes; the same answer for a name nobody has | Product Admin Console (v8.1 §24, D-0363) |
+| `console_email_again` | anon | server RPC secret; step after the authenticator; at most 3 codes in 5 minutes | Product Admin Console (v8.1 §24, D-0363) |
+| `console_email_done` | anon | server RPC secret; step after the authenticator; code stored as a hash, 10 minutes, 3 tries; opens the session; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_mails_due` | anon | server RPC secret; which messages are waiting for the Product Admins; no detail of what was typed | Product Admin Console (v8.1 §24, D-0363) |
+| `console_mails_sent` | anon | server RPC secret; marks them as sent | Product Admin Console (v8.1 §24, D-0363) |
+| `console_new_backup_codes` | anon | server RPC secret; live console session and a second step from the last 5 minutes; hashes only; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_organisation_use` | anon | server RPC secret; read only: how many users, counters and displays an organisation uses and its plan includes | Product Admin Console (v8.1 §24) |
+| `console_organisation` | anon | server RPC secret; live console session; terms and payments of one organisation | Product Admin Console (v8.1 §24) |
+| `console_organisations` | anon | server RPC secret; live console session; name, number, status, plan, term, last payment of each organisation, nothing else of theirs | Product Admin Console (v8.1 §24) |
+| `console_plans` | anon | server RPC secret; live console session | Product Admin Console (v8.1 §24) |
+| `console_record_payment` | anon | server RPC secret; live console session and a second step from the last 5 minutes; reference only, a card number is refused; once per press; audited in both logs | Product Admin Console (v8.1 §24) |
+| `console_refresh_demo` | anon | server RPC secret; fresh second step; writes made-up visits for the demo organisation only, one day at a time | Product Admin Console (v8.1 §24) |
+| `console_replace_app` | anon | server RPC secret; live console session and a second step from the last 5 minutes; sealed secret only; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_rescue_super_admin` | anon | server RPC secret; live console session and a second step from the last 5 minutes; reason; refuses while an active Super Admin exists; audited in both logs | Product Admin Console (v8.1 §24) |
+| `console_reset_admin` | anon | server RPC secret; live console session and a second step from the last 5 minutes; another Product Admin, never one's own; reason; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_reverse_payment` | anon | server RPC secret; live console session and a second step from the last 5 minutes; reason; marks, never removes; audited in both logs | Product Admin Console (v8.1 §24) |
+| `console_save_plan` | anon | server RPC secret; live console session and a second step from the last 5 minutes; audited | Product Admin Console (v8.1 §24) |
+| `console_session` | anon | server RPC secret; the hash of the session token; ends after 30 minutes without use and 8 hours in any case | Product Admin Console (v8.1 §24, D-0363) |
+| `console_set_status` | anon | server RPC secret; live console session and a second step from the last 5 minutes; reason; audited in both logs | Product Admin Console (v8.1 §24) |
+| `console_set_up_finish` | anon | server RPC secret; step from the set-up code | Product Admin Console (v8.1 §24, D-0363) |
+| `console_set_up_open` | anon | server RPC secret; set-up code: once, 24 hours, for its own address; wrong ones count like a wrong sign-in | Product Admin Console (v8.1 §24, D-0363) |
+| `console_set_up_save` | anon | server RPC secret; step from the set-up code; answers the Product ID, once; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_set_up_state` | anon | server RPC secret; step from the set-up code | Product Admin Console (v8.1 §24, D-0363) |
+| `console_sign_out` | anon | server RPC secret; ends the session; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_support_view` | anon | server RPC secret; live console session and a second step from the last 5 minutes; reason; no names of people; audited in both logs | Product Admin Console (v8.1 §24) |
 | `print_slip` | signed in | permission `orders.advance`; location in scope; at a counter of its stages (D-0285) | touchpoints pipelines checkout |
 | `print_token` | signed in | permission `visits.view`, `has visits.reprint`; location in scope; audited | visits and tokens |
 | `qr_open` | anon + signed in | server RPC secret; a 32-byte code kept as SHA-256, or an 8-character one from before (30 days, kept to its end); 10 wrong codes per IP per 15 min; returns only an https destination; counts scans | visits and tokens, D-0196 |

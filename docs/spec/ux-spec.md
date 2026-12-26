@@ -1168,7 +1168,9 @@ Fri, 04 Dec 2026 · 09:41 AM     9 pt mono, centred
 
 **Pickup slip** (#61 to #63): same header; then "{ready}" label, the token at 40 pt mono, "{pipeline}", the person's name (the only print that carries a name, `07`), the stage durations table (stage name left, minutes right, 9 pt mono) when #62 is on, the instructions text, date and time, QR, footer.
 
-### 10.20 Platform console (tier 0)
+### 10.20 Product Admin Console (tier 0)
+
+**Replaced by D-0370:** plain pages without a shell, colours, logo or scripts, on an address of their own. The rest of this section is history.
 
 Same shell, its own menu (section 4.3), same components. Organisations list (template D): Name · Slug (mono) · Plan · {location} count · Status badge · Created. Onboarding is a form page (template F) with the label overrides step as an editable two-column table. Support access shows the danger banner (4.9) inside the tenant's app while active.
 

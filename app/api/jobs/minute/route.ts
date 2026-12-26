@@ -1,7 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { NextResponse } from "next/server";
+import { consoleEmail, consoleRpc } from "@/lib/console/live";
+import { sendNotices } from "@/lib/console/mails";
 import { sendStaffEmail } from "@/lib/email/send";
 import { isJobRequest, jobBaseUrl } from "@/lib/jobs/auth";
+import { removeOrganisations } from "@/lib/jobs/deletion";
 import { runMinute, type Alarm } from "@/lib/jobs/minute";
 import { provisionUsers } from "@/lib/jobs/provision";
 import { supabaseService } from "@/lib/supabase/service";
@@ -11,7 +14,8 @@ export const maxDuration = 300;
 
 /**
  * Vercel Cron calls this every minute with `Bearer CRON_SECRET` (D-0259). It is the only
- * scheduled call of the app: new sign-ins, the look at the sign-in page, and the alarm emails.
+ * scheduled call of the app: new sign-ins, the look at the sign-in page, the alarm emails and
+ * the emails to the Product Admins.
  * Without ALARM_EMAIL the alarms stay in the database, and the nightly backup job complains.
  */
 export async function GET(request: Request) {
@@ -21,6 +25,8 @@ export async function GET(request: Request) {
 
   const result = await runMinute({
     provision: () => provisionUsers(db),
+    consoleMails: () => sendNotices({ rpc: consoleRpc, sendEmail: consoleEmail }),
+    deletions: () => removeOrganisations(db),
     signInPageAnswers: async () => {
       const base = jobBaseUrl();
       if (!base) return false;

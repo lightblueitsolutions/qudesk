@@ -11,6 +11,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { Field, TextInput } from "@/components/ui/field";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, OptionalCard, Primary, RowActions, SettingsCard, SettingsPage, Steps } from "./layout";
+import { PlanRoom } from "./plan-room";
 import { peopleAbove } from "@/lib/admin/data";
 import { CheckList, Select, SettingToggle, Toggle } from "./fields";
 import { recordSettings } from "@/lib/setup/record-settings";
@@ -152,6 +153,7 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
   return (
     <SettingsPage title={t("{Counter_plural}")} description={t("The desks and stops at this {location}: who works at each and which TV shows it.")} scope={scopeNote(ctx)}
       actions={<RecordSheet title={t("Add {counter}")} triggerLabel={t("Add {counter}")} triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
+      <PlanRoom ctx={ctx} kind="counters" />
       <SettingsCard flush>
       <Table head={["Name", t("{Hall}"), "Who may work here", t("{Counter_type.display}"), ""]} empty={counters.length ? undefined : t("No {counter_plural} yet.")}>
         {counters.map((c) => {
@@ -380,6 +382,7 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
     <SettingsPage title={t("{Counter_type.display_plural}")}
       description={t("The TVs in your {hall_plural}: what each one shows and says when a {token} is called.")} scope={scopeNote(ctx)}
       actions={<RecordSheet title={t("Add {counter_type.display}")} triggerLabel={t("Add {counter_type.display}")} triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
+      <PlanRoom ctx={ctx} kind="displays" />
       <SettingsCard flush>
         <Steps steps={[<>On the TV, open <span className="figures font-semibold text-ink">/tv</span></>, "It shows a 6-digit code", "Press Pair below and type the code"]} />
         <Table head={["Name", "Status", t("{Counter_plural}"), ""]} empty={rows.length ? undefined : t("No {counter_type.display_plural} yet.")}>
