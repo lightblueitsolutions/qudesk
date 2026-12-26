@@ -1,5 +1,5 @@
 /* The 80 mm receipt itself (token and pickup slip), shared by the print pages and the live preview on Settings, {location}, Printing (D-0130). */
-.qd-receipt { width: 72mm; color: #000; background: #fff; font-family: var(--font-sans), system-ui, sans-serif; text-align: center; }
+.qd-receipt { width: 72mm; overflow-wrap: anywhere; color: #000; background: #fff; font-family: var(--font-sans), system-ui, sans-serif; text-align: center; }
 .qd-receipt * { color: #000 !important; }
 .qd-receipt .biz { font-weight: 700; font-size: 4mm; line-height: 1.3; }
 .qd-receipt .num { font-weight: 800; font-size: 20mm; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin: 2mm 0; }
