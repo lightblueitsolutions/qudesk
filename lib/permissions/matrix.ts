@@ -72,7 +72,7 @@ export const SETTINGS_CARDS: readonly MatrixCard[] = SCREEN_GROUPS.map((g) => ({
   id: `settings-${g.id}`,
   title: g.name,
   icon: g.icon,
-  rows: SETTINGS_SCREENS.filter((s) => s.group === g.id).map((s) => ({
+  rows: SETTINGS_SCREENS.filter((s) => s.group === g.id && !s.superAdminOnly).map((s) => ({
     label: s.name,
     view: screenKey(s, "view"),
     manage: s.actions.includes("manage") ? screenKey(s, "manage") : undefined,
