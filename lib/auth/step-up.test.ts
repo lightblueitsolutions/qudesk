@@ -1,19 +1,25 @@
-/** A fresh code of a signed-in person: a right one after the last try is not taken (D-0283). */
-import { describe, expect, it, vi } from "vitest";
+/** A fresh code of a signed-in person: only the one asked for here counts, and not after the last try (D-0283). */
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const world = vi.hoisted(() => ({ result: { ok: true } as { ok: boolean }, ended: 0 }));
+const world = vi.hoisted(() => ({ result: { ok: true } as { ok: boolean }, ended: 0, cookie: {} as object, calls: [] as [string, Record<string, unknown>][] }));
+const ME = { id: "u1", email: "u1@office.example.test" };
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "x" }), set: () => {}, delete: () => {} }), headers: async () => new Headers() }));
-vi.mock("@/lib/auth/signed", () => ({ readPayload: async () => ({ uid: "u1", email: "u1@office.example.test" }), signPayload: async () => "x" }));
+vi.mock("@/lib/auth/signed", () => ({ readPayload: async () => world.cookie, signPayload: async (p: object) => { world.cookie = p; return "x"; } }));
 vi.mock("@/lib/supabase/server", () => ({
   serverRpcSecret: () => "s",
-  supabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: { id: "u1", email: "u1@office.example.test" } } }) } }),
+  supabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: ME } }) } }),
   supabaseAnon: () => ({
-    auth: { verifyOtp: async () => ({ data: {}, error: null }), signOut: async () => { world.ended++; return {}; } },
-    rpc: async (name: string) => ({ data: name === "auth_otp_can_try" ? true : world.result, error: null }),
+    auth: { signInWithOtp: async () => ({}), verifyOtp: async () => ({ data: {}, error: null }), signOut: async () => { world.ended++; return {}; } },
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      world.calls.push([name, args]);
+      return { data: name === "auth_otp_request" ? { ok: true, user_id: ME.id, request: "r1" } : name === "auth_otp_can_try" ? true : world.result, error: null };
+    },
   }),
 }));
-import { verifyStepUp } from "@/lib/auth/step-up";
+import { sendStepUpCode, verifyStepUp } from "@/lib/auth/step-up";
+
+beforeEach(async () => { Object.assign(world, { result: { ok: true }, ended: 0, calls: [] }); await sendStepUpCode(); });
 
 describe("the fresh code", () => {
   it("counts only when the database takes it, and its session is ended either way", async () => {
@@ -21,5 +27,10 @@ describe("the fresh code", () => {
     world.result = { ok: false };
     expect(await verifyStepUp("123456")).toEqual({ ok: false, error: expect.stringContaining("Ask for a new one") });
     expect(world.ended).toBe(2);
+  });
+
+  it("belongs to its own request, never to one asked for on the sign-in page", async () => {
+    await verifyStepUp("123456");
+    expect(world.calls.filter(([n]) => n !== "auth_otp_request").map(([n, a]) => [n, a.p_request])).toEqual([["auth_otp_can_try", "r1"], ["auth_otp_result", "r1"]]);
   });
 });
