@@ -107,6 +107,25 @@ describe("the room in a plan", () => {
     expect(got.sort()).toEqual(["no error", "plan_limit_counters"]);
   });
 
+  it("says it for users and displays too", async () => {
+    for (let i = 0; i < 9; i++) await makeUser(org, "viewer");
+    await q(`insert into public.displays (entity_id, location_id, name, layout) values ($1, $2, 'TV', 'columns_per_counter')`, [org.entityId, org.locationId]);
+    expect(await room("users")).toMatchObject({ used: 10, included: 10 });
+    expect(await room("displays")).toMatchObject({ used: 1, included: 1 });
+  });
+
+  it("leaves out what a closed location still has on record", async () => {
+    await counters(10);
+    const [{ id }] = await q(`select private.insert_location($1, '{"name":"Second","location_code":"02"}') id`, [org.entityId]);
+    await q(`insert into public.counters (entity_id, location_id, name, type, number) select $1, $2, 'S ' || i, 'service', 200 + i from generate_series(1, 5) i`, [org.entityId, id]);
+    await asCommit(org.adminId, (c) => c.query(`select public.mark_location_inactive($1, $2)`, [cid(), id]));
+    expect(await room("counters")).toBeUndefined();
+    await counter();
+    const [{ u }] = await q(`select private.plan_use($1) u`, [org.entityId]).then((r) => r.filter((x) => String(x.u).startsWith("(counters")));
+    expect(u).toBe("(counters,11,11,13)");
+    expect((await asCommit(org.adminId, async (c) => (await c.query(`select public.my_subscription() s`)).rows[0].s)).usage.counters).toBe(11);
+  });
+
   it("tells only those who can add that kind", async () => {
     await counters(12);
     const viewer = await makeUser(org, "viewer");

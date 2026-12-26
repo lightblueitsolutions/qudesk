@@ -81,12 +81,12 @@ Default: 12-hour with seconds and no date. The organisation can change show/hide
 - One shared database. Every tenant table has `entity_id` (a UUID foreign key to `entities`); a query without it is a bug.
 - `entity_id` is a custom claim in the auth token, set by an access-token hook.
 - Onboarding is run by the platform (no public self sign-up). It creates the organisation, its first location, the org super-admin and the subscription, applies any label overrides, then sends a one-time code setup link.
-- A suspended organisation's users can sign in but see only a suspended page. Its data is kept for 90 days; from then on a Product Admin can delete it (D-0373).
+- A suspended organisation's users cannot sign in, and whoever is signed in is out at the next click. Its data is kept for 90 days; from then on a Product Admin can delete it (D-0373).
 - Plan limits warn at the full number, allow 10% more for 14 days, then refuse new {user_plural}, counters and displays. Nothing that works stops (D-0372).
 
 ### 3.7 Users
 
-- Lifecycle: invited, active, suspended, deactivated. A user is never hard-deleted, and a deactivated username is freed after 12 months.
+- Lifecycle: invited, active, suspended, deactivated. A user is never hard-deleted, except with their whole organisation (D-0373), and a deactivated username is freed after 12 months.
 - Profile: username, full name, email (only the org super-admin can change it), optional phone in E.164, role, assigned locations, optional employee ID, avatar, force-reset flag and status.
 
 ### 3.8 Audit

@@ -1,4 +1,6 @@
 /** The Product Admin Console's pages against the real database: every line of standard §24.10 that a page can show. */
+import fs from "node:fs";
+import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTIONS } from "../../lib/console/activity";
 import { closeDb, makeOrg, type Org } from "./helpers";
@@ -7,6 +9,7 @@ import { sql } from "./console-helpers";
 
 vi.mock("server-only", () => ({}));
 
+const ROOT = path.resolve(__dirname, "..", "..");
 const WRONG = "Sign-in details incorrect";
 let me: Person;
 let colleague: Person;
@@ -227,5 +230,35 @@ describe("console activity", () => {
     for (const words of ["Signed in", "Used a backup code", "Changed the password"]) expect(page.text).toContain(words);
     expect(page.text).not.toMatch(/undefined|\[object|NaN/);
     expect(page.text).not.toContain("wrong password 1");
+  });
+});
+
+describe("the Product ID is found nowhere else (§24.10)", () => {
+  it("in no table, email or log line, after a set-up, right and wrong sign-ins and a new code", async () => {
+    const said: string[] = [];
+    const spies = (["log", "info", "warn", "error"] as const).map((k) => vi.spyOn(console, k).mockImplementation((...a) => { said.push(a.map(String).join(" ")); }));
+    const b = new Browser();
+    await b.open("/sign-in");
+    await b.submit("/sign-in", { email: me.email, product_id: me.productId, password: "wrong password 2" });
+    await b.submit("/sign-in", { email: "nobody@example.test", product_id: me.productId, password: "wrong password 2" });
+    await enter(me);
+    spies.forEach((s) => s.mockRestore());
+    expect(said.filter((x) => x.includes(me.productId))).toEqual([]);
+    expect(outbox.length).toBeGreaterThan(0);
+    expect(JSON.stringify(outbox)).not.toContain(me.productId);
+    const tables = (await sql(`select format('%I.%I', n.nspname, c.relname) t from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private', 'auth') and c.relkind = 'r'`)).map((r) => r.t as string);
+    expect(tables.length).toBeGreaterThan(60);
+    const found: string[] = [];
+    for (const t of tables) if ((await sql(`select exists (select 1 from ${t} x where strpos(x::text, $1) > 0) e`, [me.productId]))[0]!.e) found.push(t);
+    expect(found).toEqual(["private.product_identity"]);
+  });
+
+  it("in no function or file outside the console", async () => {
+    const readers = (await sql(`select p.proname from pg_proc p where p.prosrc like '%product_identity%' order by 1`)).map((r) => r.proname as string);
+    expect(readers.filter((n) => !n.startsWith("console_"))).toEqual([]);
+    const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [path.join(dir, e.name)] : []));
+    const named = ["app", "components", "lib", "scripts"].flatMap((d) => files(path.join(ROOT, d))).filter((f) => /product_?id\b/i.test(fs.readFileSync(f, "utf8"))).map((f) => path.relative(ROOT, f));
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((f) => !f.startsWith("lib/console/"))).toEqual([]);
   });
 });

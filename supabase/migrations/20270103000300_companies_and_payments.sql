@@ -73,7 +73,8 @@ begin
 end;
 $$;
 
--- Anywhere in the text: 13 to 19 digits, whatever stands between them, that pass the check every card number passes.
+-- Anywhere in the text: digits, whatever stands between them, that begin like a card, are as long as one and pass the
+-- check every card number passes. A bank's transfer reference (17 digits after its letters) is none.
 create function private.looks_like_card(p text)
 returns boolean
 language sql
@@ -86,7 +87,7 @@ as $$
   from (
     select regexp_replace(m[1], '[^0-9]', '', 'g') d from regexp_matches(p, '([0-9](?:[^0-9A-Za-z]*[0-9])*)', 'g') m
     union select m[1] from regexp_matches(p, '([0-9]+)', 'g') m) y
-  where char_length(d) between 13 and 19
+  where char_length(d) in (13, 14, 15, 16, 19) and d ~ '^[2-6]'
 $$;
 -- Why something was done: at least 5 characters, and no card number (§24.6).
 create function private.reason_of(p_reason text)
@@ -145,8 +146,8 @@ begin
     'usage', jsonb_build_object(
       'locations', (select count(*) from public.locations l where l.entity_id = v_entity and l.deleted_at is null),
       'users', (select count(*) from public.users u where u.entity_id = v_entity and u.status in ('active', 'invited')),
-      'counters', (select count(*) from public.counters c where c.entity_id = v_entity and c.deleted_at is null),
-      'displays', (select count(*) from public.displays d where d.entity_id = v_entity and d.deleted_at is null)));
+      'counters', (select count(*) from public.counters c join public.locations l on l.id = c.location_id where c.entity_id = v_entity and c.deleted_at is null and l.deleted_at is null),
+      'displays', (select count(*) from public.displays d join public.locations l on l.id = d.location_id where d.entity_id = v_entity and d.deleted_at is null and l.deleted_at is null)));
 end;
 $$;
 

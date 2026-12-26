@@ -31,8 +31,8 @@ begin
     v_kind := case when v_n % 3 = 1 then 'booking' else 'walk_in' end;
     v_name := c_first[1 + (v_token * 7 + p_day_no * 5) % 23] || ' ' || c_last[1 + (v_token * 3 + p_day_no) % 17];
     v_phone := '+917000' || lpad((p_day_no % 1000)::text, 3, '0') || lpad((v_token % 1000)::text, 3, '0');
-    -- Today's last two are still inside.
-    v_open := v_live and v_at + make_interval(secs => v_secs * 3 + 60) > v_stop;
+    -- The last two of a shift that is running are still inside.
+    v_open := v_live and s.ends_at > now() and v_at + make_interval(secs => v_secs * 3 + 60) > v_stop;
     select c.id into v_contact from public.contacts c where c.entity_id = s.entity_id and c.phone_e164 = v_phone;
     if v_contact is null then insert into public.contacts (entity_id, phone_e164) values (s.entity_id, v_phone) returning id into v_contact; end if;
     insert into public.persons (entity_id, contact_id, name) values (s.entity_id, v_contact, v_name) returning id into v_person;
@@ -163,7 +163,7 @@ begin
       -- Now: a few wait and one is called.
       if p_day = v_today and private.shift_running(s) then
         for k in 1 .. 3 loop
-          select p.id into v_person from public.persons p join public.visits v on v.person_id = p.id where v.location_id = p_location and v.business_date < p_day and p.name is not null and p.identity_removed_at is null
+          select p.id into v_person from public.persons p join public.contacts c on c.id = p.contact_id join public.visits v on v.person_id = p.id where v.location_id = p_location and v.business_date < p_day and c.phone_e164 like '+917000%' and p.name is not null and p.identity_removed_at is null
             order by md5(p.id::text || s.id::text || k) limit 1;
           if v_person is not null then
             perform private.open_visit(l.entity_id, gen_random_uuid(), 'walk_in', 'main', v_person, null, s, 1, v_desk, false, false);
@@ -178,7 +178,7 @@ begin
       for k in 0 .. 3 loop
         exit when (select count(*) from public.bookings b where b.shift_id = s.id and b.status = 'booked') >= 4;
         begin
-          select p.id into v_person from public.persons p where p.entity_id = l.entity_id and p.name is not null and p.identity_removed_at is null order by md5(p.id::text || s.id::text || k || 'b') limit 1;
+          select p.id into v_person from public.persons p join public.contacts c on c.id = p.contact_id where p.entity_id = l.entity_id and c.phone_e164 like '+917000%' and p.name is not null and p.identity_removed_at is null order by md5(p.id::text || s.id::text || k || 'b') limit 1;
           exit when v_person is null;
           perform private.insert_booking(l.entity_id, gen_random_uuid(), v_person, s.id,
             jsonb_build_object('bracket_start', s.starts_at + interval '30 minutes' * ((k * 3 + v_day_no) % greatest(1, floor(extract(epoch from s.ends_at - s.starts_at) / 1800)::int))), 'link', v_link);

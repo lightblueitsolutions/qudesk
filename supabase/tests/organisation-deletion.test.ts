@@ -61,6 +61,9 @@ describe("refresh the demo", () => {
 
   it("fills the week up to today with whole days, and adds nothing a second time", async () => {
     await emptyDays(7);
+    // People who typed their own name and number into the demo; there are more of them than made-up ones.
+    await sql(`with c as (insert into public.contacts (entity_id, phone_e164) select $1, '+9198' || lpad(i::text, 8, '0') from generate_series(1, 6000) i returning id)
+      insert into public.persons (entity_id, contact_id, name) select $1, id, 'Typed it themselves' from c`, [demo.id]);
     const before = await count("public.visits");
     const elsewhere = await rows(other.entityId);
     const r = await send("demo", {});
@@ -71,6 +74,11 @@ describe("refresh the demo", () => {
       where v.entity_id = $1 and q.shift_id is not null and v.business_date between private.business_date($2) - 7 and private.business_date($2) - 1 group by 1 order by 1`, [demo.id, demo.location]);
     expect(days.length).toBeGreaterThanOrEqual(6);
     for (const x of days) { expect(x.n).toBeGreaterThan(20); expect(x.open).toBe(0); }
+    // Only made-up people stand in a line or have booked, and nobody is inside from a shift that is over.
+    expect((await sql(`select count(*)::int n from public.persons p where p.entity_id = $1 and p.name = 'Typed it themselves'
+      and (exists (select 1 from public.visits v where v.person_id = p.id) or exists (select 1 from public.bookings x where x.person_id = p.id))`, [demo.id]))[0].n).toBe(0);
+    expect((await sql(`select count(*)::int n from public.visits v join public.queue_entries q on q.visit_id = v.id join public.shifts s on s.id = q.shift_id
+      where v.entity_id = $1 and v.status = 'open' and s.ends_at < now() and v.created_at > now() - interval '7 days' and v.business_date = private.business_date($2)`, [demo.id, demo.location]))[0].n).toBe(0);
     // The reports know the new days, and no time lies in the future.
     expect((await sql(`select count(distinct business_date)::int n from public.report_facts where entity_id = $1 and business_date >= private.business_date($2) - 7`, [demo.id, demo.location]))[0].n).toBeGreaterThanOrEqual(6);
     expect((await sql(`select count(*)::int n from public.events where entity_id = $1 and occurred_at > now()`, [demo.id]))[0].n).toBe(0);

@@ -164,6 +164,9 @@ describe("terms and payments", () => {
     const form = { paid_on: today, amount: "2,700", reference: `UTR ${tag}` };
     expect((await act("payment", { ...form, reference: "4111 1111 1111 1111" })).text).toContain("looks like a card number");
     for (const reference of ["Card 4111 1111 1111 1111", "4111.1111.1111.1111", "no 4111/1111/1111/1111 ok"]) expect([reference, (await act("payment", { ...form, reference })).text.includes("looks like a card number")]).toEqual([reference, true]);
+    // A transfer reference of a bank is no card, also when its digits pass the check of one by chance.
+    const [{ cards }] = await sql(`select count(*) filter (where private.looks_like_card('ABCDR5' || to_char(date '2027-01-01' + i, 'YYYYMMDD') || lpad((i * 7919)::text, 8, '0')))::int cards from generate_series(1, 300) i`);
+    expect(cards).toBe(0);
     expect((await act("status", { status_reason: "Paid with 4111-1111-1111-1111" })).text).toContain("looks like a card number");
     expect((await act("payment", { ...form, paid_on: addDays(today, 1) })).text).toContain("can't be in the future");
     expect((await act("payment", { ...form, amount: "0" })).text).toContain("amount above 0");

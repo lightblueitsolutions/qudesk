@@ -14,7 +14,7 @@ comment on table private.plan_overruns is 'Since when an organisation uses more 
 alter table private.plan_overruns enable row level security;
 revoke all on private.plan_overruns from public, anon, authenticated;
 
--- Used and included, for each kind. The numbers of a plan are for one location.
+-- Used and included, for each kind. The numbers of a plan are for one location; what a closed location still has on record does not count.
 create function private.plan_use(p_entity uuid)
 returns table (kind text, used int, included int, most int) language sql stable security definer set search_path = '' as $$
   with p as (
@@ -23,8 +23,8 @@ returns table (kind text, used int, included int, most int) language sql stable 
     select greatest(count(*), 1)::int as locations from public.locations l where l.entity_id = p_entity and l.deleted_at is null
   ), u as (
     select 'users' as kind, (select count(*) from public.users x where x.entity_id = p_entity and x.status in ('active', 'invited')) as used, (select greatest(p.included_users, 1) from p) as each
-    union all select 'counters', (select count(*) from public.counters x where x.entity_id = p_entity and x.deleted_at is null), (select p.included_counters from p)
-    union all select 'displays', (select count(*) from public.displays x where x.entity_id = p_entity and x.deleted_at is null), (select p.included_displays from p)
+    union all select 'counters', (select count(*) from public.counters x join public.locations l on l.id = x.location_id where x.entity_id = p_entity and x.deleted_at is null and l.deleted_at is null), (select p.included_counters from p)
+    union all select 'displays', (select count(*) from public.displays x join public.locations l on l.id = x.location_id where x.entity_id = p_entity and x.deleted_at is null and l.deleted_at is null), (select p.included_displays from p)
   )
   select u.kind, u.used::int, u.each * n.locations, u.each * n.locations + ceil(u.each * n.locations * 0.1)::int from u, n
 $$;
@@ -144,7 +144,7 @@ begin
       'full', x.used >= x.most or coalesce((select o.over_since < now() - interval '14 days' from private.plan_overruns o where o.entity_id = v_entity and o.kind = x.kind and o.ended_at is null), false)) order by x.kind)
     from private.plan_use(v_entity) x
     where x.used >= x.included
-      and private.has_permission(case x.kind when 'users' then 'users.create' when 'counters' then 'counters.manage' else 'displays.manage' end)), '[]'::jsonb);
+      and private.has_permission(case x.kind when 'users' then 'users.manage' when 'counters' then 'counters.manage' else 'displays.manage' end)), '[]'::jsonb);
 end;
 $$;
 
