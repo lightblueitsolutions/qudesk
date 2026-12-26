@@ -1,6 +1,6 @@
 /**
  * Workflow guard (D-0253): no workflow may put a change on `main` by itself. A person merges,
- * after the owner's yes (CLAUDE.md, "The only approval rule"). Pure; run by the unit tests.
+ * under one rule (CLAUDE.md, "The only approval rule"). Pure; run by the unit tests.
  */
 
 const PUBLISHES: [RegExp, string][] = [
