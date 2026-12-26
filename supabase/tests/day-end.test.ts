@@ -174,6 +174,19 @@ it("a visitor of a moved shift waits for it, also when others worked at the old 
   expect((await b.visit(v.visit_id)).status).toBe("open");
 });
 
+it("a visitor whose shift was cancelled with nothing in its place waits for the branch, also with an ended shift at that counter", async () => {
+  const b = await openBranch("replaced", { atNight: true });
+  await endsIn(await b.shift(b.c1, b.leena, -480, 5), -300);
+  const old = await b.shift(b.c1, b.leena, -290, 5);
+  const v = await b.walkIn(old);
+  await cameAgo(v, 280);
+  // Moved to another counter and another provider in one step.
+  await rows(`update public.shifts set status = 'cancelled', cancel_reason = 'edited' where id = $1`, [old]);
+  await b.shift(b.c2, b.arjun, -290, 60);
+  await close();
+  expect((await b.visit(v.visit_id)).status).toBe("open");
+});
+
 it("on the night the clocks go back the last moment is before the business day begins, not an hour into it", async () => {
   const b = await openBranch("clocksback");
   await rows(`update public.locations set time_zone = 'Europe/Paris', day_start_hour = 2 where id = $1`, [b.org.locationId]);
