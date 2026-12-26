@@ -6,8 +6,7 @@
  * Every record is made through the same database functions the screens call, signed in
  * as the organisation's super admin, so permissions, audit rows and events are real.
  * Only two things are written directly as the database owner, both decision-log D-0096:
- *  - organisation creation runs as a seed product admin that exists only inside one
- *    transaction (inserted, used, deleted before commit), so no lasting tier-0 account;
+ *  - organisation creation, with the function the Product Admin Console calls (D-0363);
  *  - 30 days of history (visits, queue entries, calls and serves) with fixed times,
  *    so the medians come out exactly (Arjun 10 min, Leena 13 min, Leena late 15 min on
  *    Mondays) and the event log stays the source of every figure.
@@ -69,6 +68,8 @@ export async function seedDemo(c: Client, opts: SeedOptions = {}): Promise<SeedR
     `select e.id entity, l.id location, u.id admin from public.entities e join public.locations l on l.entity_id = e.id
      join public.users u on u.entity_id = e.id and u.username = 'demo' where e.slug = 'demo' order by l.created_at limit 1`);
   if (d.rows[0]) {
+    // The one organisation "Refresh the demo" in the Product Admin Console may fill (D-0374).
+    await c.query(`insert into private.app_config (key, value) values ('demo_organisation', $1) on conflict (key) do update set value = excluded.value`, [String(d.rows[0].entity)]);
     const ctx = { entityId: String(d.rows[0].entity), locationId: String(d.rows[0].location), adminId: String(d.rows[0].admin) };
     await demoExtras(c, ctx, log);
     const days = await history(c, ctx, opts.historyDays ?? 45);
@@ -104,19 +105,11 @@ async function seedOrg(c: Client, plan: string, slug: string, log: (m: string) =
   }
   const payload = slug === "demo" ? demoOrgPayload(plan) : bankOrgPayload(plan);
   // Activate the plan for the length of the call; demo plans stay inactive so no tenant can pick them.
-  const seedAdmin = randomUUID();
   await c.query("begin");
   let r: Row;
   try {
     await c.query(`update public.plans set active = true where id = $1`, [plan]);
-    await c.query(`insert into public.platform_admins (user_id, username, full_name, email) values ($1, $2, 'Demo seed', $3)`,
-      [seedAdmin, `seed_${seedAdmin.slice(0, 8)}`, `seed-${seedAdmin.slice(0, 8)}@example.invalid`]);
-    await signInAs(c, seedAdmin);
-    await c.query(`set local role authenticated`);
-    r = (await c.query(`select public.platform_create_organisation($1, $2) r`, [randomUUID(), payload])).rows[0].r;
-    await c.query(`reset role`);
-    await signOutAll(c);
-    await c.query(`delete from public.platform_admins where user_id = $1`, [seedAdmin]);
+    r = (await c.query(`select private.create_organisation($1, null) r`, [payload])).rows[0].r;
     await c.query(`update public.plans set active = false where id = $1`, [plan]);
     await c.query("commit");
   } catch (e) {

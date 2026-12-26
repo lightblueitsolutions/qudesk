@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { checkSession } from "@/lib/auth/session-proxy";
+import { CONSOLE_PATH, isConsoleHost } from "@/lib/console/host";
 
 /**
  * Runs before every page request: sets the security headers (07 §3.11).
@@ -11,6 +12,16 @@ import { checkSession } from "@/lib/auth/session-proxy";
  * /print, which the counter screen loads in a hidden same-origin frame to print.
  */
 export async function proxy(request: NextRequest) {
+  // The Product Admin Console has its own address and nothing else is served there (v8.1 §24.1).
+  // Its pages set their own headers and check their own session (lib/console/app.ts).
+  const path = request.nextUrl.pathname;
+  if (isConsoleHost(request.headers.get("host"))) {
+    const inside = request.nextUrl.clone();
+    inside.pathname = `${CONSOLE_PATH}${path === "/" ? "" : path}`;
+    return NextResponse.rewrite(inside);
+  }
+  if (path === CONSOLE_PATH || path.startsWith(`${CONSOLE_PATH}/`)) return new NextResponse("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
   const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -57,6 +68,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    // Everything on the console's address, files and prefetches included.
+    { source: "/:path*", has: [{ type: "host", value: "product\\.admin\\.console\\..+" }] },
     {
       source: "/((?!api/monitoring|api/auth/send-email|_next/static|_next/image|brand/|tv.apk|favicon.ico|sw.js|manifest.webmanifest).*)",
       missing: [

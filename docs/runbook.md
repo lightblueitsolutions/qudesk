@@ -4,8 +4,13 @@ Operational procedures. Each section is completed in the phase that builds the f
 
 ## Backups (D-0262)
 
-- **Our own copy, every night** (asked for at 04:13, 07:13 and 11:13 in India; GitHub often starts late, so the first run that finds the last copy older than 18 hours makes the new one) (`.github/workflows/backup.yml`): the whole database and every uploaded file, locked with `BACKUP_ENCRYPTION_PASSWORD` before it leaves the machine, kept in a private Vercel Blob store in Mumbai. The same job opens the copy, restores it into an empty private database and compares the number of rows of every table. Only then does it report "backup done" to the alarm list. If that report is missing for 36 hours, an alarm email goes out.
-- 30 daily copies and 12 monthly copies are kept. The store removes each copy after its last day.
+- **Our own copy, every night** (asked for at 04:13, 07:13 and 11:13 in India; GitHub often starts late, so the first run that finds the last copy older than 18 hours makes the new one) (`.github/workflows/backup.yml`): the whole database and every uploaded file, locked with `BACKUP_ENCRYPTION_PASSWORD` before it leaves the machine, kept in a private Cloudflare R2 bucket, `qudesk-backups` (D-0271). The same job opens the copy, restores it into an empty private database and compares the number of rows of every table. Only then does it report "backup done" to the alarm list. If that report is missing for 36 hours, an alarm email goes out.
+- 30 daily copies and 12 monthly copies are kept. The bucket's own rules remove each copy after its last day, and refuse to remove or replace one early, also to the backup job. The job "Every copy has its last day" runs beside the nightly backup and looks at the last day of the newest copy and the age of the oldest one in each folder. When it fails, the copies themselves are good; it never stops a backup or a release.
+- "Names no last day" or "gives a wrong last day": the lifecycle rule of that folder is missing or has another number of days. Set it as below; a copy that is already there follows within about a day.
+- "Keeps copies past their last day": look at the lifecycle rules below. If they are right, Cloudflare is late: remove the old copies by hand in the bucket (their lock has ended), or wait a day.
+- The bucket's rules, for when it has to be made again (Cloudflare, R2, `qudesk-backups`, Settings). Public access: off. Object lifecycle rules, delete objects: `daily/` after 30 days, `proven/` after 30, `monthly/` after 366. Bucket lock rules: `daily/` 25 days, `proven/` 25, `monthly/` 350. Key: "Object Read & Write" for this one bucket only.
+- The copies may be stored outside India: Cloudflare takes "Asia-Pacific" as a wish, not a promise. They are locked before they leave the machine that makes them.
+- One copy can be up to 5 GB. Above that Cloudflare refuses it and the backup fails; the copies must then be sent in parts.
 - **Without the password no copy can be opened, by anyone.** It is in the owner's password manager. To change it: save the new one there first, then replace it in GitHub. Keep the old one for 12 months: older copies open only with it.
 - Only a copy that was restored and compared gets a mark under `proven/`, and only such a copy is kept for its month. A restore takes the newest marked one.
 - An uploaded file that is on record but has no content does not stop the backup. An alarm names it once ("an uploaded file is lost"), and the copy's list (`missing` in `manifest.json`) says which.
@@ -18,7 +23,7 @@ Operational procedures. Each section is completed in the phase that builds the f
 
 The nightly job is a drill in itself. Every 3 months, and before the first real day, do it once by hand, from a copy that is at least a day old, and never over the live database:
 
-1. On a machine with Docker, gpg and this repository, set `BACKUP_ENCRYPTION_PASSWORD` and `BLOB_READ_WRITE_TOKEN` in the shell. Then `npx tsx scripts/backup/cli.ts restore`. It takes the newest proven copy; a name such as `monthly/2027-01.tar.gpg` takes that one. A copy downloaded by hand works too: put it in a folder as `daily/<name>`, set `QD_BACKUP_FOLDER` to the folder and give that name.
+1. On a machine with Docker, gpg and this repository, set `BACKUP_ENCRYPTION_PASSWORD`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` in the shell (a key made for the drill with "Object Read only" is enough; remove it afterwards). Then `npx tsx scripts/backup/cli.ts restore`. It takes the newest proven copy; a name such as `monthly/2027-01.tar.gpg` takes that one. A copy downloaded by hand works too: put it in a folder as `daily/<name>`, set `QD_BACKUP_FOLDER` to the folder and give that name.
 2. It restores the copy into an empty private database, compares every table and every file, and prints the time it took and where the database runs.
 3. On that database: `select * from private.audit_chain_breaks();` must return no rows.
 4. Remove it with the line the script prints.
@@ -76,7 +81,7 @@ Both live in the public Storage bucket `app-files`, named by their content or ve
 ## Breach response
 A breach is any access to visitor or staff data by someone who should not have it: a leaked key, a cross-tenant read, a lost device that is still signed in, or an export sent to the wrong person.
 
-1. **Contain (first hour).** Rotate whatever leaked (see above). Deactivate the users involved, unpair the TVs involved, and switch the organisation to suspended in the platform console if the leak is still running.
+1. **Contain (first hour).** Rotate whatever leaked (see above). Deactivate the users involved, unpair the TVs involved, and suspend the organisation in the Product Admin Console if the leak is still running.
 2. **Find the scope.** Use the audit log (who, when, which records, by id), the Vercel and Supabase logs, and `report_export_logged` rows. Write down which organisations, which data (names, mobiles, visit times) and how many people.
 3. **Tell.** Within 24 hours, tell the product owner and the affected organisation's super admin, with what happened, the scope and what is done. Within **72 hours** of becoming aware, the data fiduciary (the tenant) must notify the Data Protection Board of India under the DPDP Act and Rules. QuDesk, as processor, gives the tenant everything it needs for that notice. Where the law requires it, the people affected are told in plain words what happened, what data, and what to do.
 4. **Fix and record.** Fix the cause with a test that would have caught it. Add a decision-log row. Keep the incident notes for 1 year.
@@ -100,7 +105,31 @@ The owner's lawyer confirms these duties and the notice wording before the first
 
 **An email from GitHub** means one of these: "Outside watch" failed (the live sign-in page did not answer for 5 minutes; asked for every 15 minutes, on some days only every few hours), "Nightly backup" failed, "Release" failed (nothing went live), "Configure Supabase Auth" failed on a Monday (a sign-in setting was changed by hand), or an error draft was assigned to you. "Nightly backup" has two parts: the backup, and "The app is awake" (the app that sends every other alarm has stopped, or its emails do not go out). GitHub sends the emails for scheduled jobs to the person who last changed their schedule, so after a release that touches a schedule: under Actions, check that the next scheduled run of "Nightly backup" and "Outside watch" names the owner's account. If it does not, change the schedule line once from that account.
 
+## Product Admins (D-0363, D-0364)
+
+The console is at `https://product.admin.console.qudesk.in`. No page of it adds or removes a Product Admin. The owner does that in the Supabase SQL editor, one line at a time, and each line is written into the console's own log:
+
+- **Add one, or start again for one who lost everything:** `select private.console_add_admin('<email>', '<full name>');`. The answer is a set-up code: it works once, for that address, for 24 hours. The person opens `/set-up` on the console, types the email and the code, chooses a password, scans the square with an authenticator app, and saves the Product ID and 10 backup codes in the company's password manager. They are shown once. Then they sign in.
+- **Remove one:** `select private.console_remove_admin('<email>');`. Every session of theirs ends at once.
+- The email address is a mailbox of the company, used for nothing else, with its own two-factor sign-in. It can't be the address of a user of an organisation.
+- One Product Admin can start another's sign-in again under "My sign-in". Two Product Admins are better than one for that reason.
+- The Product ID is never written into Git, a message or a document. Whoever lost it reads it in the header of the console; with nobody left inside, the owner adds themselves again with the first line.
+- **"Too many wrong tries" arrived by email** and it was none of you: nothing is open. The first screen says nothing about what was wrong. If the email says that password and app were right, change the password at once under "My sign-in".
+
+## An organisation from start to end (D-0368 to D-0373)
+
+1. **Plans**, "Add a plan": name, price for one branch a month without GST, and what each branch may have.
+2. **Add an organisation**: name, link name, plan, first branch, first Super Admin. They get their sign-in by themselves: "Sign in another way", an emailed code, a new password.
+3. On the organisation's page: change the plan, add the next term, record a payment, suspend and open again, give it a Super Admin when it has none, open a support view.
+4. **Delete for good** appears after 90 days of suspension. It can't be undone, and it is refused while the newest backup is older than 36 hours. The page shows how far it is. The name, ID, terms, payments and the two logs stay.
+5. An alarm "deleting an organisation takes long" names the organisation number: `select * from private.job_failures where job = 'delete_organisation' order by failed_at desc limit 5;` shows why.
+
+**The demo has no visitors today.** Open the demo organisation in the console, "Refresh the demo". It takes about a minute. Days that have visitors stay as they are.
+
 ## Emergency script (D-0261)
+
+Since the console exists this is the way for a day on which the console itself is down.
+
 
 Only after the owner's typed yes for this one organisation. Supabase dashboard, SQL editor, one line, then read the answer. Both are recorded in the audit trail.
 

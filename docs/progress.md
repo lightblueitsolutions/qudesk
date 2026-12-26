@@ -204,7 +204,7 @@ Built on `release/m1`; it goes live after the owner's yes.
 
 ## Milestone 2 of the finish plan: safety net (2026-12-26)
 
-Built on `release/m2`; it goes live after the owner's yes.
+Built on `release/m2`; when it goes live is decided by "The only approval rule" in `CLAUDE.md`.
 
 - One faulty record no longer stops a nightly job for everyone else (D-0258).
 - One list of alarms, one email per fault, a nightly check of the audit trail (D-0259).
@@ -239,6 +239,18 @@ Built on `release/m4`; it goes live after the owner's yes, and after milestone 3
 - One typical service time from 30 days, "target" where it is the target; no overrun with nobody waiting; one count for a waiting area (D-0306 to D-0308).
 - The 11:59 pm close leaves a running shift alone; one business day everywhere; shifts may cross midnight (D-0309 to D-0311).
 - Readable pages for wrong addresses, faults and old printed codes; the logo opens each person's own start page (D-0312, D-0313).
+
+## Milestone 7 of the finish plan: Product Admin Console (2026-12-26)
+
+Built on `release/m7`; it goes live after milestone 6.
+
+- The console has its own address, its own sign-in with five parts, a lock, sessions of 30 minutes and its own sealed log; the old Product Admin pages are gone (D-0361 to D-0367, D-0370).
+- Organisation ID, User ID and Product ID never change and are never given twice (D-0360, D-0361).
+- Plans, terms, plan changes, payments, suspension, a new Super Admin and a support view, each change with a fresh code (D-0368, D-0369, D-0371).
+- Plan limits that warn, wait and then refuse only new ones (D-0372).
+- Deletion after 90 days of suspension, and "Refresh the demo" (D-0373, D-0374).
+
+Checks: `fixed-numbers`, `console-sign-in`, `console-pages`, `console-companies`, `plan-limits` and `organisation-deletion` in `supabase/tests`, and the browser test `console`, from the set-up page to a new Super Admin who sees their own payment, at 360, 768 and 1366 pixels. Every line of v8.1 §24.10 has a test; that the Product ID is not in Git, Vercel or Sentry is looked up once by hand after the release.
 
 ## Milestone 6 of the finish plan: privacy, and working without internet (2026-12-26)
 
