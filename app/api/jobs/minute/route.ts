@@ -7,6 +7,7 @@ import { isJobRequest, jobBaseUrl } from "@/lib/jobs/auth";
 import { removeOrganisations } from "@/lib/jobs/deletion";
 import { runMinute, type Alarm } from "@/lib/jobs/minute";
 import { provisionUsers } from "@/lib/jobs/provision";
+import { runOutbox } from "@/lib/messaging/sender";
 import { supabaseService } from "@/lib/supabase/service";
 
 /** Long enough to wait out a short database pause before calling it an outage. */
@@ -14,8 +15,8 @@ export const maxDuration = 300;
 
 /**
  * Vercel Cron calls this every minute with `Bearer CRON_SECRET` (D-0259). It is the only
- * scheduled call of the app: new sign-ins, the look at the sign-in page, the alarm emails and
- * the emails to the Product Admins.
+ * scheduled call of the app: new sign-ins, the look at the sign-in page, the alarm emails, the
+ * emails to the Product Admins and the automatic messages that are due.
  * Without ALARM_EMAIL the alarms stay in the database, and the nightly backup job complains.
  */
 export async function GET(request: Request) {
@@ -27,11 +28,16 @@ export async function GET(request: Request) {
     provision: () => provisionUsers(db),
     consoleMails: () => sendNotices({ rpc: consoleRpc, sendEmail: consoleEmail }),
     deletions: () => removeOrganisations(db),
+    messages: async () => (await runOutbox()).sent,
     signInPageAnswers: async () => {
       const base = jobBaseUrl();
       if (!base) return false;
       const res = await fetch(new URL("/sign-in", base), { cache: "no-store", signal: AbortSignal.timeout(10_000) });
-      return res.ok && (await res.text()).toLowerCase().includes('autocomplete="username"');
+      const ours = res.ok && (await res.text()).toLowerCase().includes('autocomplete="username"');
+      // The page answered, so this is where the database finds the app when it asks for messages to be sent.
+      // Only the live site gives its address: a preview would take the calls away from it.
+      if (ours && process.env.VERCEL_ENV === "production") await db.rpc("job_address", { p_url: new URL(res.url || base).origin });
+      return ours;
     },
     watch: async (signInOk) => {
       const { data, error } = await db.rpc("job_watch", { p_signin_ok: signInOk }).abortSignal(AbortSignal.timeout(10_000));

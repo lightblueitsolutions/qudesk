@@ -9,7 +9,7 @@ import { keyHint, openKeys, sealKeys } from "./crypto";
 import { PROVIDED_MESSAGES, templateFields } from "./templates";
 
 const row = (over: Partial<OutboxRow> = {}): OutboxRow => ({
-  id: "o1", entity_id: "e1", kind: "places_away", channel: "sms", language: "en", to: "+919876543210",
+  id: "o1", attempt: 1, entity_id: "e1", kind: "places_away", channel: "sms", language: "en", to: "+919876543210",
   values: { organisation: "Demo", location: "Main", token: "L-24", position: "3", time_zone: "Asia/Kolkata" },
   body: null, provider_template_id: "flow-1", labels: { organisation: null, location: null }, ...over,
 });

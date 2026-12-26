@@ -139,6 +139,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `front_desk_view` | signed in | permission `visits.view`, `has contacts.view`; location in scope; a counter only of that location and at it (D-0285); a right of the desk: `visits.create`, `visits.walk_in` or `calls.manage` (D-0285) | visits and tokens |
 | `hall_desk_view` | signed in | permission `calls.manage`, `has contacts.view`; location in scope; running that waiting area (D-0285) | calling |
 | `issue_otc_token` | signed in | permission `orders.otc_token`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event; at that counter (D-0285) | touchpoints pipelines checkout |
+| `job_address` | service role (jobs) | granted to the service role only; keeps the app's own address, https and a host only, where the database asks for messages to be sent | messaging |
 | `job_alarms_emailed` | service role (jobs) | granted to the service role only; marks alarms as emailed | watch |
 | `job_deletion_done` | service role (jobs) | granted to the service role only; marks accounts and files as removed | Deletion of an organisation (D-0373) |
 | `job_deletion_step` | service role (jobs) | granted to the service role only; removes rows only of an organisation a Product Admin deleted | Deletion of an organisation (D-0373) |

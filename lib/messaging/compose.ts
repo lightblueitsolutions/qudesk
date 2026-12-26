@@ -10,6 +10,8 @@ import { fillTemplate, PROVIDED_MESSAGES, templateFields, type MessageKind, type
 
 export interface OutboxRow {
   id: string;
+  /** Which try this is, from 1. */
+  attempt: number;
   entity_id: string;
   kind: MessageKind;
   channel: "sms" | "whatsapp";

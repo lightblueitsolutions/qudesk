@@ -187,6 +187,25 @@ describe("automatic messages", () => {
     expect(text).not.toMatch(/Visitor|\+9198/);
   });
 
+  it("a message that is no longer true is dropped, and the log says why: a cancelled booking, a visitor already called", async () => {
+    const c = await db();
+    const booked = await call<{ booking_id: string }>(desk, "book", [cid(), { phone: phone(), name: "Cancels", shift_id: shiftTomorrow, consent_agreed: true }]);
+    const walked = await call<{ visit_id: string }>(desk, "walk_in", [cid(), { phone: phone(), name: "Called", shift_id: shiftToday, source_counter_id: deskCounter, consent_agreed: true, override_reason: "Test" }]);
+    await c.query(`insert into public.outbox (entity_id, location_id, kind, channel, contact_id, visit_id, payload)
+      select v.entity_id, v.location_id, 'places_away', 'sms', p.contact_id, v.id, jsonb_build_object('position', 3, 'queue_entry_id', (select e.id from public.queue_entries e where e.visit_id = v.id))
+      from public.visits v join public.persons p on p.id = v.person_id where v.id = $1`, [walked.visit_id]);
+    for (let i = 0; i < 10; i++) {
+      if (!(await c.query(`select 1 from public.queue_entries where visit_id = $1 and state = 'waiting'`, [walked.visit_id])).rowCount) break;
+      await call(manager, "call_next", [cid(), c1]);
+    }
+    await call(desk, "cancel_booking", [cid(), booked.booking_id, "Visitor called"]);
+    await c.query(`update public.outbox set send_after = now() where booking_id = $1`, [booked.booking_id]);
+    await server("outbox_take", [100]);
+    const said = async (where: string, id: string) => (await c.query(`select status, error from public.outbox where ${where} = $1 and kind in ('booking_confirmation', 'places_away')`, [id])).rows;
+    expect(await said("booking_id", booked.booking_id)).toEqual([{ status: "dropped", error: "no_longer_true" }]);
+    expect(await said("visit_id", walked.visit_id)).toEqual([{ status: "dropped", error: "no_longer_true" }]);
+  });
+
   it("booking confirmations wait out quiet hours", async () => {
     const c = await db();
     // Move the location into a zone where it is 23:00 now.
