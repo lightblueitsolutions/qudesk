@@ -17,6 +17,18 @@ describe("workflow guard", () => {
       'gh api "$R/merges" -f base=main',
       "gh pr merge 12 --squash",
       "gh pr ready 12",
+      "gh pr -R a/b merge 1",
+      "gh -R a/b pr merge 1",
+      'gh api "repos/$R/pulls/$N" -X PATCH -F draft=false',
+      "github.rest.pulls.update({ draft: false })",
+      "gh workflow run migrate.yml",
+      'gh api -X POST "repos/$R/actions/workflows/migrate.yml/dispatches" -f ref=main',
+      'gh api "$WORKFLOW/dispatches" -f ref=main',
+      "BRANCH=main",
+      "HEAD_BRANCH=main",
+      "uses: ad-m/github-push-action@v1",
+      "uses: stefanzweifel/git-auto-commit-action@v5",
+      "contents: write",
       "uses: someone/automerge-action@v1",
       "mutation { enablePullRequestAutoMerge }",
       "mutation { mergeBranch(input: {}) }",
@@ -39,6 +51,7 @@ describe("workflow guard", () => {
     ]) expect(workflowProblems("x.yml", `      run: |\n          ${bad}\n`), bad).not.toEqual([]);
     expect(workflowProblems("x.yml", "on:\n  pull_request_target:\n")).not.toEqual([]);
     expect(workflowProblems("x.yml", "on:\n  workflow_run:\n")).not.toEqual([]);
+    expect(workflowProblems("x.yml", "on: [push, pull_request_target]\n")).not.toEqual([]);
     expect(workflowProblems("x.yml", "permissions: write-all\n")).not.toEqual([]);
   });
 
@@ -73,12 +86,15 @@ describe("the error-fixing robot", () => {
     expect(jobs.fix).toContain("persist-credentials: false");
     expect(/--allowedTools "([^"]*)"/.exec(jobs.fix!)?.[1]).toBe("Read,Glob,Grep,Edit,Write");
     expect(jobs.fix).not.toMatch(runsCode);
+    const settings = JSON.parse(/^ +settings: '(.*)'$/m.exec(jobs.fix!)?.[1] ?? "{}") as { permissions?: object };
+    expect(settings.permissions).toEqual({ blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true });
   });
 
   it("runs the fix's code with no key, no cache and no right to write", () => {
     expect(permissionsOf(jobs.test!)).toEqual({ contents: "read" });
     expect(jobs.test).toContain("persist-credentials: false");
     expect(jobs.test).not.toMatch(/secrets\.|\bcache:/);
+    expect(jobs.test).not.toContain("exit 0");
   });
 
   it("runs none of the fix's code in a job that can write", () => {
@@ -91,5 +107,6 @@ describe("the error-fixing robot", () => {
   it("always opens a draft", () => {
     expect(text.match(/-F draft=/g)).toHaveLength(1);
     expect(text).toContain("-F draft=true");
+    expect(jobs.draft).toMatch(/summary\.md" \| sed -E 's\/TC-P/);
   });
 });

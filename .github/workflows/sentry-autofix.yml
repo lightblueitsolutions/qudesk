@@ -139,6 +139,9 @@ jobs:
           allowed_bots: github-actions
           # This job's own token: it can read the repository and nothing else.
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          # A bare "Write" would also reach files outside the repository, such as the
+          # code of a later step, so both are shut to the repository's own folder.
+          settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true}}'
           claude_args: >-
             --max-turns 60
             --allowedTools "Read,Glob,Grep,Edit,Write"
@@ -264,7 +267,8 @@ jobs:
         id: verify
         run: |
           set -euo pipefail
-          fail() { echo "reason=$1" >> "$GITHUB_OUTPUT"; exit 0; }
+          # Ends red: the next job starts only after a green one, whatever the fix's code wrote.
+          fail() { echo "reason=$1" >> "$GITHUB_OUTPUT"; exit 1; }
           git apply "$RUNNER_TEMP/autofix/fix.patch" || fail "The change could not be applied."
           npx next typegen
           npm run typecheck || fail "Typecheck failed after the change."
@@ -327,7 +331,7 @@ jobs:
           {
             echo "Fix for #$ISSUE, written by Claude from the Sentry error."
             echo
-            tail -n +2 "$RUNNER_TEMP/autofix/summary.md"
+            tail -n +2 "$RUNNER_TEMP/autofix/summary.md" | sed -E 's/TC-P[0-9]+M[0-9]+-[0-9]+/(card id removed)/g'
             echo
             echo "---"
             echo "**This is a draft. It is not published, and nothing publishes it by itself.**"
