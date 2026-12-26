@@ -31,7 +31,8 @@ export interface TodaySummary {
   median_wait_min: number | null; mean_wait_min: number | null; p90_wait_min: number | null;
   capture_pct: number | null; capture_pct_4w: number | null; walked_out: number; walked_out_longest_min: number | null;
   providers: TodayProvider[];
-  half_hours: { start: string; actual: number; forecast: number | null }[];
+  /** Check-ins per clock hour. `actual` and `expected` are about the same people; `others` came for somebody without a forecast, or only for a job. */
+  hours: { start: string; actual: number; others: number; expected: number | null }[];
   halls: { hall_id: string; hall: string; seats: number | null; now: number; peak: number }[];
   flags: { user_id: string; user: string; counter: string | null; n: number; kinds: Record<string, number> }[];
   prompts: { at: string; prompt: string }[];
@@ -61,6 +62,15 @@ export function liveView(locationId: string): Promise<RpcResult<LiveView>> {
 }
 
 /** Central dashboard (D-0230): every location the user can see, one period, one call. */
-export function centralDashboard(period: CentralPeriod): Promise<RpcResult<CentralData>> {
-  return rpc<CentralData>("central_dashboard", { p_period: period });
+export async function centralDashboard(period: CentralPeriod): Promise<RpcResult<CentralData>> {
+  type Page = CentralData & { total: number; next: number | null };
+  const read = (offset: number) => rpc<Page>("central_dashboard", { p_period: period, p_offset: offset });
+  const first = await read(0);
+  if (!first.ok || first.data.next === null) return first;
+  // The database answers 50 locations at a time (D-0327): read the others too, so nobody is left out.
+  const size = first.data.next;
+  const rest = await Promise.all(Array.from({ length: Math.ceil(first.data.total / size) - 1 }, (_, i) => read(size * (i + 1))));
+  const failed = rest.find((r) => !r.ok);
+  if (failed) return failed;
+  return { ...first, data: { ...first.data, locations: [...first.data.locations, ...rest.flatMap((r) => (r.ok ? r.data.locations : []))] } };
 }

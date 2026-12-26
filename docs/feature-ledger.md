@@ -4,18 +4,18 @@ Every promise made for QuDesk, one row each: where it came from, its true state,
 
 Checked against the code at commit `2167a75` on 26 December 2026, starting from the full audit of the same commit. All four checks passed on that commit: [test run](https://github.com/lightblueitsolutions/qudesk/actions/runs/49138513292).
 
-The counts below are those of `release/m3`, with rows 241 to 243 and 261 to 263 added by the finish plan.
+The counts below are those of `release/m5`, with rows 241 to 243, 261 to 263 and 281 on added by the finish plan.
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 125 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 28 | In the product, and a milestone still completes or changes it. |
+| BUILT | 137 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 21 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
-| BACKEND ONLY | 5 | Built inside, but people cannot use it yet. |
+| BACKEND ONLY | 4 | Built inside, but people cannot use it yet. |
 | NOT BUILT | 33 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
 | SAFETY | 50 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **246** | |
+| **Total** | **250** | |
 
 **How to read it**
 
@@ -142,7 +142,7 @@ The counts below are those of `release/m3`, with rows 241 to 243 and 261 to 263 
 | 61 | Walk-in token | Spec 03 | BUILT | db: `arrival`, browser: `walk-in-and-call` | M15 |  |
 | 62 | Number of people with the visitor | Spec 03 | BUILT | db: `arrival` | M15 |  |
 | 63 | Direct token to a pipeline (P-series) | D-0061 | BUILT | db: `onward` | M15 |  |
-| 64 | Correct a mistake later, with a reason | D-0042 | HALF BUILT | db: `arrival` | M5 | M5 makes the reports follow a correction. |
+| 64 | Correct a mistake later, with a reason | D-0042 | BUILT | db: `arrival`, db: `corrected-days` | M5 | The reports follow a correction of any age within minutes (D-0324). |
 | 65 | Visitor declines another provider | D-0041 | BUILT | db: `arrival` | M15 |  |
 
 ### Calling and the hall screen
@@ -235,23 +235,23 @@ The counts below are those of `release/m3`, with rows 241 to 243 and 261 to 263 
 | --- | --- | --- | --- | --- | --- | --- |
 | 110 | Today dashboard | Spec 04 | BUILT | db: `typical-time`, db: `reports` | M13 | M13 removes repeated rows. |
 | 111 | Live view | Spec 04 | BUILT | db: `typical-time`, db: `reports` | M13 | As #110. |
-| 112 | Central dashboard comparing branches | D-0230 | BUILT | db: `central-dashboard`, unit: `derivations/central` | M5 | M5 lifts the limit of 50 branches. |
-| 113 | Report 1 Onward visits | Spec 04 §5 | HALF BUILT | db: `reports` | M5 | M5 corrects it, once M4 records the right times. |
+| 112 | Central dashboard comparing branches | D-0230 | BUILT | db: `central-dashboard`, unit: `derivations/central`, unit: `reports/central-pages` | M5 | Every branch, 50 per question to the database (D-0327). |
+| 113 | Report 1 Onward visits | Spec 04 §5 | BUILT | db: `counted-day`, db: `true-reports` | M5 | Counted by hand and once more from the raw event log. |
 | 114 | Report 2 Data discipline (who cuts corners) | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
 | 115 | Report 3 Booking mix | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
 | 116 | Report 4 Booking lead time | Spec 04 §5 | BUILT | db: `reports` | M15 | Measured to the start of the shift. |
-| 117 | Report 5 Arrival against chosen time | Spec 04 §5 | HALF BUILT | db: `reports` | M5 | M5 rebuilds it on shifts. |
-| 118 | Report 6 Service time | Spec 04 §5 | HALF BUILT | db: `reports` | M5 | As #113. |
+| 117 | Report 5 Arrival against the shift | Spec 04 §5 | BUILT | db: `counted-day` | M5 | Before, during or after the shift (D-0325). |
+| 118 | Report 6 Service time | Spec 04 §5 | BUILT | db: `counted-day`, db: `true-reports` | M5 | Counted by hand and once more from the raw event log. |
 | 119 | Report 7 Wait time | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
 | 120 | Report 8 Turnaround | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
 | 121 | Report 9 Pipeline stages | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
-| 122 | Report 10 Lost visits | Spec 04 §5 | HALF BUILT | db: `reports` | M5 | As #113. |
+| 122 | Report 10 Lost visits | Spec 04 §5 | BUILT | db: `counted-day`, db: `true-reports` | M5 | Counted by hand and once more from the raw event log. |
 | 123 | Report 11 Bookings by source | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
 | 124 | Report 12 Busy-hours map | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
 | 125 | Report 13 Transfers | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
 | 126 | Report 14 TV uptime | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
-| 127 | Report 15 Forecast against actual | Spec 04 §5 | HALF BUILT | db: `reports` | M5 | M5 rebuilds it on shifts. |
-| 128 | Report 16 Walked out | Spec 04 §5 | HALF BUILT | db: `reports` | M5 | As #113. |
+| 127 | Report 15 Expected against actual arrivals | Spec 04 §5 | BUILT | db: `counted-day`, db: `corrected-days` | M5 | Per hour, from the day this went live (D-0325). |
+| 128 | Report 16 Walked out | Spec 04 §5 | BUILT | db: `counted-day`, db: `true-reports` | M5 | Counted by hand and once more from the raw event log. |
 | 129 | Export a report to CSV | Spec 04 | SAFETY | Private list | M5 |  |
 
 ### Offline use
@@ -376,7 +376,7 @@ The counts below are those of `release/m3`, with rows 241 to 243 and 261 to 263 
 | 190 | Show other providers' waiting counts to a provider | Spec 05 #17 | BUILT | `components/calling/provider-screen.tsx`, `lib/settings/registry.ts` | M15 | No test of its own yet; M15 adds one. |
 | 191 | TV health shown at each counter | Spec 03 §12 | BUILT | `components/tv/health-chip.tsx`, unit: `derivations/display` | M15 |  |
 | 192 | Calls missed while a TV was offline are not replayed | Spec 03 §12 | BUILT | db: `displays` | M15 |  |
-| 193 | Number of QR scans per branch | Spec 03 §13 | BACKEND ONLY | db: `arrival` | M5 | Scans are counted, but no page shows the count. |
+| 193 | Number of QR scans per branch | Spec 03 §13 | BUILT | db: `counted-day` | M5 | In report 11 (D-0326). |
 | 194 | Notification centre in the app (bell, unread count) | Spec 07 §3.9 | HALF BUILT | `components/shell/notification-bell.tsx`, `app/(app)/notifications/page.tsx` | M9 | Works. M9 deletes notices after 90 days and completes the list of events. |
 | 195 | Profile photo | Spec 07 §3.7, D-0004 | NOT BUILT | Not proven | M11 | Initials show today. There is no upload. |
 | 196 | Company colour and logo | Spec 05 §2 | BUILT | `components/settings/organisation-form.tsx`, `lib/theme/brand-colour.ts` | M15 |  |
@@ -440,3 +440,7 @@ The counts below are those of `release/m3`, with rows 241 to 243 and 261 to 263 
 | 261 | A clear page that tries again when the database has trouble | Plan M3 (S17, S18), D-0288 | SAFETY | Private list | M1 to M3 |  |
 | 262 | Codes from a secure source, and failed tries counted | Plan M3 (S19), D-0289 | SAFETY | Private list | M1 to M3 |  |
 | 263 | Old records keep the names of staff who left, moved or changed role | Plan rule 4, D-0292 | BUILT | db: `user-and-location-ids` | M3 |  |
+| 281 | A made-up day of 60 visits gives the same numbers in every report, download and overview | Plan M5 | BUILT | db: `counted-day` | M5 |  |
+| 282 | Old and new days follow one counting rule | Plan M5, D-0320 | BUILT | db: `true-reports`, db: `true-numbers`, db: `counted-day` | M5 |  |
+| 283 | A report says "Updating" while a corrected day is counted again | Plan M5 (R1), D-0324 | BUILT | db: `corrected-days` | M5 |  |
+| 284 | A filter that a report cannot follow is not offered | D-0322 | BUILT | db: `true-reports`, unit: `reports/params` | M5 |  |

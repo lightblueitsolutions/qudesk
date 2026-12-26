@@ -239,3 +239,16 @@ Built on `release/m4`; it goes live after the owner's yes, and after milestone 3
 - One typical service time from 30 days, "target" where it is the target; no overrun with nobody waiting; one count for a waiting area (D-0306 to D-0308).
 - The 11:59 pm close leaves a running shift alone; one business day everywhere; shifts may cross midnight (D-0309 to D-0311).
 - Readable pages for wrong addresses, faults and old printed codes; the logo opens each person's own start page (D-0312, D-0313).
+
+## Milestone 5 of the finish plan: true reports (2026-12-26)
+
+Built on `release/m5`; it goes live after milestone 4.
+
+- Old and new days follow one counting rule; everything counts once; a filter does what it says or is not offered (D-0320 to D-0323).
+- A correction of any age is counted again within minutes, and the page says "Updating" until then (D-0324).
+- Report 5 is arrivals against the shift; report 15 and Today compare expected with actual check-ins per hour (D-0325).
+- Report 11 shows the scans of each printed code; the central dashboard reaches every branch (D-0326, D-0327).
+
+- After three fresh reviews: a visit is lost once, a silent leaver has no made-up waiting time, expected arrivals follow a changed shift, a dead screen keeps its offline time, and the report job works in short steps (D-0331).
+
+Checks: `counted-day` in `supabase/tests` is a made-up day of 60 visits whose numbers were worked out by hand; all 16 reports, their downloads, Today, Live view and the central dashboard are compared with them, and reports 1, 6, 10 and 16 once more with a separate count of the raw event log. `true-reports`, `true-numbers`, `corrected-days` and `central-dashboard` hold one test for each fault that was found.

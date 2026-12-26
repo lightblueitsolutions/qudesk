@@ -20,9 +20,9 @@ const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
  * The report filter bar (ux-spec 10.14). A plain GET form: every change reloads the page
  * with the filters in the address, so a link or a refresh shows the same figures.
  */
-export function ReportFilterBar({ action, f, text, locations, currentId, providers, canCompare, splits }: {
+export function ReportFilterBar({ action, f, text, locations, currentId, providers, canCompare, splits, without = [] }: {
   action: string; f: ReportFilters; text: FilterText; locations: { id: string; name: string }[]; currentId: string | null;
-  providers: { id: string; name: string }[]; canCompare: boolean; splits: Split[];
+  providers: { id: string; name: string }[]; canCompare: boolean; splits: Split[]; without?: ("provider" | "hours")[];
 }) {
   const form = useRef<HTMLFormElement>(null);
   const submit = () => form.current?.requestSubmit();
@@ -46,22 +46,28 @@ export function ReportFilterBar({ action, f, text, locations, currentId, provide
         {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         {canCompare && locations.length > 1 ? <option value="all">{text.allLocations}</option> : null}
       </Pick>
-      <Pick label={text.provider} name="provider" value={f.providerId}>
-        <option value="">{text.allProviders}</option>
-        {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </Pick>
+      {without.includes("provider") ? null : (
+        <Pick label={text.provider} name="provider" value={f.providerId}>
+          <option value="">{text.allProviders}</option>
+          {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </Pick>
+      )}
       <Pick label="Weekday" name="weekday" value={f.weekday ? String(f.weekday) : ""}>
         <option value="">Every day</option>
         {WEEKDAYS.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}
       </Pick>
-      <Pick label="From hour" name="hfrom" value={f.hourFrom === null ? "" : String(f.hourFrom)}>
-        <option value="">Any</option>
-        {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hh(h)}</option>)}
-      </Pick>
-      <Pick label="To hour" name="hto" value={f.hourTo === null ? "" : String(f.hourTo)}>
-        <option value="">Any</option>
-        {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hh(h)}</option>)}
-      </Pick>
+      {without.includes("hours") ? null : (
+        <>
+          <Pick label="From hour" name="hfrom" value={f.hourFrom === null ? "" : String(f.hourFrom)}>
+            <option value="">Any</option>
+            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hh(h)}</option>)}
+          </Pick>
+          <Pick label="To hour" name="hto" value={f.hourTo === null ? "" : String(f.hourTo)}>
+            <option value="">Any</option>
+            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hh(h)}</option>)}
+          </Pick>
+        </>
+      )}
       {splits.length > 1 ? (
         <Pick label="Split" name="split" value={f.split}>
           {splits.map((s) => <option key={s} value={s}>{SPLIT_TEXT[s]}</option>)}
