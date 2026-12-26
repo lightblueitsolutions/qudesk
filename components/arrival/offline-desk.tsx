@@ -202,6 +202,8 @@ function OfflineForm({ t, frame, desk, day, by, bookings, used, onClose, onIssue
   const phone = noMobile || booking ? null : `${cc.trim()}${digits}`;
   const consent = useConsentTick(phone && digits.length >= 6 ? phone : null);
   const time = (iso: string) => formatTimeOf(iso, frame.time_zone, frame.time_format);
+  /** A visit is booked for a shift, not for a minute (D-0380). A shift that is over is no longer kept here. */
+  const hours = (b: KeptBooking) => { const s = day.shifts.find((x) => x.shift_id === b.shift_id); return s ? `${time(s.starts_at)} – ${time(s.ends_at)}` : t("{Shift} is over"); };
   const errors: Record<string, string> = {
     invalid_shift: day.shifts.length ? t("Choose a {provider}.") : t("No {shift} is kept for today."), invalid_name: "Enter a name.",
     invalid_phone: "Enter the mobile with its country code.", no_numbers: t("No reserved {token} numbers are left on this computer. Write the names on paper until the internet is back."),
@@ -225,6 +227,7 @@ function OfflineForm({ t, frame, desk, day, by, bookings, used, onClose, onIssue
   const found = booking ? [] : findBookings(bookings, q, used).slice(0, 6);
   return (
     <Modal open onClose={onClose} size="md" title="Offline check-in"
+      pinned={by && consent.mobile ? <ConsentTick t={t} organisationName={desk.organisation} consent={consent} /> : null}
       footer={<>
         <button type="button" className="qd-btn qd-btn--secondary" onClick={onClose}>Cancel</button>
         <button type="button" className="qd-btn qd-btn--primary" disabled={saving} onClick={() => void submit()}>Issue and print</button>
@@ -232,7 +235,7 @@ function OfflineForm({ t, frame, desk, day, by, bookings, used, onClose, onIssue
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         {booking ? (
           <div className="flex items-center gap-3 rounded-control border border-line bg-sunken px-3 py-2" data-testid="offline-booking">
-            <span className="flex-1 text-table"><span className="font-semibold">{booking.name ?? t("{Person}")}</span> · {time(booking.at)} · <span className="figures">{booking.reference}</span></span>
+            <span className="flex-1 text-table"><span className="font-semibold">{booking.name ?? t("{Person}")}</span> · {hours(booking)} · <span className="figures">{booking.reference}</span></span>
             <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => setBooking(null)}>{t("Without this {booking}")}</button>
           </div>
         ) : bookings.length || !frame.can_walk_in ? (
@@ -244,7 +247,7 @@ function OfflineForm({ t, frame, desk, day, by, bookings, used, onClose, onIssue
               <button key={b.booking_id} type="button" className="qd-opt mt-1 text-left" onClick={() => {
                 setBooking(b);
                 if (day.shifts.some((s) => s.shift_id === b.shift_id)) setShiftId(b.shift_id);
-              }}>{b.name} · {time(b.at)} · <span className="figures">{b.reference}{b.mobile ? ` · ${b.mobile}` : ""}</span></button>
+              }}>{b.name} · {hours(b)} · <span className="figures">{b.reference}{b.mobile ? ` · ${b.mobile}` : ""}</span></button>
             ))}
           </div>
         ) : null}
@@ -275,7 +278,6 @@ function OfflineForm({ t, frame, desk, day, by, bookings, used, onClose, onIssue
           <span className="qd-label">People</span>
           <input type="number" min={1} max={50} className="qd-input figures w-24" value={headcount} onChange={(e) => setHeadcount(Number(e.target.value))} />
         </label>
-        {by ? <ConsentTick t={t} organisationName={desk.organisation} consent={consent} /> : null}
         {error ? <p role="alert" className="text-caption text-bad">{error}</p> : null}
         <button type="submit" hidden />
       </form>

@@ -197,6 +197,7 @@ function OtcDialog({ t, countryCode, organisationName, onClose, onIssue }: {
   const [pending, setPending] = useState(false);
   return (
     <Modal open onClose={onClose} size="sm" title={`Issue P-${t("{token}")}`}
+      pinned={consent.mobile ? <ConsentTick t={t} organisationName={organisationName} consent={consent} /> : null}
       footer={<>
         <button type="button" className="qd-btn qd-btn--secondary" onClick={onClose}>Cancel</button>
         <button type="button" className="qd-btn qd-btn--primary" disabled={pending || !phone || !name.trim()} onClick={async () => {
@@ -211,7 +212,6 @@ function OtcDialog({ t, countryCode, organisationName, onClose, onIssue }: {
         </span>
       </div>
       <label className="qd-field"><span className="qd-label">Name</span><input className="qd-input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-      <ConsentTick t={t} organisationName={organisationName} consent={consent} />
       {err ? <p className="text-body text-bad" role="alert">{err}</p> : null}
     </Modal>
   );

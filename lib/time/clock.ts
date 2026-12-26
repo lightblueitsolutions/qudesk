@@ -120,6 +120,14 @@ export function formatTimeOf(iso: string | Date, timeZone: string, timeFormat: T
   return timeFormat === "24h" ? `${p.hour24}:${p.minute}` : `${Number(p.hour12)}:${p.minute} ${p.period}`;
 }
 
+/** "9:00 AM–1:00 PM": the hours of a {shift}, which is all a {booking} promises (D-0380). */
+export function formatSpan(x: { starts_at: string; ends_at: string }, timeZone: string, timeFormat: TimeFormat): string {
+  return `${formatTimeOf(x.starts_at, timeZone, timeFormat)}–${formatTimeOf(x.ends_at, timeZone, timeFormat)}`;
+}
+/** The same for a message: a plain hyphen, because a long dash makes an SMS cost double. */
+export const messageSpan = (x: { starts_at: string; ends_at: string }, timeZone: string, timeFormat: TimeFormat) =>
+  formatSpan(x, timeZone, timeFormat).replace("–", " - ");
+
 /** A plain calendar date (YYYY-MM-DD: a business day, a report's period) in the {location}'s date style. */
 export function formatPlainDate(date: string, format: DateFormat): string {
   return formatDate(plainParts(date), format);

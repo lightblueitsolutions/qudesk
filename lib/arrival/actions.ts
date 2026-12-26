@@ -1,5 +1,6 @@
 "use server";
 
+import { promptSchema } from "./prompt";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -33,7 +34,7 @@ async function call<T>(fn: string, args: Record<string, unknown>): Promise<Resul
 }
 
 const uuid = z.uuid();
-const prompt = z.object({ prompt: z.string().regex(/^[a-z_]{3,30}$/), offered: z.unknown(), answer: z.unknown() }).optional();
+const prompt = promptSchema;
 
 export interface TokenView {
   visit_id: string; event_id: string | null; token_series: "main" | "D" | "P"; token_number: number; token: string; kind: string; status: string;
@@ -114,7 +115,8 @@ export async function setHeadcountAction(cid: string, visitId: string, headcount
 export interface OverrunCheck {
   over: boolean; finish_at?: string; limit_at?: string; over_minutes?: number; provider_name?: string;
   alternatives?: { shift_id: string; provider_name: string; counter_name: string; finish_at: string }[];
-  next_shift?: { shift_id: string; business_date: string; starts_at: string } | null;
+  /** The next shift of the same provider with a free place, and what this person may do with it. */
+  next_shift?: { shift_id: string; business_date: string; starts_at: string; ends_at: string; can_book: boolean; can_move: boolean } | null;
 }
 export async function overrunCheckAction(shiftId: string): Promise<Result<OverrunCheck>> {
   if (!uuid.safeParse(shiftId).success) return fail("invalid_shift");

@@ -1,7 +1,7 @@
 "use server";
 
 import { isRefusedLocationWord } from "@/lib/settings/location-words";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
@@ -11,6 +11,8 @@ import { kickJob } from "@/lib/jobs/auth";
 import { failWith } from "@/lib/server/fail";
 import { loadShell } from "@/lib/context/shell";
 import { rpc } from "@/lib/server/rpc";
+import { siteUrl } from "@/lib/server/site-url";
+import { newLongCode } from "@/lib/server/long-code";
 import { hashPassword } from "@/lib/auth/hash-password";
 import { PasswordRule } from "@/lib/validation/password";
 import { isValidUsername, normaliseUsername, USERNAME_RE } from "@/lib/validation/username";
@@ -28,7 +30,7 @@ import { isCurrencyCode } from "@/lib/regions/currencies";
  * `cid` is the screen's client_event_id, so a double press is recorded once.
  */
 
-export interface ActionState { ok?: boolean; error?: string; /** Why it was refused, where the screen can help. */ code?: string; field?: string; at?: number; id?: string; link?: string; linkFor?: string }
+export interface ActionState { ok?: boolean; error?: string; /** Why it was refused, where the screen can help. */ code?: string; field?: string; at?: number; id?: string; link?: string; linkFor?: string; /** The same address as a QR code. */ linkQr?: string; }
 
 // A settings change reaches the whole shell at once: sidebar, header, menus and buttons
 // all read from the root layout, so the root layout is revalidated, not just the page.
@@ -137,13 +139,10 @@ async function saveTwoFactor(userId: string, f: FormData): Promise<ActionState |
 
 /** A single-use invite link (v4.1 §1.6): 32 random bytes; only the SHA-256 goes to the database. */
 async function makeInviteLink(userId: string): Promise<ActionState & { link?: string }> {
-  const raw = randomBytes(32).toString("base64url");
-  const r = await rpc("create_user_invite", { p_user_id: userId, p_token_hash: createHash("sha256").update(raw).digest("hex") });
+  const { code, hash } = newLongCode();
+  const r = await rpc("create_user_invite", { p_user_id: userId, p_token_hash: hash });
   if (!r.ok) return failed(r.code);
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
-  const base = (process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL) ?? `${h.get("x-forwarded-proto") ?? "https"}://${host}`;
-  return { ok: true, link: `${base.replace(/\/$/, "")}/invite/${raw}` };
+  return { ok: true, link: `${await siteUrl()}/invite/${code}` };
 }
 
 /** A new invite link for someone who has not signed in yet; the old link stops working. */

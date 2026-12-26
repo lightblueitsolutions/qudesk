@@ -1,37 +1,34 @@
 "use client";
 
 import { PhoneBox } from "@/components/ui/phone-input";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { linkConfirmAction, linkDayAction, linkRequestCodeAction, linkVerifyCodeAction, type Confirmed } from "@/lib/booking-link/actions";
-import { BAND_CLASS } from "@/components/booking/bracket-why";
-import type { PublicShift } from "@/lib/booking-link/view";
+import { BAND_CLASS } from "@/components/booking/band-class";
+import { quieterShift, type PublicShift } from "@/lib/booking-link/view";
 import type { Band } from "@/lib/derivations/bracket-fill";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
 import { fillTemplate, PROVIDED_TEMPLATES, waMeLink } from "@/lib/messaging/templates";
-import { formatBusinessDate, formatDayOf, formatTimeOf, WRITTEN, type TimeFormat } from "@/lib/time/clock";
+import { formatBusinessDate, formatDayOf, formatSpan, messageSpan, WRITTEN, type TimeFormat } from "@/lib/time/clock";
+import { RobotCheck } from "./robot-check";
 
 /**
- * The visitor's own booking flow (03 §4): mobile, the one-time code when on, name, date,
- * provider with online places left, arrival time as colours only with the quieter
- * suggestion, a consent line, then Confirm behind a Turnstile check.
+ * The visitor's own booking flow (03 §4): mobile, the one-time code when on, name, date, the
+ * provider's shift with its online places and one colour for how busy it looks (D-0380), a
+ * consent line, then Confirm behind the robot check. The same check stands before a code is sent.
  */
 
-const BAND_WORD: Record<Band, string> = { green: "Quiet", blue: "Light", amber: "Busy", red: "Very busy", black: "Full" };
-
-declare global {
-  interface Window {
-    turnstile?: { render: (el: HTMLElement, o: Record<string, unknown>) => string; reset: (id?: string) => void };
-  }
-}
+const BAND_WORD: Record<Band, string> = { green: "Quiet", blue: "Light", amber: "Busy", red: "Very busy", black: "Expected full" };
+/** A phone that loses its line gets an answer instead of a page that hangs. The same press is safe to repeat. */
+const offline = () => ({ ok: false as const, code: "offline", error: "No connection. Check your internet and press again." });
 
 export function LinkFlow(p: {
-  slug: string; code: string; nonce?: string; siteKey: string; organisation: string; location: string; timeZone: string; timeFormat: TimeFormat;
+  slug: string; code: string; nonce?: string; siteKey: string; organisation: string; location: string; phone: string | null; logo: string | null; timeZone: string; timeFormat: TimeFormat;
   provider: { id: string; name: string } | null; requireCode: boolean; countryCode: string; dates: string[];
   labels: { organisation: LabelOverrides | null; location: LabelOverrides | null };
 }) {
   const labels = useMemo(() => resolveLabels(p.labels.organisation, p.labels.location), [p.labels]);
   const t = useMemo(() => createT(labels), [labels]);
-  const time = (iso: string) => formatTimeOf(iso, p.timeZone, p.timeFormat);
+  const span = (x: PublicShift) => formatSpan({ starts_at: x.startsAt, ends_at: x.endsAt }, p.timeZone, p.timeFormat);
   const dayOf = (iso: string) => formatDayOf(iso, p.timeZone, WRITTEN);
 
   const [cc, setCc] = useState(p.countryCode);
@@ -48,100 +45,98 @@ export function LinkFlow(p: {
   const [date, setDate] = useState<string | null>(null);
   const [shifts, setShifts] = useState<PublicShift[] | null>(null);
   const [shiftId, setShiftId] = useState<string | null>(null);
-  const [bracket, setBracket] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Confirmed | null>(null);
   const [human, setHuman] = useState<string | null>(null);
+  /** Each answer of the robot check works once: the next number shows a new check. */
+  const [round, setRound] = useState(0);
+  const newCheck = () => { setHuman(null); setRound((n) => n + 1); };
   const [cid] = useState(() => crypto.randomUUID());
-  const box = useRef<HTMLDivElement>(null);
-  const widget = useRef<string | null>(null);
 
   const verified = !p.requireCode || !!token;
   const nameOk = !!personId || name.trim().length > 0;
   const shift = shifts?.find((s) => s.shiftId === shiftId) ?? null;
-  const chosen = shift?.brackets.find((b) => b.start === bracket) ?? null;
-  const quieter = shift && bracket ? shift.quieter[bracket] ?? null : null;
-  const ready = mobileDone && verified && nameOk && !!date && !!shift && !!chosen?.open;
+  const quieter = shift && shifts ? quieterShift(shifts, shift) : null;
+  const ready = mobileDone && verified && nameOk && !!date && !!shift?.open;
 
-  // Turnstile renders once the visitor reaches Confirm.
-  useEffect(() => {
-    if (!ready || widget.current || !box.current) return;
-    const el = box.current;
-    const render = () => {
-      if (!window.turnstile || widget.current) return;
-      widget.current = window.turnstile.render(el, { sitekey: p.siteKey, callback: (tok: string) => setHuman(tok), "expired-callback": () => setHuman(null) });
-    };
-    if (window.turnstile) return render();
-    const s = document.createElement("script");
-    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-    s.async = true;
-    if (p.nonce) s.nonce = p.nonce;
-    s.onload = render;
-    document.head.appendChild(s);
-  }, [ready, p.siteKey, p.nonce]);
-
+  const asked = useRef(0);
   async function pickDate(d: string) {
+    const mine = ++asked.current;
     setDate(d);
     setShifts(null);
     setShiftId(null);
-    setBracket(null);
-    const r = await linkDayAction(p.slug, p.code, d);
+    setError(null);
+    const r = await linkDayAction(p.slug, p.code, d).catch(offline);
+    // Another day was pressed since: this answer belongs to the day before.
+    if (mine !== asked.current) return;
     if (r.ok) {
       setShifts(r.data);
-      if (r.data.length === 1) setShiftId(r.data[0]!.shiftId);
-    } else setError(r.error);
+      if (r.data.length === 1 && r.data[0]!.open) setShiftId(r.data[0]!.shiftId);
+    } else {
+      setDate(null);
+      setError(t(r.error));
+    }
   }
 
   async function sendCode() {
     setBusy(true);
     setError(null);
-    const r = await linkRequestCodeAction(p.slug, p.code, mobile);
+    const r = await linkRequestCodeAction(p.slug, p.code, mobile, human ?? "").catch(offline);
     setBusy(false);
+    newCheck();
     if (r.ok) setCodeSent(true);
-    else setError(r.error);
+    else setError(t(r.error));
   }
 
   async function verify() {
     setBusy(true);
     setError(null);
-    const r = await linkVerifyCodeAction(p.slug, p.code, mobile, otp);
+    const r = await linkVerifyCodeAction(p.slug, p.code, mobile, otp).catch(offline);
     setBusy(false);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) return setError(t(r.error));
+    newCheck();
     setToken(r.data.token);
     setPersons(r.data.persons);
   }
 
   async function confirm() {
-    if (!shift || !bracket || !human) return;
+    if (!shift || !human) return;
     setBusy(true);
     setError(null);
     const r = await linkConfirmAction(p.slug, p.code, {
-      phone: mobile, name: personId ? undefined : name.trim(), person_id: personId ?? undefined, shift_id: shift.shiftId, bracket_start: bracket,
+      phone: mobile, name: personId ? undefined : name.trim(), person_id: personId ?? undefined, shift_id: shift.shiftId,
       consent, token: token ?? undefined, turnstile: human, client_event_id: cid,
-    });
+    }).catch(offline);
     setBusy(false);
     if (r.ok) return setDone(r.data);
-    setError(r.error);
-    setHuman(null);
-    if (widget.current) window.turnstile?.reset(widget.current);
+    newCheck();
+    // The places of that day have changed since they were read: show them as they are now.
+    if (date && (r.code === "cap_reached" || r.code === "same_day_too_soon" || r.code === "invalid_shift")) await pickDate(date);
+    setError(t(r.error));
   }
+
+  const logo = p.logo ? (
+    // eslint-disable-next-line @next/next/no-img-element -- the company's own picture from public storage, shown as uploaded
+    <img src={p.logo} alt={p.organisation} className="h-14 max-w-48 self-start object-contain" />
+  ) : null;
 
   if (done) {
     const doneLabels = resolveLabels(done.labels.organisation, done.labels.location);
     const template = typeof done.template === "string" && done.template !== "provided" ? done.template : PROVIDED_TEMPLATES["messages.booking_reference_template"];
     const text = fillTemplate(template, doneLabels, {
       reference: done.reference, organisation: done.organisation_name, location: done.location_name,
-      date: dayOf(done.bracket_start), bracket: time(done.bracket_start), provider: done.provider_name, name: done.name,
+      date: dayOf(done.starts_at), bracket: messageSpan(done, p.timeZone, p.timeFormat), provider: done.provider_name, name: done.name,
     });
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-6" data-testid="link-done">
+        {logo}
         <p className="text-caption uppercase tracking-wide text-ink-3">{p.organisation} · {p.location}</p>
         <h1 className="text-h2 font-semibold">{t("{Booking} confirmed")}</h1>
         <p className="text-caption text-ink-3">{t("{Booking_ref}")}</p>
         <p className="figures text-[2.75rem] leading-none font-bold" data-testid="link-reference">{done.reference}</p>
-        <p className="text-body text-ink-2">{dayOf(done.bracket_start)} · {time(done.bracket_start)} · {done.provider_name}</p>
+        <p className="text-body text-ink-2">{dayOf(done.starts_at)} · <span className="figures">{formatSpan(done, p.timeZone, p.timeFormat)}</span> · {done.provider_name}</p>
         <a className="qd-btn qd-btn--primary qd-btn--lg" href={waMeLink(mobile, text)} target="_blank" rel="noopener noreferrer">Send to my WhatsApp</a>
         <p className="text-caption text-ink-3">Show this when you arrive.</p>
       </main>
@@ -149,9 +144,11 @@ export function LinkFlow(p: {
   }
 
   const step = "flex flex-col gap-2 border-b border-line pb-4";
+  const n = p.requireCode ? 3 : 2;
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-6">
       <header className="flex flex-col gap-1">
+        {logo}
         <p className="text-caption uppercase tracking-wide text-ink-3">{p.organisation}</p>
         <h1 className="text-h2 font-semibold">{t("Book at {name}", { name: p.location })}{p.provider ? ` · ${p.provider.name}` : ""}</h1>
       </header>
@@ -169,14 +166,15 @@ export function LinkFlow(p: {
       {mobileDone && p.requireCode && !token ? (
         <section className={step}>
           <span className="text-table font-semibold">2. Code</span>
+          <RobotCheck key={round} siteKey={p.siteKey} nonce={p.nonce} phone={p.phone} onToken={setHuman} />
           {!codeSent ? (
-            <button type="button" className="qd-btn qd-btn--primary" disabled={busy} onClick={sendCode}>Send me a code</button>
+            <button type="button" className="qd-btn qd-btn--primary" disabled={busy || !human} onClick={sendCode}>{busy ? "Sending…" : "Send me a code"}</button>
           ) : (
             <div className="flex gap-2">
               <input aria-label="Code" className="qd-input figures w-32 tracking-widest" inputMode="numeric" maxLength={6} value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))} autoComplete="one-time-code" />
               <button type="button" className="qd-btn qd-btn--primary" disabled={busy || otp.length !== 6} onClick={verify}>Check</button>
-              <button type="button" className="qd-btn qd-btn--ghost" disabled={busy} onClick={sendCode}>Send again</button>
+              <button type="button" className="qd-btn qd-btn--ghost" disabled={busy || !human} onClick={sendCode}>Send again</button>
             </div>
           )}
         </section>
@@ -184,7 +182,7 @@ export function LinkFlow(p: {
 
       {mobileDone && verified ? (
         <section className={step}>
-          <label className="text-table font-semibold" htmlFor="n">{p.requireCode ? "3." : "2."} Name</label>
+          <label className="text-table font-semibold" htmlFor="n">{n}. Name</label>
           {persons.length ? (
             <div className="flex flex-wrap gap-1.5">
               {persons.map((x) => (
@@ -199,7 +197,7 @@ export function LinkFlow(p: {
 
       {mobileDone && verified && nameOk ? (
         <section className={step}>
-          <span className="text-table font-semibold">Date</span>
+          <span className="text-table font-semibold">{n + 1}. Date</span>
           {p.dates.length === 0 ? <p className="text-body text-ink-3">{t("No {shift_plural} are open for {booking_plural} yet.")}</p> : (
             <div className="flex flex-wrap gap-1.5">
               {p.dates.map((d) => <button key={d} type="button" className="qd-opt" aria-pressed={d === date} onClick={() => pickDate(d)}>{formatBusinessDate(d, WRITTEN)}</button>)}
@@ -208,42 +206,28 @@ export function LinkFlow(p: {
         </section>
       ) : null}
 
+      {date && !shifts ? <p role="status" className="text-body text-ink-3">Loading…</p> : null}
       {date && shifts ? (
         <section className={step}>
-          <span className="text-table font-semibold">{t("{Provider}")}</span>
+          <span className="text-table font-semibold">{n + 2}. {t("{Provider} and {shift}")}</span>
           {shifts.length === 0 ? <p className="text-body text-ink-3">{t("No {provider} is available that day.")}</p> : (
             <div className="flex flex-col gap-1.5">
               {shifts.map((s) => (
-                <button key={s.shiftId} type="button" className="qd-opt" aria-pressed={s.shiftId === shiftId} disabled={s.placesLeft === 0}
-                  onClick={() => { setShiftId(s.shiftId); setBracket(null); }}>
-                  <span>{s.providerName}</span>
+                <button key={s.shiftId} type="button" className="qd-opt qd-opt--bracket" aria-pressed={s.shiftId === shiftId} disabled={!s.open}
+                  onClick={() => setShiftId(s.shiftId)} data-testid="link-shift">
+                  <span>{s.providerName} · <span className="figures">{span(s)}</span></span>
                   <span className="qd-opt__sub figures">
-                    {time(s.startsAt)}–{time(s.endsAt)} · {s.placesLeft === null ? "Open" : s.placesLeft === 0 ? "Full online" : `${s.placesLeft} online places left`}
+                    {s.tooLate ? "Too late to book" : s.placesLeft === 0 ? "Full online" : [s.band ? BAND_WORD[s.band] : null, s.placesLeft === null ? null : `${s.placesLeft} online places left`].filter(Boolean).join(" · ") || "Open"}
                   </span>
+                  {s.band && s.open ? <span className={`qd-opt__band ${BAND_CLASS[s.band]}`} aria-hidden /> : null}
                 </button>
               ))}
             </div>
           )}
-        </section>
-      ) : null}
-
-      {shift ? (
-        <section className={step}>
-          <span className="text-table font-semibold">{t("{Bracket}")}</span>
-          <div className="flex flex-wrap gap-1.5">
-            {shift.brackets.map((b) => (
-              <button key={b.start} type="button" className="qd-opt qd-opt--bracket" aria-pressed={b.start === bracket} disabled={!b.open}
-                onClick={() => setBracket(b.start)} data-testid="link-bracket">
-                <span className="figures">{time(b.start)}</span>
-                <span className="qd-opt__sub">{dayOf(b.start) === formatBusinessDate(date!, WRITTEN) ? "" : `${dayOf(b.start)} · `}{BAND_WORD[b.band]}</span>
-                <span className={`qd-opt__band ${BAND_CLASS[b.band]}`} aria-hidden />
-              </button>
-            ))}
-          </div>
           {quieter ? (
             <p className="flex flex-wrap items-center gap-2 text-table">
-              {time(quieter)} is quieter.
-              <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setBracket(quieter)}>Choose {time(quieter)}</button>
+              {quieter.providerName}, {span(quieter)} is quieter.
+              <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setShiftId(quieter.shiftId)}>Choose it</button>
             </p>
           ) : null}
         </section>
@@ -255,7 +239,7 @@ export function LinkFlow(p: {
             <input type="checkbox" className="qd-check mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             <span>{t("Send me messages about this {booking} and my {token} by SMS or WhatsApp.")}</span>
           </label>
-          <div ref={box} />
+          <RobotCheck key={round} siteKey={p.siteKey} nonce={p.nonce} phone={p.phone} onToken={setHuman} />
           <button type="button" className="qd-btn qd-btn--primary qd-btn--lg" disabled={busy || !human} onClick={confirm} data-testid="link-confirm">
             {busy ? "Saving…" : "Confirm"}
           </button>
@@ -263,6 +247,7 @@ export function LinkFlow(p: {
       ) : null}
 
       {error ? <p role="alert" className="text-table text-bad">{error}</p> : null}
+      {p.phone ? <p className="text-table text-ink-3">Or call <a className="figures underline" href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a>.</p> : null}
     </main>
   );
 }

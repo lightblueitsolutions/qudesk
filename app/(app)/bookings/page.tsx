@@ -78,7 +78,12 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
         bodyClassName=""
         title={t("{Booking_plural} for {d}", { d: formatBusinessDate(date, ctx.clock.dateFormat, true) })}
         meta={`${live.length}`}
-        actions={can("bookings.create") ? <BookToken {...bookProps} variant="inline" /> : null}
+        actions={can("bookings.create") ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <Link href="/bookings/list" className="qd-btn qd-btn--secondary qd-btn--sm">Book from a list</Link>
+            <BookToken {...bookProps} variant="inline" />
+          </span>
+        ) : null}
       >
         <BookingsTable
           labels={ctx.labels}

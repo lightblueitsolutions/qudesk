@@ -14,10 +14,10 @@ import { robotCheck } from "./robot-check";
 const REAL = { NEXT_PUBLIC_TURNSTILE_SITE_KEY: "0x4AAAAAAAsite", TURNSTILE_SECRET_KEY: "0x4AAAAAAAsecret" };
 const TEST = { NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000AA", TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA" };
 const booking = {
-  phone: "+919812345678", name: "Asha", shift_id: "7f1e0c1e-3f2c-4c1e-9d57-0a1b2c3d4e5f", bracket_start: "2026-12-26T09:00:00+05:30", consent: false, turnstile: "token",
+  phone: "+919812345678", name: "Asha", shift_id: "7f1e0c1e-3f2c-4c1e-9d57-0a1b2c3d4e5f", consent: false, turnstile: "token",
 };
 const all = () => [
-  linkDayAction("demo", "ABCD12", "2026-12-26"), linkRequestCodeAction("demo", "ABCD12", booking.phone),
+  linkDayAction("demo", "ABCD12", "2026-12-26"), linkRequestCodeAction("demo", "ABCD12", booking.phone, "token"),
   linkVerifyCodeAction("demo", "ABCD12", booking.phone, "123456"), linkConfirmAction("demo", "ABCD12", booking),
 ];
 const answer = vi.fn(async () => Response.json({ success: true }));
@@ -63,6 +63,15 @@ describe("the public booking actions", () => {
     expect(rpc).toHaveBeenCalledTimes(4);
     const body = (answer.mock.calls[0] as unknown as [string, { body: URLSearchParams }])[1].body;
     expect(body.get("secret")).toBe(REAL.TURNSTILE_SECRET_KEY);
+  });
+
+  it("send no paid code when Cloudflare says no, or when nothing was checked (D-0381)", async () => {
+    for (const [k, v] of Object.entries(REAL)) vi.stubEnv(k, v);
+    answer.mockResolvedValueOnce(Response.json({ success: false }));
+    for (const robot of ["token", ""]) {
+      expect(await linkRequestCodeAction("demo", "ABCD12", booking.phone, robot)).toMatchObject({ ok: false, code: "turnstile_failed" });
+    }
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("refuse the booking when Cloudflare says no", async () => {

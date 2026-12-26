@@ -114,7 +114,7 @@ export function UploadShifts({ locationId, messages, sample }: { locationId: str
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-table font-semibold text-ink">Sample sheet</h3>
               <a className="qd-btn qd-btn--secondary qd-btn--sm" download="weekly-sheet-sample.csv" data-testid="sheet-sample-download"
-                href={`data:text/csv;charset=utf-8,${encodeURIComponent(toCsv(sample))}`}>Download sample (.csv)</a>
+                href={`data:text/csv;charset=utf-8,${encodeURIComponent("\uFEFF" + toCsv(sample))}`}>Download sample (.csv)</a>
             </div>
             <div className="max-w-full overflow-x-auto rounded-panel border border-line">
               <table className="border-collapse text-caption">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandFor, brackets, computeBracketFill, quieterSuggestion, type BracketInputs } from "./bracket-fill";
+import { bandFor, brackets, computeBracketFill, type BracketInputs } from "./bracket-fill";
 
 // Leena, Monday 9:00 to 10:30, capacity 2 per bracket (median 15 minutes).
 const base: BracketInputs = {
@@ -56,13 +56,5 @@ describe("bands and brackets", () => {
   });
   it("cuts a shift into 30-minute brackets with a short last one", () => {
     expect(brackets("2031-01-06T03:30:00Z", "2031-01-06T04:40:00Z").map((b) => b.minutes)).toEqual([30, 30, 10]);
-  });
-});
-
-describe("quieter suggestion", () => {
-  it("offers the nearest amber-or-lower bracket when the chosen one is red or black", () => {
-    const f = computeBracketFill(base);
-    expect(quieterSuggestion(f, base.startsAt)?.index).toBe(2);
-    expect(quieterSuggestion(f, f[2]!.start)).toBeNull();
   });
 });

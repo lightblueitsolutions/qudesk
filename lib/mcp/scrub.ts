@@ -16,6 +16,7 @@ export function scrubForAi(v: unknown): unknown {
   if (v && typeof v === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      if (k === "bracket_start") continue; // the half hour the database keeps for its forecasts; nobody was told it (D-0380)
       if (PERSONAL_KEYS.has(k) || /phone|mobile/i.test(k)) continue;
       out[k] = scrubForAi(x);
     }

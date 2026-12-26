@@ -1,5 +1,6 @@
 "use client";
 
+import { isToken } from "@/lib/format/token";
 import { Megaphone } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -140,8 +141,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
   const returning = (visitId: string, token: string, from: string, to: HallColumn) =>
     act(t("{Token} {n} marked {returning}", { n: token }), () => markReturningAction(crypto.randomUUID(), visitId, from, to.shift_id), (d) => setFlash(d.queue_entry_id));
   function callByNumber(c: HallColumn) {
-    const typed = (byNumber[c.shift_id] ?? "").trim().toUpperCase();
-    const row = c.missed.find((m) => m.token.toUpperCase() === typed || String(m.token_number) === typed.replace(/^\D+-?/, ""));
+    const row = c.missed.find((m) => isToken(byNumber[c.shift_id] ?? "", m));
     if (!row) { setError(t("No {missed} {token} with that number in this column.")); return; }
     setByNumber((b) => ({ ...b, [c.shift_id]: "" }));
     void callRow(c, row);
