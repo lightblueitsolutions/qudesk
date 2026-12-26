@@ -14,7 +14,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | Counters and waiting areas | One rule each: `private.at_counter`, `private.runs_hall`. Every function that takes a counter, waiting area or multi-stage job uses them (D-0285). | `walls.test.ts` |
 | Every function with foreign numbers | Each function is called with another organisation's numbers and with numbers that exist nowhere; the answers must be equal. The same is done for another location's numbers. New functions join by themselves. | `walls.test.ts` |
 | Tables | A table no screen reads directly has the policy `…_no_direct_read`. Staff, providers and everything tied to a counter, waiting area, TV or multi-stage job stop at the reader's locations. | `walls.test.ts` |
-| What anon can run | `anon` can execute only the 33 functions listed below as "anon + signed in" or "anon". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
+| What anon can run | `anon` can execute only the 34 functions listed below as "anon + signed in" or "anon". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
 | Private helpers | Nothing in schema `private` can be run by `anon`. `authenticated` can run only the ten policy helpers. | `exposure.test.ts` |
 | Job functions | Only `service_role` can run the provisioning job functions, and only after the route's job secret check. pg_cron jobs run inside the database. | `exposure.test.ts` |
 | Idempotency | Every write takes a client event id. A repeated call returns the first result and writes nothing again. | `receipt` cases in feature tests |
@@ -220,7 +220,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `platform_upsert_plan` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
 | `print_slip` | signed in | permission `orders.advance`; location in scope; at a counter of its stages (D-0285) | touchpoints pipelines checkout |
 | `print_token` | signed in | permission `visits.view`, `has visits.reprint`; location in scope; audited | visits and tokens |
-| `qr_open` | anon + signed in | server RPC secret; 8-character code that expires (30 days, old code kept to its end); 10 wrong codes per IP per 15 min; returns only an https destination; counts scans | visits and tokens, D-0196 |
+| `qr_open` | anon + signed in | server RPC secret; a 32-byte code kept as SHA-256, or an 8-character one from before (30 days, kept to its end); 10 wrong codes per IP per 15 min; returns only an https destination; counts scans | visits and tokens, D-0196 |
 | `register_contact` | signed in | permission `contacts.view`, `has contacts.manage`; another location's visitor only with the number that found them (D-0285) | bookings screen and register |
 | `register_search` | signed in | permission `contacts.view`, `has contacts.phone_full`; other locations, and those where the register is off for the caller, by the exact number only (D-0285) | bookings screen and register |
 | `rename_person` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event; only a visitor known at one's own locations (D-0285) | bookings screen and register |
@@ -260,6 +260,9 @@ These controls apply to every row below. Each one is proved by a database test t
 | `tap` | signed in | permission `touches.create`; idempotent (client event id); event; at that counter (D-0285) | touchpoints pipelines checkout |
 | `today_summary` | signed in | permission `reports.view`; location in scope | reports |
 | `central_dashboard` | signed in | permission `reports.view`; `reports.compare_locations` when the caller sees more than one location; only the caller's locations where reports are on for them (first 50) | Central dashboard (D-0230) |
+| `end_old_booking_code` | signed in | permission `booking_links.manage`; location in scope; idempotent (client event id); audited | branch structure |
+| `qr_register` | anon | server RPC secret; takes only the SHA-256 of a code; an end at most 70 days away | printed QR, D-0383 |
+| `renew_booking_link` | signed in | permission `booking_links.manage`; location in scope; idempotent (client event id); audited; takes only the SHA-256 of the new code | branch structure, D-0383 |
 | `token_view` | signed in | permission `visits.view`; location in scope; whole number with `contacts.phone_full` only (D-0285) | visits and tokens |
 | `touchpoint_view` | signed in | permission `contacts.view`; location in scope; at that counter (D-0285) | touchpoints pipelines checkout |
 | `transfer` | signed in | permission `transfers.create`; location in scope; idempotent (client event id); audited; event; running the waiting area it leaves, or at its counter (D-0285) | calling |

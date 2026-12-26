@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { LINK_CODE } from "@/lib/booking-link/code";
 import { currentRobotCheck } from "@/lib/booking-link/robot-check";
 import { clientIp, linkRpc, verifyTurnstile } from "@/lib/booking-link/server";
 import { toPublicShift, type PublicShift, type RawLinkShift } from "@/lib/booking-link/view";
@@ -18,7 +19,7 @@ import { messageFor } from "@/lib/server/errors";
 
 type Out<T> = { ok: true; data: T } | { ok: false; error: string; code: string };
 const slug = z.string().regex(/^[a-z0-9-]{1,40}$/);
-const code = z.string().regex(/^[A-Za-z0-9]{4,12}$/);
+const code = z.string().regex(LINK_CODE);
 const phone = z.string().regex(/^\+[1-9][0-9]{6,14}$/);
 
 /** The sentence still has its {words} in it: the page fills in the company's own. */

@@ -111,7 +111,7 @@ A booking link creates exactly the same booking as the desk does, so check-in do
   - a scope: the whole branch, or one provider;
   - an on/off switch (Default off, #64).
 
-  URLs use the organisation's slug and a short random link code, never internal IDs. Example: `/b/demo/k7Q2`.
+  URLs use the organisation's slug and a random link code of 32 bytes, never internal IDs. Only its SHA-256 is stored: the full address is shown once, with a QR code, when it is made. A new address ends the old one; a short code from before D-0383 works for 30 days more at most.
 - **Visitor flow**:
   1. Mobile number.
   2. One-time code, only if switched on.
@@ -396,7 +396,7 @@ There are two print templates, the queue token and the pickup slip, and any coun
 | Pickup slip | At Ready (#61) | Token number and visitor name large, order time, ready time, stage duration (#62, can hide), instructions text (#63), optional QR |
 
 - **Paper and printer.** 80 mm thermal paper. Print through the browser to the counter PC's thermal printer, with Chrome in kiosk-printing mode so no dialog appears (Builder's call). The print page is a plain HTML layout sized for 80 mm (72 mm printable width) with no external assets.
-- **QR on prints** (#66, #67): one switch for all prints. The organisation pastes any link (review page, feedback form, website). The QR encodes a QuDesk short link (`/q/<code>`) that redirects to that link, so the destination can change without reprinting anything, and scans are counted per branch.
+- **QR on prints** (#66, #67): one switch for all prints. The organisation pastes any link (review page, feedback form, website). The QR encodes a QuDesk short link (`/q/<code>`) that redirects to that link, so the destination can change without reprinting anything, and scans are counted per branch. The code is 32 bytes, a new one per branch and month; it works to the end of the next month (D-0383).
 - **Print content.** Each template has a switch per field, header and footer text, and a logo. There is no drag-and-drop designer: on 80 mm paper that is weeks of work for little gain.
 
 ---

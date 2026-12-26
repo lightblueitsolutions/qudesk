@@ -46,3 +46,70 @@ test("Settings tells staff that the links are not open yet", async ({ page }) =>
   await page.goto("/settings/booking-links");
   await expect(page.getByText(/^These links take no .* yet\./)).toBeVisible();
 });
+
+test("a new link shows its long address once, a newer one ends it, and an old short one is ended by hand (D-0383)", async ({ page, browser }) => {
+  const email = "demo-owner@example.invalid";
+  await page.context().addCookies([{ name: "qd_device", value: await trustThisBrowser(email), url: E2E.appUrl }]);
+  await signIn(page, "demo", email);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/settings/booking-links");
+  const label = `Poster ${Date.now().toString().slice(-6)}`;
+  const visitor = await (await browser.newContext()).newPage();
+  const opens = async (address: string) => {
+    // The second server has the test keys of the robot check, so it shows whether the link itself works.
+    await visitor.goto(address.replace(E2E.appUrl, E2E.linkUrl));
+    await expect(visitor.getByRole("heading").first()).toBeVisible();
+    return (await visitor.getByRole("heading", { name: /^This link is not taking / }).count()) === 0;
+  };
+  const row = page.getByRole("row", { name: new RegExp(label) });
+
+  await page.getByRole("button", { name: "Add link" }).click();
+  await page.getByLabel("Label").fill(label);
+  await page.getByRole("switch", { name: "On" }).or(page.getByRole("checkbox", { name: "On" })).first().check({ force: true });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const address = page.getByRole("textbox", { name: "Link", exact: true });
+  await expect(address).toHaveValue(/\/b\/demo\/[A-Za-z0-9_-]{43}$/);
+  const first = await address.inputValue();
+  await expect(page.getByRole("img", { name: "QR code of the link" })).toBeVisible();
+  await page.screenshot({ path: "test-results/screens/link-ready-1366.png" });
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(row).toContainText("Shown once, when it was made.");
+  expect(await opens(first)).toBe(true);
+
+  await row.getByRole("button", { name: "New address" }).click();
+  await page.getByRole("button", { name: "Make a new address" }).click();
+  await expect(address).toHaveValue(/[A-Za-z0-9_-]{43}$/);
+  const second = await address.inputValue();
+  await page.getByRole("button", { name: "Done" }).click();
+  expect(await opens(second)).toBe(true);
+  expect(await opens(first)).toBe(false);
+
+  const old = page.getByRole("row", { name: new RegExp(`/b/demo/${CODE}`) });
+  await old.getByRole("button", { name: "New address" }).click();
+  await page.getByRole("button", { name: "Make a new address" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(old).toContainText("It stops on");
+  expect(await opens(`${E2E.appUrl}/b/demo/${CODE}`)).toBe(true);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.screenshot({ path: "test-results/screens/links-768.png", fullPage: true });
+  await old.getByRole("button", { name: "End old address" }).click();
+  await page.getByRole("button", { name: "End it now" }).click();
+  await expect(old).toHaveCount(0);
+  expect(await opens(`${E2E.appUrl}/b/demo/${CODE}`)).toBe(false);
+  await visitor.context().close();
+});
+
+test("a print carries a long code that opens the organisation's address (D-0383)", async ({ page }) => {
+  const visit = await db(async (c) => {
+    const v = (await c.query(`select v.id, v.entity_id, v.location_id from public.visits v join public.entities e on e.id = v.entity_id where e.slug = 'demo' order by v.checked_in_at desc limit 1`)).rows[0];
+    await c.query(`insert into public.settings (entity_id, level, scope_id, key, value) values ($1, 'location', $2, 'print.qr_enabled', 'true'), ($1, 'location', $2, 'print.qr_destination', '"https://example.test/review"') on conflict do nothing`, [v.entity_id, v.location_id]);
+    return v as { id: string; location_id: string };
+  });
+  const email = "demo-owner@example.invalid";
+  await page.context().addCookies([{ name: "qd_device", value: await trustThisBrowser(email), url: E2E.appUrl }]);
+  await signIn(page, "demo", email);
+  await page.goto(`/print/token/${visit.id}`);
+  await expect(page.locator(".qr svg")).toBeVisible();
+  expect(await db(async (c) => (await c.query(`select count(*)::int n from private.qr_codes where location_id = $1`, [visit.location_id])).rows[0].n)).toBe(1);
+  await page.screenshot({ path: "test-results/screens/print-qr.png" });
+});

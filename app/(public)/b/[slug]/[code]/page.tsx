@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { LinkFlow } from "@/components/booking-link/link-flow";
+import { LINK_CODE } from "@/lib/booking-link/code";
 import { currentRobotCheck } from "@/lib/booking-link/robot-check";
 import { clientIp, linkRpc } from "@/lib/booking-link/server";
 import { logoUrl } from "@/lib/tv/brand";
@@ -26,7 +27,7 @@ export default async function BookingLinkPage({ params }: PageProps<"/b/[slug]/[
     const t = createT(resolveLabels());
     return <Closed title={t("Online {booking} is not open right now")} body={t("Ask the {organisation} to book for you.")} />;
   }
-  const valid = /^[a-z0-9-]{1,40}$/.test(slug) && /^[A-Za-z0-9]{4,12}$/.test(code);
+  const valid = /^[a-z0-9-]{1,40}$/.test(slug) && LINK_CODE.test(code);
   const r = valid ? await linkRpc<Meta>("link_meta", { p_slug: slug, p_code: code, p_ip: await clientIp() }) : null;
   const meta = r && r.ok && r.data.ok ? r.data : null;
   if (!meta) {

@@ -44,7 +44,7 @@ One shared Postgres database (Supabase). Every tenant table carries `entity_id`,
 | `displays` | entity_id, location_id, name, layout, privacy, voice_languages, voice_repeat, hide_first_stage, secret_hash, paired_at, last_heartbeat_at | Device, not a user |
 | `display_counters` | entity_id, display_id, counter_id |  |
 | `display_pairings` | entity_id (null until confirmed), code_hash, expires_at, confirmed_display_id | Short-lived pairing codes |
-| `booking_links` | entity_id, location_id, provider_id (nullable), label, code (unique), active |  |
+| `booking_links` | entity_id, location_id, provider_id (nullable), label, code_hash (SHA-256 of the address, unique), code (only links from before D-0383) with code_ends_at, active |  |
 | `short_links` | entity_id, location_id, code, destination_url, scans | QR on prints |
 | `tags` | entity_id, name, colour, deleted_at |  |
 | `messaging_connections` | entity_id, channel (sms/whatsapp), provider, encrypted_keys, sender_id, status, verified_at | Keys encrypted; never readable by the browser |

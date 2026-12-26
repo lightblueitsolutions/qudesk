@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState, type ReactNode } from "react";
 import type { ActionState } from "@/lib/admin/actions";
 import { deleteMasterAction, masterUsageAction, type MasterKind } from "@/lib/setup/master-actions";
 import { FormStatus } from "@/components/ui/form-status";
+import { LinkReady } from "./link-ready";
 import { SideSheet } from "@/components/ui/side-sheet";
 
 type Action = (prev: ActionState, f: FormData) => Promise<ActionState>;
@@ -18,17 +19,18 @@ type Action = (prev: ActionState, f: FormData) => Promise<ActionState>;
  */
 export function RecordSheet({
   title, triggerLabel, triggerClass = "qd-btn qd-btn--ghost qd-btn--sm", id, locationId, save, remove, removeLabel = "Remove",
-  removeReason = false, canEdit = true, master, children,
+  removeReason = false, canEdit = true, master, saveLabel = "Save", share, children,
 }: {
   title: string; triggerLabel: ReactNode; triggerClass?: string; id?: string | null; locationId?: string | null;
-  save: Action; remove?: Action; removeLabel?: string; removeReason?: boolean; canEdit?: boolean; master?: MasterKind; children: ReactNode;
+  save: Action; remove?: Action; removeLabel?: string; removeReason?: boolean; canEdit?: boolean; master?: MasterKind;
+  saveLabel?: string; /** The words before an address that Save makes, when shared. */ share?: string; children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [cids, setCids] = useState({ save: "", del: "" });
   const formId = `rec-${id ?? "new"}-${title.length}`;
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
     const r = await save(prev, f);
-    if (r.ok) setOpen(false);
+    if (r.ok && !r.link) setOpen(false);
     return r;
   }, {} as ActionState);
   const [delState, delAction, delPending] = useActionState(async (prev: ActionState, f: FormData) => {
@@ -48,6 +50,7 @@ export function RecordSheet({
     masterUsageAction(master, id).then((u) => { if (live) setUsage(u ? u.records : null); }, () => null);
     return () => { live = false; };
   }, [open, master, id, remove, canEdit]);
+  const made = state.link && state.linkFor === cids.save ? state.link : null;
   const label = master ? "Mark inactive" : removeLabel;
 
   return (
@@ -60,14 +63,14 @@ export function RecordSheet({
         onClose={() => setOpen(false)}
         title={title}
         footer={
-          <>
+          made ? <button type="button" className="qd-btn qd-btn--primary" onClick={() => setOpen(false)}>Done</button> : <>
             <FormStatus state={state} />
             <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setOpen(false)}>Cancel</button>
-            {canEdit ? <button type="submit" form={formId} className="qd-btn qd-btn--primary" disabled={pending}>Save</button> : null}
+            {canEdit ? <button type="submit" form={formId} className="qd-btn qd-btn--primary" disabled={pending}>{saveLabel}</button> : null}
           </>
         }
       >
-        {open ? (
+        {made ? <LinkReady link={made} qr={state.linkQr} share={share ?? title} /> : open ? (
           <form id={formId} action={action} className="flex flex-col gap-4">
             <input type="hidden" name="cid" value={cids.save} />
             {id ? <input type="hidden" name="id" value={id} /> : null}

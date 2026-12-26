@@ -16,7 +16,7 @@ const ANON_ALLOWED = [
   "auth_username_available",
   "display_feed", "display_heartbeat", "display_pair_start",
   "job_kick_ok", "link_confirm", "link_day", "link_meta", "link_request_code", "link_verify_code", "messaging_keys", "messaging_test_result", "outbox_done", "outbox_due_count", "outbox_take",
-  "qr_open",
+  "qr_open", "qr_register",
 ];
 
 describe("function exposure", () => {

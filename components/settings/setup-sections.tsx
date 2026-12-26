@@ -16,6 +16,7 @@ import { CheckList, Select, Toggle } from "./fields";
 import { CopyLink, PairDisplay } from "./setup-client";
 import { DisplayPreview, VoiceClips, VoiceTest } from "./display-tools";
 import { RecordSheet } from "./record-sheet";
+import { addBookingLinkAction, endOldBookingCodeAction, renewBookingLinkAction } from "@/lib/booking-link/manage-actions";
 import { currentRobotCheck } from "@/lib/booking-link/robot-check";
 import { expiryBounds, linkExpiry } from "@/lib/booking/link-expiry";
 import { requestTime } from "@/lib/server/now";
@@ -382,6 +383,8 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
   const [links, { rows: providers, locations: provLocs }] = await Promise.all([listBookingLinks(loc.id), listProviders()]);
   const here = providers.filter((p) => (provLocs.get(p.id) ?? []).includes(loc.id)).map((p) => ({ id: p.id, label: p.name }));
   const save = saveRecordAction.bind(null, "booking_link");
+  const slug = ctx.organisation.slug;
+  const share = `${t("{Booking}")}, ${ctx.organisation.name}`;
   const remove = deleteRecordAction.bind(null, "booking_link");
   // Expiry (D-0196): each link closes at the end of its expiry date, in the {location}'s zone.
   const tz = ctx.clock.timeZone;
@@ -401,22 +404,38 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
   );
   return (
     <SettingsPage title={t("{Booking} links")} description={t("Public links {person_plural} use to book a {token} themselves. Share them on your website or social pages.")} scope={scopeNote(ctx)}
-      actions={<RecordSheet title="Add link" triggerLabel="Add link" triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
+      actions={<RecordSheet title="Add link" triggerLabel="Add link" triggerClass={ADD} locationId={loc.id} save={addBookingLinkAction.bind(null, slug)} share={share}>{fields()}</RecordSheet>}>
       {currentRobotCheck() ? null : (
         <div className="qd-banner qd-banner--warn" role="status"><span className="qd-banner__body">{t("These links take no {booking_plural} yet. QuDesk is still setting up the check that keeps robots out.")}</span></div>
       )}
       <SettingsCard flush>
       <Table head={["Label", "Link", "Status", "Expires", t("{Booking_plural} this month"), ""]} empty={links.length ? undefined : "No links yet."}>
         {links.map((l) => {
-          const path = `/b/${ctx.organisation.slug}/${l.code}`;
+          const short = l.code && (!l.code_ends_at || Date.parse(l.code_ends_at) > nowMs) ? l.code : null;
           return (
             <tr key={l.id}>
               <Td><Primary sub={here.find((p) => p.id === l.provider_id)?.label ?? t("The whole {location}")}>{l.label}</Primary></Td>
-              <Td mono><CopyLink path={path} /></Td>
+              <Td>
+                {short ? <span className="font-mono"><CopyLink path={`/b/${slug}/${short}`} /></span> : null}
+                {short ? <span className="block text-caption text-ink-2">{l.code_ends_at ? `Old short address. It stops on ${formatPlainDate(linkExpiry(l.code_ends_at, tz, nowMs).expiresOn, ctx.clock.dateFormat)}.` : "Short address. Make a new, long one: it is safer."}</span>
+                  : <span className="text-caption text-ink-2">Shown once, when it was made. Lost it? Make a new address.</span>}
+              </Td>
               <Td nowrap><Badge tone={exp.get(l.id)!.expired ? "warn" : l.active ? "ok" : "neutral"}>{exp.get(l.id)!.expired ? "Expired" : l.active ? "On" : "Off"}</Badge></Td>
               <Td nowrap className="figures text-ink-2">{formatPlainDate(exp.get(l.id)!.expiresOn, ctx.clock.dateFormat)}</Td>
               <Td mono>—</Td>
-              <Td><RowActions><RecordSheet title={l.label} triggerLabel="Edit" id={l.id} locationId={loc.id} save={save} remove={remove}>{fields(l)}</RecordSheet></RowActions></Td>
+              <Td><RowActions>
+                <RecordSheet title={`New address: ${l.label}`} triggerLabel="New address" id={l.id} save={renewBookingLinkAction.bind(null, slug)} saveLabel="Make a new address" share={share}>
+                  <p className="text-table text-ink-2">{short && !l.code_ends_at
+                    ? "You get a new, long address. The short one keeps working for 30 days, so you have time to change your posters and pages. You can end it sooner here."
+                    : "You get a new address, and the long one you use now stops at once. Change it everywhere you shared it."}</p>
+                </RecordSheet>
+                {short && l.code_ends_at ? (
+                  <RecordSheet title={`End the old address: ${l.label}`} triggerLabel="End old address" id={l.id} save={endOldBookingCodeAction} saveLabel="End it now">
+                    <p className="text-table text-ink-2">The short address stops at once. Do this when your posters and pages carry the new one.</p>
+                  </RecordSheet>
+                ) : null}
+                <RecordSheet title={l.label} triggerLabel="Edit" id={l.id} locationId={loc.id} save={save} remove={remove}>{fields(l)}</RecordSheet>
+              </RowActions></Td>
             </tr>
           );
         })}

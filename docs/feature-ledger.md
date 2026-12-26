@@ -204,7 +204,7 @@ The counts below are those of `release/m6`, with rows 241 to 243, 261 to 263 and
 | 93 | 80 mm token with your chosen layout | D-0125 | BUILT | unit: `print/token-fields`, unit: `print/fit-page`, db: `arrival` | M12 | Not proven on real paper; M12 prints one. |
 | 94 | Receipt head with logo, names and address | D-0126 | BUILT | `components/print/receipt-head.tsx`, db: `arrival` | M15 |  |
 | 95 | Pickup slip | Spec 05 #62, #63 | HALF BUILT | `app/print/slip/[orderId]/page.tsx` | M8 | M8 adds the choice of fields. M12 corrects the time shown. |
-| 96 | QR code and bottom text on prints | Spec 05 #66, #67 | BUILT | db: `arrival` | M15 | See #193 for the scan count. |
+| 96 | QR code and bottom text on prints | Spec 05 #66, #67, D-0383 | BUILT | db: `arrival`, db: `long-links`, browser: `booking-link` | M15 | See #193 for the scan count. |
 | 97 | Silent printing at the counter | D-0044 | BUILT | unit: `print/fit-page`, `docs/printing-setup.md` | M12 | Not proven on a real printer; M12 prints one. |
 
 ### Messages
@@ -224,7 +224,7 @@ The counts below are those of `release/m6`, with rows 241 to 243, 261 to 263 and
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 106 | Public booking page per link, on or off | Spec 05 #64, D-0380 to D-0382 | BUILT | db: `messaging`, db: `booking-by-shift`, unit: `booking-link/view`, `booking-link/robot-check`, browser: `booking-link`, `public-booking` | M8 | Takes bookings only while the robot check has its keys (D-0256). |
+| 106 | Public booking page per link, on or off | Spec 05 #64, D-0380 to D-0383 | BUILT | db: `messaging`, db: `booking-by-shift`, db: `long-links`, unit: `booking-link/view`, `booking-link/robot-check`, browser: `booking-link`, `public-booking` | M8 | Takes bookings only while the robot check has its keys (D-0256). |
 | 107 | One-time code before booking | Spec 05 #65 | SAFETY | Private list | M9 |  |
 | 108 | Links expire; wrong tries are limited | D-0191, D-0196 | SAFETY | Private list | M8 |  |
 | 109 | Visitor cancels from the link | Spec 10, parked | NOT BUILT | Not proven | Parked | Parked on purpose (spec 10 §4). |
