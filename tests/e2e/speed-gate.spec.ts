@@ -66,6 +66,9 @@ async function signedIn(browser: Browser, username: string, email: string): Prom
 
 test("main pages stay inside their round-trip, render-time and JavaScript budgets", async ({ browser }) => {
   test.setTimeout(240_000);
+  // All tests share one browser. A page an earlier test left open re-reads itself every 20 seconds
+  // (4 trips), and those would be counted as this page's: close whatever is still open.
+  await Promise.all(browser.contexts().map((c) => c.close()));
   const page = await signedIn(browser, "demo", "demo-owner@example.invalid");
   const pages: [string, string][] = [
     ...["/today", "/all", "/bookings", "/live", "/shifts", "/register", "/reports", "/settings"].map((p) => [p, p] as [string, string]),

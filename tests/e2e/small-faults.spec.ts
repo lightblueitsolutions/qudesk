@@ -25,8 +25,7 @@ async function iconIsClear(page: Page) {
 }
 
 for (const s of STAFF) {
-  test(`${s.username}: the logo opens their own start page`, async ({ browser }) => {
-    const page = await (await browser.newContext()).newPage();
+  test(`${s.username}: the logo opens their own start page`, async ({ page }) => {
     await signIn(page, s.username, `${s.username}@example.invalid`);
     await page.waitForURL((u) => s.starts.test(u.pathname));
     const start = new URL(page.url()).pathname;
