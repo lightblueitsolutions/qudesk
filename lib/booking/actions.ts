@@ -124,7 +124,7 @@ const bookInput = z.object({
 export type BookInput = z.input<typeof bookInput>;
 
 export interface Booked {
-  booking_id: string; reference: string; person_name: string | null; business_date: string; starts_at: string; ends_at: string; no_mobile: boolean;
+  booking_id: string; reference: string; business_date: string; starts_at: string; ends_at: string; no_mobile: boolean;
   provider_name: string; location_name: string; organisation_name: string; template: unknown;
 }
 

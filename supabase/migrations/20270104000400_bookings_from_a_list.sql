@@ -25,7 +25,8 @@ create table public.booking_list_rows (
   list_id uuid not null references public.booking_lists (id) on delete cascade,
   position int not null,
   sent_at timestamptz,
-  sent_by uuid references public.users (id) on delete set null
+  sent_by uuid references public.users (id) on delete set null,
+  created_at timestamptz not null default now()
 );
 create index booking_list_rows_entity_idx on public.booking_list_rows (entity_id, list_id, position);
 create index booking_list_rows_list_idx on public.booking_list_rows (list_id);

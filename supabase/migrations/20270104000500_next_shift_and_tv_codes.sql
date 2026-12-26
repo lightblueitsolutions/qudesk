@@ -1,14 +1,14 @@
 -- The desk's one tap into the next shift (03 section 5.3, D-0388) and fair counting when a TV is connected (D-0389).
 
--- What the desk shows after a booking was made or moved: the same facts for both.
+-- What the desk shows after a booking was made or moved: the same facts for both. No name: the answer is kept for a repeated press.
 create function private.booked_view(p_booking uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('booking_id', b.id, 'reference', b.reference, 'person_id', b.person_id, 'person_name', pe.name, 'business_date', b.business_date,
+  select jsonb_build_object('booking_id', b.id, 'reference', b.reference, 'person_id', b.person_id, 'business_date', b.business_date,
     'bracket_start', b.bracket_start, 'starts_at', s.starts_at, 'ends_at', s.ends_at, 'no_mobile', b.no_mobile, 'provider_name', pv.name,
     'location_name', l.name, 'organisation_name', e.name,
     'template', private.setting_value(b.entity_id, 'messages.booking_reference_template', b.location_id))
   from public.bookings b join public.providers pv on pv.id = b.provider_id join public.locations l on l.id = b.location_id
-  join public.entities e on e.id = b.entity_id join public.shifts s on s.id = b.shift_id left join public.persons pe on pe.id = b.person_id
+  join public.entities e on e.id = b.entity_id join public.shifts s on s.id = b.shift_id
   where b.id = p_booking
 $$;
 revoke all on function private.booked_view(uuid) from public;

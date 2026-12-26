@@ -34,8 +34,8 @@ for (const size of [{ width: 1366, height: 768 }, { width: 768, height: 1024 }, 
     await expect(page.getByTestId("read-back")).toBeHidden();
     await page.getByTestId("book-mobile").fill(`98${tag}21`);
     await page.getByTestId("book-name").fill(`Beside ${tag}`);
-    await page.getByTestId("day-1").click();
-    await page.getByTestId("book-shift").first().click();
+    await page.locator("dialog[open]").getByRole("button", { name: /^\w{3}, \d/ }).first().click();
+    await page.getByTestId("book-provider").first().click();
     await expect(page.getByTestId("read-back")).toContainText(`Beside ${tag}`);
     await beside(page, "confirm-booking");
     await page.screenshot({ path: `test-results/screens/beside-confirm-${size.width}.png` });
@@ -72,6 +72,22 @@ test("the provider would finish late: one tap books the walk-in into the next sh
          (select count(*)::int from public.visits where person_id = b.person_id) visits
        from public.bookings b where b.reference = $1 and b.location_id = $3 order by b.created_at desc limit 1`, [reference, mine.id, l!.id]);
     expect(b).toEqual({ later: true, answer: "next_shift", visits: 0 });
+
+    // Somebody who booked the late shift itself: the same one tap moves the booking.
+    const [old] = await db<{ id: string }>(
+      `with who as (insert into public.persons (entity_id, name) select entity_id, $2 from public.shifts where id = $1 returning id)
+       insert into public.bookings (entity_id, location_id, person_id, shift_id, provider_id, business_date, bracket_start, reference, ref_year, source_kind, no_mobile)
+       select s.entity_id, s.location_id, who.id, s.id, s.provider_id, s.business_date, s.starts_at, $3, 2026, 'counter', true from public.shifts s, who where s.id = $1 returning id`,
+      [mine.id, `Moved ${tag}`, `T-${tag}`]);
+    await page.reload();
+    await page.getByRole("button", { name: "Check in", exact: true }).first().click();
+    await page.getByTestId("check-in-mode-name").click();
+    await page.getByTestId("check-in-search").fill(`Moved ${tag}`);
+    await page.getByTestId("check-in-confirm").click();
+    await page.getByTestId("overrun-next").click();
+    await expect(page.getByTestId("booking-reference")).toBeVisible();
+    await expect(page.locator("dialog[open]").last()).toContainText(`Moved ${tag}`);
+    expect((await db<{ outcome: string }>(`select outcome from public.bookings where id = $1`, [old!.id]))[0]!.outcome).toBe("moved");
   } finally {
     for (const s of open) await db(`update public.shifts set ends_at = $2, overrun_minutes = $3 where id = $1`, [s.id, s.ends_at, s.overrun_minutes]);
   }

@@ -59,7 +59,7 @@ const isBase = (k: Tab): k is BaseTab => ["booked", "waiting", "in_service", "in
 type Flow =
   | { step: "switch"; booking: DeskBooking }
   | { step: "overrun"; check: OverrunCheck; shiftId: string; go: (shiftId: string, answer: string) => void; next?: (shiftId: string) => void; close: () => void }
-  | { step: "booked"; booked: Booked; phone: string | null }
+  | { step: "booked"; booked: Booked; phone: string | null; name: string }
   | { step: "token"; token: TokenView }
   | null;
 
@@ -129,7 +129,7 @@ export function FrontDesk(p: Props) {
     });
   }, []);
 
-  const booked = useCallback((b: Booked, phone: string | null) => { setFlow({ step: "booked", booked: b, phone }); router.refresh(); }, [router]);
+  const booked = useCallback((b: Booked, phone: string | null, name: string) => { setFlow({ step: "booked", booked: b, phone, name }); router.refresh(); }, [router]);
 
   async function checkIn(b: DeskBooking, switchShiftId?: string) {
     if (!p.canCheckIn || busy) return;
@@ -147,7 +147,7 @@ export function FrontDesk(p: Props) {
     }, {
       may: "can_move", book: async (shiftId, prompt) => {
         const r = await moveBookingAction(b.id, { shiftId, prompt }, cid);
-        if (r.ok) booked(r.data, b.phone); else setMessage(r.error);
+        if (r.ok) booked(r.data, b.phone, b.person_name ?? ""); else setMessage(r.error);
       },
     });
     setBusy(false);
@@ -361,7 +361,7 @@ export function FrontDesk(p: Props) {
           onClose={() => setFlow(null)} />
       ) : null}
       {flow?.step === "overrun" ? <OverrunDialog t={t} check={flow.check} shiftId={flow.shiftId} time={time} timeZone={p.timeZone} onAnswer={flow.go} onNext={flow.next} onClose={flow.close} /> : null}
-      {flow?.step === "booked" ? <BookedDialog {...p} t={t} booked={flow.booked} phone={flow.phone} personName={flow.booked.person_name ?? ""} time={time} onClose={() => setFlow(null)} /> : null}
+      {flow?.step === "booked" ? <BookedDialog {...p} t={t} booked={flow.booked} phone={flow.phone} personName={flow.name} time={time} onClose={() => setFlow(null)} /> : null}
       {flow?.step === "token" ? (
         <TokenScreen t={t} labels={p.labels} token={flow.token} autoPrint={p.view.auto_print} onDone={() => setFlow(null)}
           onHeadcount={(eventId, n) => setUndo({ label: t("People with {token} {k} set to {n}", { k: flow.token.token, n }), eventId, at: Date.now() })} />
@@ -377,7 +377,7 @@ export function FrontDesk(p: Props) {
               may: "can_book", book: async (shiftId, prompt) => {
                 const { cid, locationId, personId, phone, name, noMobile, consentAgreed } = input;
                 const r = await bookAction({ cid, locationId, personId, phone, name, noMobile, consentAgreed, shiftId, prompt });
-                if (r.ok) { setWalkIn(false); booked(r.data, phone ?? null); } else out = r.error;
+                if (r.ok) { setWalkIn(false); booked(r.data, phone ?? null, input.personName); } else out = r.error;
               },
             });
             return out;
@@ -417,7 +417,7 @@ export function SwitchDialog({ t, booking, providers, time, onPick, onLeaving, o
 
 function WalkInDialog(p: Props & {
   t: ReturnType<typeof createT>; providers: DeskProvider[]; time: (iso: string) => string; onClose: () => void;
-  issue: (input: { cid: string; locationId: string; shiftId: string; personId?: string; phone?: string; name?: string; noMobile: boolean; overrideReason?: string; consentAgreed: boolean; headcount: number }) => Promise<string | null>;
+  issue: (input: { cid: string; locationId: string; shiftId: string; personId?: string; phone?: string; name?: string; personName: string; noMobile: boolean; overrideReason?: string; consentAgreed: boolean; headcount: number }) => Promise<string | null>;
 }) {
   const { t } = p;
   const [cid] = useState(() => crypto.randomUUID());
@@ -443,7 +443,7 @@ function WalkInDialog(p: Props & {
     setPending(true);
     setError(null);
     const err = await p.issue({
-      cid, locationId: p.locationId, shiftId: shift.shift_id, noMobile, consentAgreed: consent.agreed, headcount,
+      cid, locationId: p.locationId, shiftId: shift.shift_id, noMobile, consentAgreed: consent.agreed, headcount, personName: noMobile ? name.trim() : m.personName,
       personId: !noMobile && m.person?.kind === "existing" ? m.person.id : undefined,
       phone: noMobile ? undefined : m.mobile ?? undefined,
       name: noMobile ? name.trim() || undefined : m.person?.kind === "new" ? m.name.trim() || undefined : undefined,

@@ -33,7 +33,7 @@ export interface CheckInProps {
 type Flow =
   | { step: "switch"; booking: DeskBooking }
   | { step: "overrun"; check: OverrunCheck; shiftId: string; go: (shiftId: string, answer: string) => void; next?: (shiftId: string) => void }
-  | { step: "booked"; booked: Booked; phone: string | null }
+  | { step: "booked"; booked: Booked; phone: string | null; name: string }
   | { step: "token"; token: TokenView }
   | null;
 
@@ -129,7 +129,7 @@ function CheckInDialog(p: CheckInProps & { t: T; onClose: () => void; onIssued: 
         setFlow(null);
         void moveBookingAction(b.id, { shiftId: chosen, prompt: nextShiftAnswer(chosen) }, cid).then((r) => {
           setBusy(false);
-          if (r.ok) { setFlow({ step: "booked", booked: r.data, phone: b.phone }); router.refresh(); } else setError(r.error);
+          if (r.ok) { setFlow({ step: "booked", booked: r.data, phone: b.phone, name: b.person_name ?? "" }); router.refresh(); } else setError(r.error);
         });
       } : undefined });
       return;
@@ -229,7 +229,7 @@ function CheckInDialog(p: CheckInProps & { t: T; onClose: () => void; onIssued: 
         <OverrunDialog t={t} check={flow.check} shiftId={flow.shiftId} time={time} timeZone={p.timeZone} onAnswer={flow.go} onNext={flow.next} onClose={() => { setFlow(null); setBusy(false); }} />
       ) : null}
       {flow?.step === "booked" ? (
-        <BookedDialog {...p} t={t} booked={flow.booked} phone={flow.phone} personName={flow.booked.person_name ?? ""} time={time} onClose={p.onClose} />
+        <BookedDialog {...p} t={t} booked={flow.booked} phone={flow.phone} personName={flow.name} time={time} onClose={p.onClose} />
       ) : null}
     </>
   );

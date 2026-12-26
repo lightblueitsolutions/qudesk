@@ -5,7 +5,7 @@ import { as, cid, closeDb, errorOf, makeUser, SERVER_SECRET } from "./helpers";
 import { call, one, openBranch, rows, type OpenBranch } from "./open-branch";
 
 type Check = { over: boolean; alternatives: unknown[]; next_shift: { shift_id: string; can_book: boolean; can_move: boolean } | null };
-type View = { booking_id: string; reference: string; starts_at: string; ends_at: string; provider_name: string; person_name: string; template: unknown };
+type View = { booking_id: string; reference: string; starts_at: string; ends_at: string; provider_name: string; template: unknown };
 let b: OpenBranch;
 let late: string;
 let next: string;
@@ -33,7 +33,7 @@ describe("the provider would finish late", () => {
     const id = cid();
     const p = { phone: "+919823009001", name: "Late One", shift_id: next, source_counter_id: b.front, prompt: { prompt: "overrun", offered: [next], answer: "next_shift" } };
     const r = await call<View>(b.desk, "book", [id, p]);
-    expect(r).toMatchObject({ provider_name: "Leena", person_name: "Late One" });
+    expect(r).toMatchObject({ provider_name: "Leena" });
     expect(r.ends_at).toBeTruthy();
     expect(await rows(`select kind, data ->> 'answer' answer from public.events where booking_id = $1 and kind like 'prompt.%' order by kind`, [r.booking_id]))
       .toEqual([{ kind: "prompt.answered", answer: "next_shift" }, { kind: "prompt.shown", answer: null }]);
@@ -49,7 +49,7 @@ describe("the provider would finish late", () => {
        select s.entity_id, s.location_id, $2, s.id, s.provider_id, s.business_date, s.starts_at, 'T-late-1', 2026, 'counter' from public.shifts s where s.id = $1 returning id`,
       [late, person.person_id])).id;
     const r = await call<View>(b.desk, "move_booking", [cid(), old, { shift_id: next, prompt: { prompt: "overrun", offered: [next], answer: "next_shift" } }]);
-    expect(r).toMatchObject({ provider_name: "Leena", person_name: "Booked Two" });
+    expect(r).toMatchObject({ provider_name: "Leena" });
     expect(r.template).toBeTruthy();
     expect(await one(`select status, outcome, moved_to_booking_id from public.bookings where id = $1`, [old]))
       .toEqual({ status: "closed", outcome: "moved", moved_to_booking_id: r.booking_id });

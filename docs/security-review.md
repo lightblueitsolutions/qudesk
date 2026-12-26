@@ -122,8 +122,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `display_feed` | anon + signed in | server RPC secret; TV device secret | displays voice |
 | `display_health` | signed in | member; location in scope; read-only TV status | displays voice |
 | `display_heartbeat` | anon + signed in | server RPC secret; TV device secret | report facts |
-| `display_pair_confirm` | signed in | permission `displays.manage`; rate limited, wrong codes counted too (D-0289); idempotent (client event id); audited | branch structure |
-| `display_pair_start` | anon + signed in | server RPC secret; rate limited; code from the secure generator (D-0289) | branch structure |
+| `display_pair_confirm` | signed in | permission `displays.manage`; ten wrong codes in 15 minutes stop the person (D-0289, D-0389); idempotent (client event id); audited | branch structure |
+| `display_pair_start` | anon + signed in | server RPC secret; a ceiling per address (D-0389); code from the secure generator (D-0289) | branch structure |
 | `display_preview` | signed in | permission `displays.manage`; location in scope | displays voice |
 | `display_test_voice` | signed in | permission `displays.manage`; idempotent (client event id) | displays voice |
 | `display_unpair` | signed in | permission `displays.manage`; idempotent (client event id); audited | branch structure |
