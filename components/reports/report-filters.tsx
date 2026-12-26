@@ -36,10 +36,10 @@ export function ReportFilterBar({ action, f, text, locations, currentId, provide
       {f.period === "custom" ? (
         <>
           <label className="flex flex-col gap-1 text-caption text-ink-3">From
-            <DateBox name="from" defaultValue={f.from} />
+            <DateBox aria-label="From" name="from" defaultValue={f.from} />
           </label>
           <label className="flex flex-col gap-1 text-caption text-ink-3">To
-            <DateBox name="to" defaultValue={f.to} />
+            <DateBox aria-label="To" name="to" defaultValue={f.to} />
           </label>
         </>
       ) : null}

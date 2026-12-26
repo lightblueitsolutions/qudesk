@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
-import { allRows } from "@/lib/supabase/all-rows";
+import { allRows, allRowsOf } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 
 /** Reads for the branch setup screens (phase 2). Row-level security scopes every one. */
@@ -55,7 +55,8 @@ export const locationUsers = cache(async (location: string): Promise<{ id: strin
   const db = await supabaseServer();
   const ids = (await allRows<{ user_id: string }>((a, b) => db.from("user_locations").select("user_id").eq("location_id", location).order("user_id").range(a, b))).map((l) => l.user_id);
   if (!ids.length) return [];
-  return allRows<{ id: string; full_name: string }>((a, b) => db.from("users").select("id, full_name").in("id", ids).neq("status", "deactivated").order("full_name").order("id").range(a, b));
+  const people = await allRowsOf<{ id: string; full_name: string }>(ids, (part, a, b) => db.from("users").select("id, full_name").in("id", part).neq("status", "deactivated").order("full_name").order("id").range(a, b));
+  return people.sort((a, b) => a.full_name.localeCompare(b.full_name) || a.id.localeCompare(b.id));
 });
 
 export const listProviders = cache(async (): Promise<{ rows: ProviderRow[]; locations: Map<string, string[]> }> => {
@@ -141,7 +142,7 @@ export async function userExclusions(ids: string[]): Promise<Map<string, Record<
   const m = new Map<string, Record<string, string[]>>();
   if (!ids.length) return m;
   const db = await supabaseServer();
-  const data = await allRows<{ user_id: string; location_id: string; module_key: string }>((a, b) => db.from("user_location_module_exclusions").select("user_id, location_id, module_key").in("user_id", ids).order("user_id").order("location_id").order("module_key").range(a, b));
+  const data = await allRowsOf<{ user_id: string; location_id: string; module_key: string }>(ids, (part, a, b) => db.from("user_location_module_exclusions").select("user_id, location_id, module_key").in("user_id", part).order("user_id").order("location_id").order("module_key").range(a, b));
   for (const r of data) {
     const byLoc = m.get(r.user_id) ?? {};
     byLoc[r.location_id] = [...(byLoc[r.location_id] ?? []), r.module_key];

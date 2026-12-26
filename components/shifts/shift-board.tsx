@@ -8,7 +8,7 @@ import { bySlotTime, initials, nextDayNote, overlaps, pickCounter, slotKey, slot
 import type { ShiftBoardData } from "@/lib/shifts/board-data";
 import { CalendarCheck, Check, CircleDashed, GripVertical, Info, Lock, MousePointerClick, Move, Plus, Search, Ticket, Undo2, Users, X } from "lucide-react";
 import { formatBusinessDate, formatDayMonth } from "@/lib/time/clock";
-import { useDateStyle } from "@/components/ui/date-box";
+import { useDateStyle } from "@/components/ui/date-style";
 
 /**
  * The Shifts board (D-0122). Rows are the location's shift times, columns are days. A

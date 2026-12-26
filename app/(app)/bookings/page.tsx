@@ -58,7 +58,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
         <form className="flex flex-wrap items-center gap-2" action="/bookings">
           <label className="qd-field flex-row items-center gap-2">
             <span className="sr-only">Date</span>
-            <DateBox name="date" defaultValue={date} />
+            <DateBox aria-label="Date" name="date" defaultValue={date} />
           </label>
           <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm">Go</button>
           {chips.map((d) => (

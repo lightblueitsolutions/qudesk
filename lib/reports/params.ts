@@ -2,6 +2,7 @@
  * Report filters from the page's query string (ux-spec 10.14 filter bar). The same
  * parsing serves the page and the CSV export, so an export always matches the screen.
  */
+import { realDate } from "@/lib/time/days";
 import type { ReportDef, Split } from "./catalogue";
 
 export type Period = "today" | "7d" | "4w" | "3m" | "custom";
@@ -27,7 +28,6 @@ export interface ReportFilters {
 type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const int = (s: string, lo: number, hi: number) => (/^\d+$/.test(s) && +s >= lo && +s <= hi ? +s : null);
 
 /** A filter the report cannot follow is not read, so the figures always match the filters on the screen. */
@@ -38,8 +38,8 @@ export function parseFilters(sp: Search, def: Pick<ReportDef, "splits" | "withou
   const hours = !def.without?.includes("hours");
   return {
     period,
-    from: DATE.test(one(sp.from)) ? one(sp.from) : "",
-    to: DATE.test(one(sp.to)) ? one(sp.to) : "",
+    from: realDate(one(sp.from)) ?? "",
+    to: realDate(one(sp.to)) ?? "",
     scope: scope === "all" || UUID.test(scope) ? scope : "current",
     providerId: !def.without?.includes("provider") && UUID.test(one(sp.provider)) ? one(sp.provider) : "",
     weekday: int(one(sp.weekday), 1, 7),

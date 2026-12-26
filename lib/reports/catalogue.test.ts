@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GENERIC_LABELS, formatText } from "@/lib/labels/format";
-import { columnMedians, columnsFor, formatCell, REPORTS, reportById, rowsFor, toCsv, type ReportData } from "./catalogue";
+import { cellText, columnMedians, columnsFor, formatCell, REPORTS, reportById, rowsFor, toCsv, type ReportData } from "./catalogue";
 
 const data = (report: string, rows: Record<string, unknown>[], extra: Record<string, unknown> = {}): ReportData =>
   ({ report, from: "2026-12-12", to: "2026-12-12", rows, ...extra });
@@ -30,9 +30,16 @@ describe("report catalogue", () => {
     const rows = rowsFor(def, d);
     expect(rows[0]).toMatchObject({ "t:a": 50, "t:b": 0, change: 10 });
     expect(rows[1]).toMatchObject({ "t:a": 0, change: null });
-    expect(rows[2]).toMatchObject({ provider: "Before any {service}", "t:a": "3", total: true });
+    expect(rows[2]).toMatchObject({ provider: "Before any {service}, number of {visit_plural}", "t:a": 3, total: true });
   });
 
+  it("the before-service row holds numbers of visits, not shares", () => {
+    const def = reportById("onward")!;
+    const [row] = rowsFor(def, { report: "onward", from: "2026-12-01", to: "2026-12-01", rows: [], targets: [{ id: "x", type: "touchpoint", name: "Document check" }], before_service: { x: 3 } } as never);
+    expect(row).toMatchObject({ provider: "Before any {service}, number of {visit_plural}", "t:x": 3 });
+    expect(cellText({ key: "t:x", label: "", kind: "pct" }, row!)).toBe("3");
+    expect(cellText({ key: "t:x", label: "", kind: "pct" }, { "t:x": 3 })).toBe("3%");
+  });
   it("splits name or drop the split column; grouping adds the location first", () => {
     const def = reportById("service")!;
     expect(columnsFor(def, data("service", []), { grouped: false, split: "none" }).some((c) => c.key === "split")).toBe(false);

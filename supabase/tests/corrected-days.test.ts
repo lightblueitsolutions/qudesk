@@ -79,6 +79,23 @@ describe("a visit of 40 days ago is corrected", () => {
   });
 });
 
+it("yesterday is stored a few minutes after it ended, so that the last press of the day is in it", async () => {
+  const b = await openBranch("settled");
+  const stored = async (minutesPast: number) => {
+    // A made-up zone in which the business day began this many minutes ago.
+    const now = await one<{ m: number }>(`select extract(hour from now() at time zone 'UTC')::int * 60 + extract(minute from now() at time zone 'UTC')::int m`);
+    const behind = (((now.m - minutesPast) % 1440) + 1440) % 1440;
+    await rows(`update public.locations set day_start_hour = 0, time_zone = $2 where id = $1`, [b.org.locationId, `XXX+${Math.floor(behind / 60)}:${String(behind % 60).padStart(2, "0")}`]);
+    await rows(`delete from private.report_days where location_id = $1`, [b.org.locationId]);
+    const { y } = await one<{ y: string }>(`select (private.business_date($1) - 1)::text y`, [b.org.locationId]);
+    await rows(`insert into private.report_queue (location_id, business_date) values ($1, $2)`, [b.org.locationId, y]);
+    await rows(`select private.job_report_facts()`);
+    return (await one<{ n: number }>(`select count(*)::int n from private.report_days where location_id = $1 and business_date = $2`, [b.org.locationId, y])).n;
+  };
+  expect(await stored(2)).toBe(0);
+  expect(await stored(8)).toBe(1);
+});
+
 describe("how many we expect in each hour of a shift", () => {
   const expected = (shift: string) => rows<{ h: string; booked: number; walk_ins: number }>(
     `select to_char(x.hour_start at time zone l.time_zone, 'HH24:MI') h, x.booked::float booked, x.walk_ins::float walk_ins

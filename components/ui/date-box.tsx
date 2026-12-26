@@ -1,41 +1,47 @@
 "use client";
 
 import { Calendar } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_CLOCK, dateProblem, formatPlainDate, parseDate, type DateFormat } from "@/lib/time/clock";
+import { useEffect, useId, useRef, useState } from "react";
+import { formatPlainDate } from "@/lib/time/clock";
+import { realDate } from "@/lib/time/days";
+import { dateProblem, parseDate } from "@/lib/time/typed-date";
+import { openCalendar, useDateStyle } from "./date-style";
 
-const DateStyle = createContext<DateFormat>(DEFAULT_CLOCK.dateFormat);
-/** The date style of the current {location}, for every page inside the menu (D-0330). */
-export function DateStyleProvider({ format, children }: { format: DateFormat; children: ReactNode }) {
-  return <DateStyle.Provider value={format}>{children}</DateStyle.Provider>;
-}
-export const useDateStyle = () => useContext(DateStyle);
-
-/** Opens the browser's own calendar of a date input that is not itself shown. */
-export function openCalendar(el: HTMLInputElement | null) {
-  if (typeof el?.showPicker !== "function") return;
-  try { el.showPicker(); } catch { /* a browser that refuses: the date can still be typed */ }
+export interface DateBoxProps {
+  /** What a screen reader calls the box. A label around it would be read together with the calendar button inside. */
+  "aria-label": string;
+  name?: string; value?: string; defaultValue?: string; onValue?: (date: string) => void;
+  /** Told while something is typed that is not a date yet, so that nothing is confirmed with the date from before. */
+  onProblem?: (wrong: boolean) => void;
+  min?: string; max?: string; required?: boolean; disabled?: boolean; className?: string;
 }
 
 /**
  * A date box in the {location}'s own date style (D-0330). The browser's own box always writes a date in the style of the
  * computer, so that one stays out of sight: it holds the value of the form (YYYY-MM-DD) and opens the calendar.
  */
-export function DateBox({ name, value, defaultValue = "", onValue, min, max, required, disabled, className = "w-48", "aria-label": label }: {
-  name?: string; value?: string; defaultValue?: string; onValue?: (date: string) => void; min?: string; max?: string;
-  required?: boolean; disabled?: boolean; className?: string; "aria-label"?: string;
-}) {
+export function DateBox({ name, value, defaultValue: given = "", onValue, onProblem, min, max, required, disabled, className = "w-48", "aria-label": label }: DateBoxProps) {
   const format = useDateStyle();
   const text = useRef<HTMLInputElement>(null);
   const native = useRef<HTMLInputElement>(null);
+  const help = useId();
+  const defaultValue = realDate(given) ?? ""; // an address can hold anything
   const [own, setOwn] = useState(defaultValue);
   const [draft, setDraft] = useState<string | null>(null); // what is being typed, until it is a date
-  const [start, setStart] = useState(defaultValue);
-  if (start !== defaultValue) { setStart(defaultValue); setOwn(defaultValue); setDraft(null); }
+  const [left, setLeft] = useState(false);
+  const outside = value ?? defaultValue;
+  const [start, setStart] = useState(outside);
+  if (start !== outside) { setStart(outside); setOwn(defaultValue); setDraft(null); }
   const date = value ?? own;
   const problem = draft === null ? null : dateProblem(draft, { format, min, max });
+  const wrong = problem !== null;
 
   useEffect(() => { text.current?.setCustomValidity(problem ?? ""); }, [problem]);
+  useEffect(() => {
+    if (!wrong) return;
+    onProblem?.(true);
+    return () => onProblem?.(false);
+  }, [wrong, onProblem]);
   useEffect(() => {
     const form = native.current?.form;
     const back = () => { setOwn(defaultValue); setDraft(null); };
@@ -51,23 +57,27 @@ export function DateBox({ name, value, defaultValue = "", onValue, min, max, req
     el.dispatchEvent(new Event("input", { bubbles: true }));
   };
   const done = () => {
-    if (draft === null || problem) return;
+    setLeft(true);
+    if (draft === null || wrong) return;
     put(draft.trim() ? parseDate(draft, format)! : "");
     setDraft(null);
   };
 
   return (
-    <span className={`relative inline-flex ${className}`}>
-      <input ref={text} type="text" value={draft ?? (date ? formatPlainDate(date, format) : "")} placeholder={format.replace("ddd, ", "")} autoComplete="off"
-        required={required} disabled={disabled} aria-label={label} aria-invalid={problem ? true : undefined} data-testid={name ? `date-${name}` : undefined}
-        className="qd-input figures w-full" style={{ paddingRight: 36 }}
-        onChange={(e) => { e.stopPropagation(); setDraft(e.target.value); }} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") done(); }} />
-      <button type="button" className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-ink-3 hover:text-ink" disabled={disabled}
-        aria-label="Open calendar" title="Open calendar" onClick={() => openCalendar(native.current)}>
-        <Calendar size={16} aria-hidden />
-      </button>
-      <input ref={native} type="date" name={name} value={date} min={min} max={max} disabled={disabled} tabIndex={-1} aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-0" onChange={(e) => { setOwn(e.target.value); setDraft(null); onValue?.(e.target.value); }} />
+    <span className={`inline-flex flex-col gap-1 ${className}`}>
+      <span className="relative flex">
+        <input ref={text} type="text" value={draft ?? (date ? formatPlainDate(date, format) : "")} placeholder={format.replace("ddd, ", "")} autoComplete="off"
+          required={required} disabled={disabled} aria-label={label} aria-invalid={wrong || undefined} aria-describedby={wrong && left ? help : undefined}
+          data-testid={name ? `date-${name}` : undefined} className="qd-input figures w-full" style={{ paddingRight: 36 }}
+          onChange={(e) => { e.stopPropagation(); if (draft === null) setLeft(false); setDraft(e.target.value); }} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") done(); }} />
+        <button type="button" className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-ink-3 hover:text-ink" disabled={disabled}
+          aria-label="Open calendar" title="Open calendar" onClick={() => openCalendar(native.current)}>
+          <Calendar size={16} aria-hidden />
+        </button>
+        <input ref={native} type="date" name={name} value={date} min={min} max={max} disabled={disabled} tabIndex={-1} aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-0" onChange={(e) => { setOwn(e.target.value); setDraft(null); onValue?.(e.target.value); }} />
+      </span>
+      {wrong && left ? <span id={help} role="alert" className="text-caption text-bad">{problem}</span> : null}
     </span>
   );
 }

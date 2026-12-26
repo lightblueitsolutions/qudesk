@@ -393,7 +393,7 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
       <Field label="Label" help="Where you will share it, for example Website or Instagram bio."><TextInput name="label" defaultValue={l?.label ?? ""} required maxLength={60} /></Field>
       <Field label="Scope"><Select name="provider_id" options={here} value={l?.provider_id} blank={t("The whole {location}")} /></Field>
       <Field label="Expires on" help="The link stops working after this day. Up to two years ahead; change it here to extend.">
-        <DateBox name="expires_on" required min={bounds.min} max={bounds.max}
+        <DateBox aria-label="Expires on" name="expires_on" required min={bounds.min} max={bounds.max}
           defaultValue={l && !exp.get(l.id)!.expired ? exp.get(l.id)!.expiresOn : bounds.aYear} />
       </Field>
       <Toggle name="active" checked={l?.active ?? false} label="On" />

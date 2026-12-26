@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  businessDate, DATE_FORMATS, dateProblem, formatBusinessDate, formatDateOf, formatDayMonth, formatDayOf, formatPlainDate, formatWhen, isValidTimeZone, parseDate, readClock, WRITTEN,
+  businessDate, DATE_FORMATS, formatBusinessDate, formatDateOf, formatDayMonth, formatDayOf, formatPlainDate, formatWhen, isValidTimeZone, readClock, WRITTEN,
   zoneAbbreviation, type DateFormat,
 } from "./clock";
+import { dateProblem, parseDate } from "./typed-date";
 
 // 2026-12-04T03:27:32Z is 08:57:32 in Asia/Kolkata (UTC+05:30) on Fri 04 Dec 2026.
 const instant = new Date("2026-12-04T03:27:32Z");
@@ -91,10 +92,14 @@ describe("one date style (D-0330)", () => {
     expect(parseDate("7/12/2026", WRITTEN)).toBe("2026-12-07");
     expect(parseDate("2026-12-07", "MM/DD/YY")).toBe("2026-12-07");
     expect(parseDate("29/02/2028", "DD/MM/YYYY")).toBe("2028-02-29");
+    expect(parseDate("26-12-07", "YYYY-MM-DD")).toBe("2026-12-07");
+    expect(parseDate("7 dec 2026", "YYYY-MM-DD")).toBe("2026-12-07");
+    expect(parseDate("7-12-2026", "YYYY-MM-DD")).toBe("2026-12-07");
   });
   it("takes nothing that is not a date", () => {
     for (const x of ["", "soon", "31/02/2026", "29/02/2027", "13/13/2026", "00/01/2026", "7/12", "7/12/202", "7 foo 2026", "1/2/3/4"]) expect(parseDate(x, "DD/MM/YYYY"), x).toBeNull();
     expect(parseDate("25/12/2026", "MM/DD/YY")).toBeNull();
+    expect(parseDate("26-13-07", "YYYY-MM-DD")).toBeNull();
   });
   it("says what is wrong with a typed date, in the same style", () => {
     const o = { format: "DD/MM/YYYY", min: "2026-12-07", max: "2026-12-20" } as const;
@@ -111,7 +116,8 @@ it("no page writes or asks for a date in a style of its own (D-0330)", async () 
   const own = [...globSync("app/**/*.tsx"), ...globSync("components/**/*.tsx")].filter((f) => {
     const s = readFileSync(f, "utf8");
     return /DateTimeFormat\([^)]*\b(day|month|dateStyle)\b/.test(s) || /toLocaleDateString/.test(s)
-      || /_at\.slice\(0, 10\)/.test(s) || (/type="date"/.test(s) && !/ui\/date-box|shifts\/date-jump/.test(f));
+      || /_at\.slice\(0, 10\)|toISOString\(\)\.slice\(0, 1[06]\)\.replace/.test(s)
+      || /[>`{]\$?\{[\w.]+\.(date|valid_from|valid_to|business_date|expires_on)\}(?!T)/.test(s.replace(/=\{[\w.]+\}/g, "")) || />\{[\w.]+\.(date|valid_from|business_date)\}/.test(s) || (/type="date"/.test(s) && !/ui\/date-box|shifts\/date-jump/.test(f));
   });
   expect(own).toEqual([]);
 });

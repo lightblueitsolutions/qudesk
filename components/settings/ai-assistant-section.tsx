@@ -23,7 +23,7 @@ export async function AiAssistantSection({ ctx, filters }: { ctx: ShellContext; 
   const manage = can("ai_assistant.manage");
   const db = await supabaseServer();
   const [settings, conns, activity, people, { data: roles }] = await Promise.all([
-    aiAssistantSettings(), aiConnections(), aiActivity(true, filters),
+    aiAssistantSettings(), aiConnections(), aiActivity(true, filters, ctx.clock.timeZone),
     allRows<{ id: string; full_name: string }>((a, b) => db.from("users").select("id, full_name").order("full_name").order("id").range(a, b)),
     db.from("roles").select("id, name").is("deleted_at", null).order("name"),
   ]);

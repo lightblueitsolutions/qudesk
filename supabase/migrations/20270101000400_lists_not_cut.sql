@@ -125,7 +125,7 @@ begin
   perform private.require_location(p_location_id);
   return coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'visit_id', o.visit_id, 'occurred_at', o.occurred_at, 'reasons', o.reasons,
       'token', case when v.token_series = 'main' then v.token_number::text else v.token_series || '-' || v.token_number end,
-      'provider', (select name from public.providers where id = v.first_provider_id), 'reviewed', o.reviewed_at is not null) order by o.occurred_at desc)
+      'provider', (select name from public.providers where id = v.first_provider_id), 'reviewed', o.reviewed_at is not null) order by o.reviewed_at is not null, o.occurred_at desc)
     from (select * from public.offline_replays o where o.location_id = p_location_id and (o.reviewed_at is null or o.created_at > now() - interval '1 day')
       -- What still has to be looked at first.
       order by o.reviewed_at is not null, o.occurred_at desc limit 101) o join public.visits v on v.id = o.visit_id), '[]'::jsonb);

@@ -104,6 +104,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
 
   // Move: date and the provider's shift; the stored bracket is chosen for the desk (D-0118).
   const [day, setDay] = useState(today);
+  const [wrongDate, setWrongDate] = useState(false);
   const [shifts, setShifts] = useState<DayShift[] | null>(null);
   const [shiftId, setShiftId] = useState("");
   const [candidates, setCandidates] = useState<string[] | null>(null);
@@ -149,7 +150,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
     <>
       <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setMode("view")}>Back</button>
       <button type="button" className="qd-btn qd-btn--primary"
-        disabled={pending || !shift || !candidates?.length || (overCap && (shift.prebook_block === "hard" || !canOverride || override.trim().length < 3))}
+        disabled={pending || wrongDate || !shift || !candidates?.length || (overCap && (shift.prebook_block === "hard" || !canOverride || override.trim().length < 3))}
         onClick={() => run(async () => {
           let last: { ok: boolean; error?: string; code?: string } = { ok: false };
           for (const bracketStart of candidates ?? []) {
@@ -184,7 +185,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
           <div className="flex flex-col gap-3">
             <label className="qd-field">
               <span className="qd-label">New date</span>
-              <DateBox min={today} value={day} onValue={(d) => { setDay(d); setShifts(null); setShiftId(""); setCandidates(null); }} />
+              <DateBox aria-label="New date" min={today} value={day} onProblem={setWrongDate} onValue={(d) => { setDay(d); setShifts(null); setShiftId(""); setCandidates(null); }} />
             </label>
             <label className="qd-field">
               <span className="qd-label">{t("{Provider}")}</span>

@@ -31,6 +31,25 @@ test("a date is shown and typed in the style of the location", async ({ page }) 
     await expect(page).toHaveURL(/[?&]date=2026-12-08/);
     await expect(page.getByTestId("date-date")).toHaveValue("08/12/2026");
 
+    // While booking: a date that is none is said aloud, and the booking can't go to the date from before.
+    await page.getByRole("button", { name: /^Book / }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByTestId("book-mobile").fill(`9000${String(Date.now()).slice(-6)}`);
+    await dialog.getByTestId("book-name").fill("Meera Test");
+    await dialog.getByRole("button", { name: /^\w{3}, \d\d\/\d\d$/ }).first().click();
+    await dialog.getByTestId("book-provider").first().click();
+    await expect(dialog.getByTestId("confirm-booking")).toBeEnabled();
+    await dialog.getByRole("textbox", { name: "Pick date", exact: true }).fill("31/02/2027");
+    await expect(dialog.getByTestId("confirm-booking")).toBeDisabled();
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("alert")).toHaveText("Write the date like 31/12/2026.");
+    await page.keyboard.press("Escape");
+
+    // A box is called by its own name, and an address that holds no date is an empty box, not a fault.
+    await page.goto("/profile/ai-assistant?from=abc&to=2026-13-40");
+    await expect(page.getByRole("textbox", { name: "From", exact: true })).toHaveValue("");
+    await expect(page.getByRole("textbox", { name: "To", exact: true })).toHaveValue("");
+
     // Reports reload by themselves once both ends are dates.
     await page.goto("/reports/wait?period=custom&from=2026-12-01&to=2026-12-07");
     await page.getByTestId("date-from").fill("2/12/26");

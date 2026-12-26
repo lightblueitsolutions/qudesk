@@ -7,7 +7,7 @@ import { SideSheet } from "@/components/ui/side-sheet";
 import { createT, type Labels } from "@/lib/labels/format";
 import type { RegisterRow } from "@/lib/booking/data";
 import { formatDateOf, formatPlainDate } from "@/lib/time/clock";
-import { useDateStyle } from "@/components/ui/date-box";
+import { useDateStyle } from "@/components/ui/date-style";
 
 /** Register table and contact side sheet (ux-spec 10.13). */
 export function RegisterTable({ labels, rows, canManage, query, timeZone }: { timeZone: string; labels: Labels; rows: RegisterRow[]; canManage: boolean; query: string }) {

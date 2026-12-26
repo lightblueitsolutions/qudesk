@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
-import { allRows } from "@/lib/supabase/all-rows";
+import { allRows, allRowsOf } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 
 /** Reads for the phase 1 admin screens. Row-level security scopes every one. */
@@ -53,13 +53,19 @@ export async function roleTwoFactorSetup(roleId: string): Promise<{ total: numbe
 
 export interface UserFilter { roleId?: string; status?: string; locationId?: string; ids?: string[] }
 
+const byName = <P extends { id: string; full_name: string }>(rows: P[]) => rows.sort((a, b) => a.full_name.localeCompare(b.full_name) || a.id.localeCompare(b.id));
+
 export async function listUsers(page: number, q: string, filter: UserFilter = {}): Promise<{ rows: UserRow[]; more: boolean; locations: Map<string, string[]> }> {
   const db = await supabaseServer();
-  let query = db.from("users").select("id, username, full_name, email, phone, employee_id, role_id, status, landing_page, last_sign_in_at, two_factor_on, two_factor_locked, user_number")
-    .order("full_name").order("id").range((page - 1) * 50, page * 50);
-  if (filter.roleId) query = query.eq("role_id", filter.roleId);
-  if (filter.status) query = query.eq("status", filter.status);
-  if (filter.ids) query = query.in("id", filter.ids.slice(0, 200)); // they travel in the address of the request; by name, so the next ones follow
+  const people = () => {
+    let query = db.from("users").select("id, username, full_name, email, phone, employee_id, role_id, status, landing_page, last_sign_in_at, two_factor_on, two_factor_locked, user_number");
+    if (filter.roleId) query = query.eq("role_id", filter.roleId);
+    if (filter.status) query = query.eq("status", filter.status);
+    if (q) query = query.or(`full_name.ilike.%${q.replace(/[%,()]/g, "")}%,username.ilike.%${q.replace(/[%,()]/g, "")}%`);
+    return query.order("full_name").order("id");
+  };
+  const [first, last] = [(page - 1) * 50, page * 50];
+  let rows: UserRow[];
   if (filter.locationId) {
     // Works at the location: assigned to it, or holds a role that covers every location.
     const at = filter.locationId;
@@ -70,12 +76,14 @@ export async function listUsers(page: number, q: string, filter: UserFilter = {}
     const roles = everywhere.map((r) => r.id);
     const wide = roles.length ? await allRows<{ id: string }>((a, b) => db.from("users").select("id").in("role_id", roles).order("id").range(a, b)) : [];
     const ids = [...new Set([...assigned.map((r) => r.user_id), ...wide.map((r) => r.id)])];
-    if (!ids.length) return { rows: [], more: false, locations: new Map() };
-    query = query.in("id", ids);
+    rows = byName(await allRowsOf<UserRow>(filter.ids ? ids.filter((id) => filter.ids!.includes(id)) : ids, (part, a, b) => people().in("id", part).range(a, b))).slice(first, last + 1);
+  } else if (filter.ids) {
+    rows = byName(await allRowsOf<UserRow>(filter.ids, (part, a, b) => people().in("id", part).range(a, b))).slice(first, last + 1);
+  } else {
+    const { data, error } = await people().range(first, last);
+    if (error) throw new Error("The list of people could not be read.");
+    rows = (data ?? []) as UserRow[];
   }
-  if (q) query = query.or(`full_name.ilike.%${q.replace(/[%,()]/g, "")}%,username.ilike.%${q.replace(/[%,()]/g, "")}%`);
-  const { data } = await query;
-  const rows = (data ?? []) as UserRow[];
   const ids = rows.slice(0, 50).map((r) => r.id);
   const ul = ids.length ? await allRows<{ user_id: string; location_id: string }>((a, b) => db.from("user_locations").select("user_id, location_id").in("user_id", ids).order("user_id").order("location_id").range(a, b)) : [];
   const locations = new Map<string, string[]>();

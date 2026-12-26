@@ -4,7 +4,7 @@ import { TOP_BAR_BUTTON } from "@/components/shell/top-bar-button";
 import { PhoneBox } from "@/components/ui/phone-input";
 import { Footprints, MessageCircle, Plus } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import {
   bookAction, bookingDayAction, bracketInputsAction, shiftDatesAction, startNoMobileAction,
   type Booked, type DayShift,
@@ -22,7 +22,11 @@ import { Modal } from "@/components/ui/modal";
 import { CountdownConfirm } from "./countdown-confirm";
 import { BAND_CLASS } from "./bracket-why";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
-import { DateBox, useDateStyle } from "@/components/ui/date-box";
+import type { DateBoxProps } from "@/components/ui/date-box";
+import { useDateStyle } from "@/components/ui/date-style";
+
+// Every page has this dialog in its top bar; the date box comes when somebody books. Without it the days beside it still work.
+const DateBox = lazy<ComponentType<DateBoxProps>>(() => import("@/components/ui/date-box").then((x) => ({ default: x.DateBox }), () => ({ default: () => null })));
 
 export interface BookTokenProps {
   labels: Labels;
@@ -113,6 +117,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   // Step 3 (book): date and provider
   const [dates, setDates] = useState<string[]>([p.today]);
   const [day, setDay] = useState(p.today);
+  const [wrongDate, setWrongDate] = useState(false);
   const [shifts, setShifts] = useState<DayShift[] | null>(null);
   const [shiftId, setShiftId] = useState<string | null>(null);
 
@@ -173,7 +178,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   const step3 = walk
     ? step2 && !!walkShift && !(walkOver && walkShift.walkin_block === "hard") && reasonOk
     : step2 && !!shift && !(overCap && shift.prebook_block === "hard");
-  const ready = walk ? step3 : step3 && !tooLate && candidates.length > 0 && reasonOk;
+  const ready = walk ? step3 : step3 && !wrongDate && !tooLate && candidates.length > 0 && reasonOk;
 
   const personFields = {
     personId: !noMobile && m.person?.kind === "existing" ? m.person.id : undefined,
@@ -315,7 +320,9 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                       <span>{d === p.today ? "Today" : formatBusinessDate(d, dateStyle)}</span>
                     </button>
                   ))}
-                  <DateBox min={p.today} value={day} onValue={(d) => d && chooseDay(d)} aria-label="Pick date" />
+                  <Suspense fallback={<span className="w-48" />}>
+                    <DateBox min={p.today} value={day} onValue={(d) => d && chooseDay(d)} onProblem={setWrongDate} aria-label="Pick date" />
+                  </Suspense>
                 </div>
                 {shifts === null ? <span className="text-caption text-ink-3">Loading…</span> : shifts.length === 0 ? noShifts : (
                   <div className="flex flex-wrap gap-1.5">

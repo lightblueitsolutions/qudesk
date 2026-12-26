@@ -9,7 +9,7 @@ import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./la
 import { CapField, Select } from "./fields";
 import { RecordSheet } from "./record-sheet";
 import { nextDayNote } from "@/lib/shifts/board";
-import { businessDate, formatDayMonth } from "@/lib/time/clock";
+import { businessDate, formatBusinessDate, formatDayMonth, formatPlainDate } from "@/lib/time/clock";
 import { screenById } from "@/lib/settings/screens";
 import { ClosedDateForm } from "./setup-client";
 import { DateBox } from "@/components/ui/date-box";
@@ -70,7 +70,7 @@ async function shiftKit(ctx: ShellContext, loc: Loc, week: string | null) {
   );
   const shiftFields = (s?: ShiftRow, date?: string) => (
     <>
-      <Field label="Date"><DateBox name="date" defaultValue={s?.business_date ?? date ?? monday} required className="w-full" /></Field>
+      <Field label="Date"><DateBox aria-label="Date" name="date" defaultValue={s?.business_date ?? date ?? monday} required className="w-full" /></Field>
       <div className="grid grid-cols-2 gap-4">
         <Field label="Start"><TextInput name="start" type="time" defaultValue={s ? hhmm(s.starts_at) : "09:00"} required className="figures" /></Field>
         <Field label="End"><TextInput name="end" type="time" defaultValue={s ? hhmm(s.ends_at) : "13:00"} required className="figures" /></Field>
@@ -93,8 +93,8 @@ async function shiftKit(ctx: ShellContext, loc: Loc, week: string | null) {
       <Field label={t("{Hall}")}><Select name="hall_id" options={hallOpts} value={p?.hall_id} blank={t("The {counter}'s default")} /></Field>
       {capFields(p ? { ...p.caps, overrun_minutes: p.overrun_minutes } : undefined)}
       <div className="grid grid-cols-2 gap-4">
-        <Field label="From"><DateBox name="valid_from" defaultValue={p?.valid_from ?? today} className="w-full" /></Field>
-        <Field label="Until (optional)"><DateBox name="valid_to" defaultValue={p?.valid_to ?? ""} className="w-full" /></Field>
+        <Field label="From"><DateBox aria-label="From" name="valid_from" defaultValue={p?.valid_from ?? today} className="w-full" /></Field>
+        <Field label="Until (optional)"><DateBox aria-label="Until (optional)" name="valid_to" defaultValue={p?.valid_to ?? ""} className="w-full" /></Field>
       </div>
       <p className="text-caption text-ink-3">{t("{Shift_plural} are made 12 weeks ahead and kept topped up every night. Closed dates are skipped. A {shift} you edit by hand stays as you set it.")}</p>
     </>
@@ -184,7 +184,7 @@ export async function ShiftPatternsSection({ ctx }: { ctx: ShellContext }) {
                 <Td nowrap>{DAYS[p.weekday - 1]} <span className="figures text-ink-2">{p.start_time.slice(0, 5)}–{p.end_time.slice(0, 5)}{nextDayNote({ start: p.start_time, end: p.end_time }, loc.dayStartHour)}</span></Td>
                 <Td className="text-ink-2">{counterName.get(p.counter_id) ?? "—"}</Td>
                 <Td mono>{caps(p.caps.prebook_cap, p.caps.walkin_cap, p.caps.online_cap)}</Td>
-                <Td mono>{p.valid_from}{p.valid_to ? ` to ${p.valid_to}` : ""}</Td>
+                <Td mono>{formatPlainDate(p.valid_from, ctx.clock.dateFormat)}{p.valid_to ? ` to ${formatPlainDate(p.valid_to, ctx.clock.dateFormat)}` : ""}</Td>
                 <Td><RowActions><RecordSheet title="Pattern" triggerLabel={canEdit ? "Edit" : "View"} id={p.id} locationId={loc.id} save={savePattern} remove={canDelete ? deletePattern : undefined} canEdit={canEdit}>{patternFields(p)}</RecordSheet></RowActions></Td>
               </tr>
             ))}
@@ -212,7 +212,7 @@ export async function HolidaysSection({ ctx }: { ctx: ShellContext }) {
         <Table head={["Date", "Reason", ""]} empty={closed.length ? undefined : "No closed dates ahead."}>
           {closed.map((c) => (
             <tr key={c.date}>
-              <Td mono>{c.date}</Td>
+              <Td mono>{formatBusinessDate(c.date, ctx.clock.dateFormat, true)}</Td>
               <Td className="text-ink-2">{c.reason || "—"}</Td>
               <Td><RowActions>{canReopen ? <ClosedDateForm locationId={loc.id} date={c.date} closed={false} label="Reopen" /> : null}</RowActions></Td>
             </tr>

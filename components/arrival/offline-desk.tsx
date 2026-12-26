@@ -11,7 +11,7 @@ import { deviceKey, idbGet, idbSet } from "@/lib/offline/idb";
 import { makeCheckIn, outcomeOf, replayPayload, tokenHtml, type PendingCheckIn, type Reservation } from "@/lib/offline/queue";
 import { printHtml } from "@/lib/print/print-frame";
 import { formatDayOf, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
-import { useDateStyle } from "@/components/ui/date-box";
+import { useDateStyle } from "@/components/ui/date-style";
 
 const QUEUE = "pending";
 const REFUSED_TEXT: Record<string, string> = {

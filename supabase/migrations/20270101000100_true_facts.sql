@@ -2,7 +2,8 @@
 -- 1. Weekday means the business day; hour means the clock hour. Every fact carries both where it has them.
 -- 2. One press counts once, one visit counts once for its branch, one suggestion counts once.
 -- 3. Days before the Finish rule (D-0300) are read by that rule too, from what their events recorded.
--- 4. A screen that was removed or paired again keeps its past days.
+-- 4. A screen that was removed, unpaired or paired again keeps its past days.
+-- 5. Averages leave out who was never served; a visit is lost once, and only when nobody served it (04 §5.1).
 -- The stored days are written anew beside the old rows, which stay as they are: `rule` tells them apart.
 
 alter table public.report_facts add column rule smallint not null default 1;
@@ -111,12 +112,13 @@ begin
 end;
 $$;
 
-/* Report 15 and Today: per provider and clock hour, whom we expected and who came. Only providers whose day was forecast. */
+/* Report 15: per provider and clock hour, whom we expected and who came. Only providers whose day was forecast; a cancelled shift expects nobody. */
 create function private.arrivals_of(p_location uuid, p_date date)
 returns table (provider_id uuid, hour_start timestamptz, expected numeric, actual int)
 language sql stable security definer set search_path = '' as $$
   with z as (select private.location_tz(p_location) as tz),
   f as (select a.provider_id, a.hour_start, sum(a.booked + a.walk_ins) as expected from public.arrival_forecasts a
+        join public.shifts s on s.id = a.shift_id and s.status = 'active'
         where a.location_id = p_location and a.business_date = p_date group by 1, 2),
   v as (select x.first_provider_id as provider_id, date_trunc('hour', x.checked_in_at at time zone z.tz) at time zone z.tz as hour_start, count(*)::int as actual
         from public.visits x cross join z
@@ -187,9 +189,12 @@ begin
     select q.* from public.queue_entries q join vis v on v.id = q.visit_id where q.state <> 'undone'
   ),
   served as (
-    select e.visit_id, e.queue_entry_id, e.counter_id, e.actor_user_id, e.occurred_at, (e.data -> 'before' ->> 'last_called_at')::timestamptz as before_called,
+    select e.visit_id, e.queue_entry_id, e.counter_id, e.actor_user_id,
+      -- When the service ended: a close at night writes the line hours later.
+      least(e.occurred_at, c.called_at + make_interval(secs => (e.data ->> 'service_seconds')::float)) as occurred_at, c.called_at as before_called,
       (e.data ->> 'provider_id')::uuid as prov, (e.data ->> 'service_seconds')::numeric as secs, coalesce((e.data ->> 'low_confidence')::boolean, false) as low
     from live e left join public.visits v on v.id = e.visit_id
+    cross join lateral (select (e.data -> 'before' ->> 'last_called_at')::timestamptz as called_at) c
     -- The day of the visit, also when the press came after the business day.
     where e.kind = 'queue.served' and coalesce(v.business_date, (e.data ->> 'business_date')::date) = p_date
     union all
@@ -257,11 +262,11 @@ begin
     a.hr, null, '{}'::jsonb
   from (select s.visit_id, s.prov, min(s.occurred_at) as first_at from served s group by 1, 2) x left join arrived a on a.id = x.visit_id
   union all
-  -- wait: arrival in a queue (check-in, return or transfer-in) to its first call
+  -- wait: arrival in a queue (check-in, return or transfer-in) to its first call; without the missed, and without visits that ended unserved
   select 'wait', q.provider_id, fc.counter_id, fc.actor, null, coalesce(q.label, 'new'), true,
     extract(hour from q.entered_at at time zone v_tz)::smallint, greatest(0, extract(epoch from fc.at - q.entered_at)), '{}'::jsonb
-  from entries q join first_call fc on fc.queue_entry_id = q.id
-  where q.label is distinct from 'direct'
+  from entries q join first_call fc on fc.queue_entry_id = q.id join vis v on v.id = q.visit_id
+  where q.label is distinct from 'direct' and q.state <> 'missed' and (v.status = 'open' or exists (select 1 from complete c where c.id = v.id))
   union all
   -- onward: once per touchpoint or pipeline per visit; provider null = before any service
   select 'onward', o.credited, o.counter_id, null, o.target, o.kind, o.credited is not null, a.hr, null, '{}'::jsonb
@@ -272,11 +277,14 @@ begin
     min(a.hr)::smallint, null, jsonb_build_object('targets', jsonb_agg(distinct o.target))
   from onward o left join arrived a on a.id = o.visit_id where o.credited is not null group by o.visit_id, o.credited
   union all
-  -- lost: missed and walked out
-  select 'lost', q.provider_id, null, null, null, case when q.state = 'missed' then 'missed' else 'walked_out' end, null,
-    extract(hour from q.entered_at at time zone v_tz)::smallint, case when q.state = 'left' then extract(epoch from q.closed_at - q.entered_at) end, '{}'::jsonb
-  from entries q
-  where q.state = 'missed' or (q.state = 'left' and not exists (select 1 from served s where s.visit_id = q.visit_id))
+  -- lost: missed or walked out, once per visit that nobody served, where they stood last. The nightly close finds who left without a
+  -- word: nobody knows when they went, so their wait stays empty (03 §11).
+  select 'lost', x.provider_id, null, null, null, case when x.state = 'missed' then 'missed' else 'walked_out' end, null,
+    extract(hour from x.entered_at at time zone v_tz)::smallint,
+    case when x.state = 'left' and x.checkout_kind is distinct from 'day_end' then extract(epoch from x.closed_at - x.entered_at) end, '{}'::jsonb
+  from (select distinct on (q.visit_id) q.*, v.checkout_kind from entries q join vis v on v.id = q.visit_id
+        where q.state in ('missed', 'left') and not exists (select 1 from served s where s.visit_id = q.visit_id)
+        order by q.visit_id, q.entered_at desc, q.id) x
   union all
   -- lost: no-shows and declined, by the booked provider and the hour their shift began
   select 'lost', b.provider_id, null, null, null, case b.outcome when 'no_show' then 'no_show' else 'declined' end, null,
@@ -394,6 +402,7 @@ begin
            or exists (select 1 from public.bookings b where b.location_id = l and b.business_date = d)
            or exists (select 1 from public.display_outages o where o.location_id = l and o.started_at::date <= d + 1 and o.ended_at::date >= d - 1)
            or exists (select 1 from public.arrival_forecasts a where a.location_id = l and a.business_date = d)
+           or exists (select 1 from public.displays s where s.location_id = l and s.paired_at < private.day_start_at(l, d + 1))
            or exists (select 1 from public.events e where e.entity_id = p_entity and e.location_id = l
                         and e.occurred_at >= private.day_start_at(l, d) and e.occurred_at < private.day_start_at(l, d + 1)) then
           return query select f.* from private.facts_for_day(l, d) f where f.fact = any (p_facts);
@@ -404,19 +413,30 @@ begin
 end;
 $$;
 
-/* The fullest moment of a waiting area. As in private.hall_occupied: a visitor counts until 3 minutes after the call; an undone call is none. */
+/*
+ * The fullest moment of a waiting area. As in private.hall_occupied: a visitor is there from joining the line, or from being moved
+ * back into it, until 3 minutes after a call; a missed visitor is not; a line of the log that was undone is none.
+ */
 create or replace function private.hall_peak(p_hall uuid, p_date date)
 returns integer language sql stable security definer set search_path = '' as $$
-  with q as (
-    select qe.id, v.headcount, qe.entered_at,
-      least(qe.closed_at, (select min(e.occurred_at) + interval '3 minutes' from public.events e where e.queue_entry_id = qe.id and e.kind in ('queue.called', 'queue.recalled')
-        and not exists (select 1 from public.events r where r.reverses_event_id = e.id))) as left_at
+  with turns as (
+    select v.headcount, qe.closed_at, x.at, x.kind, lead(x.at) over (partition by qe.id order by x.at, x.seq) as next_at
     from public.queue_entries qe join public.shifts s on s.id = qe.shift_id join public.visits v on v.id = qe.visit_id
+    cross join lateral (
+      select qe.entered_at as at, 0::bigint as seq, 'joined' as kind
+      union all
+      select e.occurred_at, e.seq, e.kind from public.events e
+      where e.queue_entry_id = qe.id and e.kind in ('queue.called', 'queue.recalled', 'queue.moved_back', 'queue.missed')
+        and not exists (select 1 from public.events r where r.reverses_event_id = e.id)) x
     where s.hall_id = p_hall and s.business_date = p_date and qe.state <> 'undone' and v.status <> 'undone' and qe.label is distinct from 'direct'
   ),
+  spans as (
+    select t.headcount, t.at as came, least(t.next_at, t.closed_at, case when t.kind in ('queue.called', 'queue.recalled') then t.at + interval '3 minutes' end) as went
+    from turns t where t.kind <> 'queue.missed'
+  ),
   steps as (
-    select entered_at as at, headcount as d from q
-    union all select left_at, -headcount from q where left_at is not null and left_at <= now()
+    select came as at, headcount as d from spans where went is null or went > came
+    union all select went, -headcount from spans where went > came and went <= now()
   )
   select greatest(coalesce(max(running), 0), private.hall_occupied(p_hall) * (p_date = private.business_date((select location_id from public.halls where id = p_hall)))::int)::int
   from (select sum(d) over (order by at, d) as running from steps) x
@@ -426,6 +446,13 @@ $$;
 create function private.waiting_now(p_location uuid) returns integer language sql stable security definer set search_path = '' as $$
   select count(*)::int from public.queue_entries q
   where q.location_id = p_location and q.closed_at is null and private.effective_state(q.state, q.last_called_at) in ('waiting', 'moved_back')
+$$;
+
+create function private.write_arrivals(p_shift uuid) returns void language sql security definer set search_path = '' as $$
+  insert into public.arrival_forecasts (entity_id, location_id, shift_id, provider_id, business_date, hour_start, booked, walk_ins)
+  select s.entity_id, s.location_id, s.id, s.provider_id, s.business_date, a.hour_start, a.booked, a.walk_ins
+  from public.shifts s cross join lateral private.expected_arrivals(s.id) a where s.id = p_shift
+  on conflict do nothing
 $$;
 
 /* Before a shift begins: the fill of its half-hours for the desk, and the expected arrivals of each hour for report 15. */
@@ -445,9 +472,7 @@ begin
       select s.entity_id, s.location_id, s.id, s.provider_id, s.business_date, f.bracket_start, f.bracket_end, f.capacity, least(f.percent, 999)
       from private.bracket_fill(private.bracket_inputs(s.id) || jsonb_build_object('is_today', false)) f
       on conflict do nothing;
-      insert into public.arrival_forecasts (entity_id, location_id, shift_id, provider_id, business_date, hour_start, booked, walk_ins)
-      select s.entity_id, s.location_id, s.id, s.provider_id, s.business_date, a.hour_start, a.booked, a.walk_ins from private.expected_arrivals(s.id) a
-      on conflict do nothing;
+      perform private.write_arrivals(s.id);
       perform private.job_item_done('forecast_snapshot', s.id::text);
       v_n := v_n + 1;
     exception when query_canceled or others then
@@ -458,5 +483,60 @@ begin
 end;
 $$;
 
+/*
+ * A changed shift is a new one in place of the old. Expected arrivals go with it: a shift that runs keeps what was written down
+ * before it began, one that is about to begin is counted again, and a later one waits for the job (D-0325).
+ */
+create or replace function public.save_shift(p_client_event_id uuid, p_location_id uuid, p_shift_id uuid, p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v_entity uuid := private.require_permission('shifts.manage'); v_prior jsonb; v_id uuid; v_old public.shifts; v_new public.shifts;
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'save_shift');
+  if v_prior is not null then return v_prior; end if;
+  perform private.lock_branch((select id from public.locations where id = p_location_id and entity_id = v_entity));
+  perform private.require_location(p_location_id);
+  if p_shift_id is not null then
+    select * into v_old from public.shifts where id = p_shift_id and location_id = p_location_id and entity_id = v_entity and status = 'active' for update;
+    if v_old.id is null then perform private.fail('not_found'); end if;
+    update public.shifts set status = 'cancelled', cancel_reason = 'edited', pattern_id = null where id = v_old.id;
+  end if;
+  v_id := private.insert_shift(v_entity, p_location_id, p, v_old.pattern_id, true);
+  if v_old.id is not null then
+    if exists (select 1 from public.shifts where id = v_id and (provider_id <> v_old.provider_id or business_date <> v_old.business_date))
+       and exists (select 1 from public.bookings where shift_id = v_old.id and status = 'booked') then
+      perform private.fail('shift_has_bookings');
+    end if;
+    update public.bookings set shift_id = v_id where shift_id = v_old.id and status = 'booked';
+    select * into v_new from public.shifts where id = v_id;
+    if exists (select 1 from public.arrival_forecasts where shift_id = v_old.id) then
+      if v_new.starts_at > now() and v_new.starts_at <= now() + interval '60 minutes' then
+        perform private.write_arrivals(v_id);
+      elsif v_old.starts_at <= now() and v_new.starts_at <= now() and v_new.provider_id = v_old.provider_id and v_new.business_date = v_old.business_date then
+        update public.arrival_forecasts set shift_id = v_id where shift_id = v_old.id;
+      end if;
+    end if;
+  end if;
+  perform private.audit(v_entity, case when p_shift_id is null then 'shifts.created' else 'shifts.updated' end, 'shift', v_id::text,
+    p || jsonb_build_object('replaces', p_shift_id), p_location_id);
+  return private.receipt_put(v_entity, p_client_event_id, 'save_shift', jsonb_build_object('id', v_id));
+end;
+$$;
+
+-- ---- screens: the time a screen was off is written down when it is unpaired, paired again, or answers for the first time
+
+create function private.keep_screen_gap() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if coalesce(old.last_heartbeat_at, old.paired_at) < now() - interval '90 seconds' then
+    insert into public.display_outages (entity_id, location_id, display_id, started_at, ended_at)
+    values (old.entity_id, old.location_id, old.id, coalesce(old.last_heartbeat_at, old.paired_at), now());
+  end if;
+  return null;
+end;
+$$;
+create trigger displays_keep_gap after update of paired_at, last_heartbeat_at on public.displays for each row
+  when (old.paired_at is not null and (new.paired_at is distinct from old.paired_at or (old.last_heartbeat_at is null and new.last_heartbeat_at is not null)))
+  execute function private.keep_screen_gap();
+
+revoke all on function private.write_arrivals(uuid), private.keep_screen_gap() from public, anon, authenticated;
 revoke all on function private.facts_rule(), private.expected_arrivals(uuid), private.arrivals_of(uuid, date), private.prompts_between(uuid, timestamptz, timestamptz),
   private.flow_facts(uuid, date), private.waiting_now(uuid) from public, anon, authenticated;

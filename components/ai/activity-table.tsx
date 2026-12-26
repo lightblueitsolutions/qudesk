@@ -43,8 +43,8 @@ export function AiActivityTable({ rows: all, clock, filters, apps, people, roles
             {apps.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
         </label>
-        <label className="qd-field"><span className="qd-label">From</span><DateBox name="from" defaultValue={filters.from} className="w-full" /></label>
-        <label className="qd-field"><span className="qd-label">To</span><DateBox name="to" defaultValue={filters.to} className="w-full" /></label>
+        <label className="qd-field"><span className="qd-label">From</span><DateBox aria-label="From" name="from" defaultValue={filters.from} className="w-full" /></label>
+        <label className="qd-field"><span className="qd-label">To</span><DateBox aria-label="To" name="to" defaultValue={filters.to} className="w-full" /></label>
         <label className="qd-field"><span className="qd-label">Viewed or changed</span>
           <select name="kind" defaultValue={filters.kind ?? ""} className="qd-input">
             <option value="">Both</option>

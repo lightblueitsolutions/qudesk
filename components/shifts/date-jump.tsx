@@ -3,7 +3,7 @@
 import { CalendarSearch } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
-import { openCalendar } from "@/components/ui/date-box";
+import { openCalendar } from "@/components/ui/date-style";
 
 const dateHref = (view: string, d: string) => `/shifts?view=${view}&date=${d}`; // words-ok: route path, not interface text
 

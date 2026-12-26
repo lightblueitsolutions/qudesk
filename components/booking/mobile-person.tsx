@@ -6,7 +6,7 @@ import { lookupMobileAction, type LookupPerson } from "@/lib/booking/actions";
 import type { createT } from "@/lib/labels/format";
 import { formatBusinessDate } from "@/lib/time/clock";
 import { nationalDigits, nationalLength, toE164 } from "@/lib/derivations/phone";
-import { useDateStyle } from "@/components/ui/date-box";
+import { useDateStyle } from "@/components/ui/date-style";
 
 type T = ReturnType<typeof createT>;
 export type PersonChoice = { kind: "existing"; id: string } | { kind: "new" } | null;

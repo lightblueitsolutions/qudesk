@@ -31,8 +31,8 @@ export interface TodaySummary {
   median_wait_min: number | null; mean_wait_min: number | null; p90_wait_min: number | null;
   capture_pct: number | null; capture_pct_4w: number | null; walked_out: number; walked_out_longest_min: number | null;
   providers: TodayProvider[];
-  /** Check-ins per clock hour; `expected` is null where no forecast was made. */
-  hours: { start: string; actual: number; expected: number | null }[];
+  /** Check-ins per clock hour. `actual` and `expected` are about the same people; `others` came for somebody without a forecast, or only for a job. */
+  hours: { start: string; actual: number; others: number; expected: number | null }[];
   halls: { hall_id: string; hall: string; seats: number | null; now: number; peak: number }[];
   flags: { user_id: string; user: string; counter: string | null; n: number; kinds: Record<string, number> }[];
   prompts: { at: string; prompt: string }[];

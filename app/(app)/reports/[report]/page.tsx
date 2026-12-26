@@ -161,11 +161,15 @@ function TransferExtras({ t, data }: { t: ReturnType<typeof createT>; data: Reco
 }
 
 function LeadSummary({ data }: { data: Record<string, unknown> }) {
-  const s = ((data.summary as Row[] | undefined) ?? [])[0];
-  if (!s) return null;
+  const all = (data.summary as Row[] | undefined) ?? [];
+  if (!all.length) return null;
   return (
-    <p className="border-t border-line px-4 py-2 text-caption text-ink-3">
-      Median lead time <span className="figures text-ink">{String(s.median_hours)} h</span> · mean <span className="figures">{String(s.mean_hours)} h</span>
-    </p>
+    <ul className="border-t border-line px-4 py-2 text-caption text-ink-3">
+      {all.map((s) => (
+        <li key={String(s.location_id)}>
+          {s.location ? `${String(s.location)}: median` : "Median"} lead time <span className="figures text-ink">{String(s.median_hours)} h</span> · mean <span className="figures">{String(s.mean_hours)} h</span>
+        </li>
+      ))}
+    </ul>
   );
 }

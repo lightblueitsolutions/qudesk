@@ -19,7 +19,7 @@ import { SeatMap } from "./seat-map";
 import type { HallColumn, HallView, QueueRow } from "./types";
 import { useLive } from "./use-live";
 import { useNow } from "./use-now";
-import { useDateStyle } from "@/components/ui/date-box";
+import { useDateStyle } from "@/components/ui/date-style";
 
 interface Props { labels: Labels; view: HallView; timeZone: string; timeFormat: TimeFormat; canTransfer: boolean; canReturning: boolean }
 

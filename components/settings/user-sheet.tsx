@@ -18,7 +18,7 @@ import { IdLine } from "@/components/ui/id-line";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { createT, type Labels } from "@/lib/labels/format";
-import { optionsFor, type LandingOption } from "@/lib/nav/landing";
+import { optionsFor, startPage, type LandingOption } from "@/lib/nav/landing";
 import type { GroupIcon, LocationScope } from "@/lib/permissions/groups";
 
 export interface UserSheetUser {
@@ -138,7 +138,8 @@ export function UserSheet(p: Props) {
     return o ? `${o.label}${o.detail ? ` · ${o.detail}` : ""}` : path;
   };
   const myDesks = p.desks.filter((d) => deskIds.includes(d.id) && locIds.includes(d.location_id));
-  const auto = !role ? "" : role.tier === 1 || effectiveLocs.length > 1 ? t("All {location_plural}")
+  const usual = startPage({ isSuperAdmin: role?.tier === 1, locationCount: effectiveLocs.length });
+  const auto = !role ? "" : usual === "/all" ? "Central dashboard" : usual === "/today" ? "Today"
     : myDesks.length === 1 ? myDesks[0]!.name : myDesks.length > 1 ? t("Pick a {counter} each day")
     : effective.has("reports.view") ? "Today" : "My profile";
   // The Super Admin role is given only through Make Super Admin (v4.1 §5.6, D-0149).

@@ -5,7 +5,7 @@ import { useNow } from "@/components/calling/use-now";
 import { Badge } from "@/components/ui/panel";
 import { displayHealth } from "@/lib/derivations/display";
 import type { TimeFormat } from "@/lib/time/clock";
-import { useDateStyle } from "@/components/ui/date-box";
+import { useDateStyle } from "@/components/ui/date-style";
 
 export interface DisplayHealthRow { id: string; name: string; paired: boolean; paired_at: string | null; last_heartbeat_at: string | null; counter_ids: string[] }
 
