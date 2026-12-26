@@ -24,6 +24,7 @@ import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { useLive } from "@/components/calling/use-live";
 import { CheckIn } from "./check-in";
 import { nextShiftAnswer, OverrunDialog } from "./overrun-dialog";
+import { SwitchDialog } from "./switch-dialog";
 import { TokenScreen } from "./token-screen";
 import { UndoBar, type UndoItem } from "./undo-bar";
 
@@ -394,28 +395,6 @@ export function FrontDesk(p: Props) {
       ) : null}
       <UndoBar item={undo} onDone={(undone, error) => { setUndo(null); if (error) setMessage(error); if (undone) router.refresh(); }} />
     </div>
-  );
-}
-
-export function SwitchDialog({ t, booking, providers, time, onPick, onLeaving, onClose }: {
-  t: ReturnType<typeof createT>; booking: DeskBooking; providers: DeskProvider[]; time: (iso: string) => string;
-  onPick: (shiftId: string) => void; onLeaving: () => void; onClose: () => void;
-}) {
-  return (
-    <Modal open onClose={onClose} size="md" title="Check in"
-      footer={<button type="button" className="qd-btn qd-btn--secondary" onClick={onLeaving}>{t("{Person} is leaving")}</button>}>
-      <div className="flex flex-col gap-3">
-        <div className="qd-msg qd-msg--warning"><div className="qd-msg__body">{t("{name} is not on {shift} now.", { name: booking.provider_name })}</div></div>
-        <div className="flex flex-wrap gap-1.5">
-          {providers.length === 0 ? <span className="text-ink-3">{t("No other {provider} is on {shift} now.")}</span> : providers.map((x) => (
-            <button key={x.shift_id} type="button" className="qd-opt" onClick={() => onPick(x.shift_id)}>
-              <span>{x.provider_name}</span>
-              <span className="qd-opt__sub figures">{x.waiting} waiting · until {time(x.ends_at)}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-    </Modal>
   );
 }
 

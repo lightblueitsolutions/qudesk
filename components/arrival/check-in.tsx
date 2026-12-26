@@ -18,7 +18,8 @@ import type { Prompt } from "@/lib/arrival/prompt";
 import { moveBookingAction, type Booked } from "@/lib/booking/actions";
 import { BookedLater } from "@/components/booking/booked-later";
 import { nextShiftAnswer, OverrunDialog } from "./overrun-dialog";
-import { SwitchDialog, type DeskBooking } from "./front-desk";
+import type { DeskBooking } from "./front-desk";
+import { SwitchDialog } from "./switch-dialog";
 import { TokenScreen } from "./token-screen";
 import { UndoBar, type UndoItem } from "./undo-bar";
 
