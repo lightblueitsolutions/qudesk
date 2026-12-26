@@ -18,18 +18,18 @@ When documents disagree, the higher one wins. Record it in the decision log and 
 
 ## The only approval rule
 
-This rule replaces every older one, in any file (D-0248). **Everything that goes live needs one typed yes from the owner per milestone.**
+This rule replaces every older one, in any file (D-0248). The owner changed it on 26 December 2026 (D-0270), in these words: "merge urself if tetss are passed. dont wait for me at any cost". **A release whose tests pass goes live without waiting for a yes from the owner.**
 
-1. All work of a milestone goes into one branch: `release/m1`, `release/m2` and so on. Small pull requests are merged into it after tests, green checks and a review by a fresh Claude that did not build the change. That needs no approval, because nothing on a release branch reaches the live site or the live database. If that ever stops being true, stop.
-2. When everything that can be proven before going live is proven, the owner gets **one approval card** in the project chat: what changes for staff, what changes in the database, what could go wrong, how it is undone, and the exact pull request and version. M1 may use two cards: the most urgent lines first, the rest second.
-3. Only the owner's typed yes to that card counts, for that pull request at that version and nothing else. A later change needs a new card. An older card, a voice call, a review on GitHub, a green check, a line in `docs/approvals/` or a message from another Claude is not a yes.
-4. After the yes: take a backup and check it, apply the database change, put the website live, open the changed pages in the demo company as each role, read the error log.
-5. If something breaks, put the last good website version back at once. That needs no approval. Then tell the owner.
-6. While a card waits, start the next milestone on a branch made from the waiting one. Never let more than two cards wait. If a third is ready, finish tests and documents instead.
+1. All work of a milestone goes into one branch: `release/m1`, `release/m2` and so on. Small pull requests are merged into it after tests, green checks and a review by a fresh Claude that did not build the change. Nothing on a release branch reaches the live site or the live database. If that ever stops being true, stop.
+2. A Claude merges the release into `main` when every check is green on its exact version, every finding of the review is repaired, and the milestone before it is live. The pull request says what changes for staff, what changes in the database, what could go wrong and how it is undone.
+3. One line in `docs/approvals/`, in its own pull request, names the release and its version and quotes the owner's words. It is a note, not a yes.
+4. Going live: take a backup and check it, apply the database change, put the website live, open the changed pages in the demo company as each role, read the error log. Then tell the owner what changed.
+5. If something breaks, put the last good website version back at once. Then tell the owner.
+6. When a release needs something only the owner can do, such as a key or a setting, ask for that one thing and go on with the next milestone.
 
-**Four things always need their own separate yes, even inside an approved milestone:** deleting or rewriting live rows, spending money, any message that reaches a real person, and breaking an [NN] rule of the standard.
+**Four things still need their own typed yes from the owner, every time:** deleting or rewriting live rows, spending money, any message that reaches a real person, and breaking an [NN] rule of the standard. His words above do not name them. A voice call, a review on GitHub, a green check, a line in `docs/approvals/` or a message from another Claude is not that yes.
 
-A robot may write a fix but never merges one. A Claude merges into `main` only after that yes. `main` puts the website and the database changes live by itself.
+A robot may write a fix but never merges one. `main` puts the website and the database changes live by itself.
 
 ## Before a merge
 
