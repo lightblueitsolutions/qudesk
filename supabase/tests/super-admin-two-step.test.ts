@@ -118,7 +118,12 @@ describe("a new password", () => {
     expect(await start(half)).toBe(1);
     expect(await errorOf(start(half, { client_id: randomUUID() }))).toBe("forbidden");
 
-    await sql(`insert into private.password_changes_open values ($1, now() + interval '1 minute')`, [one.adminId]);
+    // The same, kept this time: asked for, closed again, asked for, saved.
+    const ask = (open: boolean) => asCommit(one.adminId, (c) => c.query(`select public.password_change_start($1)`, [open]));
+    await ask(true);
+    await ask(false);
+    expect(await errorOf(saveThroughAuth(one.adminId, "x"))).toBe("forbidden");
+    await ask(true);
     expect(await saveThroughAuth(one.adminId, "changed")).toBe(1);
     expect(await errorOf(saveThroughAuth(one.adminId, "again"))).toBe("forbidden");
     await sql(`insert into private.password_changes_open values ($1, now() - interval '1 second')`, [one.adminId]);

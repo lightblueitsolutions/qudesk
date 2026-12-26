@@ -42,17 +42,19 @@ end;
 $$;
 revoke all on function private.note_no_password() from public, anon, authenticated;
 create trigger note_no_password after insert on private.auth_provisioning for each row execute function private.note_no_password();
--- The same for a first Super Admin created before this and not signed in yet.
+-- The same for a Super Admin created before this who has not chosen a password yet.
 insert into private.no_password_yet (user_id)
   select u.id from public.users u join public.roles ro on ro.id = u.role_id
-  where ro.tier = 1 and u.status = 'invited' and u.last_sign_in_at is null
+  where ro.tier = 1 and u.force_password_reset and u.status in ('invited', 'active')
+    and not exists (select 1 from private.sign_ins s where s.user_id = u.id and s.method = 'password')
     and not exists (select 1 from private.auth_provisioning p where p.user_id = u.id and p.password_hash is not null)
     and not exists (select 1 from public.audit_logs l where l.entity_id = u.entity_id and l.action = 'users.password_set_by_admin' and l.resource_id = u.id::text)
   on conflict do nothing;
 
 -- ---------------------------------------------------------------- 3. choosing a password
 -- Supabase Auth saves the password a person chooses. Where two-factor applies it is saved only
--- just after a sign-in that passed it asked for the change (password_change_start).
+-- just after a sign-in that passed it asked for the change (password_change_start), which the
+-- app closes again when the password was not accepted.
 create table private.password_changes_open (
   user_id uuid primary key references public.users (id) on delete cascade,
   expires_at timestamptz not null
@@ -60,7 +62,7 @@ create table private.password_changes_open (
 alter table private.password_changes_open enable row level security;
 revoke all on private.password_changes_open from public, anon, authenticated;
 
-create or replace function public.password_change_start()
+create or replace function public.password_change_start(p_open boolean default true)
 returns void language plpgsql security definer set search_path = '' as $$
 declare v_uid uuid := (select auth.uid());
 begin
@@ -68,12 +70,16 @@ begin
   if (select auth.jwt()) ->> 'client_id' is not null then perform private.fail('forbidden'); end if; -- an AI app
   if not private.two_factor_applies(v_uid) then return; end if;
   perform private.require_entity();
-  insert into private.password_changes_open (user_id, expires_at) values (v_uid, now() + interval '1 minute')
+  if not coalesce(p_open, true) then
+    delete from private.password_changes_open where user_id = v_uid;
+    return;
+  end if;
+  insert into private.password_changes_open (user_id, expires_at) values (v_uid, now() + interval '10 seconds')
     on conflict (user_id) do update set expires_at = excluded.expires_at;
 end;
 $$;
-revoke all on function public.password_change_start() from public, anon;
-grant execute on function public.password_change_start() to authenticated;
+revoke all on function public.password_change_start(boolean) from public, anon;
+grant execute on function public.password_change_start(boolean) to authenticated;
 
 create or replace function private.guard_auth_password()
 returns trigger language plpgsql security definer set search_path = '' as $$

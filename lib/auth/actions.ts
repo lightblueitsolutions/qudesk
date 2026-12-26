@@ -414,7 +414,10 @@ export async function setPassword(_: PasswordState, form: FormData): Promise<Pas
   const { error: closed } = await supabase.rpc("password_change_start");
   if (closed) return { error: "This sign-in has ended. Sign in again to change your password." };
   const { error } = await supabase.auth.updateUser({ password: pw.data });
-  if (error) return { error: "The new password could not be saved. Try a different one." };
+  if (error) {
+    await supabase.rpc("password_change_start", { p_open: false });
+    return { error: "The new password could not be saved. Try a different one." };
+  }
   await supabase.rpc("password_changed");
   redirect("/");
 }

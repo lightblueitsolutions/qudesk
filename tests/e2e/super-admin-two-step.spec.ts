@@ -147,7 +147,7 @@ test("a new password is saved only by someone who passed the second step", async
   await inside(page);
   for (const next of [other, E2E.password]) {
     await page.goto("/set-password");
-    await page.getByLabel("New password", { exact: true }).fill(next);
+    await page.getByLabel("New password").fill(next);
     await page.getByLabel("Type it again").fill(next);
     await page.getByRole("button", { name: "Save and continue" }).click();
     await page.waitForURL((u) => !u.pathname.startsWith("/set-password"));
