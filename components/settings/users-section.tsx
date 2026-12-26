@@ -12,6 +12,7 @@ import { UserSheet } from "./heavy-forms";
 import type { SheetGroup, SheetRole } from "./user-sheet";
 import { userExclusions, userHalls } from "@/lib/setup/data";
 import { PeopleTabs } from "./people-tabs";
+import { formatWhen } from "@/lib/time/clock";
 
 const STATUS_TONE = { active: "ok", invited: "info", suspended: "warn", deactivated: "neutral" } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -69,7 +70,7 @@ export async function UsersSection({ ctx, page, q, role, status, at, twoFactor }
     noAdminSetPassword: hasLimit(ctx.permissions, ctx.user.isSuperAdmin, "users.no_admin_set_password"),
     noSkipForcedChange: hasLimit(ctx.permissions, ctx.user.isSuperAdmin, "users.no_skip_forced_change"),
   };
-  const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.clock.timeZone }).format(new Date(iso)) : "Never");
+  const fmt = (iso: string | null) => (iso ? formatWhen(iso, ctx.clock) : "Never");
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const link = (o: { status?: string; page?: number }) => {
     const p = new URLSearchParams();

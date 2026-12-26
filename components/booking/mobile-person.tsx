@@ -6,6 +6,7 @@ import { lookupMobileAction, type LookupPerson } from "@/lib/booking/actions";
 import type { createT } from "@/lib/labels/format";
 import { formatBusinessDate } from "@/lib/time/clock";
 import { nationalDigits, nationalLength, toE164 } from "@/lib/derivations/phone";
+import { useDateStyle } from "@/components/ui/date-box";
 
 type T = ReturnType<typeof createT>;
 export type PersonChoice = { kind: "existing"; id: string } | { kind: "new" } | null;
@@ -87,6 +88,7 @@ export function MobileInput({ m, testId, autoFocus = true }: { m: MobilePerson; 
  * nobody under it opens the name box at once (D-0119).
  */
 export function PersonPicker({ m, t, nameTestId }: { m: MobilePerson; t: T; nameTestId: string }) {
+  const dateStyle = useDateStyle();
   if (!m.mobile) return <span className="text-caption text-ink-3">{t("Type the mobile number to see the {person_plural} under it.")}</span>;
   const list = m.persons ?? [];
   const adding = m.person?.kind === "new";
@@ -101,7 +103,7 @@ export function PersonPicker({ m, t, nameTestId }: { m: MobilePerson; t: T; name
           <button key={x.id} type="button" className="qd-opt" aria-pressed={m.person?.kind === "existing" && m.person.id === x.id}
             onClick={() => m.choose({ kind: "existing", id: x.id })} data-testid="pick-person">
             <span>{x.name ?? "—"}</span>
-            <span className="qd-opt__sub">{x.last_date ? `last ${formatBusinessDate(x.last_date)}${x.last_provider ? ` · ${x.last_provider}` : ""}` : t("No {visit_plural} yet")}</span>
+            <span className="qd-opt__sub">{x.last_date ? `last ${formatBusinessDate(x.last_date, dateStyle)}${x.last_provider ? ` · ${x.last_provider}` : ""}` : t("No {visit_plural} yet")}</span>
           </button>
         ))}
         <button type="button" className="qd-opt" aria-pressed={adding} onClick={() => m.choose({ kind: "new" })} data-testid="add-person">

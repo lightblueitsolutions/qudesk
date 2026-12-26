@@ -43,11 +43,11 @@ export default async function PrintTokenPage({ params, searchParams }: PageProps
   const host = (await headers()).get("host");
   const qr = d.qr_code && host ? qrSvg(`https://${host}/q/${d.qr_code}`) : null;
   const booked = f.booked && d.booked_from && d.booked_to && d.booked_date
-    ? `${formatDayOf(d.booked_from, tz)} · ${time(d.booked_from)} – ${time(d.booked_to)}` : null;
+    ? `${formatDayOf(d.booked_from, tz, ctx.clock.dateFormat)} · ${time(d.booked_from)} – ${time(d.booked_to)}` : null;
   const wait = d.shows_wait && d.estimate ? `About ${d.estimate.low} to ${d.estimate.high} min` : null;
   const rows: [string, string][] = [];
   if (booked) rows.push([t("{Booking}"), booked]);
-  if (f.time) rows.push(["Checked in", `${formatDayOf(d.checked_in_at, tz)} · ${time(d.checked_in_at)}`]);
+  if (f.time) rows.push(["Checked in", `${formatDayOf(d.checked_in_at, tz, ctx.clock.dateFormat)} · ${time(d.checked_in_at)}`]);
   if (wait) rows.push(["Waiting time", wait]);
   if (f.ahead) rows.push(["Ahead of you", String(d.ahead)]);
 

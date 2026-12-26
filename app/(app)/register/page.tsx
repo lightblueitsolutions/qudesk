@@ -34,7 +34,7 @@ export default async function RegisterPage({ searchParams }: PageProps<"/registe
         <span className="text-caption text-ink-3">{t("{Person_plural} of your {location_plural}. Type the full mobile number to find someone from another {location}.")}</span>
       </Panel>
       <Panel className="flex-1" bodyClassName="">
-        <RegisterTable labels={ctx.labels} rows={rows} canManage={can("contacts.manage")} query={q} />
+        <RegisterTable timeZone={ctx.clock.timeZone} labels={ctx.labels} rows={rows} canManage={can("contacts.manage")} query={q} />
         {more ? <p className="border-t border-line px-3.5 py-3 text-caption text-ink-3" role="status">Showing the first 100, the latest first. Type more of the name or mobile to find the others.</p> : null}
       </Panel>
     </PageFrame>

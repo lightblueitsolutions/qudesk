@@ -17,11 +17,12 @@ import { computeBracketFill, type BracketFill, type BracketInputs } from "@/lib/
 import { blockBracketCandidates, blockFill } from "@/lib/derivations/shift-block";
 import { createT, type Labels } from "@/lib/labels/format";
 import { fillTemplate, PROVIDED_TEMPLATES, waMeLink } from "@/lib/messaging/templates";
-import { formatBusinessDate, formatDayOf, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { formatBusinessDate, formatDayOf, formatTimeOf, WRITTEN, type TimeFormat } from "@/lib/time/clock";
 import { Modal } from "@/components/ui/modal";
 import { CountdownConfirm } from "./countdown-confirm";
 import { BAND_CLASS } from "./bracket-why";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
+import { DateBox, useDateStyle } from "@/components/ui/date-box";
 
 export interface BookTokenProps {
   labels: Labels;
@@ -98,6 +99,7 @@ type T = ReturnType<typeof createT>;
 function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose: () => void }) {
   const { t } = p;
   const time = (iso: string) => formatTimeOf(iso, p.timeZone, p.timeFormat);
+  const dateStyle = useDateStyle();
   const [cid] = useState(() => crypto.randomUUID());
   const [mode, setMode] = useState<Mode>(p.initialMode);
   const walk = mode === "walk_in";
@@ -310,13 +312,10 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                 <div className="flex flex-wrap gap-1.5">
                   {dates.map((d) => (
                     <button key={d} type="button" className="qd-opt" aria-pressed={d === day} onClick={() => chooseDay(d)}>
-                      <span>{d === p.today ? "Today" : formatBusinessDate(d)}</span>
+                      <span>{d === p.today ? "Today" : formatBusinessDate(d, dateStyle)}</span>
                     </button>
                   ))}
-                  <label className="qd-opt">
-                    <span>Pick date</span>
-                    <input type="date" min={p.today} value={day} onChange={(e) => e.target.value && chooseDay(e.target.value)} className="qd-opt__sub bg-transparent" aria-label="Pick date" />
-                  </label>
+                  <DateBox min={p.today} value={day} onValue={(d) => d && chooseDay(d)} aria-label="Pick date" />
                 </div>
                 {shifts === null ? <span className="text-caption text-ink-3">Loading…</span> : shifts.length === 0 ? noShifts : (
                   <div className="flex flex-wrap gap-1.5">
@@ -364,7 +363,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
               ] : shift ? [
                 ["Mobile", noMobile ? "None" : m.mobile ?? "", true],
                 [t("{Person}"), personName || "—", false],
-                ["Date", day === p.today && formatDayOf(shift.starts_at, p.timeZone) === formatBusinessDate(day) ? `Today, ${formatBusinessDate(day)}` : formatDayOf(shift.starts_at, p.timeZone, true), false],
+                ["Date", day === p.today && formatDayOf(shift.starts_at, p.timeZone, dateStyle) === formatBusinessDate(day, dateStyle) ? `Today, ${formatBusinessDate(day, dateStyle)}` : formatDayOf(shift.starts_at, p.timeZone, dateStyle, true), false],
                 [t("{Provider}"), shift.provider_name, false],
                 [t("{Shift}"), `${time(shift.starts_at)}–${time(shift.ends_at)}`, true],
               ] : []}
@@ -442,6 +441,7 @@ function ReadBack({ rows, consent }: { t: T; rows: [string, string, boolean][]; 
 function Confirmed({ t, booked, props, phone, personName, time, onClose }: {
   t: T; booked: Booked; props: BookTokenProps; phone: string | null; personName: string; time: (iso: string) => string; onClose: () => void;
 }) {
+  const dateStyle = useDateStyle();
   const [other, setOther] = useState<string | null>(null);
   const [otherCc, setOtherCc] = useState(props.countryCode);
   const otherE164 = other === null ? "" : `${otherCc}${other.replace(/\D/g, "").replace(/^0+/, "")}`;
@@ -449,7 +449,7 @@ function Confirmed({ t, booked, props, phone, personName, time, onClose }: {
     ? booked.template : PROVIDED_TEMPLATES["messages.booking_reference_template"];
   const text = fillTemplate(template, props.labels, {
     reference: booked.reference, organisation: booked.organisation_name, location: booked.location_name,
-    date: formatDayOf(booked.bracket_start, props.timeZone), bracket: time(booked.bracket_start), provider: booked.provider_name,
+    date: formatDayOf(booked.bracket_start, props.timeZone, WRITTEN), bracket: time(booked.bracket_start), provider: booked.provider_name,
   });
   const masked = phone ? `••••••${phone.slice(-4)}` : "";
   const otherValid = other !== null && /^\+[1-9][0-9]{6,14}$/.test(otherE164);
@@ -485,7 +485,7 @@ function Confirmed({ t, booked, props, phone, personName, time, onClose }: {
           <dt className="text-ink-3">{t("{Person}")}</dt>
           <dd className="font-medium">{personName || "—"}{masked ? <span className="figures text-ink-3"> · {masked}</span> : null}</dd>
           <dt className="text-ink-3">When</dt>
-          <dd className="figures font-medium">{formatDayOf(booked.bracket_start, props.timeZone)}, from {time(booked.bracket_start)}</dd>
+          <dd className="figures font-medium">{formatDayOf(booked.bracket_start, props.timeZone, dateStyle)}, from {time(booked.bracket_start)}</dd>
           <dt className="text-ink-3">{t("{Provider}")}</dt>
           <dd className="font-medium">{booked.provider_name}</dd>
         </dl>

@@ -14,8 +14,9 @@ import { computeBracketFill, type BracketInputs } from "@/lib/derivations/bracke
 import { blockBracketCandidates, blockFill } from "@/lib/derivations/shift-block";
 import { createT, type Labels } from "@/lib/labels/format";
 import type { DayBooking } from "@/lib/booking/data";
-import { formatDayOf, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { formatDayOf, formatTimeOf, WRITTEN, type TimeFormat } from "@/lib/time/clock";
 import { BAND_CLASS } from "./bracket-why";
+import { DateBox } from "@/components/ui/date-box";
 
 type Clock = { timeZone: string; timeFormat: TimeFormat };
 
@@ -183,7 +184,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
           <div className="flex flex-col gap-3">
             <label className="qd-field">
               <span className="qd-label">New date</span>
-              <input type="date" min={today} value={day} onChange={(e) => { setDay(e.target.value); setShifts(null); setShiftId(""); setCandidates(null); }} className="qd-input w-44" />
+              <DateBox min={today} value={day} onValue={(d) => { setDay(d); setShifts(null); setShiftId(""); setCandidates(null); }} />
             </label>
             <label className="qd-field">
               <span className="qd-label">{t("{Provider}")}</span>
@@ -230,7 +231,7 @@ export function CallListButton({ labels, locationId, timeZone, timeFormat }: Clo
     if (!r.ok) { setError(r.error); void load(); }
   }
   const text = (i: CallItem) => t("Your {booking} {ref} with {name} on {d} is cancelled. Please call us or book again.", {
-    ref: i.reference, name: i.provider_name, d: formatDayOf(i.bracket_start, timeZone),
+    ref: i.reference, name: i.provider_name, d: formatDayOf(i.bracket_start, timeZone, WRITTEN),
   });
   return (
     <>

@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import type { Split } from "@/lib/reports/catalogue";
 import { PERIODS, type ReportFilters } from "@/lib/reports/params";
+import { DateBox } from "@/components/ui/date-box";
 
 export interface FilterText {
   location: string;
@@ -35,10 +36,10 @@ export function ReportFilterBar({ action, f, text, locations, currentId, provide
       {f.period === "custom" ? (
         <>
           <label className="flex flex-col gap-1 text-caption text-ink-3">From
-            <input type="date" name="from" defaultValue={f.from} className="qd-input w-40" />
+            <DateBox name="from" defaultValue={f.from} />
           </label>
           <label className="flex flex-col gap-1 text-caption text-ink-3">To
-            <input type="date" name="to" defaultValue={f.to} className="qd-input w-40" />
+            <DateBox name="to" defaultValue={f.to} />
           </label>
         </>
       ) : null}

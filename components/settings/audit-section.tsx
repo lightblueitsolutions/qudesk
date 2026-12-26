@@ -6,6 +6,8 @@ import { Primary, SettingsCard, SettingsPage } from "./layout";
 import { createT } from "@/lib/labels/format";
 import { allRows } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
+import { formatWhen } from "@/lib/time/clock";
+import { DateBox } from "@/components/ui/date-box";
 
 interface AuditRow {
   id: number; created_at: string; actor_display_name: string | null; actor_kind: string; action: string;
@@ -31,7 +33,7 @@ export async function AuditSection({ ctx, filters, page, tabs }: { ctx: ShellCon
   const who = filters.about_user ?? filters.actor_user_id ?? "";
   const rows = r.ok ? r.data.rows : [];
   const more = r.ok && r.data.has_more;
-  const fmt = (iso: string) => new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: ctx.clock.timeZone }).format(new Date(iso));
+  const fmt = (iso: string) => formatWhen(iso, ctx.clock, true);
   const qs = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), page: String(p) })}`;
 
   return (
@@ -41,8 +43,8 @@ export async function AuditSection({ ctx, filters, page, tabs }: { ctx: ShellCon
       {tabs}
       <SettingsCard flush>
       <form className="grid grid-cols-2 items-end gap-3 border-b border-line px-4 py-3 tablet:grid-cols-3 desktop:grid-cols-4" role="search">
-        <label className="qd-field"><span className="qd-label">From</span><input type="date" name="from" defaultValue={filters.from?.slice(0, 10)} className="qd-input" /></label>
-        <label className="qd-field"><span className="qd-label">To</span><input type="date" name="to" defaultValue={filters.to?.slice(0, 10)} className="qd-input" /></label>
+        <label className="qd-field"><span className="qd-label">From</span><DateBox name="from" defaultValue={filters.from?.slice(0, 10)} className="w-full" /></label>
+        <label className="qd-field"><span className="qd-label">To</span><DateBox name="to" defaultValue={filters.to?.slice(0, 10)} className="w-full" /></label>
         <label className="qd-field"><span className="qd-label">{t("{User}")}</span>
           <select name="about_user" defaultValue={who} className="qd-input">
             <option value="">Anyone</option>

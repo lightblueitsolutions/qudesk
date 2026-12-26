@@ -5,7 +5,14 @@
  */
 
 export type TimeFormat = "12h" | "24h";
-export type DateFormat = "ddd, DD MMM YYYY" | "DD/MM/YY" | "MM/DD/YY" | "DD-MM-YYYY" | "YYYY-MM-DD" | "DD/MM/YYYY";
+export const DATE_FORMATS = ["ddd, DD MMM YYYY", "DD/MM/YY", "MM/DD/YY", "DD-MM-YYYY", "YYYY-MM-DD", "DD/MM/YYYY"] as const;
+/** The date style of a {location}. Every signed-in page and print follows it (D-0330). */
+export type DateFormat = (typeof DATE_FORMATS)[number];
+/**
+ * The month as a word: for readers who do not know the {location}'s setting, and could take 07/12 for 12 July. The online
+ * booking page and messages to visitors.
+ */
+export const WRITTEN: DateFormat = "ddd, DD MMM YYYY";
 
 export interface ClockSettings {
   show: boolean;
@@ -113,23 +120,70 @@ export function formatTimeOf(iso: string | Date, timeZone: string, timeFormat: T
   return timeFormat === "24h" ? `${p.hour24}:${p.minute}` : `${Number(p.hour12)}:${p.minute} ${p.period}`;
 }
 
+/** A plain calendar date (YYYY-MM-DD: a business day, a report's period) in the {location}'s date style. */
+export function formatPlainDate(date: string, format: DateFormat): string {
+  return formatDate(plainParts(date), format);
+}
+const plainParts = (date: string) => zonedParts(new Date(`${date.slice(0, 10)}T12:00:00Z`), "UTC");
+
+/** Day and month in the same style, for where the year is clear: "07 Dec", "07/12", "12/07". */
+export function formatDayMonth(date: string, format: DateFormat): string {
+  return dayMonth(plainParts(date), format);
+}
+function dayMonth(p: Parts, format: DateFormat): string {
+  if (format === WRITTEN) return `${p.day} ${p.monthShort}`;
+  const sep = format.includes("/") ? "/" : "-";
+  return format.startsWith("DD") ? `${p.day}${sep}${p.month}` : `${p.month}${sep}${p.day}`;
+}
+const withWeekday = (p: Parts, format: DateFormat, withYear: boolean) =>
+  format === WRITTEN && withYear ? formatDate(p, format) : `${p.weekday}, ${withYear ? formatDate(p, format) : dayMonth(p, format)}`;
+
+/** "Mon, 07 Dec" for a business date (YYYY-MM-DD), independent of any zone. */
+export function formatBusinessDate(date: string, format: DateFormat, withYear = false): string {
+  return withWeekday(plainParts(date), format, withYear);
+}
+
 /**
  * "Sat, 13 Mar": the calendar day of an instant in a location's zone. Whoever reads a time needs
  * this one: 12:30 AM of Friday's business day is on Saturday (D-0310).
  */
-export function formatDayOf(iso: string, timeZone: string, withYear = false): string {
-  const p = zonedParts(new Date(iso), timeZone);
-  return `${p.weekday}, ${p.day} ${p.monthShort}${withYear ? ` ${p.year}` : ""}`;
+export function formatDayOf(iso: string, timeZone: string, format: DateFormat, withYear = false): string {
+  return withWeekday(zonedParts(new Date(iso), timeZone), format, withYear);
 }
 
-/** A plain calendar date (YYYY-MM-DD: a business day, a report's period) in the {location}'s date style. */
-export function formatPlainDate(date: string, format: DateFormat): string {
-  return formatDate(zonedParts(new Date(`${date.slice(0, 10)}T12:00:00Z`), "UTC"), format);
+type Styles = Pick<ClockSettings, "timeZone" | "timeFormat" | "dateFormat">;
+
+/** The calendar date of an instant, in the {location}'s zone and style. */
+export function formatDateOf(iso: string, c: Pick<Styles, "timeZone" | "dateFormat">): string {
+  return formatDate(zonedParts(new Date(iso), c.timeZone), c.dateFormat);
 }
 
-/** "Mon, 07 Dec" for a business date (YYYY-MM-DD), independent of any zone. */
-export function formatBusinessDate(date: string, withYear = false): string {
-  const d = new Date(`${date}T12:00:00Z`);
-  const p = zonedParts(d, "UTC");
-  return `${p.weekday}, ${p.day} ${p.monthShort}${withYear ? ` ${p.year}` : ""}`;
+/** Date and time of an instant, in the {location}'s zone and styles. */
+export function formatWhen(iso: string, c: Styles, seconds = false): string {
+  const p = zonedParts(new Date(iso), c.timeZone);
+  const time = formatTimeOf(iso, c.timeZone, c.timeFormat);
+  return `${formatDate(p, c.dateFormat)}, ${seconds ? time.replace(/:\d\d/, (m) => `${m}:${p.second}`) : time}`;
+}
+
+/** A date somebody typed, as YYYY-MM-DD; null when it is none. Day and month are read in the order of the style. */
+export function parseDate(text: string, format: DateFormat): string | null {
+  const parts = text.trim().replace(/^[a-z]{3,9},\s*/i, "").split(/[\s/.,-]+/).filter(Boolean);
+  if (parts.length !== 3) return null;
+  const order = /^\d{4}$/.test(parts[0]!) ? "YMD" : format.startsWith("MM") && /^\d+$/.test(parts[0]!) && /^\d+$/.test(parts[1]!) ? "MDY" : "DMY";
+  const [d, m, y] = ["D", "M", "Y"].map((k) => parts[order.indexOf(k)]!) as [string, string, string];
+  const month = /^\d{1,2}$/.test(m) ? Number(m) : /^[a-z]{3,9}$/i.test(m) ? MONTHS.findIndex((x) => x.toLowerCase() === m.slice(0, 3).toLowerCase()) + 1 : 0;
+  if (!month || !/^\d{1,2}$/.test(d) || !/^(\d{2}|\d{4})$/.test(y)) return null;
+  const iso = `${y.length === 2 ? `20${y}` : y}-${String(month).padStart(2, "0")}-${d.padStart(2, "0")}`;
+  const back = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(back.getTime()) && back.toISOString().slice(0, 10) === iso ? iso : null;
+}
+
+/** What is wrong with a typed date, in words; null when nothing is. An empty box is not wrong here. */
+export function dateProblem(text: string, o: { format: DateFormat; min?: string; max?: string }): string | null {
+  if (!text.trim()) return null;
+  const d = parseDate(text, o.format);
+  if (!d) return `Write the date like ${formatPlainDate("2026-12-31", o.format)}.`;
+  if (o.min && d < o.min) return `Choose ${formatPlainDate(o.min, o.format)} or later.`;
+  if (o.max && d > o.max) return `Choose ${formatPlainDate(o.max, o.format)} or earlier.`;
+  return null;
 }

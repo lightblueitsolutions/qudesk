@@ -9,9 +9,10 @@ import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./la
 import { CapField, Select } from "./fields";
 import { RecordSheet } from "./record-sheet";
 import { nextDayNote } from "@/lib/shifts/board";
-import { businessDate } from "@/lib/time/clock";
+import { businessDate, formatDayMonth } from "@/lib/time/clock";
 import { screenById } from "@/lib/settings/screens";
 import { ClosedDateForm } from "./setup-client";
+import { DateBox } from "@/components/ui/date-box";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
@@ -69,7 +70,7 @@ async function shiftKit(ctx: ShellContext, loc: Loc, week: string | null) {
   );
   const shiftFields = (s?: ShiftRow, date?: string) => (
     <>
-      <Field label="Date"><TextInput name="date" type="date" defaultValue={s?.business_date ?? date ?? monday} required className="figures" /></Field>
+      <Field label="Date"><DateBox name="date" defaultValue={s?.business_date ?? date ?? monday} required className="w-full" /></Field>
       <div className="grid grid-cols-2 gap-4">
         <Field label="Start"><TextInput name="start" type="time" defaultValue={s ? hhmm(s.starts_at) : "09:00"} required className="figures" /></Field>
         <Field label="End"><TextInput name="end" type="time" defaultValue={s ? hhmm(s.ends_at) : "13:00"} required className="figures" /></Field>
@@ -92,8 +93,8 @@ async function shiftKit(ctx: ShellContext, loc: Loc, week: string | null) {
       <Field label={t("{Hall}")}><Select name="hall_id" options={hallOpts} value={p?.hall_id} blank={t("The {counter}'s default")} /></Field>
       {capFields(p ? { ...p.caps, overrun_minutes: p.overrun_minutes } : undefined)}
       <div className="grid grid-cols-2 gap-4">
-        <Field label="From"><TextInput name="valid_from" type="date" defaultValue={p?.valid_from ?? today} className="figures" /></Field>
-        <Field label="Until (optional)"><TextInput name="valid_to" type="date" defaultValue={p?.valid_to ?? ""} className="figures" /></Field>
+        <Field label="From"><DateBox name="valid_from" defaultValue={p?.valid_from ?? today} className="w-full" /></Field>
+        <Field label="Until (optional)"><DateBox name="valid_to" defaultValue={p?.valid_to ?? ""} className="w-full" /></Field>
       </div>
       <p className="text-caption text-ink-3">{t("{Shift_plural} are made 12 weeks ahead and kept topped up every night. Closed dates are skipped. A {shift} you edit by hand stays as you set it.")}</p>
     </>
@@ -103,7 +104,6 @@ async function shiftKit(ctx: ShellContext, loc: Loc, week: string | null) {
   return { t, can, tz, today, monday, sunday, shifts, here, service, counterName, closed, patterns, time, hhmm, caps, saveShift, cancelShift, savePattern, deletePattern, messages, shiftFields, patternFields, noSetup };
 }
 
-const dayLabel = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 const needLocation = (ctx: ShellContext) => <SettingsCard><EmptyNote>{createT(ctx.labels)("Choose a {location} in the top bar first.")}</EmptyNote></SettingsCard>;
 
 /**
@@ -120,7 +120,7 @@ export async function ShiftWeekList({ ctx, week }: { ctx: ShellContext; week: st
   const days = DAYS.map((d, i) => ({ label: d, date: addDays(monday, i) }));
   return (
     <SettingsCard
-      title={`Week of ${dayLabel(monday)}`}
+      title={`Week of ${formatDayMonth(monday, ctx.clock.dateFormat)}`}
       description={t("Tap a {shift} to change or cancel it. Limits read pre-book / {walk_in} / online.")}
       actions={
         <div className="flex flex-wrap items-center gap-1">
@@ -132,7 +132,7 @@ export async function ShiftWeekList({ ctx, week }: { ctx: ShellContext; week: st
       {noSetup ? (
         <EmptyNote>{t("Add a {counter_type.service} and a {provider} at this {location} first.")}</EmptyNote>
       ) : (
-        <Table head={[t("{Provider}"), ...days.map((d) => `${d.label} ${dayLabel(d.date)}`)]}>
+        <Table head={[t("{Provider}"), ...days.map((d) => `${d.label} ${formatDayMonth(d.date, ctx.clock.dateFormat)}`)]}>
           {here.map((p) => (
             <tr key={p.id} className="align-top">
               <Td className="whitespace-nowrap"><Primary>{p.name}</Primary></Td>
@@ -141,7 +141,7 @@ export async function ShiftWeekList({ ctx, week }: { ctx: ShellContext; week: st
                   <div className="flex flex-col gap-1">
                     {closed.some((c) => c.date === d.date) ? <span className="text-caption text-ink-3">Closed</span> : null}
                     {shifts.filter((s) => s.provider_id === p.id && s.business_date === d.date).map((s) => (
-                      <RecordSheet key={s.id} title={`${p.name} · ${d.label} ${dayLabel(d.date)}`} id={s.id} locationId={loc.id} save={saveShift} remove={cancelShift} removeLabel={t("Cancel {shift}")} removeReason canEdit={canEdit}
+                      <RecordSheet key={s.id} title={`${p.name} · ${d.label} ${formatDayMonth(d.date, ctx.clock.dateFormat)}`} id={s.id} locationId={loc.id} save={saveShift} remove={cancelShift} removeLabel={t("Cancel {shift}")} removeReason canEdit={canEdit}
                         triggerLabel={<>
                           <span className="figures block whitespace-nowrap font-semibold text-ink">{time(s.starts_at)}–{time(s.ends_at)}</span>
                           <span className="block text-caption text-ink-3">{nextDayNote({ start: hhmm(s.starts_at), end: hhmm(s.ends_at) }, loc.dayStartHour)}</span>

@@ -11,6 +11,7 @@ import { deviceKey, idbGet, idbSet } from "@/lib/offline/idb";
 import { makeCheckIn, outcomeOf, replayPayload, tokenHtml, type PendingCheckIn, type Reservation } from "@/lib/offline/queue";
 import { printHtml } from "@/lib/print/print-frame";
 import { formatDayOf, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { useDateStyle } from "@/components/ui/date-box";
 
 const QUEUE = "pending";
 const REFUSED_TEXT: Record<string, string> = {
@@ -28,6 +29,7 @@ const REFUSED_TEXT: Record<string, string> = {
 export function OfflineDesk({ labels, locationId, counterId, countryCode, timeZone, timeFormat, canNoMobile }: {
   labels: Labels; locationId: string; counterId: string; countryCode: string; timeZone: string; timeFormat: TimeFormat; canNoMobile: boolean;
 }) {
+  const dateStyle = useDateStyle();
   const t = useMemo(() => createT(labels), [labels]);
   const [online, setOnline] = useState(true);
   const [res, setRes] = useState<Reservation | null>(null);
@@ -120,7 +122,7 @@ export function OfflineDesk({ labels, locationId, counterId, countryCode, timeZo
             const next = [...((await idbGet<PendingCheckIn[]>(QUEUE)) ?? []), item];
             await idbSet(QUEUE, next);
             setPending(next);
-            printHtml(tokenHtml(item, res, `${formatTimeOf(item.occurred_at, timeZone, timeFormat)} · ${formatDayOf(item.occurred_at, timeZone)}`, { token: t("{Token}"), provider: t("{Provider}") },
+            printHtml(tokenHtml(item, res, `${formatTimeOf(item.occurred_at, timeZone, timeFormat)} · ${formatDayOf(item.occurred_at, timeZone, dateStyle)}`, { token: t("{Token}"), provider: t("{Provider}") },
               document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce ?? ""));
             setForm(false);
           }} />
