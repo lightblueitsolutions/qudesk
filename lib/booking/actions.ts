@@ -204,13 +204,15 @@ export async function markReachedAction(itemId: string, reached: boolean): Promi
 
 export interface RegisterContact {
   contact_id: string; phone: string | null;
+  /** False for someone known only at another location: the card can be read here, not changed. */
+  can_change: boolean;
   persons: { id: string; name: string | null }[];
   history: { reference: string; business_date: string; person_name: string | null; location_name: string; provider_name: string; status: string; outcome: string | null }[];
   consents: { given: boolean; source: string; created_at: string }[] | null;
 }
-export async function registerContactAction(contactId: string): Promise<Result<RegisterContact>> {
+export async function registerContactAction(contactId: string, typed: string): Promise<Result<RegisterContact>> {
   if (!uuid.safeParse(contactId).success) return fail("not_found");
-  return call("register_contact", { p_contact_id: contactId });
+  return call("register_contact", { p_contact_id: contactId, p_phone: typed.slice(0, 60) || null });
 }
 
 export async function renamePersonAction(personId: string, name: string): Promise<Result<{ ok: true }>> {

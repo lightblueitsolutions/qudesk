@@ -32,7 +32,7 @@ describe("function exposure", () => {
       select p.proname, has_function_privilege('authenticated', p.oid, 'execute') as auth,
              has_function_privilege('anon', p.oid, 'execute') as anon
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' order by 1`);
-    const policyHelpers = ["current_entity_id", "has_permission", "is_product_admin", "is_super_admin", "my_location_ids", "my_permissions", "my_realtime_topics"];
+    const policyHelpers = ["branch_people", "branch_providers", "current_entity_id", "has_all_locations", "has_permission", "is_product_admin", "is_super_admin", "my_location_ids", "my_permissions", "my_realtime_topics"];
     expect(r.rows.filter((x) => x.anon).map((x) => x.proname)).toEqual([]);
     expect(r.rows.filter((x) => x.auth).map((x) => x.proname).sort()).toEqual(policyHelpers);
   });

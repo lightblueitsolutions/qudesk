@@ -94,6 +94,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   counter_type_fixed: "A {counter}'s type cannot change after it is created.",
   counter_type_off: "This {location} does not create {counter_plural} of that type. Turn the type on in Settings, Queue Rules.",
   invalid_counter: "Choose a {counter} at this {location}.",
+  not_your_counter: "You are not working at this {counter}. Ask a manager to add you to it.",
+  not_your_hall: "You are not looking after this {hall}. Ask a manager to add you to it.",
   invalid_target: "Enter a target from 1 to 240 minutes.",
   invalid_prefix: "Use one letter A to Z.",
   prefix_reserved: "D and P are kept for direct and pickup {token_plural}.",

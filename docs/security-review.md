@@ -11,8 +11,11 @@ These controls apply to every row below. Each one is proved by a database test t
 | Tenant isolation | Every tenant table has `entity_id`, row-level security, a read policy built on `(select private.current_entity_id())`, and an `(entity_id, …)` index. No table grants insert, update or delete to `anon` or `authenticated`. | `isolation.test.ts` (every public table, two organisations, each role) |
 | Writes only through checked functions | Every write is a `security definer` function with `set search_path = ''`. It calls `private.require_permission` (an active member whose role holds the key) or `require_product_admin` before any read or write. | `users-roles.test.ts`, the permission cases in each feature test |
 | Location scope | A function that takes a location, counter or record id checks that it belongs to the caller's organisation and assigned locations (`require_location`, `require_counters_at`, `record_location`). Otherwise it refuses with `location_forbidden` or `not_found`. | the "other organisation" cases in each feature test |
+| Counters and waiting areas | One rule each: `private.at_counter`, `private.runs_hall`. Every function that takes a counter, waiting area or multi-stage job uses them (D-0285). | `walls.test.ts` |
+| Every function with foreign numbers | Each function is called with another organisation's numbers and with numbers that exist nowhere; the answers must be equal. The same is done for another location's numbers. New functions join by themselves. | `walls.test.ts` |
+| Tables | A table no screen reads directly has the policy `…_no_direct_read`. Staff, providers and everything tied to a counter, waiting area, TV or multi-stage job stop at the reader's locations. | `walls.test.ts` |
 | What anon can run | `anon` can execute only the 33 functions listed below as "anon + signed in" or "anon". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
-| Private helpers | Nothing in schema `private` can be run by `anon`. `authenticated` can run only the six policy helpers. | `exposure.test.ts` |
+| Private helpers | Nothing in schema `private` can be run by `anon`. `authenticated` can run only the ten policy helpers. | `exposure.test.ts` |
 | Job functions | Only `service_role` can run the provisioning job functions, and only after the route's job secret check. pg_cron jobs run inside the database. | `exposure.test.ts` |
 | Idempotency | Every write takes a client event id. A repeated call returns the first result and writes nothing again. | `receipt` cases in feature tests |
 | Append-only log | `events` and `audit_logs` refuse update and delete through triggers, for the table owner too. Undo is a reversal event. | `audit.test.ts` |
@@ -50,8 +53,8 @@ These controls apply to every row below. Each one is proved by a database test t
 
 | Function | Who may call it | Checks | Migration |
 | --- | --- | --- | --- |
-| `advance_order` | signed in | permission `orders.advance`; location in scope; idempotent (client event id) | touchpoints pipelines checkout |
-| `answer_prompt` | signed in | member; location in scope; records the answer to an advisory prompt (never blocks); idempotent (client event id); event | calling |
+| `advance_order` | signed in | permission `orders.advance`; location in scope; idempotent (client event id); at a counter of its stages (D-0285) | touchpoints pipelines checkout |
+| `answer_prompt` | signed in | member; location in scope; records the answer to an advisory prompt (never blocks); idempotent (client event id); event; `calls.manage` or `calls.create`, for one's own waiting area or counter (D-0285) | calling |
 | `app_shell_context` | signed in | acts only on the caller (`auth.uid()`) | organisations users roles |
 | `audit_search` | signed in | permission `audit.view`; audited | profile and audit search |
 | `auth_device_trusted` | anon + signed in | server RPC secret | auth support |
@@ -73,20 +76,20 @@ These controls apply to every row below. Each one is proved by a database test t
 | `bookings_for_day` | signed in | permission `bookings.view`, `has contacts.view`; location in scope | bookings screen and register |
 | `bracket_inputs` | signed in | member; location in scope; read-only forecast inputs | register and booking |
 | `bracket_inputs_many` | signed in (security invoker) | runs as the caller and calls `bracket_inputs` for each shift id (at most 200), so the same checks apply | bookings screen |
-| `call_again` | signed in | `require_caller`: assigned to the counter and holds its call permission, as provider or operator per `counters.call_by`; idempotent (client event id) | calling |
-| `call_list` | signed in | permission `bookings.view`; location in scope | register and booking |
-| `call_next` | signed in | `require_caller` (as above); idempotent (client event id) | calling |
-| `call_token` | signed in | permission `calls.manage`, `has calls.out_of_order`; idempotent (client event id); event | calling |
+| `call_again` | signed in | `require_caller`: assigned to the counter and holds its call permission, as provider or operator per `counters.call_by`; idempotent (client event id); an operator only in their own waiting areas (D-0285) | calling |
+| `call_list` | signed in | permission `bookings.view`; location in scope; whole number with `contacts.phone_full` only (D-0285) | register and booking |
+| `call_next` | signed in | `require_caller` (as above); idempotent (client event id); an operator only in their own waiting areas (D-0285) | calling |
+| `call_token` | signed in | permission `calls.manage`, `has calls.out_of_order`; idempotent (client event id); event; an operator only in their own waiting areas (D-0285) | calling |
 | `cancel_booking` | signed in | permission `bookings.cancel`; location in scope; idempotent (client event id); audited; event | register and booking |
 | `cancel_shift` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited; event | register and booking |
 | `check_in` | signed in | permission `visits.create`; location in scope; idempotent (client event id); audited | visits and tokens |
-| `checkout` | signed in | permission `visits.checkout`; idempotent (client event id); audited | touchpoints pipelines checkout |
-| `collect_order` | signed in | permission `orders.advance`; location in scope; idempotent (client event id) | touchpoints pipelines checkout |
+| `checkout` | signed in | permission `visits.checkout`; idempotent (client event id); audited; a counter only when at it (D-0285) | touchpoints pipelines checkout |
+| `collect_order` | signed in | permission `orders.advance`; location in scope; idempotent (client event id); at a counter of its stages (D-0285) | touchpoints pipelines checkout |
 | `copy_last_week` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shifts |
 | `correct_event` | signed in | permission `events.correct`; location in scope; idempotent (client event id); audited | visits and tokens |
-| `counter_view` | signed in | permission `calls.manage`, `has calls.out_of_order`, `has contacts.view`; location in scope | touchpoints pipelines checkout |
+| `counter_view` | signed in | permission `calls.manage`, `has calls.out_of_order`, `has contacts.view`; location in scope; at that counter or running its waiting area (D-0285) | touchpoints pipelines checkout |
 | `create_location` | signed in | permission `locations.manage`; idempotent (client event id); audited | organisations users roles |
-| `create_order` | signed in | permission `orders.create`; idempotent (client event id); audited | touchpoints pipelines checkout |
+| `create_order` | signed in | permission `orders.create`; idempotent (client event id); audited; at that counter (D-0285) | touchpoints pipelines checkout |
 | `create_user` | signed in | permission `users.create`, `has users.landing_page`; idempotent (client event id); audited; optional first password arrives only as a bcrypt hash (D-0135); a password hash only with the server RPC secret (D-0282) | organisations users roles, admin set password |
 | `data_request_access` | signed in | permission `privacy.manage`; audited | privacy |
 | `data_request_close` | signed in | permission `privacy.manage`; idempotent (client event id); audited | privacy |
@@ -107,7 +110,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `delete_tag` | signed in | permission `tags.manage`; idempotent (client event id); audited | branch structure |
 | `delete_voice_clip` | signed in | permission `displays.manage`; idempotent (client event id); audited | displays voice |
 | `desk_contact_lookup` | signed in | permission `bookings.create`, `has visits.create`, `has visits.walk_in`; location in scope | register and booking |
-| `direct_token` | signed in | permission `direct_tokens.create`; idempotent (client event id); audited | calling |
+| `direct_token` | signed in | permission `direct_tokens.create`; idempotent (client event id); audited; an operator only in their own waiting areas (D-0285) | calling |
 | `display_feed` | anon + signed in | server RPC secret; TV device secret | displays voice |
 | `display_health` | signed in | member; location in scope; read-only TV status | displays voice |
 | `display_heartbeat` | anon + signed in | server RPC secret; TV device secret | report facts |
@@ -125,9 +128,9 @@ These controls apply to every row below. Each one is proved by a database test t
 | `rename_user` | signed in | permission `users.edit`; may manage that user; username unique across users and product admins; idempotent (client event id); audited `users.renamed` (D-0137); nobody with more rights than the caller, refusals recorded (D-0284) | rename user |
 | `force_password_reset` | signed in | permission `users.edit`; may manage that user; idempotent (client event id); audited; nobody with more rights than the caller, refusals recorded (D-0284) | organisations users roles |
 | `front_desk_lists` | signed in | permission `visits.view`, `has contacts.view`; location in scope | touchpoints pipelines checkout |
-| `front_desk_view` | signed in | permission `visits.view`, `has contacts.view`; location in scope | visits and tokens |
-| `hall_desk_view` | signed in | permission `calls.manage`, `has contacts.view`; location in scope | calling |
-| `issue_otc_token` | signed in | permission `orders.otc_token`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event | touchpoints pipelines checkout |
+| `front_desk_view` | signed in | permission `visits.view`, `has contacts.view`; location in scope; a counter only of that location and at it (D-0285) | visits and tokens |
+| `hall_desk_view` | signed in | permission `calls.manage`, `has contacts.view`; location in scope; running that waiting area (D-0285) | calling |
+| `issue_otc_token` | signed in | permission `orders.otc_token`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event; at that counter (D-0285) | touchpoints pipelines checkout |
 | `job_kick_ok` | anon + signed in | server RPC secret | messaging |
 | `job_provisioning_done` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check | auth support |
 | `job_provisioning_pending` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check; returns an admin-set bcrypt hash, cleared by `job_provisioning_done` | auth support, admin set password |
@@ -152,12 +155,12 @@ These controls apply to every row below. Each one is proved by a database test t
 | `log_refusal` | signed in | permission `bookings.create`; location in scope; idempotent (client event id); event | report facts |
 | `mark_call_reached` | signed in | permission `bookings.view`; location in scope; idempotent (client event id); audited | register and booking |
 | `mark_notifications_read` | signed in | member; only the caller's own notifications | labels settings notifications |
-| `mark_returning` | signed in | permission `returning.create`; location in scope; idempotent (client event id) | calling |
-| `merge_persons` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event | bookings screen and register |
-| `message_operators` | signed in | `require_caller`, and the `provider.can_message_operators` setting; idempotent (client event id); event | calling |
+| `mark_returning` | signed in | permission `returning.create`; location in scope; idempotent (client event id); at the counter it comes from, or running the queue it joins (D-0285) | calling |
+| `merge_persons` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event; only a visitor known at one's own locations (D-0285) | bookings screen and register |
+| `message_operators` | signed in | `require_caller`, and the `provider.can_message_operators` setting; idempotent (client event id); event; an operator only in their own waiting areas (D-0285) | calling |
 | `messaging_keys` | anon + signed in | server RPC secret | messaging |
 | `messaging_test_result` | anon + signed in | server RPC secret; audited | messaging |
-| `move_back_and_call_next` | signed in | `require_caller` (as above); idempotent (client event id) | calling |
+| `move_back_and_call_next` | signed in | `require_caller` (as above); idempotent (client event id); an operator only in their own waiting areas (D-0285) | calling |
 | `move_booking` | signed in | permission `bookings.edit`; location in scope; idempotent (client event id); audited; event | register and booking |
 | `my_counters` | signed in | location in scope | branch structure |
 | `my_sign_ins` | signed in | only the caller's own rows (last 20), and none until a due password is chosen | sign-in history (D-0146) |
@@ -193,23 +196,23 @@ These controls apply to every row below. Each one is proved by a database test t
 | `outbox_due_count` | anon + signed in | server RPC secret | messaging |
 | `outbox_log` | signed in | permission `messaging.manage` | messaging |
 | `outbox_take` | anon + signed in | server RPC secret | messaging |
-| `overrun_check` | signed in | member; location in scope; read-only advisory figure | visits and tokens |
+| `overrun_check` | signed in | member; location in scope; read-only advisory figure; a right to book, check in or call (D-0285) | visits and tokens |
 | `password_change_needs` | signed in | own; says what QuDesk asks for before a new password: the current one, nothing, or a new sign-in. Holds no data | D-0282 |
 | `people_above` | signed in | users.view, counters.manage or halls.manage; own organisation; answers only which of the given people the caller may not change; read only | who may act on whom (D-0284) |
 | `password_save` | signed in | server RPC secret; own; from a recorded session only, never through an AI token; needs the current password checked unless `password_change_needs` says otherwise; takes only a bcrypt hash (checked); clears the forced change, signs out other devices, ends a Super Admin's AI connections; audited. Supabase Auth itself saves no password (`private.guard_auth_password` on `auth.users`, for everyone) | D-0257, D-0282 |
-| `pipeline_view` | signed in | permission `contacts.view`; location in scope | touchpoints pipelines checkout |
+| `pipeline_view` | signed in | permission `contacts.view`; location in scope; at that counter (D-0285) | touchpoints pipelines checkout |
 | `workspace_view` | signed in (security invoker) | runs as the caller: `my_counters` scope, then each part's own checks (`counter_view`, `front_desk_view`, `pipeline_view`, `hall_view`, `display_health`) | counter workspace (D-0168) |
 | `platform_create_organisation` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
 | `platform_organisations` | signed in | product admin (tier 0) | organisations users roles |
 | `platform_set_organisation_status` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
 | `platform_support_view` | signed in | product admin (tier 0); audited | organisations users roles |
 | `platform_upsert_plan` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
-| `print_slip` | signed in | permission `orders.advance`; location in scope | touchpoints pipelines checkout |
+| `print_slip` | signed in | permission `orders.advance`; location in scope; at a counter of its stages (D-0285) | touchpoints pipelines checkout |
 | `print_token` | signed in | permission `visits.view`, `has visits.reprint`; location in scope; audited | visits and tokens |
 | `qr_open` | anon + signed in | server RPC secret; 8-character code that expires (30 days, old code kept to its end); 10 wrong codes per IP per 15 min; returns only an https destination; counts scans | visits and tokens, D-0196 |
-| `register_contact` | signed in | permission `contacts.view`, `has contacts.manage` | bookings screen and register |
-| `register_search` | signed in | permission `contacts.view`, `has contacts.phone_full` | bookings screen and register |
-| `rename_person` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event | bookings screen and register |
+| `register_contact` | signed in | permission `contacts.view`, `has contacts.manage`; another location's visitor only with the number that found them (D-0285) | bookings screen and register |
+| `register_search` | signed in | permission `contacts.view`, `has contacts.phone_full`; other locations by the exact number only (D-0285) | bookings screen and register |
+| `rename_person` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event; only a visitor known at one's own locations (D-0285) | bookings screen and register |
 | `report_export_logged` | signed in | permission `reports.export`; idempotent (client event id); audited | reports |
 | `report_run` | signed in | `report_params`: `reports.view`; locations limited to the caller's; `reports.compare_locations` for more than one | reports |
 | `reserve_tokens` | signed in | permission `visits.walk_in`; location in scope | offline desk |
@@ -243,13 +246,13 @@ These controls apply to every row below. Each one is proved by a database test t
 | `set_user_assignments` | signed in | permission `users.edit`; location in scope; may manage that user; idempotent (client event id); audited; nobody with more rights than the caller, refusals recorded (D-0284) | branch structure |
 | `set_user_status` | signed in | permission `users.deactivate`; may manage that user; idempotent (client event id); audited; nobody with more rights than the caller, refusals recorded (D-0284) | organisations users roles |
 | `shift_dates` | signed in | permission `bookings.create`, `has bookings.view`; location in scope | bookings screen and register |
-| `tap` | signed in | permission `touches.create`; idempotent (client event id); event | touchpoints pipelines checkout |
+| `tap` | signed in | permission `touches.create`; idempotent (client event id); event; at that counter (D-0285) | touchpoints pipelines checkout |
 | `today_summary` | signed in | permission `reports.view`; location in scope | reports |
 | `central_dashboard` | signed in | permission `reports.view`; `reports.compare_locations` when the caller sees more than one location; only `my_location_ids()` (first 50) | Central dashboard (D-0230) |
-| `token_view` | signed in | permission `visits.view`; location in scope | visits and tokens |
-| `touchpoint_view` | signed in | permission `contacts.view`; location in scope | touchpoints pipelines checkout |
-| `transfer` | signed in | permission `transfers.create`; location in scope; idempotent (client event id); audited; event | calling |
-| `transfer_guard` | signed in | permission `transfers.create`; location in scope | calling |
+| `token_view` | signed in | permission `visits.view`; location in scope; whole number with `contacts.phone_full` only (D-0285) | visits and tokens |
+| `touchpoint_view` | signed in | permission `contacts.view`; location in scope; at that counter (D-0285) | touchpoints pipelines checkout |
+| `transfer` | signed in | permission `transfers.create`; location in scope; idempotent (client event id); audited; event; running the waiting area it leaves, or at its counter (D-0285) | calling |
+| `transfer_guard` | signed in | permission `transfers.create`; location in scope; running the waiting area it leaves, or at its counter (D-0285) | calling |
 | `undo_event` | signed in | member; location in scope; only the caller's own action, within 60 seconds; writes a reversal event; idempotent (client event id); audited | visits and tokens |
 | `update_location` | signed in | permission `locations.manage`, `has settings.location_regional.manage`; location in scope; idempotent (client event id); audited | organisations users roles |
 | `update_my_profile` | signed in | member; only the caller's own row; audited | profile and audit search |
