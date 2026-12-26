@@ -26,10 +26,11 @@ const ACTIONS = new Set([
 
 /** Every right to write, by file. A new one is a decision too. */
 const WRITES: Record<string, string[]> = {
+  // Not a right in this repository: GitHub's pass for the run, which the live app checks (D-0402).
+  "app-files.yml": ["id-token", "id-token", "id-token"],
   "sentry-autofix.yml": ["contents", "issues", "issues", "pull-requests"],
   "sentry-poll.yml": ["actions", "issues"],
   "tier-c.yml": ["pull-requests"],
-  "tv-android.yml": ["contents"],
   "voice-clips.yml": ["contents"],
 };
 

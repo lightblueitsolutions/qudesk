@@ -15,6 +15,8 @@ export interface VoiceCall {
   recall: number;
 }
 export interface TenantClip { language: string; key: string; path: string }
+/** One clip to play; `own` is the address of the organisation's recording, else it comes from the built-in voice. */
+export interface ClipRef { language: string; key: string; own?: string }
 
 /** Clip keys for a number: 1 to 999 are single clips; larger numbers are read digit by digit. */
 export function numberKeys(n: number): string[] {
@@ -34,23 +36,22 @@ export function callKeys(c: VoiceCall, hasCounterClip: boolean, language = "en")
   return [...(c.recall > 0 ? ["phrase/recall"] : []), "phrase/token_number", ...token, ...go];
 }
 
-/**
- * Where a clip is served from: the tenant's own recording (Storage) when one exists, else
- * the built-in clip, which ships with the app under /voice/system (D-0106).
- */
-export function clipUrl(base: string, language: string, key: string, tenant: TenantClip[]): string {
+/** The organisation's own recording when one exists, else the built-in clip (lib/tv/built-in-voice.ts, D-0401). */
+export function clipRef(base: string, language: string, key: string, tenant: TenantClip[]): ClipRef {
   const own = tenant.find((t) => t.language === language && t.key === key);
-  return own ? `${base}/storage/v1/object/public/voice/${own.path}` : `/voice/system/${language}/${key}.mp3`;
+  return own ? { language, key, own: ownClipUrl(base, own) } : { language, key };
 }
 
+export const ownClipUrl = (base: string, clip: TenantClip) => `${base}/storage/v1/object/public/voice/${clip.path}`;
+
 /** The full playlist for one call: each language in order, the whole set repeated `repeat` times. */
-export function playlist(c: VoiceCall, opts: { base: string; languages: string[]; repeat: number; tenant: TenantClip[] }): string[] {
-  const out: string[] = [];
+export function playlist(c: VoiceCall, opts: { base: string; languages: string[]; repeat: number; tenant: TenantClip[] }): ClipRef[] {
+  const out: ClipRef[] = [];
   const times = Math.min(3, Math.max(1, opts.repeat));
   for (let r = 0; r < times; r++) {
     for (const lang of opts.languages) {
       const own = opts.tenant.some((t) => t.language === lang && t.key === `counter/${c.counter_id}`);
-      for (const k of callKeys(c, own, lang)) out.push(clipUrl(opts.base, lang, k, opts.tenant));
+      for (const k of callKeys(c, own, lang)) out.push(clipRef(opts.base, lang, k, opts.tenant));
     }
   }
   return out;
@@ -68,16 +69,17 @@ export function takeCalls(cursor: number | null, gap: boolean, feed: { cursor: n
 }
 
 /** Plays playlists one after another; a new call waits for the one before it to finish. */
-export class VoiceQueue {
+export class VoiceQueue<Sound> {
   private chain: Promise<void> = Promise.resolve();
   private pending = 0;
-  constructor(private readonly play: (url: string) => Promise<void>) {}
+  constructor(private readonly load: (clips: ClipRef[]) => Promise<(Sound | null)[]>, private readonly play: (sound: Sound) => Promise<void>) {}
   get busy() { return this.pending > 0; }
-  enqueue(urls: string[]): Promise<void> {
+  enqueue(clips: ClipRef[]): Promise<void> {
     this.pending++;
     const run = async () => {
-      for (const u of urls) {
-        try { await this.play(u); } catch { /* a missing clip is skipped; the screen still shows the call */ }
+      for (const s of await this.load(clips).catch(() => [])) {
+        // A missing clip is skipped; the screen still shows the call.
+        try { if (s) await this.play(s); } catch { /* the next one */ }
       }
     };
     this.chain = this.chain.then(run).finally(() => { this.pending--; });
