@@ -155,11 +155,18 @@ test("two AI apps connect with only the link, get no visitor's name or number, a
     const names = people.map((p) => p.name).filter((n) => n && !staff.includes(n.toLowerCase()));
     expect(names.length).toBeGreaterThan(10);
 
+    // The day with the most bookings at a location of the manager: today may be a holiday.
+    const mine = (await say(claude, c.access_token, "tools/call", { name: "my_access", arguments: {} })).result!.structuredContent as { locations: { id: string; code: string }[] };
+    const [full] = await query<{ location: string; date: string; n: number }>(`select l.code location, b.business_date::text date, count(*)::int n from public.bookings b
+      join public.locations l on l.id = b.location_id where l.id = any($1::uuid[]) group by 1, 2 order by 3 desc limit 1`, [mine.locations.map((l) => l.id)]);
+    expect(full!.n).toBeGreaterThan(5);
+    const day = { location: full!.location, date: full!.date };
+
     for (const [app, token] of [[claude, c.access_token], [chatgpt, g.access_token]] as const) {
       const tools = (await say(app, token, "tools/list")).result!.tools as { name: string }[];
       expect(tools.map((t) => t.name)).toContain("list_bookings");
       let read = "";
-      for (const [name, args] of [["list_bookings", {}], ["live_view", {}], ["today_summary", {}], ["run_report", { report: "service" }]] as const) {
+      for (const [name, args] of [["list_bookings", day], ["live_view", {}], ["today_summary", {}], ["run_report", { report: "service" }]] as const) {
         const r = await say(app, token, "tools/call", { name, arguments: args });
         expect(r.status, `${app.name} ${name}`).toBe(200);
         expect(r.result!.isError ?? false, `${app.name} ${name}: ${r.text.slice(0, 200)}`).toBe(false);
