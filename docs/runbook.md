@@ -95,7 +95,7 @@ Only after the owner's typed yes for this one organisation. Supabase dashboard, 
 ## A Super Admin who cannot get in (D-0257)
 
 1. Another Super Admin of the organisation sets a new password for them in Settings, Users, and resets their two-factor there (User, Two-factor, Reset; first make sure it is them, by phone or in person).
-2. If they are the only Super Admin: first make sure it is them, on the phone number the organisation gave at the start, not on a number or address in the request. Check that the email address on the account is theirs and that they can open it. Then run `select private.restart_super_admin('<user id>');` in the Supabase SQL editor. The old password and backup codes stop working, every device is signed out, and the audit trail records it.
+2. If they are the only Super Admin: first make sure it is them, on the phone number the organisation gave at the start, not on a number or address in the request. Check that the email address on the account is theirs and that they can open it. Then run `select private.restart_super_admin('<id>');` in the Supabase SQL editor, where `<id>` is the long `id` of their row in `public.users`, not the 8-digit User ID. Knowing a User ID is no proof of who someone is. The old password and backup codes stop working, every device is signed out, and the audit trail records it.
 3. They choose "Sign in another way", enter the emailed code, choose a new password and make new backup codes in My profile.
 
 ## Email provider go-live (D-0200)
@@ -117,3 +117,11 @@ When the email provider and the sending domain work, set `QD_AUTH_EMAIL_READY=1`
 - The SMTP password is a separate Resend API key. It lives only in the Supabase dashboard (Authentication, SMTP). To rotate: create a new key in Resend, paste it there, then delete the old key in Resend.
 - `configure-auth.yml` applies the non-secret SMTP fields and `rate_limit_email_sent` (60 an hour) from `supabase/auth/config.json`; it never sends the password.
 - Resend's free plan stops at 100 emails a day. Check the Resend dashboard if codes stop arriving.
+
+## User IDs for people from before (D-0290)
+
+New people get their 8-digit User ID by themselves. People who were there before get theirs once, by hand, after the owner's own yes, because it changes their rows:
+
+1. Take the backup and check it.
+2. In the Supabase SQL editor: `select count(*) from public.users where user_number is null;`, then `select private.give_user_numbers();`. The two numbers must be the same.
+3. The first query now gives 0, and each organisation has one line `users.numbers_given` in its audit trail. Running it again changes nothing. A number that was given is never taken back.

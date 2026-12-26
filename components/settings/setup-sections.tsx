@@ -2,7 +2,7 @@ import { deleteRecordAction, saveRecordAction, savePipelineAction, deletePipelin
 import { InactiveMasters } from "./inactive-masters";
 import type { ShellContext } from "@/lib/context/types";
 import { createT, type T } from "@/lib/labels/format";
-import { listLocations, storedSettings } from "@/lib/admin/data";
+import { linkedPeople, listLocations, storedSettings } from "@/lib/admin/data";
 import {
   counterHalls, counterStaff, listBookingLinks, listCounters, listDisplays, listVoiceClips, listHalls, listPipelines, listProviders, listTags, locationUsers, userHalls,
 } from "@/lib/setup/data";
@@ -235,11 +235,14 @@ export async function PipelinesSection({ ctx }: { ctx: ShellContext }) {
 export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
   const t = createT(ctx.labels);
   const db = await supabaseServer();
-  const [{ rows, locations: provLocs }, locations, users] = await Promise.all([
-    listProviders(), listLocations(),
+  const [{ rows, locations: provLocs }, locations, linked, users] = await Promise.all([
+    listProviders(), listLocations(), linkedPeople(),
     db.from("users").select("id, full_name").neq("status", "deactivated").order("full_name").limit(5000),
   ]);
   const userOpts = ((users.data ?? []) as { id: string; full_name: string }[]).map((u) => ({ id: u.id, label: u.full_name }));
+  // The {user} a {provider} is linked to keeps their name and their place, also when the list no longer shows them (D-0292).
+  const linkedName = new Map<string, string>([...linked.map((x) => [x.id, x.name] as const), ...userOpts.map((x) => [x.id, x.label] as const)]);
+  const optsFor = (id?: string | null) => (id && !userOpts.some((o) => o.id === id) ? [{ id, label: linkedName.get(id) ?? t("Someone you cannot see") }, ...userOpts] : userOpts);
   const locOpts = locations.map((l) => ({ id: l.id, label: `${l.location_code} · ${l.name}` }));
   const locCode = new Map(locations.map((l) => [l.id, l.location_code]));
   const save = saveRecordAction.bind(null, "provider");
@@ -251,7 +254,7 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
       <Field label={t("{Token} prefix (optional)")} help={t("One letter shown before this {provider}'s {token} numbers. D and P are kept for direct and pickup {token_plural}.")}>
         <TextInput name="display_prefix" defaultValue={p?.display_prefix ?? ""} maxLength={1} pattern="[A-Za-z]?" className="figures w-16" />
       </Field>
-      <Field label={t("Linked {user}")} help={t("Link a sign-in if this {provider} will use the {provider} screen.")}><Select name="user_id" options={userOpts} value={p?.user_id} blank="None" /></Field>
+      <Field label={t("Linked {user}")} help={t("Link a sign-in if this {provider} will use the {provider} screen.")}><Select name="user_id" options={optsFor(p?.user_id)} value={p?.user_id} blank="None" /></Field>
       <Field label={t("{Location_plural}")}><CheckList name="location_ids" options={locOpts} checked={p ? provLocs.get(p.id) ?? [] : ctx.currentLocation ? [ctx.currentLocation.id] : []} /></Field>
     </>
   );
@@ -266,7 +269,7 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
             <Td mono>{p.target_minutes} min</Td>
             <Td mono>{p.display_prefix ?? "—"}</Td>
             <Td mono>{(provLocs.get(p.id) ?? []).map((l) => locCode.get(l)).filter(Boolean).join(", ") || "—"}</Td>
-            <Td className="text-ink-2">{userOpts.find((u) => u.id === p.user_id)?.label ?? "—"}</Td>
+            <Td className="text-ink-2">{p.user_id ? linkedName.get(p.user_id) ?? t("Someone you cannot see") : "—"}</Td>
             <Td><RowActions><RecordSheet title={p.name} triggerLabel="Edit" id={p.id} save={save} master="provider" remove={remove}>{fields(p)}</RecordSheet></RowActions></Td>
           </tr>
         ))}

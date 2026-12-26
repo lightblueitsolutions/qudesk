@@ -46,7 +46,7 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
         </div>
       </section>
 
-      <OrganisationForm labels={ctx.labels} org={org} hasLocations={locations.length > 0} canEdit={canEdit} />
+      <OrganisationForm labels={ctx.labels} org={org} canEdit={canEdit} />
 
       <SettingsCard title="Logo" description={t("Optional. Can print at the top of {token_plural} at any {location}; each {location} can also have its own.")}>
         <LocationLogo locationId={null} url={logo} canEdit={canEdit}
