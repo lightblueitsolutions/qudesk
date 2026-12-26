@@ -150,6 +150,43 @@ it("a job in work keeps a visitor whose line is over, and so does a shift that w
   expect([await status(missed), await status(waits), await status(plain), await status(away)]).toEqual(["open", "open", "closed", "open"]);
 });
 
+it("a shift whose hours were changed on the same counter does not keep its visitors until the branch closes", async () => {
+  const b = await openBranch("edited", { atNight: true });
+  const old = await b.shift(b.c1, b.leena, -480, 5);
+  const v = await b.walkIn(old);
+  await cameAgo(v, 300);
+  await rows(`update public.shifts set status = 'cancelled', cancel_reason = 'edited' where id = $1`, [old]);
+  await endsIn(await b.shift(b.c1, b.leena, -480, 5), -260);
+  await b.shift(b.c2, b.arjun, -480, 90);
+  await close();
+  expect((await b.visit(v.visit_id)).status).toBe("closed");
+});
+
+it("a visitor of a moved shift waits for it, also when others worked at the old counter that day", async () => {
+  const b = await openBranch("movedline", { atNight: true });
+  await endsIn(await b.shift(b.c1, b.leena, -480, 5), -300);
+  const old = await b.shift(b.c1, b.arjun, -290, 5);
+  const v = await b.walkIn(old);
+  await cameAgo(v, 280);
+  await rows(`update public.shifts set status = 'cancelled', cancel_reason = 'edited' where id = $1`, [old]);
+  await b.shift(b.c2, b.arjun, -290, 60);
+  await close();
+  expect((await b.visit(v.visit_id)).status).toBe("open");
+});
+
+it("a visitor whose shift was cancelled with nothing in its place waits for the branch, also with an ended shift at that counter", async () => {
+  const b = await openBranch("replaced", { atNight: true });
+  await endsIn(await b.shift(b.c1, b.leena, -480, 5), -300);
+  const old = await b.shift(b.c1, b.leena, -290, 5);
+  const v = await b.walkIn(old);
+  await cameAgo(v, 280);
+  // Moved to another counter and another provider in one step.
+  await rows(`update public.shifts set status = 'cancelled', cancel_reason = 'edited' where id = $1`, [old]);
+  await b.shift(b.c2, b.arjun, -290, 60);
+  await close();
+  expect((await b.visit(v.visit_id)).status).toBe("open");
+});
+
 it("on the night the clocks go back the last moment is before the business day begins, not an hour into it", async () => {
   const b = await openBranch("clocksback");
   await rows(`update public.locations set time_zone = 'Europe/Paris', day_start_hour = 2 where id = $1`, [b.org.locationId]);

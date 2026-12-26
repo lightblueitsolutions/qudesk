@@ -24,9 +24,8 @@ async function hrefs(page: Page, sel: string): Promise<string[]> {
 }
 
 for (const role of ROLES) {
-  test(`${role.template}: every menu entry opens`, async ({ browser }) => {
+  test(`${role.template}: every menu entry opens`, async ({ page }) => {
     test.setTimeout(120_000);
-    const page = await (await browser.newContext()).newPage();
     await signIn(page, role.username, `${role.username}@example.invalid`);
     await page.goto("/today");
     await expect(page.getByRole("navigation", { name: "Main menu" })).toBeAttached();
