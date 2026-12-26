@@ -19,8 +19,8 @@ describe("Role Master grid (D-0140, D-0161)", () => {
     expect(PERMISSION_GROUPS.find((g) => g.id === SWITCH_GROUP)!.keys).toEqual(expect.arrayContaining([...SWITCH_KEYS]));
   });
 
-  it("gives every settings screen one row with its View key", () => {
-    expect(SETTINGS_CARDS.flatMap((c) => c.rows.map((r) => r.view))).toEqual(SETTINGS_SCREENS.map((s) => `${s.prefix}.view`));
+  it("gives every settings screen one row with its View key, except Super Admin only screens", () => {
+    expect(SETTINGS_CARDS.flatMap((c) => c.rows.map((r) => r.view))).toEqual(SETTINGS_SCREENS.filter((s) => !s.superAdminOnly).map((s) => `${s.prefix}.view`));
   });
 
   it("has a separate Export column holding every export key of the module grid (D-0181)", () => {

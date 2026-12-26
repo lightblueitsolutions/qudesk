@@ -7,6 +7,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   session_ended: "This device was signed out. Sign in again.",
   ai_access_ended: "AI assistant access has ended for this connection. Connect again from the AI Assistant page.",
   ai_rate_limited: "Too many AI assistant requests in a minute. Wait a moment and try again.",
+  ai_not_open: "AI assistant access is not open for your {organisation} yet.",
   ai_not_in_plan: "Your plan does not include AI assistant access.",
   not_through_ai: "This can only be changed in QuDesk itself, not through an AI assistant.",
   no_sessions_ticked: "Tick at least one device first.",

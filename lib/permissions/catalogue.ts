@@ -109,8 +109,6 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("shift_patterns.delete", "Remove {shift} patterns"),
   P("general_rules.view", "See General Rules"),
   P("general_rules.manage", "Change General Rules"),
-  P("ai_assistant.view", "See AI Assistant settings, connections and every {user}'s AI Activity"),
-  P("ai_assistant.manage", "Switch AI assistant access on or off and disconnect AI apps"),
   P("retention.view", "See Data Retention"),
   P("retention.manage", "Change Data Retention"),
   P("queue_rules.view", "See Queue Rules"),

@@ -1,6 +1,6 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { handleBody } from "@/lib/mcp/protocol";
-import { NeedsSignIn, serverFor } from "@/lib/mcp/server";
+import { after, NextResponse, type NextRequest } from "next/server";
+import { handleMcp } from "@/lib/mcp/protocol";
+import { NeedsSignIn, recordRefusal, report, serverFor } from "@/lib/mcp/server";
 
 /**
  * The one link (LBIT v6.1 §22.1): https://<product domain>/connect-ai, one MCP endpoint for
@@ -39,27 +39,45 @@ export async function GET(req: NextRequest) {
   return new NextResponse(null, { status: 405, headers: { allow: "POST" } });
 }
 
+/**
+ * The protocol asks for a look at Origin, against web pages that use the browser of somebody who is signed in. That can't
+ * happen here: no cookie counts, only the token in the message, and no other site may read the answer. So any https site
+ * passes, because nobody can list the AI apps to come (D-0423).
+ */
+function strangeOrigin(req: NextRequest): boolean {
+  const origin = req.headers.get("origin");
+  return origin !== null && origin !== req.nextUrl.origin && !/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin);
+}
+
+const failed = (status: number, code: number, message: string) =>
+  NextResponse.json({ jsonrpc: "2.0", id: null, error: { code, message } }, { status, headers: { "cache-control": "no-store" } });
+
 export async function POST(req: NextRequest) {
+  if (strangeOrigin(req)) return failed(403, -32600, "Origin not allowed");
   const auth = req.headers.get("authorization") ?? "";
   const token = /^Bearer\s+([A-Za-z0-9._-]{20,4096})$/i.exec(auth)?.[1];
   if (!token) return unauthorized(req);
   let body: unknown;
   try {
     const text = await req.text();
-    if (text.length > 256 * 1024) return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } }, { status: 413 });
+    if (text.length > 256 * 1024) return failed(413, -32600, "Request too large");
     body = JSON.parse(text);
   } catch {
-    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, { status: 400 });
+    return failed(400, -32700, "Parse error");
   }
   try {
-    const server = await serverFor(token, VERSION);
-    const reply = await handleBody(server, body);
-    if (reply === null) return new NextResponse(null, { status: 202 });
-    return NextResponse.json(reply, { headers: { "cache-control": "no-store" } });
+    const h = req.headers;
+    const answer = await handleMcp(await serverFor(token, VERSION), body,
+      { version: h.get("mcp-protocol-version"), method: h.get("mcp-method"), name: h.get("mcp-name") });
+    if (!answer.body) return new NextResponse(null, { status: answer.status });
+    return NextResponse.json(answer.body, { status: answer.status, headers: { "cache-control": "no-store" } });
   } catch (e) {
-    if (e instanceof NeedsSignIn) return unauthorized(req, "invalid_token");
-    console.error("connect-ai failed");
-    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32603, message: "Something went wrong. Try again." } }, { status: 500 });
+    if (e instanceof NeedsSignIn) {
+      after(() => recordRefusal(token));
+      return unauthorized(req, "invalid_token");
+    }
+    report(e instanceof Error ? e.message.slice(0, 200) : "failed");
+    return failed(500, -32603, "Something went wrong. Try again.");
   }
 }
 

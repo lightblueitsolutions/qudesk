@@ -35,6 +35,9 @@ const SESSIONS = `
   end $$;
 `;
 
+/** AI apps are open to the demo organisation only (D-0421); the tests make their own organisations. One test proves the hold. */
+const AI_OPEN = `insert into private.app_config (key, value) values ('ai_open_to', 'all') on conflict (key) do update set value = excluded.value`;
+
 /**
  * QD_TEST_ON_SUPABASE=1 runs the tests inside the database of a local Supabase stack, on its own
  * roles, sign-in tables and rights instead of the stand-in of shim.sql (D-0268). The stack has
@@ -47,6 +50,7 @@ async function onSupabase() {
   await db.query(`insert into private.server_secrets (name, hash) values ('server_rpc', encode(extensions.digest($1, 'sha256'), 'hex'))
     on conflict (name) do update set hash = excluded.hash`, [SERVER_SECRET]);
   await db.query(SESSIONS);
+  await db.query(AI_OPEN);
   await db.end();
   process.env.QD_TEST_DATABASE_URL = url();
 }
@@ -78,6 +82,7 @@ export default async function setup() {
   await db.query(fs.readFileSync(path.join(ROOT, "supabase", "seed", "catalogues.sql"), "utf8"));
   await db.query(`insert into private.server_secrets (name, hash) values ('server_rpc', encode(extensions.digest($1, 'sha256'), 'hex'))`, [SERVER_SECRET]);
   await db.query(SESSIONS);
+  await db.query(AI_OPEN);
   await db.end();
   process.env.QD_TEST_DATABASE_URL = url(TEST_DB);
 }

@@ -46,6 +46,8 @@ export interface SettingsScreen {
   organisationLevel: boolean;
   /** One line under the screen title. May carry label placeholders. */
   description: string;
+  /** True for a screen only the Super Admin opens: it has no permission keys and no row in the Role Master grid. */
+  superAdminOnly?: boolean;
 }
 
 export const SETTINGS_HEADS: readonly { id: SettingsHead; name: string }[] = [
@@ -108,8 +110,11 @@ export const SETTINGS_SCREENS: readonly SettingsScreen[] = [
   // Rule Settings.
   { id: "general-rules", name: "General Rules", group: "general-rules", icon: "sliders-horizontal", prefix: "general_rules", actions: VE, extras: [], organisationLevel: false,
     description: "The clock, country, languages, notification channels and two-factor sign-in." },
-  { id: "ai-assistant", name: "AI Assistant", group: "general-rules", icon: "bot", prefix: "ai_assistant", actions: VE, extras: [], organisationLevel: true,
-    description: "Let {user_plural} connect an AI assistant to their own account, see every connection and its AI Activity." },
+  // Who may connect is the one "AI assistant (MCP)" tick per role in Role Master (owner, 13 Dec 2026);
+  // this screen only lists connections and AI Activity, for the Super Admin.
+  { id: "ai-assistant", name: "AI Assistant", group: "general-rules", icon: "bot", prefix: "ai_assistant", actions: [], extras: [], organisationLevel: true,
+    superAdminOnly: true,
+    description: "Every AI app connected by your {user_plural}, and everything done through them." },
   { id: "data-retention", name: "Data Retention", group: "general-rules", icon: "archive", prefix: "retention", actions: VE, extras: [], organisationLevel: true,
     description: "How long {person} names and mobile numbers are kept." },
   { id: "queue-rules", name: "Queue Rules", group: "queue-rules", icon: "list-ordered", prefix: "queue_rules", actions: VE, extras: [], organisationLevel: false,
@@ -139,9 +144,12 @@ export const screenKey = (s: SettingsScreen, a: ScreenAction) => `${s.prefix}.${
 export const screenKeys = (s: SettingsScreen): string[] => [...s.actions.map((a) => screenKey(s, a)), ...s.extras];
 /** Keys that let a user see a screen in the menu: its View key (v6 §8.4). */
 export const viewKey = (s: SettingsScreen) => screenKey(s, "view");
+/** A key no role can hold: a screen that needs it opens only for the Super Admin, who passes every check. */
+export const SUPER_ADMIN_ONLY = "super_admin.only";
 /** Keys any one of which opens a screen: its View key, and for Audit Trail also privacy.manage
  * (someone who only handles privacy requests reaches them on the Audit Trail's Privacy tab). */
-export const openKeys = (s: SettingsScreen): string[] => (s.id === "audit" ? [viewKey(s), "privacy.manage"] : [viewKey(s)]);
+export const openKeys = (s: SettingsScreen): string[] =>
+  s.superAdminOnly ? [SUPER_ADMIN_ONLY] : s.id === "audit" ? [viewKey(s), "privacy.manage"] : [viewKey(s)];
 
 export const screenById = (id: string) => SETTINGS_SCREENS.find((s) => s.id === id);
 export const groupOf = (s: SettingsScreen) => SCREEN_GROUPS.find((g) => g.id === s.group)!;

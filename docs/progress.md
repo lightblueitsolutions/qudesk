@@ -280,3 +280,12 @@ Built on `release/m5`; it goes live after milestone 4.
 - After a second review: the central dashboard reads on however short a page is, expected arrivals follow every change of a shift, and another clock counts the stored days again (D-0332, D-0333).
 
 Checks: `counted-day` in `supabase/tests` is a made-up day of 60 visits whose numbers were worked out by hand; all 16 reports, their downloads, Today, Live view and the central dashboard are compared with them, and reports 1, 6, 10 and 16 once more with a separate count of the raw event log. `true-reports`, `true-numbers`, `corrected-days` and `central-dashboard` hold one test for each fault that was found.
+
+## Milestone 10: the AI connection (built, not live)
+
+- One setting per role decides who may connect an AI app, and each person switches it on for themselves; everything starts off, and there is no switch for a whole company (D-0420).
+- The demo company comes first; the others follow when a Claude and a ChatGPT have worked there. A plan without AI locks the setting (D-0421).
+- An AI app reads bookings, the live view, Today and the 16 reports without a visitor's name, number or anything typed about them; dates stay as they are. Lookups take a booking reference too, and a cancellation asks for its reason first (D-0422).
+- The address speaks the newest protocol and the three before it, every message counts against the limits, and refused calls are in AI Activity (D-0423).
+
+Checks: `ai-assistant` and `ai-answers` in `supabase/tests`, `lib/mcp/protocol.test.ts`, and `tests/e2e/ai-assistant.spec.ts`, in which two test apps find their way in with nothing but the link and stop at once when the role loses its tick.
