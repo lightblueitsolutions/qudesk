@@ -20,7 +20,9 @@ let b: OpenBranch;
 let morning: string;
 let n = 0;
 const mobile = () => `+9198333${String(++n).padStart(5, "0")}`;
-const keep = (device: string, user = b.desk) => call<Kept>(user, "reserve_tokens", [b.org.locationId, device]);
+const keep = (device: string, user = b.desk) => call<Kept>(user, "reserve_tokens", [b.org.locationId, device, true]);
+/** The device has been at the branch for a while. */
+const settle = (device: string) => rows(`update public.token_reservations set created_at = created_at - interval '11 minutes' where device_key = $1`, [device]);
 const send = (p: Record<string, unknown>, id = cid(), user = b.desk) => call<Sent>(user, "offline_check_in", [id, b.org.locationId,
   { source_counter_id: b.front, name: "Visitor", phone: mobile(), shift_id: morning, ...p }]);
 const visit = (id: string) => one<Record<string, unknown>>(`select v.kind, v.status, v.outcome, v.checkout_kind, v.business_date::text d, v.checked_in_at, v.token_number, v.booking_id,
@@ -61,21 +63,33 @@ describe("what a device keeps", () => {
     const add = (count: number, days: number) => rows(`insert into public.visits (entity_id, location_id, business_date, kind, token_series, token_number, status, outcome, checked_in_at, checked_out_at, checkout_kind)
       select $1, $2, $3::date - $5::int, 'walk_in', 'main', g, 'closed', 'complete', now() - make_interval(days => $5::int), now() - make_interval(days => $5::int), 'manual' from generate_series(1, $4::int) g`, [b.org.entityId, b.org.locationId, b.today, count, days]);
     await add(47, 5);
+    const used = (from: number) => rows(`update public.token_reservations set visit_id = (select id from public.visits where location_id = $4 and business_date < $2 limit 1) where device_key = $1 and business_date = $2 and token_number >= $3`, [device, b.today, from, b.org.locationId]);
     const device = randomUUID();
+    // A page that only just opened takes little; ten minutes later it is a desk.
+    expect((await keep(device)).numbers).toHaveLength(20);
+    await settle(device);
     const k = await keep(device);
     expect(k.numbers).toHaveLength(47);
-    await rows(`delete from public.token_reservations where device_key = $1 and business_date = $2 and token_number >= $3`, [device, b.today, k.numbers[30]]);
+    await used(k.numbers[30]!);
     expect((await keep(device)).numbers).toHaveLength(30);
-    await rows(`delete from public.token_reservations where device_key = $1 and business_date = $2 and token_number >= $3`, [device, b.today, k.numbers[19]]);
+    await used(k.numbers[19]!);
     expect((await keep(device)).numbers).toHaveLength(47);
     await add(260, 6);
-    expect((await keep(randomUUID())).numbers).toHaveLength(200);
+    const busy = randomUUID();
+    await keep(busy); await settle(busy);
+    expect((await keep(busy)).numbers).toHaveLength(200);
+    // However many computers open the page, the desk keeps room for its own busiest day.
+    for (let i = 0; i < 5; i++) { const d = randomUUID(); await keep(d); await settle(d); await keep(d); }
+    await rows(`update public.token_counters set last_number = 200 where location_id = $1 and business_date = $2 and series = 'main'`, [b.org.locationId, b.today]);
+    expect((await b.walkIn(morning)).token_number).toBeLessThan(300);
+    await rows(`update public.token_counters set last_number = 5 where location_id = $1 and business_date = $2 and series = 'main'`, [b.org.locationId, b.today]);
+    await rows(`delete from public.token_reservations where location_id = $1`, [b.org.locationId]);
     await rows(`delete from public.visits where location_id = $1 and business_date < $2 and person_id is null`, [b.org.locationId, b.today]);
   });
 
   it("each device's numbers stay together, right below the last ones given, also on a busy day", async () => {
     const day = (await one<{ d: string }>(`select ($1::date + 60)::text d`, [b.today])).d;
-    const take = (device: string) => rows<{ n: number }>(`with k as (select private.keep_numbers($1, $2, $3, $4)) select 1 from k`, [b.org.entityId, b.org.locationId, day, device])
+    const take = (device: string) => rows<{ n: number }>(`with k as (select private.keep_numbers($1, $2, $3, $4, 0)) select 1 from k`, [b.org.entityId, b.org.locationId, day, device])
       .then(() => rows<{ n: number }>(`select token_number n from public.token_reservations where device_key = $1 and business_date = $2 order by 1`, [device, day])).then((r) => r.map((x) => x.n));
     // Enough rows for the database to read them in another order.
     await rows(`insert into public.token_reservations (entity_id, location_id, business_date, token_number, device_key) select $1, $2, $3, 1000 + g, gen_random_uuid() from generate_series(1, 3000) g`, [b.org.entityId, b.org.locationId, day]);
@@ -105,7 +119,9 @@ describe("what a device keeps", () => {
     expect(k.days[1]!.bookings[0]!.mobile).toMatch(/9999$/);
     expect(new Date(k.days[0]!.starts_at).getTime()).toBeLessThanOrEqual(Date.now());
     expect(new Date(k.days[0]!.ends_at).getTime()).toBeGreaterThan(Date.now());
-    // The names only for somebody who may check people in.
+    // Names only for a page that asks for them, and only for somebody who may check people in.
+    expect(JSON.stringify(await call(b.desk, "reserve_tokens", [b.org.locationId, randomUUID()]))).not.toContain("Coming Soon");
+    expect(k).toMatchObject({ user_id: b.desk, idle_hours: 8, signed_out_at: null });
     const role = (await one<{ id: string }>(`select id from public.roles where entity_id = $1 and template_key = 'front_desk'`, [b.org.entityId])).id;
     const other = await makeUser(b.org, "front_desk");
     await rows(`delete from public.role_permissions where role_id = $1 and permission_key = 'visits.create'`, [role]);
@@ -129,6 +145,9 @@ describe("a check-in that comes late", () => {
     expect(v).toMatchObject({ d: yesterday, status: "closed", checkout_kind: "day_end", token_number: k.numbers[0], state: "left" });
     expect(Math.abs((v.checked_in_at as Date).getTime() - (Date.now() - 25 * 3_600_000))).toBeLessThan(5_000);
     expect(second.token_number).toBe(k.numbers[1]);
+    // Closed at the end of its own day, not now.
+    const at = await one<{ closed: Date; ends: Date }>(`select q.closed_at closed, private.day_start_at($2, $3) ends from public.queue_entries q where q.visit_id = $1`, [first.visit_id, b.org.locationId, b.today]);
+    expect(at.ends.getTime() - at.closed.getTime()).toBe(1000);
     expect(await rows(`select 1 from public.outbox where visit_id = any ($1)`, [[first.visit_id, second.visit_id]])).toEqual([]);
     // The consent was given at the desk, at that time.
     expect((await one<{ at: Date }>(`select s.confirmed_at at from public.consents s join public.contacts c on c.id = s.contact_id where c.phone_e164 = $1`, [phone])).at.getTime()).toBeLessThan(Date.now() - 20 * 3_600_000);
@@ -172,6 +191,40 @@ describe("a shift that is not there any more", () => {
     expect(r.review).toEqual(["shift_cancelled"]);
     expect((await visit(r.visit_id)).state).toBe("waiting");
     expect((await send({ ...p, shift_id: over, token_number: k.numbers[1] })).review).toEqual(["shift_over"]);
+  });
+});
+
+describe("what happened at the desk stands", () => {
+  it("a generated shift that was taken off the board meanwhile: checked in, and flagged", async () => {
+    const device = randomUUID();
+    const k = await keep(device);
+    const shift = await b.shift(b.c2, b.arjun, -30, 100);
+    await rows(`delete from public.shifts where id = $1`, [shift]);
+    const p = { device_key: device, business_date: b.today, shift_id: shift, occurred_at: ago(0.2) };
+    expect((await send({ ...p, token_number: k.numbers[0] })).review).toEqual(["shift_cancelled"]);
+    expect((await send({ ...p, token_number: k.numbers[1] })).review).toEqual(["shift_cancelled"]);
+    expect(await one(`select status, business_date::text d from public.shifts where id = $1`, [shift])).toEqual({ status: "cancelled", d: b.today });
+    expect(await errorOf(send({ ...p, shift_id: randomUUID(), token_number: k.numbers[2] }))).toBe("invalid_shift");
+  });
+
+  it("a later no beats a consent that was sent after it, and the one who read it out is named", async () => {
+    const device = randomUUID();
+    const k = await keep(device);
+    const phone = mobile();
+    const other = await makeUser(b.org, "front_desk");
+    const p = { device_key: device, business_date: b.today, phone, consent_agreed: true, made_by: other };
+    await send({ ...p, token_number: k.numbers[0], occurred_at: ago(0.5) });
+    const contact = (await one<{ id: string }>(`select id from public.contacts where phone_e164 = $1`, [phone])).id;
+    const has = async () => (await one<{ y: boolean }>(`select private.has_consent($1, $2) y`, [b.org.entityId, contact])).y;
+    expect(await has()).toBe(true);
+    await rows(`insert into public.consents (entity_id, contact_id, given, channel, source, created_at) values ($1, $2, false, 'messages', 'desk', now() - interval '10 minutes')`, [b.org.entityId, contact]);
+    const late = await send({ ...p, token_number: k.numbers[1], occurred_at: ago(0.4) });
+    expect(await has()).toBe(false);
+    expect(await rows(`select distinct recorded_by from public.consents where contact_id = $1 and given`, [contact])).toEqual([{ recorded_by: other }]);
+    expect(await one(`select created_by from public.visits where id = $1`, [late.visit_id])).toEqual({ created_by: other });
+    // Somebody of another organisation is never named.
+    const r = await send({ ...p, made_by: randomUUID(), token_number: k.numbers[2], occurred_at: ago(0.1) });
+    expect(await one(`select created_by from public.visits where id = $1`, [r.visit_id])).toEqual({ created_by: b.desk });
   });
 });
 

@@ -12,7 +12,10 @@ export interface OfflineShift { shift_id: string; provider_id: string; provider:
 /** One business day; `starts_at` and `ends_at` are the moments it begins and ends at the branch. */
 export interface Day { business_date: string; starts_at: string; ends_at: string; numbers: number[]; shifts: OfflineShift[] }
 export interface KeptBooking { booking_id: string; reference: string; name: string | null; mobile: string | null; shift_id: string; at: string }
-export interface Desk { entity_id: string; location_id: string; organisation: string; location: string; saved_at: string; days: Day[] }
+export interface Desk { entity_id: string; location_id: string; organisation: string; location: string; days: Day[];
+  /** The last save, by the branch's clock, and how far that clock was ahead of this computer's (negative: behind). */
+  saved_at: string; clock_ms: number;
+}
 
 export type CheckInState = "waiting" | "refused" | "sent";
 export interface CheckIn {
@@ -20,6 +23,8 @@ export interface CheckIn {
   /** As it is printed and called, with the provider's letter. */
   token: string;
   occurred_at: string; shift_id: string; booking_id: string | null; headcount: number;
+  /** Who was signed in when it was made; null on a desk nobody is signed in to. */
+  made_by: string | null;
   state: CheckInState;
   /** Why it was refused, or not sent yet, in a sentence. */
   note: string | null;
@@ -30,6 +35,10 @@ export interface CheckIn {
 export interface Who { name: string; phone: string | null; consent: boolean; provider: string; prefix: string | null }
 
 export type SendResult = { ok: true; data: { review?: string[]; day_over?: boolean } } | { ok: false; code: string; message?: string };
+/** What the branch gives a desk to keep. */
+export type DeskAnswer = { ok: true; data: {
+  now: string; user_id: string; idle_hours: number; signed_out_at: string | null; organisation: string; location: string; days: (Day & { bookings: KeptBooking[] })[];
+} } | { ok: false; code: string; message?: string };
 export type Outcome = { kind: "done"; review: string[]; day_over: boolean } | { kind: "refused"; note: string } | { kind: "retry"; note: string };
 
 /** Answers that no later try can change. Everything else waits: a right, a sign-in or the database can come back. */
@@ -41,10 +50,20 @@ export function outcomeOf(r: SendResult): Outcome {
   return FINAL.has(r.code) ? { kind: "refused", note } : { kind: "retry", note };
 }
 
+/** Two clocks may differ by this much without anybody caring. */
+export const CLOCK_LEEWAY_MS = 5 * 60_000;
+
+/** The time at the branch: this computer's clock, put right by the difference at the last save. A clock that somebody has set right since is believed. */
+export function deskNow(desk: Pick<Desk, "saved_at" | "clock_ms">, now: Date): Date {
+  const saved = new Date(desk.saved_at).getTime() - CLOCK_LEEWAY_MS;
+  const right = now.getTime() + desk.clock_ms;
+  return new Date(right < saved && now.getTime() >= saved ? now.getTime() : right);
+}
+
 /** The day `now` falls in. A clock that stands before the last save is wrong, and would date people into the past. */
 export function dayFor(desk: Desk, now: Date): { day: Day } | { problem: "clock" | "no_day" } {
-  const t = now.getTime();
-  if (t < new Date(desk.saved_at).getTime() - 5 * 60_000) return { problem: "clock" };
+  const t = deskNow(desk, now).getTime();
+  if (t < new Date(desk.saved_at).getTime() - CLOCK_LEEWAY_MS) return { problem: "clock" };
   const day = desk.days.find((d) => new Date(d.starts_at).getTime() <= t && t < new Date(d.ends_at).getTime());
   return day ? { day } : { problem: "no_day" };
 }
@@ -57,7 +76,7 @@ export function freeNumbers(day: Day, taken: { business_date: string; token_numb
 
 /** Checks the form. The number is taken when the check-in is saved, so that two windows never take the same one. */
 export function prepareCheckIn(desk: Desk, day: Day, input: {
-  cid: string; shiftId: string; name: string; phone: string | null; headcount: number; consent: boolean; now: Date; booking: KeptBooking | null;
+  cid: string; shiftId: string; name: string; phone: string | null; headcount: number; consent: boolean; now: Date; booking: KeptBooking | null; by: string | null;
 }): { record: Omit<CheckIn, "token_number" | "token">; who: Who } | { error: "invalid_shift" | "invalid_name" | "invalid_phone" } {
   const shift = day.shifts.find((s) => s.shift_id === input.shiftId);
   if (!shift) return { error: "invalid_shift" };
@@ -67,8 +86,8 @@ export function prepareCheckIn(desk: Desk, day: Day, input: {
   if (phone !== null && !/^\+[1-9][0-9]{6,14}$/.test(phone)) return { error: "invalid_phone" };
   return {
     record: {
-      cid: input.cid, entity_id: desk.entity_id, location_id: desk.location_id, business_date: day.business_date, occurred_at: input.now.toISOString(),
-      shift_id: shift.shift_id, booking_id: input.booking?.booking_id ?? null, headcount: Math.min(50, Math.max(1, Math.round(input.headcount) || 1)),
+      cid: input.cid, entity_id: desk.entity_id, location_id: desk.location_id, business_date: day.business_date, occurred_at: deskNow(desk, input.now).toISOString(),
+      shift_id: shift.shift_id, booking_id: input.booking?.booking_id ?? null, headcount: Math.min(50, Math.max(1, Math.round(input.headcount) || 1)), made_by: input.by,
       state: "waiting", note: null, review: [], day_over: false,
     },
     who: { name, phone, consent: phone !== null && input.consent, provider: shift.provider, prefix: shift.prefix },
@@ -80,7 +99,7 @@ export function replayPayload(c: CheckIn, who: Who, deviceKey: string, sourceCou
   return {
     device_key: deviceKey, token_number: c.token_number, business_date: c.business_date, occurred_at: c.occurred_at, shift_id: c.shift_id, booking_id: c.booking_id,
     name: c.booking_id ? null : who.name, phone: who.phone, no_mobile: c.booking_id === null && who.phone === null, headcount: c.headcount,
-    consent_agreed: who.consent, source_counter_id: sourceCounterId,
+    consent_agreed: who.consent, made_by: c.made_by, source_counter_id: sourceCounterId,
   };
 }
 

@@ -6,9 +6,9 @@ import { ConsentTick, useConsentTick } from "@/components/booking/consent-tick";
 import { Modal } from "@/components/ui/modal";
 import { PhoneBox } from "@/components/ui/phone-input";
 import { createT } from "@/lib/labels/format";
-import { dayFor, findBookings, freeNumbers, prepareCheckIn, tokenHtml, type CheckIn, type Day, type KeptBooking, type Who } from "@/lib/offline/queue";
+import { CLOCK_LEEWAY_MS, dayFor, findBookings, freeNumbers, prepareCheckIn, tokenHtml, type CheckIn, type Day, type KeptBooking, type Who } from "@/lib/offline/queue";
 import { addCheckIn, changeCheckIn, listCheckIns, loadBookings, loadDesk, type DeskProfile, type Opened } from "@/lib/offline/store";
-import { syncDesk, type DeskFrame, type SyncResult } from "@/lib/offline/sync";
+import { lineState, syncDesk, type DeskFrame, type Line } from "@/lib/offline/sync";
 import { printHtml } from "@/lib/print/print-frame";
 import { formatDayOf, formatTimeOf } from "@/lib/time/clock";
 
@@ -24,14 +24,15 @@ const nonce = () => document.querySelector<HTMLScriptElement>("script[nonce]")?.
  * Check-in without internet at the front desk (06 §5). While online it keeps numbers, shifts
  * and bookings on the device; without a connection it checks people in from them, and sends
  * each one when the connection is back. `sends` is false on the offline page, which has no
- * sign-in: it only collects, and the desk sends.
+ * sign-in: it only collects, and the desk sends. With `signedOut` nobody can say who read a
+ * consent out, so none is taken, and no booking can be looked up.
  */
-export function OfflineDesk({ frame: given, sends = true, onBusy }: { frame: DeskFrame; sends?: boolean; onBusy?: (open: boolean) => void }) {
+export function OfflineDesk({ frame: given, sends = true, signedOut = false, onBusy }: { frame: DeskFrame; sends?: boolean; signedOut?: boolean; onBusy?: (open: boolean) => void }) {
   // The page hands over a new object at every re-read; only a real change starts anything here.
   const same = JSON.stringify(given);
   const frame = useMemo(() => JSON.parse(same) as DeskFrame, [same]);
   const t = useMemo(() => createT(frame.labels), [frame.labels]);
-  const [online, setOnline] = useState<SyncResult["online"]>(sends);
+  const [line, setLine] = useState<Line>(sends ? "up" : "down");
   const [desk, setDesk] = useState<DeskProfile | null>(null);
   const [list, setList] = useState<Opened[]>([]);
   const [busy, setBusy] = useState(false);
@@ -40,7 +41,7 @@ export function OfflineDesk({ frame: given, sends = true, onBusy }: { frame: Des
   const [last, setLast] = useState<{ made: CheckIn; who: Who } | null>(null);
   const [form, setForm] = useState<{ day: Day; bookings: KeptBooking[] } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const { location_id: here, entity_id: mine } = frame;
+  const { location_id: here } = frame;
 
   const read = useCallback(async () => {
     const [d, l] = await Promise.all([loadDesk(here), listCheckIns()]);
@@ -49,13 +50,13 @@ export function OfflineDesk({ frame: given, sends = true, onBusy }: { frame: Des
   }, [here]);
   const sync = useCallback(async () => {
     if (!sends) return;
-    if (!navigator.onLine) { setOnline(false); return; }
+    if (!navigator.onLine) { setLine("down"); return; }
     setBusy(true);
     const r = await syncDesk(frame, () => void read()).catch(() => null);
     setBusy(false);
     // Another window, or the round before this one, is still sending: look again shortly.
     if (!r) { setAgain((x) => x + 1); return; }
-    setOnline(r.online);
+    setLine(r.line);
     if (r.sent) setReport((x) => ({ sent: (x?.sent ?? 0) + r.sent, late: (x?.late ?? 0) + r.late }));
   }, [frame, read, sends]);
 
@@ -63,18 +64,25 @@ export function OfflineDesk({ frame: given, sends = true, onBusy }: { frame: Des
     if ("serviceWorker" in navigator) {
       void navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then((r) => { if (sends) r.active?.postMessage("keep-page"); }).catch(() => undefined);
     }
+    // Ask the browser not to clear this store when the disk gets full.
+    void navigator.storage?.persist?.().catch(() => undefined);
     void (async () => { await read().catch(() => undefined); await sync(); })();
-    const down = () => setOnline(false);
+    const down = () => setLine("down");
     const up = () => void sync();
     window.addEventListener("online", up);
     window.addEventListener("offline", down);
     return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
   }, [read, sends, sync]);
-  // Without a connection it looks again every 15 seconds, otherwise once a minute.
+  // Once a minute everything; in between, every 20 seconds, only whether QuDesk still answers: a line can be dead while the network looks fine.
   useEffect(() => {
-    const timer = setInterval(() => void sync(), online === true ? 60_000 : 15_000);
+    if (!sends) return;
+    let n = 0;
+    const timer = setInterval(() => {
+      if (line !== "up" || ++n % 3 === 0) void sync();
+      else void lineState().then((x) => { if (x !== "up") setLine(x); });
+    }, line === "up" ? 20_000 : 15_000);
     return () => clearInterval(timer);
-  }, [online, sync]);
+  }, [line, sends, sync]);
   useEffect(() => {
     if (!again) return;
     const timer = setTimeout(() => void sync(), 5_000);
@@ -96,15 +104,17 @@ export function OfflineDesk({ frame: given, sends = true, onBusy }: { frame: Des
   const print = (made: CheckIn, who: Who) => printHtml(tokenHtml({ token: made.token, provider: who.provider }, desk ?? frame,
     `${formatTimeOf(made.occurred_at, frame.time_zone, frame.time_format)} · ${formatDayOf(made.occurred_at, frame.time_zone)}`, { token: t("{Token}"), provider: t("{Provider}") }, nonce()));
 
-  const ours = list.filter((c) => !c.entity_id || c.entity_id === mine);
+  // Names only at the place they belong to; what another one left here is a number.
+  const ours = list.filter((c) => c.location_id === here);
   const others = list.length - ours.length;
   const waiting = ours.filter((c) => c.state === "waiting");
   const stuck = waiting.filter((c) => c.note);
   const today = desk ? dayFor(desk, new Date()) : null;
-  const left = today && "day" in today ? freeNumbers(today.day, ours.filter((c) => c.location_id === here)).length : 0;
-  const off = online !== true;
+  const left = today && "day" in today ? freeNumbers(today.day, ours).length : 0;
+  const off = line !== "up";
+  const wrong = desk && Math.abs(desk.clock_ms) > CLOCK_LEEWAY_MS ? Math.round(Math.abs(desk.clock_ms) / 60_000) : 0;
   const named = (c: Opened) => <><span className="figures font-semibold">{c.token}</span>{c.who?.name ? ` · ${c.who.name}` : ""}</>;
-  if (!off && !list.length && !report && !form) return null;
+  if (!off && !list.length && !report && !form && !wrong) return null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -112,17 +122,18 @@ export function OfflineDesk({ frame: given, sends = true, onBusy }: { frame: Des
         <div className="qd-msg qd-msg--warning flex flex-wrap items-center gap-3" role="status" data-testid="offline-banner">
           <WifiOff size={18} aria-hidden />
           <div className="qd-msg__body flex-1">
-            {online === "old_page" ? "This page has lost touch with QuDesk. Refresh it to go on; nothing is lost." : t("Offline. Check-ins are kept on this device and sent when the connection returns.")}{" "}
+            {line === "signed_out" ? "You are signed out. Sign in again to go on; nothing is lost." : t("Offline. Check-ins are kept on this device and sent when the connection returns.")}{" "}
             <span className="figures">{waiting.length}</span> waiting to send · <span className="figures">{left}</span> reserved numbers left.
           </div>
-          {online === "old_page" ? <button type="button" className="qd-btn qd-btn--primary" onClick={() => window.location.reload()}>Refresh</button>
-            : frame.can_walk_in || today ? <button type="button" className="qd-btn qd-btn--primary" onClick={() => void start()}>Offline check-in</button> : null}
+          {line === "signed_out" ? <a className="qd-btn qd-btn--primary" href="/sign-in">Sign in</a>
+            : <button type="button" className="qd-btn qd-btn--primary" onClick={() => void start()}>Offline check-in</button>}
         </div>
       ) : waiting.length > stuck.length || (busy && waiting.length) ? (
         <div className="qd-msg flex items-center gap-3" role="status"><div className="qd-msg__body">Sending {waiting.length} offline {waiting.length === 1 ? "check-in" : "check-ins"}…</div></div>
       ) : null}
+      {wrong ? <p className="qd-msg qd-msg--warning" role="status" data-testid="clock-wrong">This computer&apos;s clock is <span className="figures">{wrong}</span> minutes {desk!.clock_ms > 0 ? "behind" : "ahead"}. Set the right date and time.</p> : null}
       {problem && off ? <p className="qd-msg qd-msg--danger" role="alert">{problem}</p> : null}
-      {last && off ? (
+      {last && line === "down" ? (
         <div className="qd-msg flex flex-wrap items-center gap-3" role="status" data-testid="offline-last">
           <div className="qd-msg__body flex-1">{t("Last {token}:")} <span className="figures font-semibold">{last.made.token}</span>{last.who.name ? ` · ${last.who.name}` : ""}</div>
           <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => print(last.made, last.who)}>Print again</button>
@@ -147,14 +158,14 @@ export function OfflineDesk({ frame: given, sends = true, onBusy }: { frame: Des
       )) : null}
       {ours.filter((c) => c.state === "refused").map((c) => (
         <div key={c.cid} className="qd-msg qd-msg--danger flex flex-wrap items-center gap-3" role="alert" data-testid="offline-refused">
-          <div className="qd-msg__body flex-1">{named(c)} was not sent. {c.note}</div>
+          <div className="qd-msg__body flex-1">{named(c)}{c.who?.phone ? <> · <span className="figures">{c.who.phone}</span></> : null} was not sent. {c.note}</div>
           {sends ? <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => void changeCheckIn(c.cid, { state: "waiting", note: null }).then(read).then(sync)}>Try again</button> : null}
           <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => void changeCheckIn(c.cid, null).then(read)}>Clear</button>
         </div>
       ))}
-      {others ? <p className="text-caption text-ink-3"><span className="figures">{others}</span> {others === 1 ? "check-in" : "check-ins"} made under another sign-in still on this computer, sent when that one signs in here again.</p> : null}
+      {others ? <p className="text-caption text-ink-3"><span className="figures">{others}</span> {others === 1 ? "check-in" : "check-ins"} made at another place still on this computer, sent when somebody of that place signs in here.</p> : null}
       {form && desk ? (
-        <OfflineForm t={t} frame={frame} desk={desk} day={form.day}
+        <OfflineForm t={t} frame={frame} desk={desk} day={form.day} by={signedOut ? null : frame.user_id}
           bookings={form.bookings} used={new Set(list.flatMap((c) => c.booking_id ?? []))} onClose={() => setForm(null)}
           onIssued={async (made, who) => { print(made, who); setLast({ made, who }); setForm(null); await read(); void sync(); }} />
       ) : null}
@@ -162,8 +173,8 @@ export function OfflineDesk({ frame: given, sends = true, onBusy }: { frame: Des
   );
 }
 
-function OfflineForm({ t, frame, desk, day, bookings, used, onClose, onIssued }: {
-  t: T; frame: DeskFrame; desk: DeskProfile; day: Day; bookings: KeptBooking[]; used: ReadonlySet<string>;
+function OfflineForm({ t, frame, desk, day, by, bookings, used, onClose, onIssued }: {
+  t: T; frame: DeskFrame; desk: DeskProfile; day: Day; by: string | null; bookings: KeptBooking[]; used: ReadonlySet<string>;
   onClose: () => void; onIssued: (made: CheckIn, who: Who) => Promise<void>;
 }) {
   const [shiftId, setShiftId] = useState(day.shifts[0]?.shift_id ?? "");
@@ -187,11 +198,12 @@ function OfflineForm({ t, frame, desk, day, bookings, used, onClose, onIssued }:
   };
   const submit = async () => {
     if (saving) return;
+    if (!booking && !frame.can_walk_in) { setError(t("Find the {booking} first. You cannot give a {token} without one.")); return; }
     const now = new Date();
     // Midnight, or the start of the day, can pass while the form is open.
     const found = dayFor(desk, now);
     const c = "day" in found && found.day.business_date === day.business_date
-      ? prepareCheckIn(desk, day, { cid, shiftId, name, phone, headcount, consent: consent.agreed, now, booking }) : null;
+      ? prepareCheckIn(desk, day, { cid, shiftId, name, phone, headcount, consent: consent.agreed, now, booking, by }) : null;
     if (!c) { setError("A new day has begun. Close this form and open it again."); return; }
     if ("error" in c) { setError(errors[c.error]!); return; }
     setSaving(true);
@@ -213,11 +225,11 @@ function OfflineForm({ t, frame, desk, day, bookings, used, onClose, onIssued }:
             <span className="flex-1 text-table"><span className="font-semibold">{booking.name ?? t("{Person}")}</span> · {time(booking.at)} · <span className="figures">{booking.reference}</span></span>
             <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => setBooking(null)}>{t("Without this {booking}")}</button>
           </div>
-        ) : bookings.length ? (
+        ) : bookings.length || !frame.can_walk_in ? (
           <div className="qd-field">
             <label className="qd-label" htmlFor="offline-find">{t("Did they book? Find the {booking}")}</label>
             <input id="offline-find" className="qd-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, last digits or reference" autoComplete="off" />
-            {q.trim() && !found.length ? <p className="text-caption text-ink-3">{t("No {booking} kept on this computer fits. Check them in below.")}</p> : null}
+            {q.trim() && !found.length ? <p className="text-caption text-ink-3">{frame.can_walk_in ? t("No {booking} kept on this computer fits. Check them in below.") : t("No {booking} kept on this computer fits.")}</p> : null}
             {found.map((b) => (
               <button key={b.booking_id} type="button" className="qd-opt mt-1 text-left" onClick={() => {
                 setBooking(b);
@@ -232,7 +244,7 @@ function OfflineForm({ t, frame, desk, day, bookings, used, onClose, onIssued }:
             {day.shifts.map((s) => <option key={s.shift_id} value={s.shift_id}>{s.provider}{s.counter ? ` · ${s.counter}` : ""} · {time(s.starts_at)} – {time(s.ends_at)}</option>)}
           </select>
         </label>
-        {!booking ? (
+        {!booking && frame.can_walk_in ? (
           <>
             <label className="qd-field">
               <span className="qd-label">Name</span>
@@ -253,7 +265,7 @@ function OfflineForm({ t, frame, desk, day, bookings, used, onClose, onIssued }:
           <span className="qd-label">People</span>
           <input type="number" min={1} max={50} className="qd-input figures w-24" value={headcount} onChange={(e) => setHeadcount(Number(e.target.value))} />
         </label>
-        <ConsentTick t={t} organisationName={desk.organisation} consent={consent} />
+        {by ? <ConsentTick t={t} organisationName={desk.organisation} consent={consent} /> : null}
         {error ? <p role="alert" className="text-caption text-bad">{error}</p> : null}
         <button type="submit" hidden />
       </form>

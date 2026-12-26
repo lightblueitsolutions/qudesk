@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { FinishLeaving } from "@/components/offline/finish-leaving";
 import { SignOutForm } from "@/components/offline/sign-out-form";
 import { BareCard } from "@/components/auth/bare-card";
 import { CounterPicker } from "@/components/counter/counter-picker";
@@ -26,6 +27,7 @@ export default async function CounterPage() {
 
   return (
     <BareCard>
+      <FinishLeaving />
       {loc && options.length ? (
         <>
           <h1 className="font-display text-h1 text-ink">Where are you working today?</h1>

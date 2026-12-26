@@ -2,7 +2,8 @@
  * What a front desk keeps on its device (06 §5, D-0347; browser only). Each check-in is a
  * record of its own, so that saving one never overwrites another. Names and mobiles are
  * locked with a key that can be used here but not read out; signing out throws the names
- * away, and the key too when nothing waits to be sent.
+ * away, and the key too when nothing waits to be sent. A sign-in that has run out by itself
+ * (07 §3.2) counts as signed out here too, also without internet.
  */
 import type { CheckIn, Day, Desk, KeptBooking, Who } from "./queue";
 import { freeNumbers } from "./queue";
@@ -13,6 +14,8 @@ import type { TimeFormat } from "@/lib/time/clock";
 export interface DeskProfile extends Desk {
   counter_id: string; labels: Labels; country_code: string; time_zone: string; time_format: TimeFormat;
   can_walk_in: boolean; can_no_mobile: boolean;
+  /** Who is signed in, and when that ends by itself. */
+  user_id: string; idle_hours: number; signed_out_at: string | null;
 }
 interface Box { iv: Uint8Array<ArrayBuffer>; data: ArrayBuffer }
 type Stored = CheckIn & { box: Box };
@@ -26,6 +29,9 @@ const FIRST_DB = "qudesk-desk";
 
 const done = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
 const finished = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error); });
+
+/** Saving names and throwing them away take turns, in every window. */
+const inTurn = <T>(work: () => Promise<T>) => navigator.locks.request("qudesk-names", work) as Promise<T>;
 
 let opening: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
@@ -82,9 +88,15 @@ const deskKey = (location: string) => `desk:${location}`;
 const bookingsKey = (location: string) => `bookings:${location}`;
 
 /** Saved whenever the desk is online: from now on this device can check people in without internet. */
-export async function saveDesk(profile: DeskProfile, bookings: Record<string, KeptBooking[]>): Promise<void> {
-  await put({ [deskKey(profile.location_id)]: profile, [bookingsKey(profile.location_id)]: await close(bookings), last_desk: profile.location_id, signed_out: false });
+export async function saveDesk(profile: DeskProfile, bookings: Record<string, KeptBooking[]>, asOf: number): Promise<void> {
+  await inTurn(async () => {
+    // Somebody signed out while the answer was on its way: these names are not wanted any more.
+    if ((await signOuts()) !== asOf) return;
+    await put({ [deskKey(profile.location_id)]: profile, [bookingsKey(profile.location_id)]: await close(bookings), last_desk: profile.location_id, signed_out: false, last_use: Date.now() });
+  });
 }
+/** How many sign-outs this device has seen. */
+export const signOuts = async () => (await get<number>("sign_outs")) ?? 0;
 export async function loadDesk(location?: string): Promise<DeskProfile | null> {
   const id = location ?? (await get<string>("last_desk"));
   return id ? (await get<DeskProfile>(deskKey(id))) ?? null : null;
@@ -93,12 +105,22 @@ export async function loadBookings(location: string, day: Day): Promise<KeptBook
   if (await isSignedOut()) return [];
   return (await openBox<Record<string, KeptBooking[]>>(await get<Box>(bookingsKey(location))))?.[day.business_date] ?? [];
 }
-export const isSignedOut = async () => (await get<boolean>("signed_out")) ?? false;
+export async function isSignedOut(): Promise<boolean> {
+  if ((await get<boolean>("signed_out")) || (await isLeaving())) return true;
+  const [desk, use] = [await loadDesk(), await get<number>("last_use")];
+  if (!desk || use === undefined) return false;
+  const now = Date.now();
+  return now - use > desk.idle_hours * 3_600_000 || (desk.signed_out_at !== null && now > new Date(desk.signed_out_at).getTime());
+}
+/** Somebody signed out while QuDesk could not be reached: the sign-in is ended as soon as it can be. */
+export const isLeaving = async () => (await get<boolean>("leaving")) ?? false;
+export const setLeaving = (on: boolean) => put({ leaving: on });
 
 /** Saves a check-in with the next free number of its day, both in one step. Null when none is left. */
-export async function addCheckIn(record: Omit<CheckIn, "token_number" | "token">, who: Who): Promise<CheckIn | null> {
+export const addCheckIn = (record: Omit<CheckIn, "token_number" | "token">, who: Who): Promise<CheckIn | null> => inTurn(async () => {
   const box = await close(who);
-  const tx = (await db()).transaction([KV, CHECK_INS], "readwrite");
+  // Written to the disk before the token is printed: a power cut must not lose it.
+  const tx = (await db()).transaction([KV, CHECK_INS], "readwrite", { durability: "strict" });
   const [desk, taken] = await Promise.all([
     done(tx.objectStore(KV).get(deskKey(record.location_id))) as Promise<DeskProfile | undefined>,
     done(tx.objectStore(CHECK_INS).getAll()) as Promise<Stored[]>,
@@ -108,9 +130,10 @@ export async function addCheckIn(record: Omit<CheckIn, "token_number" | "token">
   if (n === undefined) { tx.abort(); return null; }
   const made: CheckIn = { ...record, token_number: n, token: `${who.prefix ? `${who.prefix}-` : ""}${n}` };
   tx.objectStore(CHECK_INS).put({ ...made, box } satisfies Stored);
+  tx.objectStore(KV).put(Date.now(), "last_use");
   await finished(tx);
   return made;
-}
+});
 
 /** Every check-in still on this device, oldest first. Without names once somebody signed out. */
 export async function listCheckIns(): Promise<Opened[]> {
@@ -148,17 +171,18 @@ export async function unsentCount(): Promise<number> {
  * somebody of the organisation signs in on this device. Numbers and shifts stay, so that the
  * desk can open without internet the next morning.
  */
-export async function closeDesk(): Promise<void> {
+export const closeDesk = (): Promise<void> => inTurn(async () => {
   await takeFirstVersion();
   const tx = (await db()).transaction([KV, CHECK_INS], "readwrite");
   const [kv, s] = [tx.objectStore(KV), tx.objectStore(CHECK_INS)];
   kv.put(true, "signed_out");
+  kv.put(((await done(kv.get("sign_outs"))) as number | undefined ?? 0) + 1, "sign_outs");
   for (const k of (await done(kv.getAllKeys())) as string[]) if (k.startsWith("bookings:")) kv.delete(k);
   const rows = (await done(s.getAll())) as Stored[];
   for (const c of rows) if (c.state === "sent") s.delete(c.cid);
   if (rows.every((c) => c.state === "sent")) kv.delete(LOCK);
   await finished(tx);
-}
+});
 
 // ------------------------------------------------------------ the first version
 interface First { cid: string; location_id: string; token_number: number; business_date: string; occurred_at: string; shift_id: string; provider: string; name: string; phone: string | null; headcount: number; consent: boolean }
@@ -175,14 +199,14 @@ async function firstGet<T>(key: string): Promise<T | undefined> {
   if (!old) return undefined;
   try { return (await done(old.transaction(KV).objectStore(KV).get(key))) as T | undefined; } finally { old.close(); }
 }
-/** Moves check-ins that the first version left into the locked store, then clears its names. A window with the old page may still add some. */
+/** Moves check-ins that the first version left into the locked store, then clears everything else it kept but the device's own name. A window with the old page may still add some. */
 export async function takeFirstVersion(entityId = ""): Promise<void> {
   const pending = await firstGet<First[]>("pending");
-  if (!pending?.length) return;
+  if (pending === undefined && !(await first().then((x) => { x?.close(); return x; }))) return;
   await deviceKey();
-  const made = await Promise.all(pending.map(async (p): Promise<Stored> => ({
+  const made = await Promise.all((pending ?? []).map(async (p): Promise<Stored> => ({
     cid: p.cid, entity_id: entityId, location_id: p.location_id, business_date: p.business_date, token_number: p.token_number, token: String(p.token_number),
-    occurred_at: p.occurred_at, shift_id: p.shift_id, booking_id: null, headcount: p.headcount, state: "waiting", note: null, review: [], day_over: false,
+    occurred_at: p.occurred_at, shift_id: p.shift_id, booking_id: null, headcount: p.headcount, made_by: null, state: "waiting", note: null, review: [], day_over: false,
     box: await close({ name: p.name, phone: p.phone, consent: p.consent, provider: p.provider, prefix: null } satisfies Who),
   })));
   const tx = (await db()).transaction(CHECK_INS, "readwrite");
@@ -194,6 +218,7 @@ export async function takeFirstVersion(entityId = ""): Promise<void> {
   const s = otx.objectStore(KV);
   const now = ((await done(s.get("pending"))) as First[] | undefined) ?? [];
   s.put(now.filter((p) => !made.some((c) => c.cid === p.cid)), "pending");
+  for (const k of (await done(s.getAllKeys())) as string[]) if (k !== "pending" && k !== "device_key") s.delete(k);
   await finished(otx);
   old.close();
 }

@@ -22,30 +22,34 @@ begin
 end;
 $$;
 
--- Fills a device up for one day once it holds fewer than 20 numbers: as many as the busiest day of the last four
--- weeks, at least 20 and at most 200. They come from the top of the three-digit numbers, which the voice can say.
-create or replace function private.keep_numbers(p_entity uuid, p_location uuid, p_date date, p_device uuid)
+-- Fills a device up for one day. `p_busy` is the busiest day of the last four weeks. A device that has been at the
+-- branch for ten minutes gets as many numbers as that day had, at least 20 and at most 200; one that only just opened
+-- the page gets 20. They come from the top of the three-digit numbers, which the voice can say, and stay out of the
+-- numbers the desk itself needs on a busy day.
+create function private.keep_numbers(p_entity uuid, p_location uuid, p_date date, p_device uuid, p_busy int)
 returns void language plpgsql security definer set search_path = '' as $$
-declare v_have int; v_want int; v_start int; v_last int; v_got int;
+declare v_have int; v_all int; v_want int := 20; v_need int; v_start int; v_last int; v_got int;
 begin
-  select count(*)::int into v_have from public.token_reservations
-  where location_id = p_location and business_date = p_date and device_key = p_device and visit_id is null;
-  if v_have >= 20 then return; end if;
+  if exists (select 1 from public.token_reservations where location_id = p_location and device_key = p_device and created_at < now() - interval '10 minutes') then
+    v_want := greatest(20, least(200, p_busy));
+  end if;
+  select count(*) filter (where visit_id is null)::int, count(*)::int into v_have, v_all from public.token_reservations
+  where location_id = p_location and business_date = p_date and device_key = p_device;
+  if v_have >= 20 and v_all >= v_want then return; end if;
   perform private.lock_branch(p_location);
-  select count(*)::int into v_have from public.token_reservations
-  where location_id = p_location and business_date = p_date and device_key = p_device and visit_id is null;
-  select greatest(20, least(200, coalesce(max(d.n), 0))) into v_want from (
-    select count(*)::int n from public.visits where entity_id = p_entity and location_id = p_location
-      and business_date between private.business_date(p_location) - 28 and private.business_date(p_location) - 1 and status <> 'undone'
-    group by business_date) d;
+  select count(*) filter (where visit_id is null)::int, count(*)::int into v_have, v_all from public.token_reservations
+  where location_id = p_location and business_date = p_date and device_key = p_device;
+  v_need := case when v_have < 20 then v_want - v_have else v_want - v_all end;
+  if v_need <= 0 then return; end if;
   select token_start into v_start from public.locations where id = p_location;
   select last_number into v_last from public.token_counters where location_id = p_location and business_date = p_date and series = 'main';
   insert into public.token_reservations (entity_id, location_id, business_date, token_number, device_key, reserved_by)
   select p_entity, p_location, p_date, g, p_device, (select auth.uid())
-  from generate_series(case when v_start <= 999 then 999 else v_start + 998 end, coalesce(v_last, v_start - 1) + 1, -1) g
+  from generate_series(case when v_start <= 999 then 999 else v_start + 998 end,
+    greatest(coalesce(v_last, v_start - 1) + 1, v_start + greatest(100, p_busy * 3 / 2)), -1) g
   where not exists (select 1 from public.token_reservations r where r.location_id = p_location and r.business_date = p_date and r.series = 'main' and r.token_number = g)
     and not exists (select 1 from public.visits v where v.location_id = p_location and v.business_date = p_date and v.token_series = 'main' and v.token_number = g)
-  order by g desc limit greatest(0, v_want - v_have);
+  order by g desc limit v_need;
   get diagnostics v_got = row_count;
   -- No room left up there: the next numbers of the day, as at the desk.
   for i in 1 .. 20 - v_have - v_got loop
@@ -55,19 +59,25 @@ begin
 end;
 $$;
 
-create or replace function public.reserve_tokens(p_location_id uuid, p_device_key uuid)
+-- What a device keeps. Bookings, which hold names, only for a page that asks for them and locks them.
+drop function public.reserve_tokens(uuid, uuid);
+create function public.reserve_tokens(p_location_id uuid, p_device_key uuid, p_bookings boolean default false)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare v_entity uuid := private.require_any_permission(array['visits.walk_in', 'visits.create']); v_today date; v_days date[]; d date; v_out jsonb := '[]'; v_bookings boolean;
+declare v_entity uuid := private.require_any_permission(array['visits.walk_in', 'visits.create']); v_today date; v_days date[]; d date; v_out jsonb := '[]'; v_bookings boolean; v_busy int;
 begin
   perform private.require_location(p_location_id);
   if p_device_key is null then perform private.fail('invalid_value'); end if;
   v_today := private.business_date(p_location_id);
-  v_bookings := private.allowed_at('visits.create', p_location_id);
+  v_bookings := coalesce(p_bookings, false) and private.allowed_at('visits.create', p_location_id);
   v_days := v_today || array(select distinct s.business_date from public.shifts s
     where s.entity_id = v_entity and s.location_id = p_location_id and s.status = 'active' and s.business_date > v_today and s.business_date <= v_today + 7
     order by 1 limit 2);
+  select coalesce(max(x.n), 0) into v_busy from (
+    select count(*)::int n from public.visits where entity_id = v_entity and location_id = p_location_id
+      and business_date between v_today - 28 and v_today - 1 and status <> 'undone'
+    group by business_date) x;
   foreach d in array v_days loop
-    perform private.keep_numbers(v_entity, p_location_id, d, p_device_key);
+    perform private.keep_numbers(v_entity, p_location_id, d, p_device_key, v_busy);
     v_out := v_out || jsonb_build_object(
       'business_date', d, 'starts_at', private.day_start_at(p_location_id, d), 'ends_at', private.day_start_at(p_location_id, d + 1),
       'numbers', coalesce((select jsonb_agg(r.token_number order by r.token_number) from public.token_reservations r
@@ -83,10 +93,40 @@ begin
           from public.bookings b join public.persons p on p.id = b.person_id left join public.contacts c on c.id = p.contact_id
           where b.location_id = p_location_id and b.business_date = d and b.status = 'booked' order by b.bracket_start limit 1000) x), '[]'::jsonb) else '[]'::jsonb end);
   end loop;
-  return (v_out -> 0) - 'bookings' || jsonb_build_object('days', v_out, 'now', now(),
+  return (v_out -> 0) - 'bookings' || jsonb_build_object('days', v_out, 'now', now(), 'user_id', (select auth.uid()),
+    -- When this sign-in ends by itself: after so many hours without use, or at the daily time (D-0202).
+    'idle_hours', coalesce((private.setting_value(v_entity, 'security.auto_sign_out_idle_hours') #>> '{}')::int, 8),
+    'signed_out_at', private.last_daily_sign_out(v_entity, (select auth.uid())) + interval '1 day',
     'organisation', (select name from public.entities where id = v_entity), 'location', (select name from public.locations where id = p_location_id));
 end;
 $$;
+
+-- A shift that somebody took off the board while a branch had no internet: its visitors are still at the desk. The
+-- row is remembered for 35 days and comes back as a cancelled shift when one of them is sent.
+create table private.removed_shifts (
+  id uuid primary key,
+  entity_id uuid not null references public.entities (id) on delete cascade,
+  location_id uuid not null,
+  business_date date not null,
+  shift jsonb not null,
+  removed_at timestamptz not null default now()
+);
+create index removed_shifts_entity_idx on private.removed_shifts (entity_id, location_id);
+create index removed_shifts_removed_idx on private.removed_shifts (removed_at);
+alter table private.removed_shifts enable row level security;
+
+create function private.remember_shift()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if old.business_date between current_date - 35 and current_date + 8 and exists (select 1 from public.locations where id = old.location_id) then
+    insert into private.removed_shifts (id, entity_id, location_id, business_date, shift) values (old.id, old.entity_id, old.location_id, old.business_date, to_jsonb(old))
+    on conflict (id) do nothing;
+    delete from private.removed_shifts where removed_at < now() - interval '35 days';
+  end if;
+  return null;
+end;
+$$;
+create trigger shifts_remember after delete on public.shifts for each row execute function private.remember_shift();
 
 create or replace function public.offline_check_in(p_client_event_id uuid, p_location_id uuid, p jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -100,7 +140,7 @@ declare
   v_counter uuid := nullif(p ->> 'source_counter_id', '')::uuid;
   v_no_mobile boolean := coalesce((p ->> 'no_mobile')::boolean, false);
   v_headcount int := least(greatest(coalesce((p ->> 'headcount')::int, 1), 1), 50);
-  v_reasons text[] := '{}'; v_walkins int; v_event text;
+  v_reasons text[] := '{}'; v_walkins int; v_event text; v_by uuid; v_end timestamptz; v_before jsonb;
 begin
   v_prior := private.receipt_get(v_entity, p_client_event_id, 'offline_check_in');
   if v_prior is not null then return v_prior; end if;
@@ -126,6 +166,11 @@ begin
   end if;
 
   select * into s from public.shifts where id = nullif(p ->> 'shift_id', '')::uuid and location_id = p_location_id and business_date = v_date for update;
+  if s.id is null then
+    insert into public.shifts select (jsonb_populate_record(null::public.shifts, m.shift || jsonb_build_object('status', 'cancelled', 'pattern_id', null, 'updated_at', now()))).*
+    from private.removed_shifts m where m.id = nullif(p ->> 'shift_id', '')::uuid and m.entity_id = v_entity and m.location_id = p_location_id and m.business_date = v_date
+    returning * into s;
+  end if;
   if v_booking is not null then
     select * into b from public.bookings where id = v_booking and entity_id = v_entity and location_id = p_location_id for update;
     -- Moved to another time meanwhile: that one is meant.
@@ -145,6 +190,8 @@ begin
   if v_counter is not null and not exists (select 1 from public.counters where id = v_counter and location_id = p_location_id and type = 'front_desk' and deleted_at is null and private.at_counter(id)) then
     v_counter := null;
   end if;
+  -- Who stood at the desk; the one who sends it later is on the event.
+  select coalesce((select u.id from public.users u where u.id = nullif(p ->> 'made_by', '')::uuid and u.entity_id = v_entity), (select auth.uid())) into v_by;
   -- The real arrival time, kept inside its business day and not in the future.
   v_at := least(now(), private.day_start_at(p_location_id, v_date + 1) - interval '1 second', greatest(coalesce(v_at, now()), private.day_start_at(p_location_id, v_date)));
 
@@ -172,7 +219,7 @@ begin
   insert into public.visits (entity_id, location_id, business_date, person_id, booking_id, kind, token_series, token_number, headcount,
     hall_id, first_provider_id, source_counter_id, no_mobile, created_by, checked_in_at, last_activity_at)
   values (v_entity, p_location_id, v_date, v_person, b.id, case when b.id is null then 'walk_in' else 'booking' end, 'main', r.token_number, v_headcount,
-    s.hall_id, s.provider_id, v_counter, v_no_mobile, (select auth.uid()), v_at, v_at)
+    s.hall_id, s.provider_id, v_counter, v_no_mobile, v_by, v_at, v_at)
   returning * into v_visit;
   insert into public.queue_entries (entity_id, location_id, queue_id, visit_id, shift_id, provider_id, sort_key, state, entered_at, origin_checkin_at)
   values (v_entity, p_location_id, s.queue_id, v_visit.id, s.id, s.provider_id, extract(epoch from v_at)::numeric, 'waiting', v_at, v_at)
@@ -201,9 +248,13 @@ begin
   if v_booking is null and v_no_mobile then
     perform private.write_event(v_entity, p_location_id, 'no_mobile.used', private.sub_event_id(p_client_event_id, 'no_mobile'), '{}', null, v_visit.id, v_counter);
   end if;
-  if v_booking is null then perform private.note_consent(v_entity, v_person, p_location_id, p, v_at); end if;
-  -- The day is over: closed as the nightly close would have done.
+  if v_booking is null then perform private.note_consent(v_entity, v_person, p_location_id, p, v_at, v_by); end if;
+  -- The day is over: closed as the nightly close would have done, at the end of that day.
   if v_date < v_today then
+    v_end := greatest(v_at, private.day_start_at(p_location_id, v_date + 1) - interval '1 second');
+    v_before := private.qe_snap(v_entry);
+    update public.queue_entries set state = 'left', closed_at = v_end where id = v_entry;
+    perform private.qe_event(v_entity, p_location_id, 'queue.left', private.sub_event_id(p_client_event_id, 'left'), private.sub_event_id(p_client_event_id, 'day_end'), v_entry, null, v_before, jsonb_build_object('business_date', v_date));
     perform private.close_visit(v_entity, private.sub_event_id(p_client_event_id, 'day_end'), v_visit, v_at, 'day_end');
   end if;
   perform private.broadcast_location(p_location_id, v_event, jsonb_build_object('visit_id', v_visit.id), s.queue_id);
@@ -228,4 +279,6 @@ begin
 end;
 $$;
 
-revoke all on function private.keep_numbers(uuid, uuid, date, uuid), private.issue_token(uuid, uuid, date, text), private.outbox_on_visit() from public, anon, authenticated;
+revoke all on function private.keep_numbers(uuid, uuid, date, uuid, int), private.remember_shift(), private.issue_token(uuid, uuid, date, text), private.outbox_on_visit() from public, anon, authenticated;
+revoke all on function public.reserve_tokens(uuid, uuid, boolean) from public, anon;
+grant execute on function public.reserve_tokens(uuid, uuid, boolean) to authenticated;

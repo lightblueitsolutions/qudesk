@@ -57,12 +57,16 @@ self.addEventListener("fetch", (event) => {
   }
   if (req.mode !== "navigate" || NOT_OURS.test(url.pathname)) return;
   event.respondWith((async () => {
+    const page = await (await caches.open(CACHE)).match(PAGE);
+    if (!page) return fetch(req);
+    // A front desk page also counts as unreachable when nothing comes in 15 seconds, or when the site says it is in trouble.
+    const desk = url.pathname === "/" || url.pathname.startsWith("/w/") || url.pathname === PAGE;
     try {
-      return await fetch(req);
-    } catch (e) {
-      const page = await (await caches.open(CACHE)).match(PAGE);
-      if (!page) throw e;
-      return url.pathname === PAGE ? page : Response.redirect(PAGE, 302);
+      const res = await (desk ? Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 15_000))]) : fetch(req));
+      if (!desk || res.status < 500) return res;
+    } catch {
+      // Below.
     }
+    return url.pathname === PAGE ? page : Response.redirect(PAGE, 302);
   })());
 });

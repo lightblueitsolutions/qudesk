@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { dayFor, findBookings, freeNumbers, outcomeOf, prepareCheckIn, replayPayload, tokenHtml, type CheckIn, type Day, type Desk, type KeptBooking } from "./queue";
+import { dayFor, deskNow, findBookings, freeNumbers, outcomeOf, prepareCheckIn, replayPayload, tokenHtml, type CheckIn, type Day, type Desk, type KeptBooking } from "./queue";
 
 const day = (business_date: string, starts_at: string, ends_at: string, x: Partial<Day> = {}): Day => ({
   business_date, starts_at, ends_at, numbers: [980, 981, 982],
   shifts: [{ shift_id: `S-${business_date}`, provider_id: "P", provider: "Leena", prefix: "L", counter: "Desk 2", starts_at: "", ends_at: "" }], ...x,
 });
 const desk: Desk = {
-  entity_id: "E", location_id: "L", organisation: "Demo <Org>", location: "Centre", saved_at: "2026-12-06T14:00:00Z",
+  entity_id: "E", location_id: "L", organisation: "Demo <Org>", location: "Centre", saved_at: "2026-12-06T14:00:00Z", clock_ms: 0,
   days: [day("2026-12-06", "2026-12-05T22:30:00Z", "2026-12-06T22:30:00Z"), day("2026-12-07", "2026-12-06T22:30:00Z", "2026-12-07T22:30:00Z")],
 };
 const at = (iso: string) => new Date(iso);
-const input = { cid: "c", shiftId: "S-2026-12-07", name: "A", phone: "+919800000001", headcount: 1, consent: false, now: at("2026-12-07T04:00:00Z"), booking: null };
+const input = { cid: "c", shiftId: "S-2026-12-07", name: "A", phone: "+919800000001", headcount: 1, consent: false, now: at("2026-12-07T04:00:00Z"), booking: null, by: "U" };
 const made = (x: Partial<CheckIn>): CheckIn => ({
   cid: "c", entity_id: "E", location_id: "L", business_date: "2026-12-07", token_number: 980, token: "L-980", occurred_at: "2026-12-07T04:00:00Z", shift_id: "S", booking_id: null,
-  headcount: 1, state: "waiting", note: null, review: [], day_over: false, ...x,
+  headcount: 1, made_by: null, state: "waiting", note: null, review: [], day_over: false, ...x,
 });
 
 describe("the day of a check-in", () => {
@@ -29,6 +29,21 @@ describe("the day of a check-in", () => {
     expect(dayFor(desk, at("2026-12-06T13:50:00Z"))).toEqual({ problem: "clock" });
     // A few minutes of difference between two clocks is no problem.
     expect(dayFor(desk, at("2026-12-06T13:58:00Z"))).toMatchObject({ day: { business_date: "2026-12-06" } });
+  });
+});
+
+describe("a computer whose clock is wrong", () => {
+  const fast = { ...desk, clock_ms: -10 * 3600_000 }; // ten hours ahead of the branch
+  it("is put right by what the branch said at the last save", () => {
+    expect(deskNow(fast, at("2026-12-07T02:00:00Z")).toISOString()).toBe("2026-12-06T16:00:00.000Z");
+    expect(dayFor(fast, at("2026-12-07T02:00:00Z"))).toMatchObject({ day: { business_date: "2026-12-06" } });
+    const c = prepareCheckIn(fast, desk.days[0]!, { ...input, shiftId: "S-2026-12-06", now: at("2026-12-07T02:00:00Z") });
+    expect("record" in c && c.record.occurred_at).toBe("2026-12-06T16:00:00.000Z");
+  });
+
+  it("and set right by somebody afterwards, it is believed", () => {
+    expect(dayFor(fast, at("2026-12-06T15:00:00Z"))).toMatchObject({ day: { business_date: "2026-12-06" } });
+    expect(deskNow(fast, at("2026-12-06T15:00:00Z")).toISOString()).toBe("2026-12-06T15:00:00.000Z");
   });
 });
 
@@ -50,7 +65,7 @@ describe("a check-in made without internet", () => {
     expect(prepareCheckIn(desk, d, { ...input, phone: "98" })).toEqual({ error: "invalid_phone" });
     const c = prepareCheckIn(desk, d, { ...input, headcount: 99, phone: null, consent: true });
     if ("error" in c) throw new Error(c.error);
-    expect(c.record).toMatchObject({ entity_id: "E", business_date: "2026-12-07", occurred_at: "2026-12-07T04:00:00.000Z", headcount: 50, state: "waiting", booking_id: null });
+    expect(c.record).toMatchObject({ entity_id: "E", business_date: "2026-12-07", occurred_at: "2026-12-07T04:00:00.000Z", headcount: 50, made_by: "U", state: "waiting", booking_id: null });
     // Nobody can agree to messages without a mobile.
     expect(c.who).toEqual({ name: "A", phone: null, consent: false, provider: "Leena", prefix: "L" });
     expect(JSON.stringify(c.record)).not.toContain('"A"');

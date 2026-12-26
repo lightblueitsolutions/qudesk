@@ -172,28 +172,31 @@ The front desk keeps working without internet, from opening to closing and into 
 
 **What the device keeps.** Whenever the front desk page is online it fetches, for today and the next two days that have shifts (within a week):
 
-- its reserved token numbers for each day: as many as the busiest day of the last 4 weeks, at least 20 and at most 200, from 999 downward; filled up again when fewer than 20 are left. The numbers given at the desk step over them;
+- its reserved token numbers for each day: as many as the busiest day of the last 4 weeks, at least 20 and at most 200, from 999 downward; filled up again when fewer than 20 are left. A page that was opened less than ten minutes ago holds 20. However many computers open the page, the desk keeps room for one and a half times its busiest day, and its own numbers step over the reserved ones;
 - the shifts, with provider, letter, counter and hours, and the moment each business day begins and ends;
-- the bookings of those days, for people with `visits.create`. The mobile is masked as on every screen.
+- the bookings of those days, for people with `visits.create`. The mobile is masked as on every screen;
+- the branch's time beside the computer's own, and when the sign-in ends by itself.
 
-**Opening without internet.** A service worker keeps one page, `/offline-desk`, and its built files. The page is the same for everybody and holds nobody's data; the browser fills it from what the desk kept. Any page of the desk that cannot be reached leads to it. When the site answers again it opens the full desk by itself.
+**Opening without internet.** A service worker keeps one page, `/offline-desk`, and its built files. The page is the same for everybody and holds nobody's data; the browser fills it from what the desk kept. Any page of the desk that cannot be reached, that brings nothing in 15 seconds or that reports trouble leads to it. When the site answers again it opens the full desk by itself. The desk asks every 20 seconds whether QuDesk still answers, because a line can be dead while the network looks fine.
 
 **A check-in while offline.**
 
-- The form checks the date before it gives a number: the moment must lie in a day that is kept, and the clock may not stand before the last save. Otherwise it says what the computer's clock says and gives no number.
+- The form checks the date before it gives a number: the moment must lie in a day that is kept, and the clock may not stand before the last save. A clock that was already wrong at the last save is put right by the difference, and the desk says how wrong it is. Otherwise it says what the computer's clock says and gives no number.
 - It takes name, mobile, provider, headcount and the consent tick, or finds a booking by name, last digits or reference. It gives the next free number of that day and prints the token from a local template.
-- Each check-in is a record of its own in IndexedDB, and its number is taken in the same step.
+- Somebody who may only check in people with a booking has to find the booking first.
+- Each check-in is a record of its own in IndexedDB, with who made it, and its number is taken in the same step.
 
-**When the connection is back** each one is sent with its `client_event_id`, its day and its real arrival time, so waits are measured correctly and nothing is recorded twice.
+**When the connection is back** each one is sent to `/api/desk`, an address that stays the same through updates, with its `client_event_id`, its day and its real arrival time, so waits are measured correctly and nothing is recorded twice.
 
 - One that cannot be sent now is passed over and tried again; the others go on. One made while others are being sent goes in the same round.
 - One that is refused stays on the desk with its name and the reason until somebody presses Try again or Clear.
 - A check-in from an earlier day goes into that day with its own token, as a visit that the day end closed. The desk says how many went into an earlier day.
-- A shift that was cancelled or is over, or a booking that was closed meanwhile, does not stop the check-in. The desk shows it until somebody presses Done.
+- A shift that was cancelled, taken off the board (`private.removed_shifts` remembers it for 35 days) or is over, or a booking that was closed meanwhile, does not stop the check-in. The desk shows it until somebody presses Done.
+- A consent counts from the moment it was given: a later no is never overruled by one that is sent after it. It names the person who was signed in when it was read out.
 - No automatic token message goes out for a check-in older than 15 minutes.
 - A manager sees these in the live view, labelled "Checked in offline": a possible repeat (same mobile at the branch within 2 hours), a passed hard cap, and the cases above.
 
-**Names on the device** are locked with a key that this browser can use but not read out. Signing out, or being signed out, deletes the kept bookings and makes every other name unreadable; with nothing waiting the key goes too. While check-ins wait, Sign out asks first. What waits is sent when somebody of the organisation signs in on that device again. This protects against somebody who looks through the browser's files or pages, not against a technician with the running computer.
+**Names on the device** are locked with a key that this browser can use but not read out. Signing out deletes the kept bookings and makes every other name unreadable; with nothing waiting the key goes too. A sign-in that has run out (hours without use, or the daily time) counts the same, also without internet. While check-ins wait, Sign out asks first. Without internet it locks the computer at once and ends the sign-in as soon as QuDesk answers, before anything is sent. A desk nobody is signed in to still checks people in, without bookings and without the consent tick. What waits is sent when somebody of the organisation signs in on that device again. This protects against somebody who looks through the browser's files or pages, not against a technician with the running computer.
 
 ## 6. Messaging adapter
 

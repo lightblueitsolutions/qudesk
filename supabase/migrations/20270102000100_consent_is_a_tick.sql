@@ -11,17 +11,18 @@ revoke all on function private.consent_confirmed(public.consents) from public, a
 create or replace function private.has_consent(p_entity uuid, p_contact uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce((select c.given from public.consents c where c.entity_id = p_entity and c.contact_id = p_contact and private.consent_confirmed(c)
-    order by c.created_at desc limit 1), false)
+    -- By the moment of the answer: one that was sent later, from a desk without internet, never beats a newer one.
+    order by coalesce(c.confirmed_at, c.created_at) desc, c.created_at desc limit 1), false)
 $$;
 
 -- One place where the desk notes a consent.
-create or replace function private.note_consent(p_entity uuid, p_person uuid, p_location uuid, p jsonb, p_at timestamptz default now())
+create or replace function private.note_consent(p_entity uuid, p_person uuid, p_location uuid, p jsonb, p_at timestamptz default now(), p_by uuid default null)
 returns void language sql security definer set search_path = '' as $$
   insert into public.consents (entity_id, contact_id, location_id, given, channel, source, recorded_by, confirmed_at)
-  select p_entity, contact_id, p_location, true, 'messages', 'desk', (select auth.uid()), p_at
+  select p_entity, contact_id, p_location, true, 'messages', 'desk', coalesce(p_by, (select auth.uid())), p_at
   from public.persons where id = p_person and contact_id is not null and coalesce((p ->> 'consent_agreed')::boolean, false)
 $$;
-revoke all on function private.note_consent(uuid, uuid, uuid, jsonb, timestamptz) from public, anon, authenticated;
+revoke all on function private.note_consent(uuid, uuid, uuid, jsonb, timestamptz, uuid) from public, anon, authenticated;
 
 create or replace function public.book(p_client_event_id uuid, p jsonb)
  RETURNS jsonb
@@ -271,7 +272,7 @@ begin
       join public.providers pv on pv.id = b.provider_id
       where p.contact_id = p_contact_id), '[]'::jsonb),
     'consents', case when private.has_permission('contacts.manage') then coalesce((select jsonb_agg(jsonb_build_object('given', cs.given,
-        'source', cs.source, 'confirmed', private.consent_confirmed(cs), 'by', u.full_name, 'created_at', coalesce(cs.confirmed_at, cs.created_at)) order by cs.created_at desc)
+        'source', cs.source, 'confirmed', private.consent_confirmed(cs), 'by', u.full_name, 'created_at', coalesce(cs.confirmed_at, cs.created_at)) order by coalesce(cs.confirmed_at, cs.created_at) desc, cs.created_at desc)
       from public.consents cs left join public.users u on u.id = cs.recorded_by and cs.confirmed_at is not null where cs.contact_id = p_contact_id), '[]'::jsonb) end);
 end;
 $$;

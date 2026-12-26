@@ -3,21 +3,29 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Modal } from "@/components/ui/modal";
 import { signOutAction } from "@/lib/auth/actions";
-import { closeDesk, unsentCount } from "@/lib/offline/store";
+import { closeDesk, loadDesk, setLeaving, unsentCount } from "@/lib/offline/store";
+import { endSession } from "@/lib/offline/sync";
 
 /**
  * Sign out (07 §3.4, D-0347): the names a front desk kept on this computer go first. With
- * check-ins still waiting to be sent it warns, and the person decides.
+ * check-ins still waiting to be sent it warns, and the person decides. Without internet the
+ * computer is locked at once and the sign-in ends as soon as QuDesk answers.
  */
 export function SignOutForm({ children, className }: { children: ReactNode; className?: string }) {
   const form = useRef<HTMLFormElement>(null);
   const ready = useRef(false);
   const [waiting, setWaiting] = useState(0);
+  const submit = () => { ready.current = true; form.current?.requestSubmit(); };
   const leave = async () => {
     setWaiting(0);
+    const desk = await loadDesk().catch(() => null);
+    if (!desk) return submit();
     await closeDesk().catch(() => undefined);
-    ready.current = true;
-    form.current?.requestSubmit();
+    if (await endSession()) window.location.replace("/sign-in");
+    else {
+      await setLeaving(true);
+      window.location.replace("/offline-desk");
+    }
   };
   return (
     <>
