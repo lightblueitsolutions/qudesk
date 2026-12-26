@@ -1,3 +1,4 @@
+import { FinishLeaving } from "@/components/offline/finish-leaving";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Check, Circle } from "lucide-react";
@@ -54,6 +55,7 @@ export default async function SetupPage() {
 
   return (
     <main className="min-h-dvh bg-page">
+      <FinishLeaving />
       <div className="mx-auto flex max-w-240 flex-col gap-8 p-4 tablet:p-8">
         <div>
           {/* eslint-disable-next-line @next/next/no-img-element -- static SVG asset from the design system */}

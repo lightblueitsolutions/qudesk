@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Modal } from "@/components/ui/modal";
 import { signOutAction } from "@/lib/auth/actions";
-import { closeDesk, loadDesk, setLeaving, unsentCount } from "@/lib/offline/store";
+import { closeDesk, hasLeft, loadDesk, unsentCount } from "@/lib/offline/store";
 import { endSession } from "@/lib/offline/sync";
 
 /**
@@ -20,12 +20,12 @@ export function SignOutForm({ children, className }: { children: ReactNode; clas
     setWaiting(0);
     const desk = await loadDesk().catch(() => null);
     if (!desk) return submit();
-    await closeDesk().catch(() => undefined);
-    if (await endSession()) window.location.replace("/sign-in");
-    else {
-      await setLeaving(true);
-      window.location.replace("/offline-desk");
-    }
+    // Marked first: whoever closes the window now is still signed out as soon as QuDesk answers.
+    await closeDesk(true).catch(() => undefined);
+    if (await endSession()) {
+      await hasLeft().catch(() => undefined);
+      window.location.replace("/sign-in");
+    } else window.location.replace("/offline-desk");
   };
   return (
     <>

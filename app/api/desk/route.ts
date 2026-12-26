@@ -31,8 +31,8 @@ export const GET = () => answer({ ok: true });
 
 export async function POST(req: NextRequest) {
   // Only our own pages: another site cannot send with this person's sign-in.
-  const origin = req.headers.get("origin");
-  if (!origin || new URL(origin).host !== (req.headers.get("x-forwarded-host") ?? req.headers.get("host"))) return NextResponse.json({ ok: false, code: "forbidden" }, { status: 403 });
+  const from = req.headers.get("origin");
+  if (!from || !URL.canParse(from) || new URL(from).host !== (req.headers.get("x-forwarded-host") ?? req.headers.get("host"))) return NextResponse.json({ ok: false, code: "forbidden" }, { status: 403 });
   const q = ask.safeParse(await req.json().catch(() => null));
   if (!q.success) return answer({ ok: false, code: "invalid_value", message: (await failWith("invalid_value")).error });
   if (q.data.do === "sign_out") {

@@ -98,6 +98,21 @@ describe("what a device keeps", () => {
     await rows(`delete from public.token_reservations where business_date = $1`, [day]);
   });
 
+  it("a branch that starts its numbers high keeps its low ones for the desk", async () => {
+    const top = async (start: number) => {
+      await rows(`update public.locations set token_start = $2 where id = $1`, [b.org.locationId, start]);
+      const day = (await one<{ d: string }>(`select ($1::date + 70)::text d`, [b.today])).d;
+      const device = randomUUID();
+      await rows(`with k as (select private.keep_numbers($1, $2, $3, $4, 0)) select 1 from k`, [b.org.entityId, b.org.locationId, day, device]);
+      const [r] = await rows<{ lo: number; hi: number }>(`select min(token_number) lo, max(token_number) hi from public.token_reservations where device_key = $1`, [device]);
+      await rows(`delete from public.token_reservations where device_key = $1`, [device]);
+      return [r!.lo, r!.hi];
+    };
+    try {
+      expect([await top(500), await top(901), await top(1001)]).toEqual([[980, 999], [1880, 1899], [1980, 1999]]);
+    } finally { await rows(`update public.locations set token_start = 1 where id = $1`, [b.org.locationId]); }
+  });
+
   it("two desks that ask at the same moment never get the same number", async () => {
     const all = (await Promise.all(Array.from({ length: 4 }, () => keep(randomUUID())))).flatMap((k) => k.numbers);
     expect(new Set(all).size).toBe(all.length);
@@ -205,6 +220,18 @@ describe("what happened at the desk stands", () => {
     expect((await send({ ...p, token_number: k.numbers[1] })).review).toEqual(["shift_cancelled"]);
     expect(await one(`select status, business_date::text d from public.shifts where id = $1`, [shift])).toEqual({ status: "cancelled", d: b.today });
     expect(await errorOf(send({ ...p, shift_id: randomUUID(), token_number: k.numbers[2] }))).toBe("invalid_shift");
+  });
+
+  it("one that was made again from its pattern: the new one is meant, without a flag", async () => {
+    const device = randomUUID();
+    const k = await keep(device);
+    const old = await b.shift(b.c2, b.arjun, -30, 110);
+    await rows(`delete from public.shifts where id = $1`, [old]);
+    const now = await b.shift(b.c2, b.arjun, -30, 110);
+    const r = await send({ device_key: device, business_date: b.today, shift_id: old, occurred_at: ago(0.2), token_number: k.numbers[0] });
+    expect(r.review).toEqual([]);
+    expect(await one(`select shift_id from public.queue_entries where visit_id = $1`, [r.visit_id])).toEqual({ shift_id: now });
+    await rows(`update public.shifts set status = 'cancelled' where id = $1`, [now]);
   });
 
   it("a later no beats a consent that was sent after it, and the one who read it out is named", async () => {

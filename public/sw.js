@@ -60,9 +60,14 @@ self.addEventListener("fetch", (event) => {
     const page = await (await caches.open(CACHE)).match(PAGE);
     if (!page) return fetch(req);
     // A front desk page also counts as unreachable when nothing comes in 15 seconds, or when the site says it is in trouble.
-    const desk = url.pathname === "/" || url.pathname.startsWith("/w/") || url.pathname === PAGE;
+    // `wait` is the link on the offline page of somebody who wants to wait longer.
+    const desk = !url.searchParams.has("wait") && (url.pathname === "/" || url.pathname.startsWith("/w/") || url.pathname === PAGE);
     try {
-      const res = await (desk ? Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 15_000))]) : fetch(req));
+      // Given up for real: a request left hanging would hold back the next one for the same page.
+      const limit = new AbortController();
+      const timer = desk ? setTimeout(() => limit.abort(), 15_000) : 0;
+      const res = await (desk ? fetch(req, { signal: limit.signal }) : fetch(req));
+      clearTimeout(timer);
       if (!desk || res.status < 500) return res;
     } catch {
       // Below.

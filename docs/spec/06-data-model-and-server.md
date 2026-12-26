@@ -177,7 +177,7 @@ The front desk keeps working without internet, from opening to closing and into 
 - the bookings of those days, for people with `visits.create`. The mobile is masked as on every screen;
 - the branch's time beside the computer's own, and when the sign-in ends by itself.
 
-**Opening without internet.** A service worker keeps one page, `/offline-desk`, and its built files. The page is the same for everybody and holds nobody's data; the browser fills it from what the desk kept. Any page of the desk that cannot be reached, that brings nothing in 15 seconds or that reports trouble leads to it. When the site answers again it opens the full desk by itself. The desk asks every 20 seconds whether QuDesk still answers, because a line can be dead while the network looks fine.
+**Opening without internet.** A service worker keeps one page, `/offline-desk`, and its built files. The page is the same for everybody and holds nobody's data; the browser fills it from what the desk kept. Any page of the desk that cannot be reached, that brings nothing in 15 seconds or that reports trouble leads to it. When the full desk opens again it goes back there by itself; it tries that page first, so that a site in trouble does not send people back and forth. The desk asks every 20 seconds whether QuDesk still answers, because a line can be dead while the network looks fine.
 
 **A check-in while offline.**
 
@@ -191,12 +191,12 @@ The front desk keeps working without internet, from opening to closing and into 
 - One that cannot be sent now is passed over and tried again; the others go on. One made while others are being sent goes in the same round.
 - One that is refused stays on the desk with its name and the reason until somebody presses Try again or Clear.
 - A check-in from an earlier day goes into that day with its own token, as a visit that the day end closed. The desk says how many went into an earlier day.
-- A shift that was cancelled, taken off the board (`private.removed_shifts` remembers it for 35 days) or is over, or a booking that was closed meanwhile, does not stop the check-in. The desk shows it until somebody presses Done.
+- A shift that was cancelled, taken off the board (`private.removed_shifts` remembers it for 35 days) or is over, or a booking that was closed meanwhile, does not stop the check-in. A shift that was made again from its pattern counts as the same one. Otherwise the desk shows it until somebody presses Done.
 - A consent counts from the moment it was given: a later no is never overruled by one that is sent after it. It names the person who was signed in when it was read out.
 - No automatic token message goes out for a check-in older than 15 minutes.
 - A manager sees these in the live view, labelled "Checked in offline": a possible repeat (same mobile at the branch within 2 hours), a passed hard cap, and the cases above.
 
-**Names on the device** are locked with a key that this browser can use but not read out. Signing out deletes the kept bookings and makes every other name unreadable; with nothing waiting the key goes too. A sign-in that has run out (hours without use, or the daily time) counts the same, also without internet. While check-ins wait, Sign out asks first. Without internet it locks the computer at once and ends the sign-in as soon as QuDesk answers, before anything is sent. A desk nobody is signed in to still checks people in, without bookings and without the consent tick. What waits is sent when somebody of the organisation signs in on that device again. This protects against somebody who looks through the browser's files or pages, not against a technician with the running computer.
+**Names on the device** are locked with a key that this browser can use but not read out. Signing out deletes the kept bookings and makes every other name unreadable; with nothing waiting the key goes too. A sign-in that has run out (hours without use, or the daily time) counts the same, also without internet. While check-ins wait, Sign out asks first. Without internet it locks the computer at once and ends the sign-in as soon as QuDesk answers, before anything is sent, also when the window was closed meanwhile. A desk nobody is signed in to still checks people in, without bookings and without the consent tick. What waits is sent when somebody of the organisation signs in on that device again. This protects against somebody who looks through the browser's files or pages, not against a technician with the running computer.
 
 ## 6. Messaging adapter
 

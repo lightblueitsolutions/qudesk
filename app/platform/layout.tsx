@@ -1,3 +1,4 @@
+import { FinishLeaving } from "@/components/offline/finish-leaving";
 import { cookies } from "next/headers";
 import { Sidebar } from "@/components/shell/sidebar";
 import { requireProductAdmin } from "@/lib/context/platform";
@@ -10,6 +11,7 @@ export default async function PlatformLayout({ children }: LayoutProps<"/platfor
   const initials = admin.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
   return (
     <div className="grid h-dvh grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-page">
+      <FinishLeaving />
       <Sidebar
         entries={buildProductAdminMenu()}
         homeHref="/platform/organisations"

@@ -7,7 +7,7 @@ import { Modal } from "@/components/ui/modal";
 import { PhoneBox } from "@/components/ui/phone-input";
 import { createT } from "@/lib/labels/format";
 import { CLOCK_LEEWAY_MS, dayFor, findBookings, freeNumbers, prepareCheckIn, tokenHtml, type CheckIn, type Day, type KeptBooking, type Who } from "@/lib/offline/queue";
-import { addCheckIn, changeCheckIn, listCheckIns, loadBookings, loadDesk, type DeskProfile, type Opened } from "@/lib/offline/store";
+import { addCheckIn, changeCheckIn, isSignedOut, listCheckIns, loadBookings, loadDesk, type DeskProfile, type Opened } from "@/lib/offline/store";
 import { lineState, syncDesk, type DeskFrame, type Line } from "@/lib/offline/sync";
 import { printHtml } from "@/lib/print/print-frame";
 import { formatDayOf, formatTimeOf } from "@/lib/time/clock";
@@ -24,10 +24,10 @@ const nonce = () => document.querySelector<HTMLScriptElement>("script[nonce]")?.
  * Check-in without internet at the front desk (06 §5). While online it keeps numbers, shifts
  * and bookings on the device; without a connection it checks people in from them, and sends
  * each one when the connection is back. `sends` is false on the offline page, which has no
- * sign-in: it only collects, and the desk sends. With `signedOut` nobody can say who read a
+ * sign-in: it only collects, and the desk sends. Once the sign-in is over nobody can say who read a
  * consent out, so none is taken, and no booking can be looked up.
  */
-export function OfflineDesk({ frame: given, sends = true, signedOut = false, onBusy }: { frame: DeskFrame; sends?: boolean; signedOut?: boolean; onBusy?: (open: boolean) => void }) {
+export function OfflineDesk({ frame: given, sends = true, onBusy }: { frame: DeskFrame; sends?: boolean; onBusy?: (open: boolean) => void }) {
   // The page hands over a new object at every re-read; only a real change starts anything here.
   const same = JSON.stringify(given);
   const frame = useMemo(() => JSON.parse(same) as DeskFrame, [same]);
@@ -43,8 +43,12 @@ export function OfflineDesk({ frame: given, sends = true, signedOut = false, onB
   const [problem, setProblem] = useState<string | null>(null);
   const { location_id: here } = frame;
 
+  const [shut, setShut] = useState(false);
   const read = useCallback(async () => {
+    const over = await isSignedOut();
     const [d, l] = await Promise.all([loadDesk(here), listCheckIns()]);
+    setShut(over);
+    if (over) setLast(null);
     setDesk(d);
     setList(l);
   }, [here]);
@@ -83,6 +87,11 @@ export function OfflineDesk({ frame: given, sends = true, signedOut = false, onB
     }, line === "up" ? 20_000 : 15_000);
     return () => clearInterval(timer);
   }, [line, sends, sync]);
+  // The sign-in can run out while the page stands open, with or without internet.
+  useEffect(() => {
+    const timer = setInterval(() => void read().catch(() => undefined), 30_000);
+    return () => clearInterval(timer);
+  }, [read]);
   useEffect(() => {
     if (!again) return;
     const timer = setTimeout(() => void sync(), 5_000);
@@ -92,6 +101,7 @@ export function OfflineDesk({ frame: given, sends = true, signedOut = false, onB
 
   const start = async () => {
     setProblem(null);
+    await read();
     const d = await loadDesk(here);
     const now = new Date();
     const found = d ? dayFor(d, now) : { problem: "no_desk" as const };
@@ -165,9 +175,9 @@ export function OfflineDesk({ frame: given, sends = true, signedOut = false, onB
       ))}
       {others ? <p className="text-caption text-ink-3"><span className="figures">{others}</span> {others === 1 ? "check-in" : "check-ins"} made at another place still on this computer, sent when somebody of that place signs in here.</p> : null}
       {form && desk ? (
-        <OfflineForm t={t} frame={frame} desk={desk} day={form.day} by={signedOut ? null : frame.user_id}
-          bookings={form.bookings} used={new Set(list.flatMap((c) => c.booking_id ?? []))} onClose={() => setForm(null)}
-          onIssued={async (made, who) => { print(made, who); setLast({ made, who }); setForm(null); await read(); void sync(); }} />
+        <OfflineForm t={t} frame={frame} desk={desk} day={form.day} by={shut ? null : frame.user_id}
+          bookings={shut ? [] : form.bookings} used={new Set(list.flatMap((c) => c.booking_id ?? []))} onClose={() => setForm(null)}
+          onIssued={async (made, who) => { print(made, who); if (!shut) setLast({ made, who }); setForm(null); await read(); void sync(); }} />
       ) : null}
     </div>
   );

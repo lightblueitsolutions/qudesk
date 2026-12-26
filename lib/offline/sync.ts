@@ -1,6 +1,6 @@
 /** Sends what was checked in without internet and fetches what the device keeps (06 §5; browser only). */
 import { outcomeOf, replayPayload, type DeskAnswer, type KeptBooking, type SendResult } from "./queue";
-import { changeCheckIn, closeDesk, deviceKey, isLeaving, isSignedOut, listCheckIns, saveDesk, setLeaving, signOuts, takeFirstVersion, type DeskProfile } from "./store";
+import { changeCheckIn, closeDesk, deviceKey, hasLeft, isLeaving, isSignedOut, listCheckIns, saveDesk, signOuts, takeFirstVersion, type DeskProfile } from "./store";
 
 export type DeskFrame = Omit<DeskProfile, "saved_at" | "clock_ms" | "days" | "idle_hours" | "signed_out_at">;
 /** "down": QuDesk does not answer, whatever the network icon says. "signed_out": it does, but not to this computer. */
@@ -25,6 +25,14 @@ export async function lineState(): Promise<Line> {
   return typeof r === "string" ? r : "up";
 }
 
+/** Whether the full desk opens: the page itself, not only QuDesk. In trouble, or on a very slow line, it may not. */
+export async function deskOpens(counterId: string): Promise<boolean> {
+  try {
+    const r = await fetch(`/w/${counterId}`, { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(12_000) });
+    return r.type === "opaqueredirect" || r.status < 500;
+  } catch { return false; }
+}
+
 /** Ends the sign-in at QuDesk. False when it cannot be reached. */
 export const endSession = async () => (await ask({ do: "sign_out" }, 10_000)) !== "down";
 
@@ -32,7 +40,7 @@ export const endSession = async () => (await ask({ do: "sign_out" }, 10_000)) !=
 export async function finishLeaving(): Promise<boolean> {
   if (!(await isLeaving().catch(() => false))) return false;
   if (await endSession()) {
-    await setLeaving(false);
+    await hasLeft();
     window.location.replace("/sign-in");
   }
   return true;

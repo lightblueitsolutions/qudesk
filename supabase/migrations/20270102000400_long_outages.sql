@@ -25,10 +25,11 @@ $$;
 -- Fills a device up for one day. `p_busy` is the busiest day of the last four weeks. A device that has been at the
 -- branch for ten minutes gets as many numbers as that day had, at least 20 and at most 200; one that only just opened
 -- the page gets 20. They come from the top of the three-digit numbers, which the voice can say, and stay out of the
--- numbers the desk itself needs on a busy day.
+-- numbers the desk itself needs on a busy day. Where the desk starts so high that no room is left under 999, they
+-- come from the top of its own thousand.
 create function private.keep_numbers(p_entity uuid, p_location uuid, p_date date, p_device uuid, p_busy int)
 returns void language plpgsql security definer set search_path = '' as $$
-declare v_have int; v_all int; v_want int := 20; v_need int; v_start int; v_last int; v_got int;
+declare v_have int; v_all int; v_want int := 20; v_need int; v_start int; v_low int; v_last int; v_got int;
 begin
   if exists (select 1 from public.token_reservations where location_id = p_location and device_key = p_device and created_at < now() - interval '10 minutes') then
     v_want := greatest(20, least(200, p_busy));
@@ -42,11 +43,11 @@ begin
   v_need := case when v_have < 20 then v_want - v_have else v_want - v_all end;
   if v_need <= 0 then return; end if;
   select token_start into v_start from public.locations where id = p_location;
+  v_low := v_start + greatest(100, p_busy * 3 / 2);
   select last_number into v_last from public.token_counters where location_id = p_location and business_date = p_date and series = 'main';
   insert into public.token_reservations (entity_id, location_id, business_date, token_number, device_key, reserved_by)
   select p_entity, p_location, p_date, g, p_device, (select auth.uid())
-  from generate_series(case when v_start <= 999 then 999 else v_start + 998 end,
-    greatest(coalesce(v_last, v_start - 1) + 1, v_start + greatest(100, p_busy * 3 / 2)), -1) g
+  from generate_series(case when v_low <= 799 then 999 else v_start + 998 end, greatest(coalesce(v_last, v_start - 1) + 1, v_low), -1) g
   where not exists (select 1 from public.token_reservations r where r.location_id = p_location and r.business_date = p_date and r.series = 'main' and r.token_number = g)
     and not exists (select 1 from public.visits v where v.location_id = p_location and v.business_date = p_date and v.token_series = 'main' and v.token_number = g)
   order by g desc limit v_need;
@@ -166,6 +167,13 @@ begin
   end if;
 
   select * into s from public.shifts where id = nullif(p ->> 'shift_id', '')::uuid and location_id = p_location_id and business_date = v_date for update;
+  -- Made again from its pattern under another number: the same provider at the same hours is meant.
+  if s.id is null then
+    select n.* into s from private.removed_shifts m join public.shifts n on n.location_id = m.location_id and n.business_date = m.business_date
+      and n.provider_id = (m.shift ->> 'provider_id')::uuid and n.status = 'active' and n.starts_at < (m.shift ->> 'ends_at')::timestamptz and n.ends_at > (m.shift ->> 'starts_at')::timestamptz
+    where m.id = nullif(p ->> 'shift_id', '')::uuid and m.entity_id = v_entity and m.location_id = p_location_id and m.business_date = v_date
+    order by n.counter_id = (m.shift ->> 'counter_id')::uuid desc, n.starts_at limit 1 for update of n;
+  end if;
   if s.id is null then
     insert into public.shifts select (jsonb_populate_record(null::public.shifts, m.shift || jsonb_build_object('status', 'cancelled', 'pattern_id', null, 'updated_at', now()))).*
     from private.removed_shifts m where m.id = nullif(p ->> 'shift_id', '')::uuid and m.entity_id = v_entity and m.location_id = p_location_id and m.business_date = v_date

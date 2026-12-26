@@ -6,7 +6,7 @@
  * (07 §3.2) counts as signed out here too, also without internet.
  */
 import type { CheckIn, Day, Desk, KeptBooking, Who } from "./queue";
-import { freeNumbers } from "./queue";
+import { deskNow, freeNumbers } from "./queue";
 import type { Labels } from "@/lib/labels/format";
 import type { TimeFormat } from "@/lib/time/clock";
 
@@ -91,7 +91,7 @@ const bookingsKey = (location: string) => `bookings:${location}`;
 export async function saveDesk(profile: DeskProfile, bookings: Record<string, KeptBooking[]>, asOf: number): Promise<void> {
   await inTurn(async () => {
     // Somebody signed out while the answer was on its way: these names are not wanted any more.
-    if ((await signOuts()) !== asOf) return;
+    if ((await signOuts()) !== asOf || (await isLeaving())) return;
     await put({ [deskKey(profile.location_id)]: profile, [bookingsKey(profile.location_id)]: await close(bookings), last_desk: profile.location_id, signed_out: false, last_use: Date.now() });
   });
 }
@@ -105,20 +105,28 @@ export async function loadBookings(location: string, day: Day): Promise<KeptBook
   if (await isSignedOut()) return [];
   return (await openBox<Record<string, KeptBooking[]>>(await get<Box>(bookingsKey(location))))?.[day.business_date] ?? [];
 }
-export async function isSignedOut(): Promise<boolean> {
+/** Whether no name may be read here: somebody signed out, or the sign-in ran out by itself, with or without internet. */
+async function mustBeShut(): Promise<boolean> {
   if ((await get<boolean>("signed_out")) || (await isLeaving())) return true;
   const [desk, use] = [await loadDesk(), await get<number>("last_use")];
   if (!desk || use === undefined) return false;
-  const now = Date.now();
-  return now - use > desk.idle_hours * 3_600_000 || (desk.signed_out_at !== null && now > new Date(desk.signed_out_at).getTime());
+  const now = new Date();
+  // Hours without use are counted by this computer alone; the daily time is the branch's, so a wrong clock is put right.
+  return now.getTime() - use > desk.idle_hours * 3_600_000 || (desk.signed_out_at !== null && deskNow(desk, now).getTime() > new Date(desk.signed_out_at).getTime());
 }
-/** Somebody signed out while QuDesk could not be reached: the sign-in is ended as soon as it can be. */
+/** The same, and what has run out is closed for good: nothing done here later opens it again but a sign-in. */
+export async function isSignedOut(): Promise<boolean> {
+  if (!(await mustBeShut())) return false;
+  if (!(await get<boolean>("signed_out"))) await closeDesk();
+  return true;
+}
+/** Somebody signed out here, and QuDesk has not confirmed yet: the sign-in is ended as soon as it can be. */
 export const isLeaving = async () => (await get<boolean>("leaving")) ?? false;
-export const setLeaving = (on: boolean) => put({ leaving: on });
+export const hasLeft = () => put({ leaving: false });
 
 /** Saves a check-in with the next free number of its day, both in one step. Null when none is left. */
 export const addCheckIn = (record: Omit<CheckIn, "token_number" | "token">, who: Who): Promise<CheckIn | null> => inTurn(async () => {
-  const box = await close(who);
+  const [box, shut] = [await close(who), await mustBeShut()];
   // Written to the disk before the token is printed: a power cut must not lose it.
   const tx = (await db()).transaction([KV, CHECK_INS], "readwrite", { durability: "strict" });
   const [desk, taken] = await Promise.all([
@@ -130,7 +138,7 @@ export const addCheckIn = (record: Omit<CheckIn, "token_number" | "token">, who:
   if (n === undefined) { tx.abort(); return null; }
   const made: CheckIn = { ...record, token_number: n, token: `${who.prefix ? `${who.prefix}-` : ""}${n}` };
   tx.objectStore(CHECK_INS).put({ ...made, box } satisfies Stored);
-  tx.objectStore(KV).put(Date.now(), "last_use");
+  if (!shut) tx.objectStore(KV).put(Date.now(), "last_use");
   await finished(tx);
   return made;
 });
@@ -169,13 +177,15 @@ export async function unsentCount(): Promise<number> {
 /**
  * Sign-out: no name can be read here afterwards. What waits to be sent stays, locked, until
  * somebody of the organisation signs in on this device. Numbers and shifts stay, so that the
- * desk can open without internet the next morning.
+ * desk can open without internet the next morning. `leaving` marks, in the same step, that
+ * the sign-in itself still has to end.
  */
-export const closeDesk = (): Promise<void> => inTurn(async () => {
+export const closeDesk = (leaving = false): Promise<void> => inTurn(async () => {
   await takeFirstVersion();
   const tx = (await db()).transaction([KV, CHECK_INS], "readwrite");
   const [kv, s] = [tx.objectStore(KV), tx.objectStore(CHECK_INS)];
   kv.put(true, "signed_out");
+  if (leaving) kv.put(true, "leaving");
   kv.put(((await done(kv.get("sign_outs"))) as number | undefined ?? 0) + 1, "sign_outs");
   for (const k of (await done(kv.getAllKeys())) as string[]) if (k.startsWith("bookings:")) kv.delete(k);
   const rows = (await done(s.getAll())) as Stored[];

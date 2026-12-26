@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { E2E } from "./env";
 import { signIn } from "./helpers";
+import { troubledDoor } from "./troubled-door";
 
 /**
  * The front desk without internet (06 §5, D-0344 to D-0347): opening, closing and the next
@@ -197,6 +198,13 @@ test("a whole day without internet: opening, closing, the next morning, and ever
     await checkIn(page, `Morning ${id}`, undefined, false);
     const made = await kept(page);
     expect(made.map((x) => x.business_date)).toEqual([y!.d, today!.business_date]);
+    // Working on does not open what the night has closed.
+    await page.reload();
+    await expect(page.getByTestId("signed-out-here")).toBeVisible();
+    await expect(page.getByText(`Morning ${id}`)).toHaveCount(0);
+    await page.getByRole("button", { name: "Offline check-in" }).click();
+    await expect(page.locator("#offline-find")).toHaveCount(0);
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
 
     // The connection is back: the page opens the full desk by itself and sends.
     await context.setOffline(false);
@@ -302,6 +310,14 @@ test("one check-in that cannot be sent does not hold the others, and a line that
 
 test("a clock that is ten hours ahead is named, and the check-in keeps the right time", async ({ page, context }) => {
   await page.clock.setFixedTime(new Date(Date.now() + 10 * 3600_000));
+  // The daily sign-out is in five hours at the branch; on this computer that is long over.
+  await page.route(isDesk, async (route) => {
+    if (!(route.request().postData() ?? "").includes('"keep"')) return route.continue();
+    const res = await route.fetch();
+    const body = (await res.json()) as { data: { signed_out_at: string | null } };
+    body.data.signed_out_at = new Date(Date.now() + 5 * 3600_000).toISOString();
+    return route.fulfill({ response: res, json: body });
+  });
   await openDesk(page);
   await expect(page.getByTestId("clock-wrong")).toContainText("600 minutes ahead");
   await drop(page, context);
@@ -392,4 +408,48 @@ test("sign-out without internet locks the computer at once and ends the sign-in 
   expect(await sql("select 1 from public.persons where name = $1", [name])).toEqual([]);
   await signIn(page, "demo-reception");
   await expect.poll(async () => (await sql("select 1 from public.persons where name = $1", [name])).length, { timeout: 20_000 }).toBe(1);
+});
+
+test("a sign-out on a dead line holds, also when the window is closed at once", async ({ page, context }) => {
+  await openDesk(page);
+  const desk = page.url();
+  await context.route(isDesk, () => undefined);
+  await signOut(page);
+  await page.waitForTimeout(1_500);
+  await page.close();
+  await context.unrouteAll({ behavior: "ignoreErrors" });
+  const next = await context.newPage();
+  await next.goto(desk);
+  await next.waitForURL(/\/sign-in/, { timeout: 20_000 });
+  await next.goto("/");
+  await expect(next).toHaveURL(/\/sign-in/);
+});
+
+test("a site in trouble, or too slow: the offline page opens once, people are checked in, and the desk comes back by itself", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const door = await troubledDoor();
+  const context = await browser.newContext({ baseURL: door.url, viewport: { width: 1366, height: 768 }, locale: "en-IN", timezoneId: "Asia/Kolkata" });
+  try {
+    const page = await context.newPage();
+    await openDesk(page);
+    const desk = page.url();
+    door.state.mode = "fail";
+    door.state.desk = 0;
+    await page.goto(desk);
+    await expect(page.getByRole("heading", { name: "No internet" })).toBeVisible();
+    await expect(page.getByTestId("desk-slow")).toBeVisible();
+    const name = `Trouble ${run()}`;
+    await checkIn(page, name);
+    await page.waitForTimeout(12_000);
+    expect(door.state.desk).toBeLessThan(5);
+    door.state.mode = "hang";
+    await page.goto(desk);
+    await expect(page.getByRole("heading", { name: "No internet" })).toBeVisible({ timeout: 20_000 });
+    door.state.mode = "ok";
+    await page.waitForURL((u) => u.pathname.startsWith("/w/"), { timeout: 40_000 });
+    await expect.poll(async () => (await sql("select 1 from public.persons where name = $1", [name])).length, { timeout: 20_000 }).toBe(1);
+  } finally {
+    await context.close();
+    door.close();
+  }
 });
