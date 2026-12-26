@@ -6,6 +6,7 @@ import { linkedPeople, listLocations, storedSettings } from "@/lib/admin/data";
 import {
   counterHalls, counterStaff, listBookingLinks, listCounters, listDisplays, listVoiceClips, listHalls, listPipelines, listProviders, listTags, locationUsers, userHalls,
 } from "@/lib/setup/data";
+import { allRows } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 import { Field, TextInput } from "@/components/ui/field";
 import { Badge, Table, Td } from "@/components/ui/panel";
@@ -237,9 +238,9 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
   const db = await supabaseServer();
   const [{ rows, locations: provLocs }, locations, linked, users] = await Promise.all([
     listProviders(), listLocations(), linkedPeople(),
-    db.from("users").select("id, full_name").neq("status", "deactivated").order("full_name").limit(5000),
+    allRows<{ id: string; full_name: string }>((a, b) => db.from("users").select("id, full_name").neq("status", "deactivated").order("full_name").order("id").range(a, b)),
   ]);
-  const userOpts = ((users.data ?? []) as { id: string; full_name: string }[]).map((u) => ({ id: u.id, label: u.full_name }));
+  const userOpts = users.map((u) => ({ id: u.id, label: u.full_name }));
   // The {user} a {provider} is linked to keeps their name and their place, also when the list no longer shows them (D-0292).
   const linkedName = new Map<string, string>([...linked.map((x) => [x.id, x.name] as const), ...userOpts.map((x) => [x.id, x.label] as const)]);
   const optsFor = (id?: string | null) => (id && !userOpts.some((o) => o.id === id) ? [{ id, label: linkedName.get(id) ?? t("Someone you cannot see") }, ...userOpts] : userOpts);

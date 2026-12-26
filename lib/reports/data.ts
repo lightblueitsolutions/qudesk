@@ -4,6 +4,7 @@ import "server-only";
 import { cache } from "react";
 import type { ReportData } from "@/lib/reports/catalogue";
 import { rpc, type RpcResult } from "@/lib/server/rpc";
+import { allRows } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 import type { CentralData, CentralPeriod } from "@/lib/derivations/central";
 
@@ -15,8 +16,7 @@ export function runReport(report: string, p: Record<string, unknown>): Promise<R
 
 export const reportProviders = cache(async (): Promise<{ id: string; name: string }[]> => {
   const db = await supabaseServer();
-  const { data } = await db.from("providers").select("id, name").is("deleted_at", null).order("name").limit(500);
-  return (data ?? []) as { id: string; name: string }[];
+  return allRows<{ id: string; name: string }>((a, b) => db.from("providers").select("id, name").is("deleted_at", null).order("name").order("id").range(a, b));
 });
 
 export interface TodayProvider {

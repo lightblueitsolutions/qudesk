@@ -318,6 +318,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                   <span><b>{m.provider_name ?? ""}</b> {m.body}</span>
                 </div>
               ))}
+              {view.messages.length > 10 ? <p className="px-4 py-2 text-caption text-ink-3">{view.messages.length - 10} earlier messages are not shown.</p> : null}
             </section>
           ) : null}
         </aside>

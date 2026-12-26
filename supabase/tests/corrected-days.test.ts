@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cid, closeDb } from "./helpers";
 import { call, one, openBranch, rows, type OpenBranch } from "./open-branch";
-import { forProvider, reportDay, type ReportDay } from "./report-day";
+import { reportDay, type ReportDay } from "./report-day";
 
 afterAll(closeDb);
 const back = async (b: OpenBranch, days: number) => (await one<{ d: string }>(`select ($1::date - $2::int)::text d`, [b.today, days])).d;

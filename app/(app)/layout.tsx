@@ -45,7 +45,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         homeHref="/"
         // D-0131: the organisation's name sits under the logo; the top bar holds only the location selector.
         subtitle={ctx.organisation.name}
-        pinned={centralLink({ locationCount: ctx.locations.length, isSuperAdmin: ctx.user.isSuperAdmin })}
+        pinned={centralLink({ locationCount: ctx.locations.length })}
         settings={
           settingsOpen
             ? { href: firstSection ? `/settings/${firstSection.id}` : "/settings", label: "Settings", icon: "settings", segment: "settings" }

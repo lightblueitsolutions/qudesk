@@ -1,4 +1,5 @@
 import type { ShellContext } from "@/lib/context/types";
+import { firstOf } from "@/lib/format/shown";
 import { createT, formatText } from "@/lib/labels/format";
 import { isNewKind, MESSAGE_KINDS, PROVIDED_MESSAGES, type MessageKind } from "@/lib/messaging/templates";
 import { listMessageTemplates, outboxLog } from "@/lib/messaging/data";
@@ -114,10 +115,10 @@ function ApprovalLine({ row, canEdit }: { row: TemplateRow; canEdit: boolean }) 
 }
 
 async function DeliveryLog({ kinds }: { kinds: Record<MessageKind, string> }) {
-  const log = await outboxLog(100);
+  const { rows: log, more } = firstOf(await outboxLog(101), 100);
   return (
-    <SettingsCard title="Delivery log" description="The last 100 automatic messages. Numbers and names are never shown here."
-      actions={<Badge tone="neutral">{`${log.length} recent`}</Badge>} flush>
+    <SettingsCard title="Delivery log" description={`${more ? "The last 100 automatic messages; older ones are not shown." : "Every automatic message so far."} Numbers and names are never shown here.`}
+      actions={<Badge tone="neutral">{more ? "Last 100" : String(log.length)}</Badge>} flush>
       <Table head={["Queued", "Message", "Status", "Tries", "Sent"]} empty={log.length ? undefined : "Nothing sent yet."}>
         {log.map((r) => (
           <tr key={r.id}>

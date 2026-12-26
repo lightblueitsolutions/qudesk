@@ -26,7 +26,10 @@ export async function aiConnections() {
   return rpc<AiConnectionRow[]>("ai_connections_list");
 }
 
-export async function aiActivity(all: boolean, f: ActivityFilterValues, limit = 200) {
+/** How many lines of AI Activity a page shows. One more is read, so that the page can say there are others. */
+export const AI_ACTIVITY_SHOWN = 200;
+
+export async function aiActivity(all: boolean, f: ActivityFilterValues, limit = AI_ACTIVITY_SHOWN + 1) {
   return rpc<AiActivityRow[]>("ai_activity", {
     p_all: all, p_user: all ? uuid(f.user) : null, p_role: all ? uuid(f.role) : null, p_ai_app: f.ai_app?.slice(0, 80) || null,
     p_from: day(f.from), p_to: day(f.to, true), p_kind: f.kind === "viewed" || f.kind === "changed" ? f.kind : null,

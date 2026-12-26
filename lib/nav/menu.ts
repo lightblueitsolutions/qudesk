@@ -39,8 +39,8 @@ export interface MenuInput {
  * Central dashboard (D-0230): a fixed item at the foot of the menu, just above Settings, for
  * anyone who sees two or more locations. It sits outside the scrolling list, so it never moves.
  */
-export function centralLink({ locationCount, isSuperAdmin }: Pick<MenuInput, "locationCount" | "isSuperAdmin">): NavLink | null {
-  if (!isSuperAdmin && locationCount < 2) return null;
+export function centralLink({ locationCount }: Pick<MenuInput, "locationCount">): NavLink | null {
+  if (locationCount < 2) return null;
   return { kind: "link", id: "all", label: "Central dashboard", href: "/all", icon: "globe", segment: "all" };
 }
 

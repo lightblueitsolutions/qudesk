@@ -408,7 +408,7 @@ Order is fixed. Items appear only when the user's role has the permission named;
 
 | # | Item | Icon | Route | Shown when |
 | --- | --- | --- | --- | --- |
-| 0 | All {location_plural} | `globe` | `/all` | the user can see more than one location (org super-admin, or a branch manager or viewer assigned to two or more locations) |
+| 0 | All {location_plural} | `globe` | `/all` | the user can see more than one location (D-0329: an org super-admin as well) |
 | 1 | Today | `home` | `/today` | `reports.view` |
 | 2 | Workspaces (group) | `layers` | none (toggles) | the user has at least one counter or hall assignment, or is a branch manager or org super-admin |
 | 2.x | One sub-item per workspace (section 4.4) | by type | `/w/{workspace-id}` | per assignment |
@@ -565,8 +565,8 @@ Shown between the top bar and the workspace area, full width, 40 px high, never 
 | Front desk, front desk with queue control | Their front desk workspace (if several, the counter picker below) |
 | Provider | Their service counter for today's shift |
 | Touchpoint, pipeline entry, pipeline stage | Their counter's workspace |
-| Org super-admin, and any branch manager or viewer who can see more than one location | All {location_plural} (section 10.0) |
-| Branch manager or viewer of one location | Today |
+| Org super-admin, branch manager or viewer who can see more than one location | Central dashboard (section 10.0) |
+| Org super-admin, branch manager or viewer of one location (D-0329) | Today |
 
 **Counter picker.** A user assigned to several counters of their role picks today's counter after sign-in (`03` section 1.5). It is a template J card titled "Where are you working today?" with one 48 px option row per counter (icon, name, type line), sorted as in 4.4, and the last choice pre-selected. Choosing one opens that workspace. The sidebar still lists all their workspaces.
 
@@ -867,7 +867,7 @@ Each screen lists: template, regions in order, content, the big action, secondar
 
 > **Now "Central dashboard" (D-0230).** A fixed sidebar item just above Settings, period switch above the KPI strip, a "Needs attention" insight list, and the comparison table and counter matrix below. D-0230 wins where it differs from the text below.
 
-The home page for anyone who can see more than one location: the org super-admin, and any branch manager or viewer assigned to two or more locations. Nobody else sees it, in the menu or by URL (403 panel). It ignores the location selector: it always shows every location the user can see, side by side. The title is "All {location_plural}" and the breadcrumb is "{organisation} · {n} {location_plural}".
+The home page for anyone who can see more than one location: an org super-admin of two or more, and any branch manager or viewer assigned to two or more locations. With one location there is nothing to compare: a super admin is taken to Today (D-0329). Nobody else sees it, in the menu or by URL (403 panel). It ignores the location selector: it always shows every location the user can see, side by side. The title is "All {location_plural}" and the breadcrumb is "{organisation} · {n} {location_plural}".
 
 1. **KPI strip** (6 cells, organisation-wide, today): Visits today (context "{n} {location_plural} · +9 vs last {weekday}"), Waiting now (context naming the location with the most waiting), Median wait (context "best {location short name} 11 min"), Walked out (context naming the location with the most), {capture} (context change vs 4 weeks), TVs online ("5 / 6", context naming any offline TV and for how long, in `--bad`).
 2. **Panel "{location_plural} today"**: one row per location: ID (figures `--ink-3`) and name (600) · Visits · Waiting now · Median wait (coloured: `--ok` at or under the organisation's median, `--warn` up to 25% over, `--bad` beyond) · 90th pct wait · Median service · Walked out · {capture} % · Busiest {hall} (fill-band square + %) · ghost button "Open" at the right. "Open" selects that location in the top bar and opens its Today.

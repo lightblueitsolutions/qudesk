@@ -4,6 +4,7 @@ import { rpc } from "@/lib/server/rpc";
 import { Table, Td } from "@/components/ui/panel";
 import { Primary, SettingsCard, SettingsPage } from "./layout";
 import { createT } from "@/lib/labels/format";
+import { allRows } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 
 interface AuditRow {
@@ -21,11 +22,11 @@ export interface AuditFilters { from?: string; to?: string; action?: string; res
 export async function AuditSection({ ctx, filters, page, tabs }: { ctx: ShellContext; filters: AuditFilters; page: number; tabs?: React.ReactNode }) {
   const t = createT(ctx.labels);
   const db = await supabaseServer();
-  const [r, { data: people }] = await Promise.all([
+  const [r, people] = await Promise.all([
     rpc<{ rows: AuditRow[]; has_more: boolean }>("audit_search", { p_filters: filters, p_page: page }),
-    db.from("users").select("id, full_name").order("full_name").limit(1000),
+    allRows<{ id: string; full_name: string }>((a, b) => db.from("users").select("id, full_name").order("full_name").order("id").range(a, b)),
   ]);
-  const users = (people ?? []) as { id: string; full_name: string }[];
+  const users = people;
   const about = filters.about_user ? users.find((x) => x.id === filters.about_user) : undefined;
   const who = filters.about_user ?? filters.actor_user_id ?? "";
   const rows = r.ok ? r.data.rows : [];

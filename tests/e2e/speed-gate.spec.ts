@@ -2,7 +2,7 @@ import { gzipSync } from "node:zlib";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { E2E } from "./env";
-import { signIn, trustThisBrowser } from "./helpers";
+import { signIn, trustThisBrowser, withSecondLocation } from "./helpers";
 
 /**
  * Speed gate (LBIT v6 §13.3 C12, D-0170). Fails the build when a main page goes over its
@@ -77,11 +77,12 @@ test("main pages stay inside their round-trip, render-time and JavaScript budget
   ];
   const gz = new Map<string, number>();
   const over: string[] = [];
-  for (const [name, start] of pages) {
+  const measure = async (name: string, start: string) => {
     // /reports and /settings redirect to their first section: measure that page.
     await page.goto(start, { waitUntil: "domcontentloaded" });
     if (start === "/reports" || start === "/settings") await page.waitForURL(new RegExp(`^[^?]*${start}/[a-z_-]+`));
     const path = new URL(page.url()).pathname;
+    if (start === "/all") expect(path).toBe("/all");
     await page.goto("about:blank"); // no live page open while trips are counted
     const get = () => page.request.get(path);
     await get(); // warm the server
@@ -109,7 +110,8 @@ test("main pages stay inside their round-trip, render-time and JavaScript budget
     const budget = path.startsWith("/settings") ? JS_BUDGET_SETTINGS_KB : JS_BUDGET_KB;
     if (kb > budget) over.push(`${name}: first-load JS ${Math.round(kb)} KB gzip (budget ${budget})`);
     console.log(`${name}: ${n} trips, render p95 ${p95} ms, JS ${Math.round(kb)} KB`);
-  }
+  };
+  for (const [name, start] of pages) await (start === "/all" ? withSecondLocation(() => measure(name, start)) : measure(name, start));
   expect(over).toEqual([]);
 });
 

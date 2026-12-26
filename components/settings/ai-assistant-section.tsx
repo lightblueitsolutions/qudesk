@@ -7,6 +7,7 @@ import { formatWhen, type ActivityFilterValues } from "@/lib/ai/view";
 import { AiActivityTable } from "@/components/ai/activity-table";
 import { AiSwitch, DisconnectButton } from "@/components/ai/ai-forms";
 import { Table, Td } from "@/components/ui/panel";
+import { allRows } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 import { EmptyNote, RowActions, SettingsCard, SettingsPage } from "./layout";
 
@@ -20,9 +21,9 @@ export async function AiAssistantSection({ ctx, filters }: { ctx: ShellContext; 
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const manage = can("ai_assistant.manage");
   const db = await supabaseServer();
-  const [settings, conns, activity, { data: people }, { data: roles }] = await Promise.all([
+  const [settings, conns, activity, people, { data: roles }] = await Promise.all([
     aiAssistantSettings(), aiConnections(), aiActivity(true, filters),
-    db.from("users").select("id, full_name").order("full_name").limit(1000),
+    allRows<{ id: string; full_name: string }>((a, b) => db.from("users").select("id, full_name").order("full_name").order("id").range(a, b)),
     db.from("roles").select("id, name").is("deleted_at", null).order("name"),
   ]);
   const on = settings.ok && settings.data.on;
@@ -72,7 +73,7 @@ export async function AiAssistantSection({ ctx, filters }: { ctx: ShellContext; 
       <div id="ai-activity">
       <SettingsCard title="AI Activity" description={t("Everything done through any AI connection, by every {user}, newest first.")} flush>
         <AiActivityTable rows={acts} timeZone={ctx.clock.timeZone} filters={filters} apps={apps}
-          people={((people ?? []) as { id: string; full_name: string }[]).map((p) => ({ id: p.id, name: p.full_name }))}
+          people={people.map((p) => ({ id: p.id, name: p.full_name }))}
           roles={(roles ?? []) as { id: string; name: string }[]} personLabel={t("{User}")}
           exportHref={can("audit.export") ? `/api/ai-activity/export${qs ? `?${qs}` : ""}` : undefined} />
       </SettingsCard>
