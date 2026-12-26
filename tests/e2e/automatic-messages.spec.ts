@@ -21,7 +21,9 @@ test.afterAll(async () => {
   await query(`delete from private.app_config where key = 'app_url'`);
   await query(`delete from public.outbox where entity_id = ${DEMO}`);
   await query(`delete from public.messaging_connections where entity_id = ${DEMO}`);
-  await query(`delete from public.settings where entity_id = ${DEMO} and key = 'messages.channels'`);
+  await query(`delete from public.settings where entity_id = ${DEMO} and key in ('messages.channels', 'notifications.channels')`);
+  await query(`delete from public.displays where name = 'E2E silent TV'`);
+  await query(`update public.users set phone = null where email = $1`, [OWNER]);
 });
 
 test("without a connected account the page says what is needed and has no switch that does nothing", async ({ page }) => {
@@ -31,6 +33,9 @@ test("without a connected account the page says what is needed and has no switch
   await expect(page.getByRole("button", { name: "Save channels" })).toHaveCount(0);
   await page.locator("summary", { hasText: "SMS" }).first().click();
   await expect(page.getByTestId("needed-sms")).toContainText("DLT portal");
+  // Notices to the team: the list, but no way that does not work.
+  await expect(page.getByTestId("team-notices")).toContainText("Password changed");
+  await expect(page.getByTestId("team-notices").getByRole("checkbox", { name: /SMS|WhatsApp/ })).toHaveCount(0);
 });
 
 test("a company connects the pretend provider and its test message is accepted", async ({ page }) => {
@@ -53,6 +58,21 @@ test("a message due now is sent within a minute by the database's own clock, onc
   // The next minute passes, and nothing is sent again.
   await new Promise((r) => setTimeout(r, 62_000));
   expect(await row()).toEqual(first);
+});
+
+test("a display goes silent: managers read it in the app and get it by SMS once that is switched on", async ({ page }) => {
+  test.setTimeout(150_000);
+  await openAsOwner(page, "/settings/messaging");
+  const team = page.getByTestId("team-notices");
+  await team.getByRole("checkbox", { name: /SMS/ }).check();
+  await team.getByRole("button", { name: "Save" }).click();
+  await expect(team.getByText("Saved.")).toBeVisible();
+  await query(`update public.users set phone = '+919810000002' where email = $1`, [OWNER]);
+  await query(`insert into public.displays (entity_id, location_id, name, secret_hash, paired_at, last_heartbeat_at)
+    select ${DEMO}, id, 'E2E silent TV', repeat('e', 64), now() - interval '1 day', now() - interval '6 minutes' from public.locations where entity_id = ${DEMO} order by created_at limit 1`);
+  await expect.poll(async () => (await query<{ status: string }>(`select status from public.outbox where kind = 'tv_offline' and channel = 'sms' and entity_id = ${DEMO} and user_id = (select id from public.users where email = $1)`, [OWNER])).map((r) => r.status), { timeout: 130_000, intervals: [1000] }).toContain("sent");
+  await page.goto("/notifications");
+  await expect(page.getByText("E2E silent TV offline 5 min").first()).toBeVisible();
 });
 
 test("a visitor replies STOP: the next message is not sent and staff see why", async ({ page, request }) => {

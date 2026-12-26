@@ -1,7 +1,9 @@
+import { EVENTS } from "@/lib/notifications/events";
+import { emailReady } from "@/lib/email/send";
 import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { PROVIDER_FIELDS, testProviderAllowed, type ProviderKey } from "@/lib/messaging/adapter";
-import { isNewKind, MESSAGE_KINDS, type MessageKind } from "@/lib/messaging/templates";
+import { isNewKind, CHANNEL_KINDS, type MessageKind } from "@/lib/messaging/templates";
 import { listConnections, type ConnectionRow } from "@/lib/messaging/data";
 import { messagingKey } from "@/lib/messaging/crypto";
 import { problemText } from "@/lib/messaging/problems";
@@ -13,7 +15,7 @@ import { SETTINGS } from "@/lib/settings/registry";
 import { Badge } from "@/components/ui/panel";
 import { CopyButton } from "./copy-button";
 import { OptionalCard, SectionTabs, SettingsCard, SettingsPage } from "./layout";
-import { ChannelsForm, ChecklistForm, ConnectionForm } from "./messaging-forms";
+import { ChannelsForm, NoticesForm, ChecklistForm, ConnectionForm } from "./messaging-forms";
 import { SettingRow } from "./setting-row";
 
 /**
@@ -76,6 +78,9 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
   const channels = channelsRaw && typeof channelsRaw === "object" && !Array.isArray(channelsRaw) ? (channelsRaw as Record<string, string>) : {};
   const kinds = kindLabels(t);
   const anyActive = active.sms || active.whatsapp;
+  const noticesRaw = stored1("notifications.channels", "organisation", null)?.value;
+  const noticesOn = noticesRaw && typeof noticesRaw === "object" ? (noticesRaw as Record<string, unknown>) : {};
+  const mobileHint = `${t(EVENTS.find((e) => e.mobile)!.label)}. It needs a mobile number on their account.`;
   const loc = ctx.currentLocation;
   const byChannel = view === "channel";
 
@@ -163,7 +168,7 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
             ]} />
           </div>
           {byChannel ? <ChannelsByChannel kinds={kinds} value={channels} active={active} /> : (
-            <ChannelsForm kinds={MESSAGE_KINDS.map((k) => ({ id: k, label: kinds[k], isNew: isNewKind(k, new Date()), off: OFF[k] }))} value={channels} active={active} canEdit={manage} />
+            <ChannelsForm kinds={CHANNEL_KINDS.map((k) => ({ id: k, label: kinds[k], isNew: isNewKind(k, new Date()), off: OFF[k] }))} value={channels} active={active} canEdit={manage} />
           )}
         </SettingsCard>
       ) : null}
@@ -172,6 +177,17 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
         {chosen("places_away") ? (loc ? <>{setting("messages.places_away_enabled", "location", loc.id)}{setting("messages.places_away_count", "location", loc.id)}</> : null) : choose("places_away")}
         {setting("booking_links.require_code", "organisation", null)}
       </SettingsCard> : null}
+
+      <SettingsCard title="Notices to your team" description="The bell in the app always shows them, for 90 days. Security notices always go by email too.">
+        <div className="flex flex-col gap-4" data-testid="team-notices">
+          <NoticesForm on={noticesOn} canEdit={can("general_rules.manage")} ways={[
+            ...(emailReady() ? [{ id: "email", label: "Email", hint: "Every notice in this list" }] : []),
+            ...(active.sms ? [{ id: "sms", label: "SMS", hint: mobileHint }] : []),
+            ...(active.whatsapp ? [{ id: "whatsapp", label: "WhatsApp", hint: mobileHint }] : []),
+          ]} />
+          <NoticeList t={t} />
+        </div>
+      </SettingsCard>
     </SettingsPage>
   );
 }
@@ -210,6 +226,22 @@ async function Replies({ c, t, clock }: { c: ConnectionRow; t: ReturnType<typeof
   );
 }
 
+/** Standard §11.3: every notice, and the ways it can go. */
+function NoticeList({ t }: { t: ReturnType<typeof createT> }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-table">
+        <thead><tr className="text-left text-caption text-ink-3"><th className="py-1 pr-3 font-semibold">Notice</th><th className="py-1 pr-3 font-semibold">Email</th><th className="py-1 font-semibold">SMS and WhatsApp</th></tr></thead>
+        <tbody>
+          {EVENTS.map((e) => (
+            <tr key={e.key} className="border-t border-line"><td className="py-1.5 pr-3">{t(e.label)}</td><td className="py-1.5 pr-3">{e.security ? "Always" : "When switched on"}</td><td className="py-1.5">{e.mobile ? "When switched on" : "No"}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** v6.1 §11.5, By channel: each channel and the messages that use it. Changes are made By message. */
 function ChannelsByChannel({ kinds, value, active }: {
   kinds: Record<MessageKind, string>; value: Record<string, string>; active: { sms: boolean; whatsapp: boolean };
@@ -222,7 +254,7 @@ function ChannelsByChannel({ kinds, value, active }: {
   return (
     <div className="flex flex-col" data-testid="channels-by-channel">
       {groups.map((g) => {
-        const list = MESSAGE_KINDS.filter((k) => (value[k] ?? "off") === g.id);
+        const list = CHANNEL_KINDS.filter((k) => (value[k] ?? "off") === g.id);
         return (
           <div key={g.id} className="grid grid-cols-[12rem_minmax(0,1fr)] gap-3 border-b border-line px-4 py-3 last:border-0">
             <span className="flex flex-col">

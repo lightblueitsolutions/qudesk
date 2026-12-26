@@ -12,7 +12,10 @@ export const PROVIDED_TEMPLATES = {
 } as const;
 
 export type MessageKind = "booking_confirmation" | "token_issued" | "places_away" | "ready_for_pickup" | "link_code" | "tv_offline" | "staff_code";
+/** What has a text for SMS and WhatsApp. */
 export const MESSAGE_KINDS: readonly MessageKind[] = ["booking_confirmation", "token_issued", "places_away", "ready_for_pickup", "link_code", "tv_offline", "staff_code"];
+/** What has a channel of its own. An offline display is a notice to the team: it goes by the ways chosen for those (D-0446). */
+export const CHANNEL_KINDS: readonly MessageKind[] = MESSAGE_KINDS.filter((k) => k !== "tv_offline");
 export type MessageLanguage = "en" | "ml";
 
 /**

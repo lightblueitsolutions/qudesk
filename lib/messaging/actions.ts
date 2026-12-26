@@ -7,7 +7,7 @@ import type { ActionState } from "@/lib/admin/actions";
 import { getShellContext } from "@/lib/context/shell";
 import { adapterFor, PROVIDER_FIELDS, testProviderAllowed, type ProviderKey } from "@/lib/messaging/adapter";
 import { hasMessagingKey, keyHint, sealKeys } from "@/lib/messaging/crypto";
-import { APPROVED_LANGUAGES, MESSAGE_KINDS, unknownFields, type MessageKind } from "@/lib/messaging/templates";
+import { APPROVED_LANGUAGES, CHANNEL_KINDS, MESSAGE_KINDS, unknownFields, type MessageKind } from "@/lib/messaging/templates";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
 import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
@@ -102,7 +102,7 @@ export async function saveChecklistAction(_: ActionState, f: FormData): Promise<
 /** #57: the channel per message kind; all off means wa.me only. */
 export async function saveChannelsAction(_: ActionState, f: FormData): Promise<ActionState> {
   const value: Record<string, string> = {};
-  for (const kind of MESSAGE_KINDS) {
+  for (const kind of CHANNEL_KINDS) {
     const v = str(f, kind) || "off";
     if (!["off", "sms", "whatsapp"].includes(v)) return failWith("invalid_setting");
     if (v !== "off") value[kind] = v;
@@ -110,6 +110,16 @@ export async function saveChannelsAction(_: ActionState, f: FormData): Promise<A
   const r = await rpc("set_setting", {
     p_client_event_id: cidOf(f), p_level: "organisation", p_scope_id: null, p_key: "messages.channels",
     p_value: Object.keys(value).length ? value : ["wa_me"],
+  });
+  return r.ok ? done() : failWith(r.code);
+}
+
+/** By which ways a notice also reaches the team; the app itself always shows it (D-0446). */
+export async function saveNoticeChannelsAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const on = f.getAll("way");
+  const r = await rpc("set_setting", {
+    p_client_event_id: cidOf(f), p_level: "organisation", p_scope_id: null, p_key: "notifications.channels",
+    p_value: Object.fromEntries(["email", "sms", "whatsapp"].map((k) => [k, on.includes(k)])),
   });
   return r.ok ? done() : failWith(r.code);
 }

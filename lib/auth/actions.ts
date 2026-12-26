@@ -1,11 +1,12 @@
 "use server";
 
 import { createHash, randomBytes } from "node:crypto";
+import { describeUserAgent } from "@/lib/format/user-agent";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
-import { DEVICE_COOKIE, IDLE_COOKIE, IDLE_LIMIT_SECONDS, PENDING_COOKIE, PENDING_TTL_SECONDS, secureCookie } from "@/lib/auth/cookies";
+import { BROWSER_COOKIE, BROWSER_TTL_SECONDS, DEVICE_COOKIE, IDLE_COOKIE, IDLE_LIMIT_SECONDS, PENDING_COOKIE, PENDING_TTL_SECONDS, secureCookie } from "@/lib/auth/cookies";
 import { endThisSession } from "@/lib/auth/sign-out";
 import { sign } from "@/lib/auth/signed";
 import { PASSWORD_RULE_TEXT, PasswordRule } from "@/lib/validation/password";
@@ -99,8 +100,11 @@ async function finishSignIn(userId: string, method: "password" | "code" | "mobil
     await (await supabaseServer()).auth.signOut({ scope: "local" }).catch(() => null);
     return false;
   }
-  await anon.rpc("auth_record_sign_in", { p_secret: serverRpcSecret(), p_user_id: userId, p_method: method, p_ip: ip, p_user_agent: ua }).then(() => null, () => null);
   const jar = await cookies();
+  const kept = jar.get(BROWSER_COOKIE)?.value;
+  const browser = kept && kept.length >= 40 && kept.length <= 100 ? kept : randomBytes(32).toString("base64url");
+  jar.set(BROWSER_COOKIE, browser, secureCookie(BROWSER_TTL_SECONDS));
+  await anon.rpc("auth_record_sign_in", { p_secret: serverRpcSecret(), p_user_id: userId, p_method: method, p_ip: ip, p_user_agent: ua, p_device: browser, p_device_name: describeUserAgent(ua) }).then(() => null, () => null);
   jar.set(IDLE_COOKIE, await sign(String(Math.floor(Date.now() / 1000)), serverRpcSecret()), secureCookie(IDLE_LIMIT_SECONDS));
   return true;
 }

@@ -6,7 +6,7 @@ import type { Labels } from "@/lib/labels/format";
 import { ALLOWED_FIELDS, ENGLISH_LANGUAGES, fillTemplate, SAMPLE_VALUES, smsLength, unknownFields, type MessageKind } from "@/lib/messaging/templates";
 import type { ActionState } from "@/lib/admin/actions";
 import {
-  deleteConnectionAction, saveChannelsAction, saveChecklistAction, saveConnectionAction, saveTemplateAction,
+  deleteConnectionAction, saveChannelsAction, saveNoticeChannelsAction, saveChecklistAction, saveConnectionAction, saveTemplateAction,
 } from "@/lib/messaging/actions";
 
 function Note({ state, okText }: { state: ActionState; okText: string }) {
@@ -146,6 +146,26 @@ export function ChannelsForm({ kinds, value, active, canEdit }: {
         {canEdit ? <button type="submit" className="qd-btn qd-btn--primary qd-btn--sm" disabled={saving}>Save channels</button> : null}
         <Note state={state} okText="Saved." />
       </div>
+    </form>
+  );
+}
+
+/** Ways a notice to the team can also go. Only ways that work are offered. */
+export function NoticesForm({ ways, on, canEdit }: { ways: { id: string; label: string; hint: string }[]; on: Record<string, unknown>; canEdit: boolean }) {
+  const [state, save, saving] = useActionState(saveNoticeChannelsAction, {} as ActionState);
+  const [cid, nextCid] = useCid();
+  return (
+    <form action={(f) => { save(f); nextCid(); }} className="flex flex-col gap-2">
+      <input type="hidden" name="cid" value={cid} />
+      {ways.map((w) => (
+        <label key={w.id} className="flex items-start gap-2 text-table">
+          <input type="checkbox" name="way" value={w.id} defaultChecked={on[w.id] === true} disabled={!canEdit} className="qd-check mt-0.5" />
+          <span className="flex flex-col"><span>{w.label}</span><span className="text-caption text-ink-3">{w.hint}</span></span>
+        </label>
+      ))}
+      {canEdit && ways.length ? (
+        <div className="flex items-center gap-3"><button type="submit" className="qd-btn qd-btn--primary qd-btn--sm" disabled={saving}>Save</button><Note state={state} okText="Saved." /></div>
+      ) : null}
     </form>
   );
 }

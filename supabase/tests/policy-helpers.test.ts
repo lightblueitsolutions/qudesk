@@ -80,6 +80,7 @@ beforeAll(async () => {
   const second = (await c.query(`insert into public.locations (entity_id, location_code, name) values ($1, '02', 'Second') returning id`, [a.entityId])).rows[0].id as string;
   for (const t of ["branch_manager", "front_desk", "front_desk_queue", "provider", "touchpoint", "pipeline_entry", "pipeline_stage", "viewer"]) await makeUser(a, t);
   await makeUser(a, "provider", [a.locationId, second]);
+  await makeUser(a, "front_desk", [second]);
   const excluded = await makeUser(a, "viewer", [a.locationId, second]);
   await c.query(`insert into public.user_location_module_exclusions (entity_id, user_id, location_id, module_key) values ($1, $2, $3, 'monitoring')`, [a.entityId, excluded, second]);
   await c.query(OLD);

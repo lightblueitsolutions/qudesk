@@ -8,6 +8,8 @@ import { removeOrganisations } from "@/lib/jobs/deletion";
 import { runMinute, type Alarm } from "@/lib/jobs/minute";
 import { provisionUsers } from "@/lib/jobs/provision";
 import { runOutbox } from "@/lib/messaging/sender";
+import { sendNoticeMails, type NoticeMail } from "@/lib/notifications/mails";
+import { DEFAULT_CLOCK } from "@/lib/time/clock";
 import { supabaseService } from "@/lib/supabase/service";
 
 /** Long enough to wait out a short database pause before calling it an outage. */
@@ -16,7 +18,7 @@ export const maxDuration = 300;
 /**
  * Vercel Cron calls this every minute with `Bearer CRON_SECRET` (D-0259). It is the only
  * scheduled call of the app: new sign-ins, the look at the sign-in page, the alarm emails, the
- * emails to the Product Admins and the automatic messages that are due.
+ * emails to the Product Admins, the automatic messages that are due and the notices to staff.
  * Without ALARM_EMAIL the alarms stay in the database, and the nightly backup job complains.
  */
 export async function GET(request: Request) {
@@ -29,6 +31,23 @@ export async function GET(request: Request) {
     consoleMails: () => sendNotices({ rpc: consoleRpc, sendEmail: consoleEmail }),
     deletions: () => removeOrganisations(db),
     messages: async () => (await runOutbox()).sent,
+    notices: () => sendNoticeMails({
+      take: async () => {
+        const { data, error } = await db.rpc("job_notice_mails");
+        if (error) console.error(`[minute] notices failed code=${error.code}`);
+        return (data ?? []) as NoticeMail[];
+      },
+      send: async (m) => {
+        const sent = await sendStaffEmail(m);
+        if (!sent.ok) console.error(`[minute] notice email failed status=${sent.status} error=${sent.error}`);
+        return sent.ok;
+      },
+      done: async (sent, failed) => {
+        const { error } = await db.rpc("job_notice_mails_done", { p_sent: sent, p_failed: failed });
+        if (error) console.error(`[minute] notices mark failed code=${error.code}`);
+      },
+      base: jobBaseUrl(), clock: DEFAULT_CLOCK,
+    }),
     signInPageAnswers: async () => {
       const base = jobBaseUrl();
       if (!base) return false;

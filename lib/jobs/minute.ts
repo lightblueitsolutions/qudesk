@@ -18,6 +18,8 @@ export type MinuteDeps = {
   deletions: () => Promise<number>;
   /** Sends the automatic messages that are due (D-0440). Answers how many went out. */
   messages: () => Promise<number>;
+  /** Emails the notices to staff that wait (D-0445). Answers how many went out. */
+  notices: () => Promise<number>;
   signInPageAnswers: () => Promise<boolean>;
   /** The alarms to email now, or null when the database did not answer. */
   watch: (signInOk: boolean) => Promise<Alarm[] | null>;
@@ -39,16 +41,16 @@ const keyOf = (ids: number[]) => `alarms-${createHash("sha256").update(ids.join(
 /**
  * The every-minute job (D-0259): makes new sign-ins ready, looks at the sign-in page, lets the
  * database look at everything that must be happening, and emails each new alarm once. Making
- * sign-ins ready, the console's emails, a deletion and the automatic messages run beside the watch and never hold it up.
+ * sign-ins ready, the console's emails, a deletion, the automatic messages and the notices to staff run beside the watch and never hold it up.
  */
 export async function runMinute(d: MinuteDeps) {
   const started = d.now();
-  const beside = Promise.all([d.provision().catch(() => 0), d.consoleMails().catch(() => 0), d.deletions().catch(() => 0), d.messages().catch(() => 0)]);
+  const beside = Promise.all([d.provision().catch(() => 0), d.consoleMails().catch(() => 0), d.deletions().catch(() => 0), d.messages().catch(() => 0), d.notices().catch(() => 0)]);
   const signIn = await d.signInPageAnswers().catch(() => false);
   const seen = await watchAndMail(d, signIn, started);
   const left = Math.max(PROVISION_MS - (d.now() - started), 0);
-  const [provisioned, consoleMails, deletions, messages] = await Promise.race([beside, d.wait(left).then(() => [0, 0, 0, 0] as const)]);
-  return { provisioned, consoleMails, deletions, messages, signIn, ...seen };
+  const [provisioned, consoleMails, deletions, messages, notices] = await Promise.race([beside, d.wait(left).then(() => [0, 0, 0, 0, 0] as const)]);
+  return { provisioned, consoleMails, deletions, messages, notices, signIn, ...seen };
 }
 
 async function watchAndMail(d: MinuteDeps, signIn: boolean, started: number) {

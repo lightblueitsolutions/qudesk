@@ -65,7 +65,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_device_trusted` | anon + signed in | server RPC secret | auth support |
 | `auth_login_lookup` | anon | server RPC secret; rate limited; counts the try under a hash of the name typed and the address before it is judged; the same for a name nobody has (D-0283) | auth support |
 | `auth_login_result` | anon | server RPC secret; audited, a closed name too (D-0283) | auth support |
-| `auth_record_sign_in` | anon | server RPC secret; keeps 50 per user, no names | sign-in history (D-0146) |
+| `auth_record_sign_in` | anon | server RPC secret; keeps 50 per user, no names; keeps a print of the browser's own mark and tells the person of a new one (D-0445) | sign-in history (D-0146) |
 | `auth_code_deliver` | anon | server RPC secret; called by the app after it proved the signature of the sign-in service; puts a code in the line for a confirmed mobile, or answers "email"; at most 200 a day per organisation (D-0444) | auth support |
 | `auth_mobile_way` | anon | server RPC secret; yes or no for the whole product, never about one name (D-0444) | auth support |
 | `auth_otp_can_try` | anon | server RPC secret; answers for one code request, a person's or nobody's (D-0283); a code that went by SMS or WhatsApp opens a first step only (D-0444) | auth support |
@@ -145,6 +145,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `job_alarms_emailed` | service role (jobs) | granted to the service role only; marks alarms as emailed | watch |
 | `job_deletion_done` | service role (jobs) | granted to the service role only; marks accounts and files as removed | Deletion of an organisation (D-0373) |
 | `job_deletion_step` | service role (jobs) | granted to the service role only; removes rows only of an organisation a Product Admin deleted | Deletion of an organisation (D-0373) |
+| `job_notice_mails` | service role (jobs) | granted to the service role only; hands the app the notices to email, with the address, once each (D-0445) | staff notices |
+| `job_notice_mails_done` | service role (jobs) | granted to the service role only; marks which of them went | staff notices |
 | `job_kick_ok` | anon + signed in | server RPC secret | messaging |
 | `job_provisioning_done` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check | auth support |
 | `job_provisioning_pending` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check; returns an admin-set bcrypt hash, cleared by `job_provisioning_done` | auth support, admin set password |
@@ -203,6 +205,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_invite_accept` | anon | server RPC secret; single use, 72 hours; bcrypt hash only; audited | invites and handover (D-0149) |
 | `sign_out_my_sessions` | signed in | only the caller's own sessions, never the current one; idempotent (client event id); audited | sessions (D-0201) |
 | `sign_out_sessions` | signed in | Super Admin only; own organisation; ends the Supabase session; idempotent (client event id); audited; refusals about a named person recorded (D-0284) | sessions (D-0201) |
+| `staff_email_sent` | anon | server RPC secret; adds one moment to a count, no address (P21) | staff notices |
 | `start_super_admin_handover` | signed in | server RPC secret (sent only after the caller's fresh code is checked); Super Admin only; same organisation; audited; notifies | invites and handover (D-0149) |
 | `my_super_admin_offer` | signed in | only the caller's own open offer | invites and handover (D-0149) |
 | `accept_super_admin_handover` | signed in | server RPC secret (after the receiver's fresh code); offer open, unexpired, giver still Super Admin; audited; notifies every Super Admin | invites and handover (D-0149) |

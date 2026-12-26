@@ -83,7 +83,7 @@ The owner's lawyer confirms these duties and the notice wording before the first
 
 - One every-minute database job, `qudesk-minute` (`private.job_minute()`), runs day end, display health, the outbox kick and (every fifth minute) idle checkout, each only when work is due.
 - The other database jobs keep their own schedules: report facts (every minute: days that changed first in line, then the last 7 days once a day; D-0324), forecast snapshot (15 min), short-lived data (`qudesk-link-codes`: one-time codes and copies of answers, hourly), shifts, retention, usernames, old sign-ins, the audit trail check and the log clean-up (nightly).
-- One every-minute call of the app, `/api/jobs/minute` (Vercel Cron): new sign-ins, the look at the sign-in page, and the alarm emails. An action that adds a user also asks for the sign-in at once.
+- One every-minute call of the app, `/api/jobs/minute` (Vercel Cron): new sign-ins, the look at the sign-in page, the alarm emails, the automatic messages and the notices to staff by email. An action that adds a user also asks for the sign-in at once.
 - `qudesk-again` (every 5 minutes) goes on with a nightly or hourly job that ran out of time.
 - A job that hangs and holds up staff: find it with `select pid, query_start, left(query, 60) from pg_stat_activity where query like 'select private.job_%';` and end it with `select pg_terminate_backend(<pid>);`. Nothing is half done afterwards; it runs again at its next turn.
 - A faulty record is skipped and written down: `select * from private.job_failures order by failed_at desc limit 20;`
@@ -148,18 +148,36 @@ When the email provider and the sending domain work, set `QD_AUTH_EMAIL_READY=1`
 ### How staff email is sent (D-0243, was D-0211)
 
 - Every staff code (sign-in, step-up, first Super Admin code) is made by Supabase Auth, which hands it to the app through the **Send Email hook** (Authentication, Hooks, HTTPS, URL `https://www.qudesk.in/api/auth/send-email`). The app checks the hook's signature with `SEND_EMAIL_HOOK_SECRET` and sends a code-only email through Resend with its own key (`RESEND_API_KEY`, `EMAIL_FROM`). Logs show the email type and outcome only.
-- While the hook is on, Supabase does not use its SMTP settings. They stay saved on purpose as the fallback below.
-- If Vercel or the route is down, nobody gets a code. **Fallback, one switch:** Supabase dashboard, Authentication, Hooks, Send Email hook, turn it off. Supabase sends through its saved SMTP settings again at once, with the code-only template. Turn the hook back on when the app is healthy.
-- To rotate the hook secret: in the hook's settings generate a new secret, paste it into Vercel `SEND_EMAIL_HOOK_SECRET` (Production), redeploy, then save the hook. Codes fail in between, so do it at a quiet hour or switch to the fallback first.
+- There is one Resend key, in Vercel only, and Supabase holds none (standard §11.6, D-0447). If email fails, follow "Staff email fails" below.
+- To rotate the hook secret: in the hook's settings generate a new secret, paste it into Vercel `SEND_EMAIL_HOOK_SECRET` (Production), redeploy, then save the hook. Codes fail in between, so do it at a quiet hour.
 - To rotate the app's Resend key: create a new key in Resend, put it in Vercel `RESEND_API_KEY`, redeploy, then delete the old key in Resend.
 
-### Fallback sender: Supabase SMTP (D-0211)
-
-- Used only while the Send Email hook is off: Resend, `smtp.resend.com:465`, user `resend`, from `QuDesk <no-reply@qudesk.in>`.
 - The domain `qudesk.in` is verified in Resend. Its DNS is at GoDaddy: `resend._domainkey` (DKIM TXT), `send` (MX and SPF TXT) and `_dmarc` (TXT). Removing any of them stops the codes.
-- The SMTP password is a separate Resend API key. It lives only in the Supabase dashboard (Authentication, SMTP). To rotate: create a new key in Resend, paste it there, then delete the old key in Resend.
-- `configure-auth.yml` applies the non-secret SMTP fields and `rate_limit_email_sent` (60 an hour) from `supabase/auth/config.json`; it never sends the password.
-- Resend's free plan stops at 100 emails a day. Check the Resend dashboard if codes stop arriving.
+- A send that fails is tried once more by itself. The log line `[auth-email] send failed` names the reason, never the address.
+- **100 emails a day.** Resend's free plan stops there, and then no code arrives. At 50 within 24 hours an alarm email comes (P21). Normal use: move to Resend's paid plan, after the owner's yes. Not normal: look who asks for codes again and again.
+- `configure-auth.yml` sets `rate_limit_email_sent` (60 an hour) from `supabase/auth/config.json`. After any change of the email settings at Supabase, look under Authentication, Rate Limits, that it still says 60.
+
+### Staff email fails: switch over by hand (standard §11.6)
+
+Use this only when nobody gets a code and it can't be repaired within an hour. People who are signed in go on working, and a password without a second step needs no email.
+
+1. **Is it the email company?** Open `resend.com`, Emails. If they are listed there as sent, the fault is not here. If the page says that the daily limit is reached, wait or move to the paid plan. If Resend itself is down, no switch helps: wait.
+2. **Is it the website?** If the sign-in page does not open, put the last good version back in Vercel first (Deployments, the last good one, "Promote to Production"). Then ask for a code again.
+3. **Make a key for the emergency.** Resend, API Keys, "Create API Key", name `qudesk-emergency`, permission "Sending access". Copy it once. Never send it to anybody, also not in a chat.
+4. **Let Supabase send.** Supabase dashboard, Authentication, Emails, SMTP Settings, "Enable custom SMTP" on: sender `no-reply@qudesk.in`, name `QuDesk`, host `smtp.resend.com`, port `465`, user `resend`, password: the key. Save.
+5. Authentication, Hooks, "Send Email hook": off. Authentication, Rate Limits: emails, 60 an hour.
+6. Ask for a code on the sign-in page. It must arrive within a minute, with 6 digits and no link.
+7. **Back to normal,** as soon as the website sends again: the hook on, ask for a code, "Enable custom SMTP" off, look at the 60 once more, then delete `qudesk-emergency` in Resend. Do all of it on the same day.
+
+While Supabase sends, codes by SMS or WhatsApp and the notices to staff don't go out by this way; the notices wait in the app.
+
+## Automatic messages (M9, D-0440 to D-0446)
+
+- **The road of a message.** The action that causes it writes it into `outbox`. The app is asked to send at once, and once a minute by the database and by Vercel. One sender takes it, for five minutes; if that sender stops, the next one goes on.
+- **"Messages are waiting" arrived by email.** `select kind, channel, status, attempts, error, send_after from public.outbox where status in ('pending', 'sending') order by send_after limit 20;`. Many with the same `error`: the organisation's account is refused; its page Settings, Messaging says why. None with an error: the app is not asked; look at the last runs of `/api/jobs/minute` in Vercel.
+- **The address the database calls** is written by the live site itself, each minute (`app_url` in `private.app_config`). A new domain needs nothing.
+- **A visitor says that STOP does not work.** Settings, Messaging, the channel, "Replies and STOP": without a "Last reply" the SMS or WhatsApp company does not pass replies on. The address to give them is on that card.
+- **A company's account can't be tested here:** no real message has been sent yet. The first one is sent by the owner of that account, to their own mobile, with "Save and test".
 
 ## User IDs for people from before (D-0290)
 

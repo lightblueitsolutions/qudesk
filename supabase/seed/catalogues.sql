@@ -238,7 +238,7 @@ insert into public.setting_definitions (key, ref, type, default_value, levels, f
   ('organisation.location_word', '§2:location_word', '{"kind":"json"}'::jsonb, '{"word":"Location","format":"numeric","width":2}'::jsonb, array['organisation']::text[], false, false, 'entities.location_word', 'organisation.manage'),
   ('organisation.theme', '§2:theme', '{"kind":"json"}'::jsonb, 'null'::jsonb, array['organisation']::text[], false, false, 'entities.theme_colour', 'organisation.manage'),
   ('privacy.retention_years', '§2:retention', '{"kind":"enum","options":["1","2","3"]}'::jsonb, '"3"'::jsonb, array['organisation']::text[], false, false, null, 'retention.manage'),
-  ('notifications.channels', '§2:notification_channels', '{"kind":"json"}'::jsonb, '{"email":false,"push":false,"sms":false,"whatsapp":false}'::jsonb, array['organisation']::text[], false, false, null, 'general_rules.manage'),
+  ('notifications.channels', '§2:notification_channels', '{"kind":"json"}'::jsonb, '{"email":false,"sms":false,"whatsapp":false}'::jsonb, array['organisation']::text[], false, false, null, 'general_rules.manage'),
   ('user.theme', '§2:user_theme', '{"kind":"enum","options":["light","dark"]}'::jsonb, '"device"'::jsonb, array['user']::text[], false, false, null, 'users.manage'),
   ('user.landing_page', 'owner:D-0011', '{"kind":"text","maxLength":200}'::jsonb, '"by_role"'::jsonb, array['user']::text[], false, false, null, 'users.landing_page'),
   ('regional.country', 'owner:D-0014', '{"kind":"text","maxLength":2}'::jsonb, '"IN"'::jsonb, array['organisation', 'location']::text[], false, false, 'entities.default_country', 'general_rules.manage'),

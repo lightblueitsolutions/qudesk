@@ -87,6 +87,10 @@ test("the company switches it on, a staff member confirms the mobile, and signs 
   await phone.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
   await phone.goto("/profile");
   await expect(phone.getByTestId("recent-sign-ins")).toContainText("code on your mobile");
+  // The second browser of this person: they are told (D-0445), and told that codes go to the mobile now.
+  await phone.goto("/notifications");
+  await expect(phone.getByText(/^New sign-in from Chrome on /).first()).toBeVisible();
+  await expect(phone.getByText("Sign-in codes can now come to your mobile.").first()).toBeVisible();
 });
 
 // Uses the account that the first test connected.

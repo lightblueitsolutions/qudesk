@@ -10,6 +10,7 @@ function deps(over: Partial<MinuteDeps> = {}, slow: { watch?: number; provision?
     consoleMails: vi.fn(async () => 0),
     deletions: vi.fn(async () => 0),
     messages: vi.fn(async () => 0),
+    notices: vi.fn(async () => 0),
     signInPageAnswers: vi.fn(async () => true),
     watch: vi.fn(async () => { clock += slow.watch ?? 0; return (slow.watch ? null : []) as Alarm[] | null; }),
     markEmailed: vi.fn(async () => {}),
@@ -24,7 +25,7 @@ function deps(over: Partial<MinuteDeps> = {}, slow: { watch?: number; provision?
 describe("the every-minute job", () => {
   it("prepares new sign-ins and tells the watch whether the sign-in page answered", async () => {
     const d = deps({ provision: vi.fn(async () => 2), signInPageAnswers: vi.fn(async () => false) });
-    expect(await runMinute(d)).toEqual({ provisioned: 2, consoleMails: 0, deletions: 0, messages: 0, signIn: false, database: true, alarms: 0, emailed: 0 });
+    expect(await runMinute(d)).toEqual({ provisioned: 2, consoleMails: 0, deletions: 0, messages: 0, notices: 0, signIn: false, database: true, alarms: 0, emailed: 0 });
     expect(d.watch).toHaveBeenCalledWith(false);
     expect(d.send).not.toHaveBeenCalled();
   });
@@ -53,6 +54,11 @@ describe("the every-minute job", () => {
   it("sends what waits in the admin console, and a failure there stops nothing", async () => {
     expect(await runMinute(deps({ consoleMails: vi.fn(async () => 3) }))).toMatchObject({ consoleMails: 3, database: true });
     expect(await runMinute(deps({ consoleMails: vi.fn(async () => { throw new Error("x"); }) }))).toMatchObject({ consoleMails: 0, database: true });
+  });
+
+  it("emails the notices to staff, and a failure there stops nothing", async () => {
+    expect(await runMinute(deps({ notices: vi.fn(async () => 2) }))).toMatchObject({ notices: 2, database: true });
+    expect(await runMinute(deps({ notices: vi.fn(async () => { throw new Error("x"); }) }))).toMatchObject({ notices: 0, database: true });
   });
 
   it("goes on with a deletion, and a failure there stops nothing", async () => {
