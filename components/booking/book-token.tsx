@@ -13,13 +13,13 @@ import { overrunCheckAction, walkInAction, walkInSetupAction, type OverrunCheck,
 import { OverrunDialog } from "@/components/arrival/front-desk";
 import { TokenScreen } from "@/components/arrival/token-screen";
 import { computeBracketFill, type BracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";
-import { blockBracketCandidates, blockFill } from "@/lib/derivations/shift-block";
+import { blockFill } from "@/lib/derivations/shift-block";
 import { createT, type Labels } from "@/lib/labels/format";
 import { fillTemplate, PROVIDED_TEMPLATES, waMeLink } from "@/lib/messaging/templates";
-import { formatBusinessDate, formatDayOf, formatTimeOf, WRITTEN, type TimeFormat } from "@/lib/time/clock";
+import { formatBusinessDate, formatDayOf, formatTimeOf, messageSpan, WRITTEN, type TimeFormat } from "@/lib/time/clock";
 import { Modal } from "@/components/ui/modal";
 import { CountdownConfirm } from "./countdown-confirm";
-import { BAND_CLASS } from "./bracket-why";
+import { BAND_CLASS } from "./band-class";
 import { ConsentTick, useConsentTick } from "./consent-tick";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
 import type { DateBoxProps } from "@/components/ui/date-box";
@@ -46,8 +46,6 @@ export interface BookTokenProps {
 }
 
 type Mode = "walk_in" | "book";
-/** Default same-day buffer (05 #34); the server applies the tenant's value and the desk retries later brackets. */
-const SAME_DAY_BUFFER = 30;
 const SOFT_REASONS = ["Comes regularly", "Came back as asked", "Urgent", "Manager approved"];
 
 /** Book token (ux-spec 10.2, 03 §2) with Walk-in (03 §5.2) on top: numbered steps, all visible, then read-back. */
@@ -128,7 +126,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   const [walkShiftId, setWalkShiftId] = useState<string | null>(null);
   const [headcount, setHeadcount] = useState(1);
 
-  // The chosen shift's expected fill (advisory) and the bracket the engine stores (D-0118).
+  // The chosen shift's expected fill (advisory).
   const [inputs, setInputs] = useState<BracketInputs | null>(null);
   const [reason, setReason] = useState("");
 
@@ -162,12 +160,9 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
 
   const fills = useMemo<BracketFill[]>(() => (inputs ? computeBracketFill(inputs) : []), [inputs]);
   const block = blockFill(fills);
-  const candidates = useMemo(() => (inputs ? blockBracketCandidates(fills, {
-    isToday: !!inputs.isToday, now: inputs.now ?? new Date().toISOString(), bufferMinutes: SAME_DAY_BUFFER,
-  }) : []), [fills, inputs]);
-  const tooLate = !!inputs && candidates.length === 0;
 
   const shift = shifts?.find((s) => s.shift_id === shiftId) ?? null;
+  const tooLate = !!shift?.too_late;
   const overCap = !!shift && shift.prebook_cap !== null && shift.booked >= shift.prebook_cap;
   const walkShift = setup?.providers.find((x) => x.shift_id === walkShiftId) ?? null;
   const walkOver = !!walkShift && walkShift.walkin_cap !== null && walkShift.walkins >= walkShift.walkin_cap;
@@ -180,7 +175,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   const step3 = walk
     ? step2 && !!walkShift && !(walkOver && walkShift.walkin_block === "hard") && reasonOk
     : step2 && !!shift && !(overCap && shift.prebook_block === "hard");
-  const ready = walk ? step3 : step3 && !wrongDate && !tooLate && candidates.length > 0 && reasonOk;
+  const ready = walk ? step3 : step3 && !wrongDate && !tooLate && reasonOk;
 
   const personFields = {
     personId: !noMobile && m.person?.kind === "existing" ? m.person.id : undefined,
@@ -197,16 +192,11 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
       if (r.ok && r.data.over) { setOverrun({ check: r.data, shiftId: walkShift.shift_id }); setPending(false); return; }
       await issueWalkIn(walkShift.shift_id);
     } else if (shift) {
-      // The desk books the block; the earliest bracket the server accepts is stored (D-0118).
-      for (const bracketStart of candidates) {
-        const r = await bookAction({
-          cid, locationId: p.locationId, shiftId: shift.shift_id, bracketStart, noMobile, ...personFields,
-          overrideReason: needsReason ? reason.trim() : undefined, consentAgreed: consent.agreed,
-        });
-        if (r.ok) { setDone(r.data); break; }
-        if (r.code !== "same_day_too_soon") { setError(r.error); break; }
-        if (bracketStart === candidates[candidates.length - 1]) setError(r.error);
-      }
+      const r = await bookAction({
+        cid, locationId: p.locationId, shiftId: shift.shift_id, noMobile, ...personFields,
+        overrideReason: needsReason ? reason.trim() : undefined, consentAgreed: consent.agreed,
+      });
+      if (r.ok) setDone(r.data); else setError(r.error);
     }
     setPending(false);
   }
@@ -341,7 +331,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                     })}
                   </div>
                 )}
-                {shift && inputs === null ? <span className="text-caption text-ink-3">Loading…</span> : null}
+                {shift && !tooLate && inputs === null ? <span className="text-caption text-ink-3">Loading…</span> : null}
                 {shift && tooLate ? (
                   <span className="text-body text-ink-3" data-testid="block-too-late">
                     {t("Too late to book this {shift} today.")}{" "}
@@ -454,7 +444,7 @@ function Confirmed({ t, booked, props, phone, personName, time, onClose }: {
     ? booked.template : PROVIDED_TEMPLATES["messages.booking_reference_template"];
   const text = fillTemplate(template, props.labels, {
     reference: booked.reference, organisation: booked.organisation_name, location: booked.location_name,
-    date: formatDayOf(booked.bracket_start, props.timeZone, WRITTEN), bracket: time(booked.bracket_start), provider: booked.provider_name,
+    date: formatDayOf(booked.starts_at, props.timeZone, WRITTEN), bracket: messageSpan(booked, props.timeZone, props.timeFormat), provider: booked.provider_name,
   });
   const masked = phone ? `••••••${phone.slice(-4)}` : "";
   const otherValid = other !== null && /^\+[1-9][0-9]{6,14}$/.test(otherE164);
@@ -490,7 +480,7 @@ function Confirmed({ t, booked, props, phone, personName, time, onClose }: {
           <dt className="text-ink-3">{t("{Person}")}</dt>
           <dd className="font-medium">{personName || "—"}{masked ? <span className="figures text-ink-3"> · {masked}</span> : null}</dd>
           <dt className="text-ink-3">When</dt>
-          <dd className="figures font-medium">{formatDayOf(booked.bracket_start, props.timeZone, dateStyle)}, from {time(booked.bracket_start)}</dd>
+          <dd className="figures font-medium">{formatDayOf(booked.starts_at, props.timeZone, dateStyle)}, {time(booked.starts_at)}–{time(booked.ends_at)}</dd>
           <dt className="text-ink-3">{t("{Provider}")}</dt>
           <dd className="font-medium">{booked.provider_name}</dd>
         </dl>

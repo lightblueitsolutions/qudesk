@@ -124,7 +124,7 @@ The counts below are those of `release/m6`, with rows 241 to 243, 261 to 263 and
 | 48 | Register with name and mobile only | Spec 10 §2 row 5 | BUILT | db: `booking` | M15 |  |
 | 49 | Find a visitor by mobile; several people on one number | D-0117, D-0119 | BUILT | db: `booking`, db: `lists-not-cut`, unit: `derivations/check-in-search` | M5 | A list longer than what it shows says so (D-0328). |
 | 50 | "Relation" field for people on one number | Chat 6 Dec | NOT BUILT | Not proven | Left out | The product keeps a name and a mobile only. |
-| 51 | Book by shift instead of a 30-minute slot | D-0118 | HALF BUILT | db: `booking`, unit: `derivations/shift-block` | M8 | Works at the desk. M8 moves the public link to shifts; M5 moves two reports. |
+| 51 | Book by shift instead of a 30-minute slot | D-0118, D-0380 | BUILT | db: `booking-by-shift`, db: `booking`, browser: `public-booking`, unit: `derivations/shift-block` | M8 | The public link too; no list or message shows a 30-minute time. |
 | 52 | 30-minute arrival slots at the desk | Spec 03 | DROPPED | Decision | Dropped | Replaced by booking by shift (D-0118). |
 | 53 | Booking reference | Spec 05 #4 | BUILT | db: `booking` | M15 |  |
 | 54 | Book without a mobile, after 10 seconds | Spec 05 #6 | BUILT | db: `booking`, `components/booking/countdown-confirm.tsx` | M15 |  |
@@ -224,7 +224,7 @@ The counts below are those of `release/m6`, with rows 241 to 243, 261 to 263 and
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 106 | Public booking page per link, on or off | Spec 05 #64 | HALF BUILT | db: `messaging`, unit: `booking-link/view`, `booking-link/robot-check`, browser: `booking-link` | M8 | Takes bookings only once the robot check has its keys (D-0256). M8 moves it from time slots to shifts. |
+| 106 | Public booking page per link, on or off | Spec 05 #64, D-0380 to D-0382 | BUILT | db: `messaging`, db: `booking-by-shift`, unit: `booking-link/view`, `booking-link/robot-check`, browser: `booking-link`, `public-booking` | M8 | Takes bookings only while the robot check has its keys (D-0256). |
 | 107 | One-time code before booking | Spec 05 #65 | SAFETY | Private list | M9 |  |
 | 108 | Links expire; wrong tries are limited | D-0191, D-0196 | SAFETY | Private list | M8 |  |
 | 109 | Visitor cancels from the link | Spec 10, parked | NOT BUILT | Not proven | Parked | Parked on purpose (spec 10 §4). |
@@ -365,8 +365,8 @@ The counts below are those of `release/m6`, with rows 241 to 243, 261 to 263 and
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 182 | Expected-rush forecast per half hour, with "why" and a quieter choice | Spec 03 §3 | BUILT | unit: `derivations/bracket-fill`, `components/booking/bracket-why.tsx` | M15 | At the desk it colours the shift; it never blocks. |
-| 183 | A same-day booking needs a minimum gap | Spec 05 #34 | BUILT | db: `booking` | M2 | The refusal is tested only at some hours of the day. M2 makes the test run at every hour. |
+| 182 | Expected-rush forecast, shown as a colour per shift, and a quieter choice | Spec 03 §3 | BUILT | unit: `derivations/bracket-fill`, unit: `derivations/shift-block`, unit: `booking-link/view` | M15 | It colours the shift; it never blocks. The public link offers a quieter shift that day. |
+| 183 | A same-day booking needs a minimum gap | Spec 05 #34 | BUILT | db: `booking`, db: `booking-by-shift` | M2 | Counted from the end of the shift (D-0380). |
 | 184 | Check before the token prints when a provider would finish late | Spec 03 §5.3 | HALF BUILT | db: `arrival` | M8 | Offering another provider works. "Book the next shift" is a sentence, not the one tap the spec asks for. |
 | 185 | Call list when a shift is cancelled, with a "reached" tick | Spec 03 §2 | BUILT | db: `booking`, `components/booking/bookings-client.tsx` | M15 |  |
 | 186 | Visit trail: the whole day of one token | Spec 03 §15 | BUILT | db: `onward`, `components/onward/trail.tsx` | M15 |  |

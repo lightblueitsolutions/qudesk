@@ -3,13 +3,14 @@ import { headers } from "next/headers";
 import { LinkFlow } from "@/components/booking-link/link-flow";
 import { currentRobotCheck } from "@/lib/booking-link/robot-check";
 import { clientIp, linkRpc } from "@/lib/booking-link/server";
+import { logoUrl } from "@/lib/tv/brand";
 import { TROUBLE_TITLE } from "@/lib/server/trouble";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
 
 export const metadata: Metadata = { title: "Book", robots: { index: false, follow: false } };
 
 interface Meta {
-  ok: boolean; reason?: string; organisation_name: string; location_name: string; time_zone: string; time_format: "12h" | "24h" | null;
+  ok: boolean; reason?: string; organisation_name: string; location_name: string; phone: string | null; logo_path: string | null; time_zone: string; time_format: "12h" | "24h" | null;
   provider: { id: string; name: string } | null; require_code: boolean; country_code: unknown; today: string; dates: string[];
   labels: { organisation: LabelOverrides | null; location: LabelOverrides | null };
 }
@@ -41,7 +42,7 @@ export default async function BookingLinkPage({ params }: PageProps<"/b/[slug]/[
   return (
     <LinkFlow
       slug={slug} code={code} nonce={nonce} siteKey={robot.siteKey}
-      organisation={meta.organisation_name} location={meta.location_name} timeZone={meta.time_zone} timeFormat={meta.time_format ?? "12h"}
+      organisation={meta.organisation_name} location={meta.location_name} phone={meta.phone ?? null} logo={logoUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", meta.logo_path)} timeZone={meta.time_zone} timeFormat={meta.time_format ?? "12h"}
       provider={meta.provider} requireCode={meta.require_code} countryCode={/^\+\d{1,4}$/.test(cc) ? cc : "+91"} dates={meta.dates} labels={meta.labels}
     />
   );

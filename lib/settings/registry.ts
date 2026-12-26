@@ -78,7 +78,7 @@ export const SETTINGS: readonly SettingDef[] = [
   { key: "queue.grace_minutes", ref: "#31", title: "Grace time before Call next returns to the centre", type: int(3, 3, "minutes"), default: 3, levels: [], fixed: true, permission: "queue_rules.manage" },
   { key: "touchpoint.can_book", ref: "#32", title: "{Counter_type.touchpoint_plural} can book future {token_plural}", type: B, default: true, levels: ["counter"], permission: "counters.manage" },
   { key: "touchpoint.can_walk_in", ref: "#33", title: "{Counter_type.touchpoint_plural} can issue {walk_in} {token_plural}", type: B, default: false, levels: [], fixed: true, permission: "queue_rules.manage" },
-  { key: "booking.same_day_buffer_minutes", ref: "#34", title: "Minimum gap between a same-day {booking} and its {bracket} (B)", type: int(0, 240, "minutes"), default: 30, levels: ["location"], permission: "booking_rules.manage" },
+  { key: "booking.same_day_buffer_minutes", ref: "#34", title: "Same-day {booking_plural} close this long before the {shift} ends", type: int(0, 240, "minutes"), default: 30, levels: ["location"], permission: "booking_rules.manage" },
   { key: "queue.returning_places", ref: "#35", title: "Where a {returning} {person} is inserted (P)", type: int(0, 20, "places"), default: 2, levels: ["location"], permission: "queue_rules.manage" },
   { key: "prompts.wait_gap_minutes", ref: "#36", title: "Wait-gap transfer prompt (X)", type: int(5, 240, "minutes"), default: 30, levels: ["location"], permission: "prompt_rules.manage" },
   { key: "prompts.overrun_enabled", ref: "#37", title: "Overrun transfer prompt", type: B, default: true, levels: ["location"], permission: "prompt_rules.manage" },

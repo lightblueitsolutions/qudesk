@@ -43,16 +43,15 @@ A booking reserves a place on a provider's shift and returns a reference. It nev
 1. **Book Token** sits in the top bar for every user with booking permission (front desk by default; touchpoint staff when that counter allows it).
 2. **Mobile first**, with the country code pre-filled from the organisation's country (+91 for India). The screen lists every person under that number with their last visit date and provider. Pick one, or add a person (name only).
 3. **Date, then provider.** Only providers with a shift that date appear, each showing shift times and pre-book places left ("Leena 9:00 AM to 1:00 PM · 12 of 40 left").
-4. **Arrival time (bracket)**: 30-minute brackets inside the shift, each coloured by bracket fill (section 3). A bracket is a preference, not a slot: the visitor still joins the queue by check-in time.
-   > **Owner change 2026-12-06 (D-0118):** the desk no longer picks a 30-minute bracket. It picks the provider's shift (a block of a few hours), shown with booked against its pre-book limit and the block's expected fill colour. The engine still stores a bracket start on the booking (the earliest one the same-day buffer allows) for forecasts and the reference message; the desk never chooses it. Only hard caps refuse.
-5. **Read-back pop-up**, centred and medium-sized: mobile, name, date, provider, shift time, bracket. The staff member reads it aloud and taps Confirm. The consent line is shown here with a tick "Read out and agreed" that starts empty and is not needed to go on (see `07-platform-standards.md`, privacy; D-0341).
+4. **The shift is what is booked** (D-0118, D-0380): a block of a few hours, shown with booked against its pre-book limit and the block's expected fill colour. Nobody chooses or reads a 30-minute time, at the desk or on a link: every list, message and page gives the hours of the shift. The database still keeps a half hour on the booking, for forecasts, and chooses it itself.
+5. **Read-back pop-up**, centred and medium-sized: mobile, name, date, provider, shift. The staff member reads it aloud and taps Confirm. The consent line is shown here with a tick "Read out and agreed" that starts empty and is not needed to go on (see `07-platform-standards.md`, privacy; D-0341).
 6. **Reference shown large**. The primary button is **Send on WhatsApp** (a wa.me link to the visitor's number with the organisation's template filled in). "Send to another number" is secondary. "Don't send" is a small text link. If a messaging provider is connected and the booking confirmation is switched on, the confirmation is also sent automatically.
 
 **Rules**
 
 - **No mobile number.** A side link "Book without mobile number" starts a fixed 10-second countdown before the form unlocks (#6). The booking attaches to an anonymous person and is flagged. The data discipline report counts these per user.
 - **Source.** Every booking records its source counter and user (or booking link), so a booking made at a touchpoint counts as that touchpoint's lead.
-- **Same-day buffer.** A same-day booking must start its bracket at least B minutes after the booking time (Default 30, #34). Otherwise the screen says to issue a walk-in instead. This stops walk-ins being disguised as pre-bookings.
+- **Same-day buffer.** Same-day bookings of a shift close B minutes before it ends (Default 30, #34; D-0380). After that the screen says to issue a walk-in instead. This stops walk-ins being disguised as pre-bookings.
 - **Caps.** The shift's pre-book cap decides whether a booking is allowed at all (hard or soft). Bracket fill never blocks.
 - **Cancel or move.** Front desk can cancel a booking (reason required) or move its date or provider. Both are logged. A cancelled shift cancels its bookings and opens a call list of the affected people (name, masked mobile, a wa.me button, a "reached" tick).
 
@@ -118,17 +117,19 @@ A booking link creates exactly the same booking as the desk does, so check-in do
   2. One-time code, only if switched on.
   3. Name.
   4. Date.
-  5. Provider, showing online places left.
-  6. Arrival bracket, shown as colours only with no counts, plus the quieter suggestion.
-  7. A consent line, then Confirm.
+  5. Provider and shift, showing the hours, the online places left and one colour for how busy it looks, with no counts (D-0380). When the chosen shift looks full, the quietest other shift that day is offered.
+  6. A consent line, then Confirm.
+
+  The page carries the company's logo and, when the branch has one, its phone number.
 
   The success page shows the reference large with a "Send to my WhatsApp" button (a wa.me link to the visitor's own number).
 - **One-time code** can be switched on only when the organisation has connected SMS or WhatsApp API, and it picks the channel (#65). Trying to switch it on without a connection shows: "This needs an SMS or WhatsApp connection. Set it up in Settings, Messaging, then turn this on." The switch stays off, and the server refuses the change too.
 - **Spam guards, always on** (they stay on even when the one-time code is on):
   1. A separate online cap per shift, so link bookings can never use up the desk's quota.
   2. At most 2 link bookings per mobile per day.
-  3. A Cloudflare Turnstile check on Confirm. Without its keys the page says online booking is not open and takes none (D-0256).
-  4. Rate limits: 20 page loads per minute and 5 confirmations per hour per IP.
+  3. A Cloudflare Turnstile check on Confirm, and before every one-time code (D-0381). When it does not load, the page says so and offers "Try again" and the branch's phone number (D-0382). Without its keys the page says online booking is not open and takes none (D-0256).
+  4. Limits that follow the mobile number (D-0381): 3 codes in 15 minutes and 8 in 24 hours, 10 refused tries an hour, one booking of the same shift from one press. One internet address stands for very many phones, so its own limits are only a high ceiling: 600 page loads a minute and 600 confirmations an hour.
+  5. All one-time codes of a company together: at most 200 per branch in 24 hours, because each costs money (D-0381).
 
   Link bookings carry an "Online" badge at check-in.
 - **Privacy.** Without a one-time code, the public page never lists names already registered under a mobile; anyone typing a number would otherwise see that household's names. The visitor types their name, and the front desk matches it to the existing person at check-in. With a verified code, the page may offer the names already under that number.

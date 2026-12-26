@@ -205,7 +205,7 @@ const TOOLS: ToolDef[] = [
       const loc = pickLocation(ctx, a.location);
       const booking = await bookingByRef(ctx, loc.id, str(a.reference, 30));
       if (a.confirm !== true) {
-        const preview = { will_cancel: { reference: booking.reference, provider: booking.provider_name, half_hour: booking.bracket_start }, confirm_needed: true };
+        const preview = { will_cancel: { reference: booking.reference, provider: booking.provider_name, from: booking.starts_at, to: booking.ends_at }, confirm_needed: true };
         return { result: textResult(ctx.t("Ask the person to confirm, then call cancel_booking again with confirm true. {json}", { json: JSON.stringify(preview) }), preview),
           action: ctx.t("Asked to confirm cancelling {booking} {ref}", { ref: booking.reference }), changed: false, recordType: "booking", recordId: booking.id };
       }
@@ -218,9 +218,9 @@ const TOOLS: ToolDef[] = [
 
 async function bookingByRef(ctx: ToolContext, locationId: string, ref: string) {
   if (!/^[A-Za-z0-9-]{1,30}$/.test(ref)) throw new Refused("invalid_request", ctx.t("Give the {booking} reference."));
-  const found = await call<{ id: string; reference: string; provider_name?: string; bracket_start?: string }[] | { results?: unknown[] }>(
+  const found = await call<{ id: string; reference: string; provider_name?: string; starts_at?: string; ends_at?: string }[] | { results?: unknown[] }>(
     ctx, "search_bookings", { p_location_id: locationId, p_q: ref, p_from: null });
-  const rows = (Array.isArray(found) ? found : ((found as { results?: unknown[] }).results ?? [])) as { id: string; reference: string; provider_name?: string; bracket_start?: string }[];
+  const rows = (Array.isArray(found) ? found : ((found as { results?: unknown[] }).results ?? [])) as { id: string; reference: string; provider_name?: string; starts_at?: string; ends_at?: string }[];
   const hit = rows.find((r) => r.reference?.toLowerCase() === ref.toLowerCase());
   if (!hit) throw new Refused("not_found", ctx.t("No {booking} with that reference at this {location}."));
   return hit;

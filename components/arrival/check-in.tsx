@@ -181,7 +181,7 @@ function CheckInDialog(p: CheckInProps & { t: T; onClose: () => void; onIssued: 
               const on = sel?.id === b.id;
               return (
                 <button key={b.id} type="button" role="option" aria-selected={on} onClick={() => setSelId(b.id)} onDoubleClick={() => go(b)}
-                  className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 border-b border-line px-3.5 py-2.5 text-left last:border-0 tablet:grid-cols-[7.5rem_minmax(0,1fr)_9rem_minmax(0,10rem)_4rem] ${on ? "bg-brand-subtle" : "hover:bg-sunken"}`}
+                  className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 border-b border-line px-3.5 py-2.5 text-left last:border-0 tablet:grid-cols-[7.5rem_minmax(0,1fr)_9rem_minmax(0,10rem)_max-content] ${on ? "bg-brand-subtle" : "hover:bg-sunken"}`}
                   data-testid="check-in-row">
                   <span className="figures text-table text-ink-2 max-tablet:order-2">{b.reference}</span>
                   <span className="min-w-0 truncate font-semibold max-tablet:order-1">{b.person_name ?? "—"}</span>
@@ -191,7 +191,7 @@ function CheckInDialog(p: CheckInProps & { t: T; onClose: () => void; onIssued: 
                     {b.provider_on_shift ? null : <> <Badge tone="warn">Not on {t("{shift}")}</Badge></>}
                     {b.source_kind === "link" ? <> <Badge tone="info">Online</Badge></> : null}
                   </span>
-                  <span className="figures text-right text-table text-ink-3 max-tablet:order-5">{time(b.bracket_start)}</span>
+                  <span className="figures text-right text-table text-ink-3 max-tablet:order-5">{time(b.starts_at)}–{time(b.ends_at)}</span>
                 </button>
               );
             })}

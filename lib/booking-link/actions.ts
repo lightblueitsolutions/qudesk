@@ -6,43 +6,47 @@ import { currentRobotCheck } from "@/lib/booking-link/robot-check";
 import { clientIp, linkRpc, verifyTurnstile } from "@/lib/booking-link/server";
 import { toPublicShift, type PublicShift, type RawLinkShift } from "@/lib/booking-link/view";
 import { kickOutbox } from "@/lib/jobs/auth";
-import { formatText, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
+import type { LabelOverrides } from "@/lib/labels/format";
 import { messageFor } from "@/lib/server/errors";
 
 /**
  * Public booking-link actions (03 §4). No session: each goes through a server-secret
  * database function that applies the link's rules and the fixed spam guards. Each refuses
- * first when the robot check has no keys (D-0256).
+ * first when the robot check has no keys (D-0256), and asks the robot check before anything that
+ * costs the company money or a place (D-0381).
  */
 
 type Out<T> = { ok: true; data: T } | { ok: false; error: string; code: string };
 const slug = z.string().regex(/^[a-z0-9-]{1,40}$/);
 const code = z.string().regex(/^[A-Za-z0-9]{4,12}$/);
 const phone = z.string().regex(/^\+[1-9][0-9]{6,14}$/);
-const stamp = () => Date.now();
 
-function err(code: string, labels?: { organisation: LabelOverrides | null; location: LabelOverrides | null }): { ok: false; error: string; code: string } {
-  return { ok: false, error: formatText(messageFor(code), resolveLabels(labels?.organisation, labels?.location)), code };
-}
+/** The sentence still has its {words} in it: the page fills in the company's own. */
+const err = (code: string): { ok: false; error: string; code: string } => ({ ok: false, error: messageFor(code), code });
 
 export async function linkDayAction(s: string, c: string, date: string): Promise<Out<PublicShift[]>> {
   if (!currentRobotCheck()) return err("link_no_robot_check");
   if (!slug.safeParse(s).success || !code.safeParse(c).success || !z.iso.date().safeParse(date).success) return err("invalid_value");
-  const r = await linkRpc<{ ok: boolean; reason?: string; buffer_minutes?: number; shifts?: RawLinkShift[] }>("link_day",
+  const r = await linkRpc<{ ok: boolean; reason?: string; shifts?: RawLinkShift[] }>("link_day",
     { p_slug: s, p_code: c, p_date: date, p_ip: await clientIp() });
   if (!r.ok) return err(r.code);
   if (!r.data.ok) return err(r.data.reason === "rate_limited" ? "rate_limited" : "link_closed");
-  const now = stamp();
-  return { ok: true, data: (r.data.shifts ?? []).map((x) => toPublicShift(x, now, r.data.buffer_minutes ?? 30)) };
+  return { ok: true, data: (r.data.shifts ?? []).map(toPublicShift) };
 }
 
-export async function linkRequestCodeAction(s: string, c: string, mobile: string): Promise<Out<null>> {
+const CODE_REFUSALS: Record<string, string> = {
+  rate_limited: "rate_limited", daily_limit: "link_codes_used_up", invalid_phone: "invalid_phone", closed: "link_closed", unavailable: "link_code_unavailable",
+};
+
+export async function linkRequestCodeAction(s: string, c: string, mobile: string, robot: string): Promise<Out<null>> {
   if (!currentRobotCheck()) return err("link_no_robot_check");
   if (!slug.safeParse(s).success || !code.safeParse(c).success) return err("invalid_value");
   if (!phone.safeParse(mobile).success) return err("invalid_phone");
-  const r = await linkRpc<{ ok: boolean; reason?: string }>("link_request_code", { p_slug: s, p_code: c, p_phone: mobile, p_ip: await clientIp() });
+  const ip = await clientIp();
+  if (!(await verifyTurnstile(robot, ip))) return err("turnstile_failed");
+  const r = await linkRpc<{ ok: boolean; reason?: string }>("link_request_code", { p_slug: s, p_code: c, p_phone: mobile, p_ip: ip });
   if (!r.ok) return err(r.code);
-  if (!r.data.ok) return err(r.data.reason === "rate_limited" ? "rate_limited" : r.data.reason === "invalid_phone" ? "invalid_phone" : "unexpected");
+  if (!r.data.ok) return err(CODE_REFUSALS[r.data.reason ?? ""] ?? "unexpected");
   kickOutbox();
   return { ok: true, data: null };
 }
@@ -61,12 +65,12 @@ export async function linkVerifyCodeAction(s: string, c: string, mobile: string,
 }
 
 const confirmSchema = z.object({
-  phone, name: z.string().trim().max(80).optional(), person_id: z.uuid().optional(), shift_id: z.uuid(), bracket_start: z.iso.datetime({ offset: true }),
+  phone, name: z.string().trim().max(80).optional(), person_id: z.uuid().optional(), shift_id: z.uuid(),
   consent: z.boolean(), token: z.string().max(128).optional(), turnstile: z.string().max(2048), client_event_id: z.uuid().optional(),
 });
 
 export interface Confirmed {
-  reference: string; business_date: string; bracket_start: string; provider_name: string; location_name: string; organisation_name: string;
+  reference: string; business_date: string; starts_at: string; ends_at: string; provider_name: string; location_name: string; organisation_name: string;
   name: string; template: unknown; labels: { organisation: LabelOverrides | null; location: LabelOverrides | null };
 }
 
@@ -82,7 +86,8 @@ export async function linkConfirmAction(s: string, c: string, input: z.input<typ
   void turnstile;
   const r = await linkRpc<Confirmed & { ok: boolean }>("link_confirm",
     { p_slug: s, p_code: c, p: { ...rest, client_event_id: rest.client_event_id ?? randomUUID() }, p_ip: ip });
-  if (!r.ok) return err(r.code);
+  // Staff read "issue a token instead"; a visitor at home can only choose another shift.
+  if (!r.ok) return r.code === "same_day_too_soon" ? { ...err("link_too_late"), code: r.code } : err(r.code);
   kickOutbox();
   return { ok: true, data: r.data };
 }

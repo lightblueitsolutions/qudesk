@@ -24,7 +24,7 @@ import { UndoBar, type UndoItem } from "./undo-bar";
 
 export interface DeskBooking {
   id: string; reference: string; person_name: string | null; phone: string | null; provider_name: string; provider_id: string;
-  shift_id: string; bracket_start: string; source_kind: "counter" | "link"; no_mobile: boolean; provider_on_shift: boolean;
+  shift_id: string; starts_at: string; ends_at: string; source_kind: "counter" | "link"; no_mobile: boolean; provider_on_shift: boolean;
 }
 export interface DeskVisit {
   id: string; token: string; person_name: string | null; provider_name: string | null; kind: string; status: string; outcome: string | null;
@@ -196,7 +196,7 @@ export function FrontDesk(p: Props) {
               <thead>
                 <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">
                   {(tab === "booked"
-                    ? ["Reference", t("{Person}"), "Mobile", t("{Provider}"), t("{Bracket}"), "Source", ""]
+                    ? ["Reference", t("{Person}"), "Mobile", t("{Provider}"), t("{Shift}"), "Source", ""]
                     : tab === "waiting" ? [t("{Token}"), t("{Person}"), t("{Provider}"), "Checked in", "Ahead", "Labels", ""]
                     : tab === "in_service" ? [t("{Token}"), t("{Person}"), t("{Provider}"), "Called", ""]
                     : [t("{Token}"), t("{Person}"), t("{Provider}"), "Checked in", "Left at", ""]).map((h, i) => (
@@ -211,7 +211,7 @@ export function FrontDesk(p: Props) {
                     <td className="px-3.5 font-semibold">{b.person_name ?? "—"}</td>
                     <td className="px-3.5 figures">{b.phone ?? (b.no_mobile ? "None" : "—")}</td>
                     <td className="px-3.5">{b.provider_name}{b.provider_on_shift ? null : <> <Badge tone="warn">Not on {t("{shift}")}</Badge></>}</td>
-                    <td className="px-3.5 figures">{time(b.bracket_start)}</td>
+                    <td className="px-3.5 figures">{time(b.starts_at)}–{time(b.ends_at)}</td>
                     <td className="px-3.5">{b.source_kind === "link" ? <Badge tone="info">Online</Badge> : "Desk"}</td>
                     <td className="px-3.5 text-right">
                       {p.canCheckIn ? (
@@ -533,7 +533,7 @@ function ExtraTable({ t, tab, time, allBookings, missed, seen, onOpen }: {
   allBookings: DeskLists["all_bookings"]; missed: DeskLists["missed"]; seen: DeskLists["last_seen"][number]["visits"];
   onOpen: (visitId: string, token: string) => void;
 }) {
-  const head = tab === "all_bookings" ? ["Reference", t("{Person}"), t("{Provider}"), t("{Bracket}"), "Status"]
+  const head = tab === "all_bookings" ? ["Reference", t("{Person}"), t("{Provider}"), t("{Shift}"), "Status"]
     : tab === "missed" ? [t("{Token}"), t("{Person}"), t("{Provider}"), "Moved back"]
     : [t("{Token}"), t("{Person}"), "Seen at"];
   const n = tab === "all_bookings" ? allBookings.length : tab === "missed" ? missed.length : seen.length;
@@ -554,7 +554,7 @@ function ExtraTable({ t, tab, time, allBookings, missed, seen, onOpen }: {
               <td className="px-3.5 figures">{b.reference}</td>
               <td className="px-3.5">{b.person_name ?? "—"}</td>
               <td className="px-3.5">{b.provider_name ?? "—"}</td>
-              <td className="px-3.5 figures">{time(b.bracket_start)}</td>
+              <td className="px-3.5 figures">{time(b.starts_at)}–{time(b.ends_at)}</td>
               <td className="px-3.5"><Badge tone={b.status === "booked" ? "info" : b.status === "cancelled" || b.status === "no_show" ? "warn" : "ok"}>{(b.outcome ?? b.status).replace(/_/g, " ")}</Badge></td>
             </tr>
           )) : tab === "missed" ? missed.map((m) => (
