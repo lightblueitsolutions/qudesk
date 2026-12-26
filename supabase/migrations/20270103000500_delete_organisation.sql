@@ -37,8 +37,6 @@ end;
 $$;
 drop trigger consents_append_only on public.consents;
 create trigger consents_append_only before delete or update on public.consents for each row execute function private.forbid_change_while_alive();
-drop trigger provider_messages_append_only on public.provider_messages;
-create trigger provider_messages_append_only before delete or update on public.provider_messages for each row execute function private.forbid_change_while_alive();
 drop trigger pipeline_versions_frozen on public.pipeline_versions;
 create trigger pipeline_versions_frozen before delete or update on public.pipeline_versions for each row execute function private.forbid_change_while_alive();
 drop trigger pipeline_stages_frozen on public.pipeline_stages;
@@ -94,6 +92,7 @@ declare
   v_until timestamptz := clock_timestamp() + interval '4 seconds';
   v_tables jsonb := '{}'; v_left jsonb; t record; f record; v_n int; v_any boolean; v_moved boolean; v_found boolean;
 begin
+  perform set_config('qd.forgets', '1', true); -- messages typed to a waiting area go with it (private.keep_message)
   update public.bookings set moved_to_booking_id = null, moved_from_booking_id = null where entity_id = p_entity and (moved_to_booking_id is not null or moved_from_booking_id is not null);
   for t in
     select c.oid, n.nspname, format('%I.%I', n.nspname, c.relname) as name, array_agg(a.attname::text) as cols

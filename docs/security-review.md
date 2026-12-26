@@ -44,9 +44,11 @@ These controls apply to every row below. Each one is proved by a database test t
 | `POST /api/jobs/provision` | the app | `CRON_SECRET` bearer. Creates auth accounts for invited users with no password. |
 | `GET /api/jobs/minute` | Vercel Cron | `CRON_SECRET` bearer. The same provisioning, a look at the sign-in page, and the alarm emails to the address in `ALARM_EMAIL`. Service key; no names, phones or record text. |
 | `POST /api/jobs/outbox` | pg_cron or the app | `CRON_SECRET` bearer, or a database kick token checked by `job_kick_ok`. Sends due messages through the organisation's own connection. Uses the server RPC secret, never the service key. |
-| `GET /api/privacy/access/[id]` | Signed in | `data_request_access`: `privacy.manage` and same organisation, audited. |
+| `POST /api/privacy/access/[id]` | Signed in | `data_request_access`: `privacy.manage` and same organisation, audited. |
 | `GET /api/reports/export` | Signed in | `report_run` plus `report_export_logged`: `reports.export`, audited. The CSV has no names or phones, and formula injection is blocked. |
 | `GET /api/tv` | A paired TV | Device secret from the TV's cookie, checked by `display_feed` and `display_heartbeat`. Token numbers only. |
+| `/offline-desk` page | Anyone | Static page without data (D-0347). The browser fills it from what a signed-in desk kept: names locked, deleted or unreadable after sign-out. It asks only `/api/desk` whether QuDesk answers. |
+| `GET, POST /api/desk` | Signed in | Session checked in the proxy; POST only from our own origin. Keeps (`reserve_tokens`), sends (`offline_check_in`) or signs out; the database checks the rights. |
 | `/tv`, `/b/...`, `/q/...` pages | Anyone | Pairing, the public booking link (rate limited, phone code, Turnstile) and the QR redirect. Each calls only the anon functions listed below, with the server secret. |
 | Signed-in pages and server actions | Signed in | Each action validates with Zod, then calls one function below as the user. The service key is never on a user request path. |
 
@@ -95,7 +97,9 @@ These controls apply to every row below. Each one is proved by a database test t
 | `create_user` | signed in | permission `users.create`, `has users.landing_page`; idempotent (client event id); audited; optional first password arrives only as a bcrypt hash (D-0135); a password hash only with the server RPC secret (D-0282) | organisations users roles, admin set password |
 | `data_request_access` | signed in | permission `privacy.manage`; audited; visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
 | `data_request_close` | signed in | permission `privacy.manage`; idempotent (client event id); audited; visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
+| `data_request_correct` | signed in | permission `privacy.manage`; idempotent (client event id); audited; an open correction of a visitor without a mobile, of the caller's locations or taken by the caller (D-0340) | privacy |
 | `data_request_open` | signed in | permission `privacy.manage`; idempotent (client event id); audited | privacy |
+| `data_request_open_for` | signed in | permission `privacy.manage`; idempotent (client event id); audited; a booking or token of the caller's own locations only (D-0340) | privacy |
 | `data_request_remove` | signed in | permission `privacy.manage`; idempotent (client event id); visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
 | `data_requests_list` | signed in | permission `privacy.manage`; visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
 | `decline_switch` | signed in | permission `visits.create`; location in scope; idempotent (client event id); audited; event | visits and tokens |
@@ -199,7 +203,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `my_landing_page` | signed in | member; only the caller's own row; returns the page only while their role allows it; a counter or waiting area only while working there (D-0285) | roles scope and landing |
 | `my_halls` | signed in | permission `calls.manage`; location in scope | calling |
 | `my_workspaces` | signed in | permission `calls.manage`, `has counters.manage`; location in scope | touchpoints pipelines checkout |
-| `offline_check_in` | signed in | permission `visits.walk_in`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event | offline desk |
+| `offline_check_in` | signed in | permission `visits.walk_in`, for a booking `visits.create`; `has bookings.no_mobile`; location in scope; the number must have been given to the same device for that day; idempotent (client event id); audited; event | offline desk |
 | `offline_review_done` | signed in | permission `caps.override`, `has live.view`; location in scope; idempotent (client event id); audited | offline desk |
 | `offline_review_list` | signed in | permission `live.view`, `has visits.walk_in`; location in scope | offline desk |
 | `outbox_done` | anon + signed in | server RPC secret | messaging |
@@ -259,7 +263,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `rename_person` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event; only a visitor known at one's own locations (D-0285) | bookings screen and register |
 | `report_export_logged` | signed in | permission `reports.export`; idempotent (client event id); audited | reports |
 | `report_run` | signed in | `report_params`: `reports.view`; locations limited to the caller's; `reports.compare_locations` for more than one | reports |
-| `reserve_tokens` | signed in | permission `visits.walk_in`; location in scope | offline desk |
+| `reserve_tokens` | signed in | permission `visits.walk_in` or `visits.create`; location in scope; bookings only when asked for and with `visits.create`, mobiles masked by `contacts.phone_full` as elsewhere | offline desk |
 | `reset_label` | signed in | permission `labels.manage`; location in scope; idempotent (client event id); audited | labels settings notifications |
 | `reset_setting` | signed in | the setting's own permission; scope in the organisation and caller's locations; idempotent (client event id); audited; one person, provider or role only within the caller's locations, and nobody with more rights (D-0285) | labels settings notifications |
 | `save_booking_link` | signed in | permission `booking_links.manage`; location in scope; idempotent (client event id); audited | branch structure |

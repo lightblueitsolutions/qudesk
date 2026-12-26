@@ -51,6 +51,16 @@ A merge into `main` starts two things at once: the workflow "Release" and the bu
 ## Counter PC print setup
 Completed in phase 4.
 
+## When the internet is down at a branch (D-0344 to D-0347)
+
+1. Keep the front desk page open, or open it as always: it shows "No internet". Press **Offline check-in** for each visitor. The token prints as usual.
+2. Call the numbers by voice. The TV and the counters come back with the internet.
+3. When the internet is back, sign in if asked. The desk sends everything by itself and says how many went into an earlier day.
+4. Read each line that stays on the desk: send the visitor to another person, or press Try again or Clear.
+5. If it says that the computer's clock is wrong, set the date and time. If no numbers are left, write the names on paper.
+
+For a computer to work this way, open its front desk page once with internet, in the same browser. The list of bookings stays as long as the sign-in lasts (the setting "Sign out after this many hours without activity", 8 at first). After that, or after Sign out, new visitors can still be checked in offline, without bookings and without the consent tick. Never clear the browser's data while check-ins wait.
+
 ## TV setup
 Completed in phase 7.
 
@@ -67,7 +77,7 @@ The owner's lawyer confirms these duties and the notice wording before the first
 ## Scheduled jobs and alarms (D-0163, D-0258, D-0259)
 
 - One every-minute database job, `qudesk-minute` (`private.job_minute()`), runs day end, display health, the outbox kick and (every fifth minute) idle checkout, each only when work is due.
-- The other database jobs keep their own schedules: report facts (every minute: days that changed first in line, then the last 7 days once a day; D-0324), forecast snapshot (15 min), link codes (hourly), shifts, retention, usernames, old sign-ins, the audit trail check and the log clean-up (nightly).
+- The other database jobs keep their own schedules: report facts (every minute: days that changed first in line, then the last 7 days once a day; D-0324), forecast snapshot (15 min), short-lived data (`qudesk-link-codes`: one-time codes and copies of answers, hourly), shifts, retention, usernames, old sign-ins, the audit trail check and the log clean-up (nightly).
 - One every-minute call of the app, `/api/jobs/minute` (Vercel Cron): new sign-ins, the look at the sign-in page, and the alarm emails. An action that adds a user also asks for the sign-in at once.
 - `qudesk-again` (every 5 minutes) goes on with a nightly or hourly job that ran out of time.
 - A job that hangs and holds up staff: find it with `select pid, query_start, left(query, 60) from pg_stat_activity where query like 'select private.job_%';` and end it with `select pg_terminate_backend(<pid>);`. Nothing is half done afterwards; it runs again at its next turn.
@@ -91,6 +101,10 @@ Only after the owner's typed yes for this one organisation. Supabase dashboard, 
 2. **Rescue an organisation with no Super Admin.** It refuses while one exists. First make sure who is asking, as in the next section, step 2. The person must already be a user there, with an email address they can open.
    `select private.emergency_rescue('<organisation number>', '<username>');`
    They sign in with "Sign in another way", an emailed code, and choose a new password.
+3. **Remove a visitor of a suspended organisation** (D-0340). An organisation that can sign in does this itself, in Settings, Audit Trail, Privacy requests. Cannot be undone.
+   With a mobile: `select private.emergency_remove_identity('<organisation number>', '{"phone": "<+91...>"}', '<reason>');`
+   Without one, by booking reference and its day: `'{"reference": "<reference>", "date": "<YYYY-MM-DD>"}'`, or by token: `'{"location_id": "<id>", "date": "<YYYY-MM-DD>", "token": "<number>"}'`.
+   The reason must not name the visitor. The answer is `removed`. Clear the query from the SQL editor's history afterwards.
 
 ## A Super Admin who cannot get in (D-0257)
 

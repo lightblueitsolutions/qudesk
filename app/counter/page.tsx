@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { signOutAction } from "@/lib/auth/actions";
+import { FinishLeaving } from "@/components/offline/finish-leaving";
+import { SignOutForm } from "@/components/offline/sign-out-form";
 import { BareCard } from "@/components/auth/bare-card";
 import { CounterPicker } from "@/components/counter/counter-picker";
 import { openShell } from "@/lib/context/shell";
@@ -26,6 +27,7 @@ export default async function CounterPage() {
 
   return (
     <BareCard>
+      <FinishLeaving />
       {loc && options.length ? (
         <>
           <h1 className="font-display text-h1 text-ink">Where are you working today?</h1>
@@ -41,9 +43,9 @@ export default async function CounterPage() {
         <>
           <h1 className="font-display text-h1 text-ink">{t("You are not assigned to a {counter} yet")}</h1>
           <p className="mt-2 text-body text-ink-2">{t("Ask your {location} manager to assign you.")}</p>
-          <form action={signOutAction} className="mt-4">
+          <SignOutForm className="mt-4">
             <button type="submit" className="qd-btn qd-btn--secondary w-full">Sign out</button>
-          </form>
+          </SignOutForm>
         </>
       )}
     </BareCard>

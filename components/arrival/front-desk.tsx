@@ -7,8 +7,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   checkInAction, declineSwitchAction, overrunCheckAction, walkInAction, type OverrunCheck, type TokenView,
 } from "@/lib/arrival/actions";
-import { CONSENT_LINE } from "@/lib/booking/consent-line";
 import { startNoMobileAction } from "@/lib/booking/actions";
+import { ConsentTick, useConsentTick } from "@/components/booking/consent-tick";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "@/components/booking/mobile-person";
 import { LiveStrip, VisitSheet, type DeskLists } from "@/components/onward/desk-extras";
@@ -422,12 +422,13 @@ export function OverrunDialog({ t, check, shiftId, time, onAnswer, onClose }: {
 
 function WalkInDialog(p: Props & {
   t: ReturnType<typeof createT>; providers: DeskProvider[]; time: (iso: string) => string; onClose: () => void;
-  issue: (input: { cid: string; locationId: string; shiftId: string; personId?: string; phone?: string; name?: string; noMobile: boolean; overrideReason?: string; consent: boolean; headcount: number }) => Promise<string | null>;
+  issue: (input: { cid: string; locationId: string; shiftId: string; personId?: string; phone?: string; name?: string; noMobile: boolean; overrideReason?: string; consentAgreed: boolean; headcount: number }) => Promise<string | null>;
 }) {
   const { t } = p;
   const [cid] = useState(() => crypto.randomUUID());
   const m = useMobilePerson(p.locationId, p.countryCode);
   const [noMobile, setNoMobile] = useState(false);
+  const consent = useConsentTick(noMobile ? null : m.mobile);
   const [countdown, setCountdown] = useState(false);
   const [name, setName] = useState("");
   const [shiftId, setShiftId] = useState<string | null>(null);
@@ -447,7 +448,7 @@ function WalkInDialog(p: Props & {
     setPending(true);
     setError(null);
     const err = await p.issue({
-      cid, locationId: p.locationId, shiftId: shift.shift_id, noMobile, consent: !noMobile, headcount,
+      cid, locationId: p.locationId, shiftId: shift.shift_id, noMobile, consentAgreed: consent.agreed, headcount,
       personId: !noMobile && m.person?.kind === "existing" ? m.person.id : undefined,
       phone: noMobile ? undefined : m.mobile ?? undefined,
       name: noMobile ? name.trim() || undefined : m.person?.kind === "new" ? m.name.trim() || undefined : undefined,
@@ -512,11 +513,7 @@ function WalkInDialog(p: Props & {
             ) : <p className="text-body text-bad">{t("This {shift} is over its limit. Ask someone who may override limits.")}</p>
           ) : null}
         </section>
-        {ready && !noMobile ? (
-          <p className="text-caption text-ink-3">
-            {t(CONSENT_LINE, { org: p.organisationName })}
-          </p>
-        ) : null}
+        {ready ? <ConsentTick t={t} organisationName={p.organisationName} consent={consent} /> : null}
         {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}
       </div>
       {countdown ? (

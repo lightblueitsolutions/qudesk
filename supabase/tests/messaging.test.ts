@@ -1,5 +1,6 @@
 /** Messaging and public booking links (08 phase 8 checks). */
 import { Client } from "pg";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
 
@@ -114,7 +115,7 @@ describe("automatic messages", () => {
   it("a visitor 3 places away receives exactly one message", async () => {
     const tokens: { visit_id: string }[] = [];
     for (let i = 0; i < 6; i++) {
-      tokens.push(await call(desk, "walk_in", [cid(), { phone: phone(), name: `Visitor ${i}`, shift_id: shiftToday, source_counter_id: deskCounter, consent: true, override_reason: "Test" }]));
+      tokens.push(await call(desk, "walk_in", [cid(), { phone: phone(), name: `Visitor ${i}`, shift_id: shiftToday, source_counter_id: deskCounter, consent_agreed: true, override_reason: "Test" }]));
     }
     // Each call moves the line up one place; call five times.
     for (let i = 0; i < 5; i++) await call(manager, "call_next", [cid(), c1]);
@@ -142,10 +143,33 @@ describe("automatic messages", () => {
     }
   });
 
+  it("a token message goes out for an offline check-in of the last minutes, not for one of an hour ago", async () => {
+    const device = randomUUID();
+    const kept = await call<{ business_date: string; numbers: number[] }>(desk, "reserve_tokens", [org.locationId, device]);
+    const send = async (i: number, minutes: number) => {
+      const r = await call<{ visit_id: string }>(desk, "offline_check_in", [cid(), org.locationId, { device_key: device, business_date: kept.business_date, token_number: kept.numbers[i],
+        occurred_at: new Date(Date.now() - minutes * 60_000).toISOString(), shift_id: shiftToday, phone: phone(), name: "Offline", consent_agreed: true, source_counter_id: deskCounter }]);
+      return (await (await db()).query(`select count(*)::int n from public.outbox where kind = 'token_issued' and visit_id = $1`, [r.visit_id])).rows[0].n;
+    };
+    expect([await send(0, 3), await send(1, 60)]).toEqual([1, 0]);
+  });
+
   it("no consent, no automatic message", async () => {
     const t = await call<{ visit_id: string }>(desk, "walk_in", [cid(), { phone: phone(), name: "No consent", shift_id: shiftToday, source_counter_id: deskCounter, override_reason: "Test" }]);
     const r = await (await db()).query(`select count(*)::int n from public.outbox where visit_id = $1`, [t.visit_id]);
     expect(r.rows[0].n).toBe(0);
+  });
+
+  it("a consent nobody ticked sends nothing: the word of an older page, and a row it wrote before", async () => {
+    const to = phone();
+    const walkIn = (extra: Record<string, unknown>) => call<{ visit_id: string }>(desk, "walk_in",
+      [cid(), { phone: to, name: "Older page", shift_id: shiftToday, source_counter_id: deskCounter, override_reason: "Test", ...extra }]);
+    const c = await db();
+    const sent = async (visit: string) => (await c.query(`select count(*)::int n from public.outbox where visit_id = $1`, [visit])).rows[0].n;
+    expect(await sent((await walkIn({ consent: true })).visit_id)).toBe(0);
+    await c.query(`insert into public.consents (entity_id, contact_id, given, source) select entity_id, id, true, 'desk' from public.contacts where phone_e164 = $1`, [to]);
+    expect(await sent((await walkIn({})).visit_id)).toBe(0);
+    expect(await sent((await walkIn({ consent_agreed: true })).visit_id)).toBe(1);
   });
 
   it("the sender takes due rows with the number and values, retries, and never puts names in the log", async () => {

@@ -44,7 +44,4 @@ export const field = (c: Ctx, name: string): string => {
   return typeof v === "string" ? v : "";
 };
 
-const OWN: Record<string, string> = {
-  console_code_needed: "Type a new code to confirm that it is you.",
-};
-export const textOf = (code: string) => OWN[code] ?? t(messageFor(code));
+export const textOf = (code: string) => t(messageFor(code));

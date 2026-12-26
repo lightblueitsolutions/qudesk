@@ -240,6 +240,19 @@ Built on `release/m4`; it goes live after the owner's yes, and after milestone 3
 - The 11:59 pm close leaves a running shift alone; one business day everywhere; shifts may cross midnight (D-0309 to D-0311).
 - Readable pages for wrong addresses, faults and old printed codes; the logo opens each person's own start page (D-0312, D-0313).
 
+## Milestone 6 of the finish plan: privacy, and working without internet (2026-12-26)
+
+Built on `release/m6`; it goes live after the owner's yes, and after milestone 5.
+
+- Storage periods and removal requests cover every visitor and every organisation; an access request is closed by a button; a merge moves the visits (D-0340, D-0343).
+- Consent is a tick that starts empty and names who set it and when (D-0341).
+- Copies kept against a double press go after 48 hours (D-0342).
+- A desk opens, works and closes without internet, for today and the next two days with shifts: at least 20 numbers a day, bookings included (D-0344, D-0346).
+- Every check-in goes into the day it happened, none is refused silently, and one made while others are sent is kept (D-0345). In reports it is a visit of that day and never a lost one (D-0348).
+- Names kept on the computer are locked and go at sign-out, which asks first when something waits (D-0347).
+
+Checks: `privacy-everyone`, `privacy`, `messaging`, `offline`, `offline-long` and `error-messages` in `supabase/tests`, `lib/offline/queue.test.ts`, and the browser tests `privacy` and `offline-desk` (12 of them, one with a site in trouble). Two reviews of the offline half: 25 points, all repaired.
+
 ## Milestone 5 of the finish plan: true reports (2026-12-26)
 
 Built on `release/m5`; it goes live after milestone 4.

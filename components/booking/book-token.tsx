@@ -9,7 +9,6 @@ import {
   bookAction, bookingDayAction, bracketInputsAction, shiftDatesAction, startNoMobileAction,
   type Booked, type DayShift,
 } from "@/lib/booking/actions";
-import { CONSENT_LINE } from "@/lib/booking/consent-line";
 import { overrunCheckAction, walkInAction, walkInSetupAction, type OverrunCheck, type TokenView, type WalkInSetup } from "@/lib/arrival/actions";
 import { OverrunDialog } from "@/components/arrival/front-desk";
 import { TokenScreen } from "@/components/arrival/token-screen";
@@ -21,6 +20,7 @@ import { formatBusinessDate, formatDayOf, formatTimeOf, WRITTEN, type TimeFormat
 import { Modal } from "@/components/ui/modal";
 import { CountdownConfirm } from "./countdown-confirm";
 import { BAND_CLASS } from "./bracket-why";
+import { ConsentTick, useConsentTick } from "./consent-tick";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
 import type { DateBoxProps } from "@/components/ui/date-box";
 import { useDateStyle } from "@/components/ui/date-style";
@@ -111,6 +111,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   // Steps 1 and 2: mobile, then the person under it (or a new name), open as soon as the number is complete.
   const m = useMobilePerson(p.locationId, p.countryCode);
   const [noMobile, setNoMobile] = useState(false);
+  const consent = useConsentTick(noMobile ? null : m.mobile);
   const [countdown, setCountdown] = useState(false);
   const [noMobileName, setNoMobileName] = useState("");
 
@@ -200,7 +201,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
       for (const bracketStart of candidates) {
         const r = await bookAction({
           cid, locationId: p.locationId, shiftId: shift.shift_id, bracketStart, noMobile, ...personFields,
-          overrideReason: needsReason ? reason.trim() : undefined, consent: !noMobile,
+          overrideReason: needsReason ? reason.trim() : undefined, consentAgreed: consent.agreed,
         });
         if (r.ok) { setDone(r.data); break; }
         if (r.code !== "same_day_too_soon") { setError(r.error); break; }
@@ -213,7 +214,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   async function issueWalkIn(chosenShift: string, prompt?: object) {
     setPending(true);
     const r = await walkInAction({
-      cid, locationId: p.locationId, shiftId: chosenShift, outsideDesk: true, headcount, noMobile, consent: !noMobile, ...personFields,
+      cid, locationId: p.locationId, shiftId: chosenShift, outsideDesk: true, headcount, noMobile, consentAgreed: consent.agreed, ...personFields,
       overrideReason: needsReason ? reason.trim() : undefined, prompt: prompt as never,
     });
     setPending(false);
@@ -361,7 +362,6 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
         {ready ? (
           <Step n={4} done={false} locked={false} title="Read back">
             <ReadBack
-              t={t}
               rows={walk && walkShift ? [
                 ["Mobile", noMobile ? "None" : m.mobile ?? "", true],
                 [t("{Person}"), personName || "—", false],
@@ -375,8 +375,8 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                 [t("{Provider}"), shift.provider_name, false],
                 [t("{Shift}"), `${time(shift.starts_at)}–${time(shift.ends_at)}`, true],
               ] : []}
-              consent={noMobile ? null : t(CONSENT_LINE, { org: p.organisationName })}
             />
+            <ConsentTick t={t} organisationName={p.organisationName} consent={consent} />
           </Step>
         ) : null}
         {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}
@@ -430,19 +430,16 @@ function Step({ n, done, locked, title, children }: { n: number; done: boolean; 
   );
 }
 
-function ReadBack({ rows, consent }: { t: T; rows: [string, string, boolean][]; consent: string | null }) {
+function ReadBack({ rows }: { rows: [string, string, boolean][] }) {
   return (
-    <div className="flex flex-col gap-3">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-body">
-        {rows.map(([k, v, mono]) => (
-          <div key={k} className="contents">
-            <dt className="text-ink-3">{k}</dt>
-            <dd className={`font-medium ${mono ? "figures" : ""}`}>{v}</dd>
-          </div>
-        ))}
-      </dl>
-      {consent ? <p className="text-caption text-ink-3">{consent}</p> : null}
-    </div>
+    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-body">
+      {rows.map(([k, v, mono]) => (
+        <div key={k} className="contents">
+          <dt className="text-ink-3">{k}</dt>
+          <dd className={`font-medium ${mono ? "figures" : ""}`}>{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

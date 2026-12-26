@@ -71,7 +71,7 @@ begin
   end if;
   v_ok := private.plan_note(v_entity, tg_argv[0]);
   if v_new and not v_ok and coalesce(current_setting('qd.plan_free', true), '') <> '1' then
-    perform private.fail('plan_limit_' || tg_argv[0]);
+    perform private.fail(case tg_argv[0] when 'users' then 'plan_limit_users' when 'counters' then 'plan_limit_counters' else 'plan_limit_displays' end);
   end if;
   return null;
 end;

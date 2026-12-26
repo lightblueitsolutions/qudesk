@@ -165,7 +165,7 @@ begin
     select string_agg(substr(v_set, 1 + private.random_below(char_length(v_set)), 1), '') into v from generate_series(1, 15);
     if v ~ '[A-Z]' and v ~ '[a-z]' and v ~ '[0-9]' and not private.is_fancy_product_id(v) then return v; end if;
   end loop;
-  perform private.fail('product_id_exhausted');
+  raise exception 'no Product ID could be made';
 end;
 $$;
 revoke all on function private.is_fancy_product_id(text), private.new_product_id() from public, anon, authenticated;
