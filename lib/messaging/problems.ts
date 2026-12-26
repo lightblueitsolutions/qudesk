@@ -27,10 +27,11 @@ const REASONS: Record<string, string> = {
 export function problemText(code: string): string {
   const known = REASONS[code];
   if (known) return known;
-  const [, provider, rest] = /^(whatsapp|msg91)_(network|\d+)$/.exec(code) ?? [];
+  const [, provider, rest] = /^(whatsapp|msg91)_(network|no_answer|\d+)$/.exec(code) ?? [];
   if (!provider) return "It could not be sent.";
   const name = provider === "msg91" ? "MSG91" : "WhatsApp";
   if (rest === "network") return `${name} did not answer.`;
+  if (rest === "no_answer") return `${name} did not say if it was sent, so nobody can say if it arrived.`;
   return `${name} ${provider === "msg91" ? "did not take it" : "refused it"} (code ${rest}).`;
 }
 

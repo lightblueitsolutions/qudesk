@@ -459,5 +459,5 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 381 | An AI app reads the day without the people in it | v8.1 §22.3, D-0422 | SAFETY | Private list | M10 |  |
 | 382 | AI apps of the newest and of the older protocol connect with the same link | v8.1 §22.1, D-0423 | BUILT | unit: `mcp/protocol`, browser: `ai-assistant` | M10 | With test apps. A real Claude and a real ChatGPT follow in the demo company once this is live. |
 | 401 | A message that waits or was being sent when the server stopped goes on by itself; its content is emptied | Plan M9 (Msg-3, Msg-4), D-0440, D-0441 | BUILT | db: `message-sender` | M9 |  |
-| 402 | Warning at 50 staff emails in 24 hours | Plan P21, D-0447 | BUILT | db: `staff-notices`, unit: `email/send` | M9 | The free plan stops at 100. |
+| 402 | Warning at 50 staff emails in 24 hours | Plan P21, D-0447 | BUILT | db: `staff-notices`, unit: `email/send` | M9 |  |
 | 403 | One email key, and a one-page guide for the day email fails | v8.1 §11.6, D-0447 | SAFETY | Private list | M9 |  |

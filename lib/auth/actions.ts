@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { BROWSER_COOKIE, BROWSER_TTL_SECONDS, DEVICE_COOKIE, IDLE_COOKIE, IDLE_LIMIT_SECONDS, PENDING_COOKIE, PENDING_TTL_SECONDS, secureCookie } from "@/lib/auth/cookies";
+import { LOCKED, wrongCurrentPassword } from "@/lib/auth/current-password";
 import { endThisSession } from "@/lib/auth/sign-out";
 import { sign } from "@/lib/auth/signed";
 import { PASSWORD_RULE_TEXT, PasswordRule } from "@/lib/validation/password";
@@ -48,13 +49,13 @@ export interface SignInState {
 }
 
 const WRONG = "Sign-in details incorrect.";
-const LOCKED = "Too many attempts. Try again in 15 minutes.";
 const CODE_WRONG = "That code is not right. Check it and try again.";
 const CODE_EXPIRED = "That code has expired or was tried too many times. Start again for a new one.";
 const TOO_MANY_CODES = "Too many codes asked for. Wait 5 minutes and try again.";
 const NOT_SENT = "The code could not be emailed. Try again in a minute.";
 const SENT = "We emailed a 6-digit code to confirm it is you.";
 const SENT_JUST_NOW = "We emailed you a code less than a minute ago. Use that one, or wait a minute for a new one.";
+const WAIT = "A code went to your mobile less than a minute ago, and it cannot be used here. Wait a minute, then try again.";
 const CODE_SENT = "If the account exists, a 6-digit code is on its way. It works for 10 minutes.";
 const APP_WRONG = "That code is not right. Check the time on your phone and try the newest code.";
 const NOT_JUDGED = "QuDesk could not check your sign-in. Try again in a minute.";
@@ -149,7 +150,7 @@ async function emailSecondStep(p: { uid: string; email: string; remember?: numbe
   const state: SignInState = { step: "code", email: maskEmail(p.email), canBackup: p.canBackup };
   const { data: req } = await supabaseAnon().rpc("auth_otp_request", { p_secret: serverRpcSecret(), p_identifier: p.email, p_purpose: "second_factor", p_ip: ip });
   const asked = (req ?? {}) as { ok?: boolean; reason?: string; request?: string };
-  let error = asked.reason === "locked" ? LOCKED : TOO_MANY_CODES;
+  let error = asked.reason === "locked" ? LOCKED : asked.reason === "wait" ? WAIT : TOO_MANY_CODES;
   if (asked.ok) {
     const sent = await sendCode(p.email, p.uid, { ...keep, request: asked.request });
     if (sent !== "failed") return { ok: true, state: { ...state, info: sent === "sent" ? info : SENT_JUST_NOW } };
@@ -423,27 +424,6 @@ export async function resendSecondCode(): Promise<SignInState> {
 }
 
 export interface PasswordState { error?: string; currentError?: string }
-
-/** Is this the signed-in person's password? A wrong one counts like a wrong one at sign-in. Null: yes. */
-async function wrongCurrentPassword(email: string, password: string): Promise<string | null> {
-  const secret = serverRpcSecret();
-  const anon = supabaseAnon();
-  const ip = await clientIp();
-  const { data } = await anon.rpc("auth_login_lookup", { p_secret: secret, p_identifier: email, p_ip: ip, p_try: true });
-  const lookup = (data ?? {}) as { ok?: boolean; user_id?: string; reason?: string; try?: number };
-  if (!lookup.ok) return lookup.reason ? LOCKED : NOT_CHECKED;
-  const probe = supabaseAnon();
-  const { data: auth, error } = await probe.auth.signInWithPassword({ email, password });
-  if (error?.code === "invalid_credentials") {
-    await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: lookup.user_id, p_success: false, p_ip: ip, p_try: lookup.try });
-  } else {
-    await anon.rpc("auth_try_done", { p_secret: secret, p_try: lookup.try, p_right: error ? null : true });
-    if (error) return NOT_CHECKED;
-  }
-  if (auth.session) await probe.auth.signOut({ scope: "local" }).catch(() => null);
-  return error ? "That is not your current password." : null;
-}
-const NOT_CHECKED = "Your current password could not be checked. Try again in a minute.";
 
 /**
  * Sets a new password (first sign-in, forced change, or by choice). By choice asks for the

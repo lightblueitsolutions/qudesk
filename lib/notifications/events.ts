@@ -26,6 +26,8 @@ export const EVENTS: readonly NoticeEvent[] = [
   { key: "security.password_changed", label: "Password changed", security: true, subject: "Your password was changed", advice: NOT_ME },
   { key: "security.new_device", label: "Sign-in from a new device", security: true, subject: "New sign-in to your account", advice: NOT_ME },
   { key: "security.two_factor_changed", label: "Two-factor sign-in changed", security: true, subject: "Your two-factor sign-in was changed", advice: NOT_ME },
+  { key: "security.code_mobile", label: "Mobile confirmed for sign-in codes", security: true, subject: "Sign-in codes can now go to your mobile",
+    advice: "If this was not you, sign in, open My profile and change your password: that takes the mobile off again. Then sign out the other devices and tell your administrator." },
   { key: "security.backup_code_used", label: "Backup code used", security: true, subject: "A backup code was used", advice: NOT_ME },
   { key: "users.two_factor_required", label: "Two-factor sign-in required", security: true, subject: "Set up two-factor sign-in", advice: "Sign in and open My profile to set it up." },
   { key: "users.two_factor_reset", label: "Two-factor sign-in reset", security: true, subject: "Your two-factor sign-in was reset", advice: NOT_ASKED },

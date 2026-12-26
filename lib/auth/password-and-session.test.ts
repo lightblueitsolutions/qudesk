@@ -13,6 +13,7 @@ const world = vi.hoisted(() => ({
   refuses: false,
   saved: null as string | null,
   authError: null as { code: string } | null,
+  codes: 0,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -37,6 +38,7 @@ vi.mock("@/lib/supabase/server", () => {
       },
       getUser: async () => ({ data: { user: { id: "u1", email: "asha@example.test" } } }),
       signOut: async () => { world.signedOut++; return {}; },
+      signInWithOtp: async () => { world.codes++; return { error: null }; },
     },
     rpc: async (name: string, args: Record<string, unknown> = {}) => {
       world.calls.push({ name, args });
@@ -44,6 +46,7 @@ vi.mock("@/lib/supabase/server", () => {
       const data = name === "auth_login_lookup" ? (world.locked ? { ok: false, reason: "locked" } : { ok: true, user_id: "u1", email: "asha@example.test", two_factor: null })
         : name === "auth_session_complete" ? world.recorded
         : name === "password_change_needs" ? world.needs
+        : name === "auth_otp_request" ? { ok: true, user_id: "u1", request: "r1" }
         : null;
       return { data, error: name === "password_save" && world.refuses ? { message: "QD:invalid_password" } : null };
     },
@@ -52,13 +55,14 @@ vi.mock("@/lib/supabase/server", () => {
 });
 
 import { setPassword, signInWithPassword } from "@/lib/auth/actions";
+import { sendMobileCodeAction } from "@/lib/auth/code-mobile-actions";
 
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const called = (name: string) => world.calls.filter((c) => c.name === name).map((c) => c.args);
 
 beforeEach(() => {
   world.jar.clear();
-  Object.assign(world, { calls: [], recorded: true, needs: "current", locked: false, password: "Right-1", signedOut: 0, refuses: false, saved: null, authError: null });
+  Object.assign(world, { calls: [], recorded: true, needs: "current", locked: false, password: "Right-1", signedOut: 0, refuses: false, saved: null, authError: null, codes: 0 });
 });
 
 describe("the end of a sign-in", () => {
@@ -78,6 +82,17 @@ describe("the end of a sign-in", () => {
     }
     expect(world.signedOut).toBe(2);
     expect(called("auth_record_sign_in")).toEqual([]);
+  });
+});
+
+describe("confirming the mobile for sign-in codes", () => {
+  it("sends no code without the current password: an open screen is not enough", async () => {
+    expect((await sendMobileCodeAction("")).error).toContain("current password");
+    expect((await sendMobileCodeAction("wrong")).error).toContain("not your current password");
+    expect(called("auth_login_result")).toEqual([expect.objectContaining({ p_success: false })]);
+    expect([called("auth_otp_request"), world.codes]).toEqual([[], 0]);
+    expect(await sendMobileCodeAction("Right-1")).toEqual({ sent: true });
+    expect(called("auth_otp_request")).toEqual([expect.objectContaining({ p_purpose: "mobile", p_by: "mobile", p_password_ok: true })]);
   });
 });
 

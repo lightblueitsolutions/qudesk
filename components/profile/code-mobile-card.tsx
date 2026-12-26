@@ -10,6 +10,7 @@ export interface CodeMobile { available: boolean; phone: string | null; confirme
 /** Confirm the mobile on the account before a sign-in code can go to it (standard §5.4: a verified number). */
 export function CodeMobileCard({ s }: { s: CodeMobile }) {
   const [sent, setSent] = useState<CodeMobileState>({});
+  const [password, setPassword] = useState("");
   const [sending, start] = useTransition();
   const [state, confirm, checking] = useActionState(confirmMobileAction, {} as CodeMobileState);
   const error = state.error ?? sent.error;
@@ -22,12 +23,15 @@ export function CodeMobileCard({ s }: { s: CodeMobile }) {
       </p>
       <p className="text-ink-2">
         {s.confirmed
-          ? "On the sign-in page, choose Sign in another way, then Send an OTP to your mobile. Your second step stays as it is: such a code never replaces it."
-          : "Confirm that this number is yours. Then you can sign in with a code that comes to it."}
+          ? "On the sign-in page, choose Sign in another way, then Send an OTP to your mobile. Your second step stays as it is: such a code never replaces it. After a new password you confirm the number again."
+          : "Confirm that this number is yours. Then you can sign in with a code that comes to it. Your password first: it shows that it is you at this screen."}
       </p>
       {!s.confirmed ? (
         <form action={confirm} className="flex flex-wrap items-end gap-2">
-          <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={sending} onClick={() => start(async () => setSent(await sendMobileCodeAction()))}>
+          <label className="qd-field"><span className="qd-label">Current password</span>
+            <input type="password" autoComplete="current-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} className="qd-input w-48" />
+          </label>
+          <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={sending || !password} onClick={() => start(async () => setSent(await sendMobileCodeAction(password)))}>
             {sent.sent ? "Send another code" : "Send me a code"}
           </button>
           {sent.sent ? (

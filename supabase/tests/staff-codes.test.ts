@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, asCommit, cid, closeDb, db, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
 
+const HASH = `$2b$10$${"a".repeat(53)}`;
 let org: Org;
 let n = 0;
 
@@ -21,7 +22,7 @@ async function connect(o: Org, channel = "sms") {
 const channels = (value: Record<string, string>, o = org) => call(o.adminId, "set_setting", [cid(), "organisation", null, "messages.channels", value]);
 
 interface Asked { ok: boolean; reason?: string; request: string; user_id: string }
-const ask = (name: string, purpose: string, by?: string) => server<Asked>("auth_otp_request", { p_identifier: name, p_purpose: purpose, p_ip: `198.51.100.${++n % 250}`, ...(by ? { p_by: by } : {}) });
+const ask = (name: string, purpose: string, by?: string) => server<Asked>("auth_otp_request", { p_identifier: name, p_purpose: purpose, p_ip: `198.51.100.${++n % 250}`, ...(by ? { p_by: by } : {}), ...(purpose === "mobile" ? { p_password_ok: true } : {}) });
 /** What the app does when Supabase hands it a code to deliver. */
 const deliver = (user: string, code: string) => server<string>("auth_code_deliver", { p_user_id: user, p_code: code });
 const canTry = (a: Asked, code: string) => server<boolean>("auth_otp_can_try", { p_user_id: a.user_id, p_request: a.request, p_code: code });
@@ -91,15 +92,79 @@ describe("a staff member gets the sign-in code on the mobile", () => {
   });
 });
 
+describe("a number becomes a way in only with the password, and goes when the password goes", () => {
+  it("asks for the current password before it sends the code that confirms a number", async () => {
+    const p = await person();
+    expect(await server("auth_otp_request", { p_identifier: p.email, p_purpose: "mobile", p_ip: "198.51.100.9", p_by: "mobile" })).toEqual({ ok: false, reason: "password_first" });
+  });
+  it("a new password, from whomever, a new number or a two-factor reset takes the number off", async () => {
+    const off = async (how: (p: { id: string }) => Promise<unknown>) => {
+      const p = await confirmed();
+      await how(p);
+      expect(await q(`select 1 from private.code_mobiles where user_id = $1`, [p.id])).toEqual([]);
+      await ask(p.email, "sign_in", "mobile");
+      expect(await deliver(p.id, "121212")).toBe("email");
+    };
+    await off((p) => call(org.adminId, "set_user_password", [cid(), p.id, HASH, true, SERVER_SECRET]));
+    await off((p) => call(p.id, "password_save", [SERVER_SECRET, HASH, true]));
+    await off((p) => call(org.adminId, "reset_user_two_factor", [cid(), p.id, true]));
+    await off((p) => q(`update public.users set phone = null where id = $1`, [p.id]));
+  });
+  it("tells the person by a notice of its own", async () => {
+    const p = await confirmed();
+    expect(await q(`select kind from public.notifications where user_id = $1`, [p.id])).toEqual([{ kind: "security.code_mobile" }]);
+  });
+  it("confirms the number the code went to, and no other", async () => {
+    const p = await person();
+    const a = await ask(p.email, "mobile", "mobile");
+    expect(await deliver(p.id, "131313")).toBe("mobile");
+    await q(`update public.users set phone = '+919799999002' where id = $1`, [p.id]);
+    expect(await right(a, "131313")).toMatchObject({ ok: false });
+    expect(await call(p.id, "my_code_mobile")).toMatchObject({ confirmed: false });
+    // And the message that still waited does not follow the change.
+    expect((await server<{ to: string }[]>("outbox_take", { p_limit: 100 })).map((m) => m.to)).not.toContain("+919799999002");
+    expect((await q(`select status, error from public.outbox where user_id = $1`, [p.id]))[0]).toEqual({ status: "dropped", error: "no_longer_true" });
+  });
+  it("a wrong code there is counted, and the right one still works after it", async () => {
+    const p = await person();
+    const a = await ask(p.email, "mobile", "mobile");
+    await deliver(p.id, "141414");
+    expect(await canTry(a, "000000")).toBe(true);
+    expect(await server("auth_otp_result", { p_user_id: p.id, p_success: false, p_ip: "198.51.100.9", p_request: a.request, p_code: "000000" })).toEqual({ ok: false, tries_left: 2 });
+    expect(await canTry(a, "141414")).toBe(true);
+    expect(await right(a, "141414")).toMatchObject({ ok: true });
+  });
+  it("a code asked for in another way within a minute says to wait, not that one is on its way", async () => {
+    const p = await confirmed();
+    await ask(p.email, "sign_in", "mobile");
+    await deliver(p.id, "151515");
+    expect(await ask(p.email, "second_factor")).toEqual({ ok: false, reason: "wait" });
+    await q(`update private.mobile_codes set sent_at = now() - interval '61 seconds' where user_id = $1`, [p.id]);
+    expect(await ask(p.email, "second_factor")).toMatchObject({ ok: true });
+    expect(await ask(p.email, "mobile", "mobile")).toEqual({ ok: false, reason: "wait" });
+  });
+  it("goes in English whatever visitors read, so that it is the text the company had approved", async () => {
+    await call(org.adminId, "set_setting", [cid(), "organisation", null, "languages.visitor", JSON.stringify(["ml", "en"])]);
+    const p = await confirmed();
+    await ask(p.email, "sign_in", "mobile");
+    await deliver(p.id, "161616");
+    expect(await q(`select language from public.outbox where user_id = $1`, [p.id])).toEqual([{ language: "en" }]);
+    await call(org.adminId, "set_setting", [cid(), "organisation", null, "languages.visitor", JSON.stringify(["en"])]);
+  });
+});
+
 describe("a code by SMS or WhatsApp is never the second step (standard §5.7)", () => {
   it("is refused there, also when it was asked for in another window", async () => {
     const p = await confirmed();
+    const later = () => q(`update private.mobile_codes set sent_at = sent_at - interval '61 seconds' where user_id = $1`, [p.id]);
+    await later();
     const second = await ask(p.email, "second_factor");
     await ask(p.email, "sign_in", "mobile");
     expect(await deliver(p.id, "777777")).toBe("mobile");
     expect(await canTry(second, "777777")).toBe(false);
     expect(await right(second, "777777")).toMatchObject({ ok: false });
     // The emailed one still works.
+    await later();
     const again = await ask(p.email, "second_factor");
     expect(await deliver(p.id, "777778")).toBe("email");
     expect(await canTry(again, "777778")).toBe(true);
@@ -119,9 +184,14 @@ describe("a code by SMS or WhatsApp is never the second step (standard §5.7)", 
     };
     expect(await needs("code")).toEqual({ needs: "nothing", mailbox: true });
     expect(await needs("mobile_code")).toEqual({ needs: "current", mailbox: true });
+    // Also when an administrator asks for a new one: whoever holds the phone does not choose it.
+    await q(`update public.users set force_password_reset = true where id = $1`, [p.id]);
+    expect(await needs("code")).toMatchObject({ needs: "nothing" });
+    expect(await needs("mobile_code")).toMatchObject({ needs: "current" });
   });
   it("a caller that does not say which code it was gets no yes either", async () => {
     const p = await confirmed();
+    await q(`update private.mobile_codes set sent_at = sent_at - interval '61 seconds' where user_id = $1`, [p.id]);
     const second = await ask(p.email, "step_up");
     await ask(p.email, "sign_in", "mobile");
     await deliver(p.id, "787878");

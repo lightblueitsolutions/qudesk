@@ -2,13 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 
-const world = vi.hoisted(() => ({ way: "email" as string | null, error: false, mails: [] as { to: string; text: string }[], asked: [] as Record<string, unknown>[], kicked: 0 }));
+const world = vi.hoisted(() => ({ way: "email" as string | null, error: false, mails: [] as { to: string; text: string }[], asked: [] as Record<string, unknown>[], kicked: 0, within: undefined as number | undefined }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/email/send", () => ({ sendStaffEmail: async (m: { to: string; text: string }) => { world.mails.push(m); return { ok: true, id: "1" }; } }));
-vi.mock("@/lib/jobs/auth", () => ({ kickOutbox: () => void world.kicked++ }));
+vi.mock("@/lib/email/send", () => ({ sendStaffEmail: async (m: { to: string; text: string }, within?: number) => { world.mails.push(m); world.within = within; return { ok: true, id: "1" }; } }));
+vi.mock("@/lib/jobs/auth", () => ({ kickOutbox: (now?: boolean) => void (world.kicked += now ? 1 : 0) }));
 vi.mock("@/lib/supabase/server", () => ({
   serverRpcSecret: () => "s",
-  supabaseAnon: () => ({ rpc: async (_: string, args: Record<string, unknown>) => { world.asked.push(args); if (world.error) throw new Error("down"); return { data: world.way, error: null }; } }),
+  supabaseAnon: () => ({ rpc: (_: string, args: Record<string, unknown>) => ({ abortSignal: async () => { world.asked.push(args); if (world.error) throw new Error("down"); return { data: world.way, error: null }; } }) }),
 }));
 import { POST } from "@/app/api/auth/send-email/route";
 
@@ -36,6 +36,9 @@ describe("the code of a sign-in", () => {
     await hook("magiclink");
     expect(world.mails.map((m) => m.to)).toEqual(["asha@example.test", "asha@example.test"]);
     expect(world.kicked).toBe(0);
+    // Supabase waits 5 seconds for the whole answer.
+    expect(world.within).toBeGreaterThan(1000);
+    expect(world.within).toBeLessThanOrEqual(4000);
   });
   it("of an invite, a password reset or a new address always goes by email", async () => {
     world.way = "mobile";

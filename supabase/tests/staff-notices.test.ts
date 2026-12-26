@@ -103,10 +103,10 @@ describe("security notices", () => {
     await call(org.adminId, "set_setting", [cid(), "organisation", null, "messages.channels", { staff_code: "sms" }]);
     const p = await person();
     const [u] = await q<{ email: string }>(`select email from public.users where id = $1`, [p]);
-    const a = await server<{ request: string }>("auth_otp_request", { p_identifier: u!.email, p_purpose: "mobile", p_ip: "198.51.100.8", p_by: "mobile" });
+    const a = await server<{ request: string }>("auth_otp_request", { p_identifier: u!.email, p_purpose: "mobile", p_ip: "198.51.100.8", p_by: "mobile", p_password_ok: true });
     await server("auth_code_deliver", { p_user_id: p, p_code: "515151" });
     await server("auth_otp_result", { p_user_id: p, p_success: true, p_ip: "198.51.100.8", p_request: a.request, p_code: "515151" });
-    expect(await notices(p)).toMatchObject([{ kind: "security.two_factor_changed", text: "Sign-in codes can now come to your mobile.", mailed: true }]);
+    expect(await notices(p)).toMatchObject([{ kind: "security.code_mobile", text: "Sign-in codes can now come to your mobile.", mailed: true }]);
   });
 });
 
@@ -140,7 +140,7 @@ describe("the emails", () => {
 
   it("only the job may read them", async () => {
     for (const role of ["anon", "authenticated"] as const)
-      expect(await errorOf(as(null, (c) => c.query(`select public.job_notice_mails()`), { role }))).toBeTruthy();
+      expect(await errorOf(as(null, (c) => c.query(`select public.job_notice_mails()`), { role }))).toMatch(/permission denied/);
   });
 });
 
@@ -156,6 +156,14 @@ describe("a TV that is offline", () => {
     await offline();
     expect((await notices(m))[1]).toMatchObject({ kind: "display.offline", mailed: true });
     expect(await texts()).toEqual([{ channel: "sms" }, { channel: "whatsapp" }]);
+  });
+
+  it("is not told by SMS any more when it is back before the message goes", async () => {
+    const m = await person("branch_manager");
+    const tv = await offline();
+    await q(`update public.displays set last_heartbeat_at = now() where id = $1`, [tv]);
+    await server("outbox_take", { p_limit: 100 });
+    expect(await q(`select distinct status, error from public.outbox where user_id = $1 and payload = '{}'`, [m])).toEqual([{ status: "dropped", error: "no_longer_true" }]);
   });
 
   it("a switch for a channel without a connected account is refused, and so is anything else", async () => {

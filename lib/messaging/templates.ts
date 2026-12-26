@@ -17,13 +17,15 @@ export const MESSAGE_KINDS: readonly MessageKind[] = ["booking_confirmation", "t
 /** What has a channel of its own. An offline display is a notice to the team: it goes by the ways chosen for those (D-0446). */
 export const CHANNEL_KINDS: readonly MessageKind[] = MESSAGE_KINDS.filter((k) => k !== "tv_offline");
 export type MessageLanguage = "en" | "ml";
+/** What goes to the team goes in English, the language of QuDesk; the rest in the visitors' language. */
+export const messageLanguages = (k: MessageKind): readonly MessageLanguage[] => (k === "staff_code" || k === "tv_offline" ? ["en"] : ["en", "ml"]);
 
 /**
  * Provided texts for the automatic messages, per kind and visitor language, used until
  * the organisation saves its own (Settings, Messaging). English booking and token texts
  * are settings #5 and #54. The Malayalam texts await a native speaker's review (owner list).
  */
-export const PROVIDED_MESSAGES: Record<MessageKind, Record<MessageLanguage, string>> = {
+export const PROVIDED_MESSAGES: Record<MessageKind, { en: string; ml?: string }> = {
   booking_confirmation: {
     en: PROVIDED_TEMPLATES["messages.booking_reference_template"],
     ml: "{{organisation}}, {{location}}: {{date}}, {{bracket}}, {{provider}}. നമ്പർ {{reference}}. വരുമ്പോൾ ഇത് കാണിക്കുക.",
@@ -46,11 +48,9 @@ export const PROVIDED_MESSAGES: Record<MessageKind, Record<MessageLanguage, stri
   },
   staff_code: {
     en: "{{code}} is your sign-in code for {{organisation}}. It expires in 10 minutes. Never share it.",
-    ml: "{{organisation}}: സൈൻ ഇൻ കോഡ് {{code}}. 10 മിനിറ്റിനുള്ളിൽ ഉപയോഗിക്കുക. ആർക്കും നൽകരുത്.",
   },
   tv_offline: {
     en: "{{organisation}}, {{location}}: {counter_type.display} {{display}} has been offline for 5 minutes.",
-    ml: "{{organisation}}, {{location}}: {{display}} 5 മിനിറ്റായി ഓഫ്‌ലൈനാണ്.",
   },
 };
 
@@ -79,7 +79,7 @@ export function waMeLink(phoneE164: string | null, text: string): string {
  * any other field is refused, so a message never goes out with a blank where a value was meant.
  */
 export const ALLOWED_FIELDS: Record<MessageKind, readonly string[]> = Object.fromEntries(
-  MESSAGE_KINDS.map((k) => [k, [...new Set([...templateFields(PROVIDED_MESSAGES[k].en), ...templateFields(PROVIDED_MESSAGES[k].ml)])]]),
+  MESSAGE_KINDS.map((k) => [k, [...new Set([...templateFields(PROVIDED_MESSAGES[k].en), ...templateFields(PROVIDED_MESSAGES[k].ml ?? "")])]]),
 ) as unknown as Record<MessageKind, readonly string[]>;
 
 /** The {{fields}} in a text that its message does not have. */

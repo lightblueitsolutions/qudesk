@@ -37,7 +37,7 @@ export function composeMessage(row: OutboxRow): OutgoingMessage {
   // The hours of the shift (D-0380). A row from before the change has a start only.
   if (raw.bracket) values.bracket = raw.bracket_end ? messageSpan({ starts_at: String(raw.bracket), ends_at: String(raw.bracket_end) }, tz, "12h") : formatTimeOf(String(raw.bracket), tz, "12h");
   const language: MessageLanguage = row.language === "ml" ? "ml" : "en";
-  const template = row.body && row.body.trim() ? row.body : PROVIDED_MESSAGES[row.kind][language];
+  const template = row.body && row.body.trim() ? row.body : PROVIDED_MESSAGES[row.kind][language] ?? PROVIDED_MESSAGES[row.kind].en;
   return {
     to: row.to,
     text: fillTemplate(template, labels, values),

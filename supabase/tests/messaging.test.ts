@@ -206,6 +206,14 @@ describe("automatic messages", () => {
     expect(await said("visit_id", walked.visit_id)).toEqual([{ status: "dropped", error: "no_longer_true" }]);
   });
 
+  it("a token message is not sent any more once the visit has ended", async () => {
+    const c = await db();
+    const walked = await call<{ visit_id: string }>(desk, "walk_in", [cid(), { phone: phone(), name: "Gone", shift_id: shiftToday, source_counter_id: deskCounter, consent_agreed: true, override_reason: "Test" }]);
+    await c.query(`update public.visits set status = 'closed' where id = $1`, [walked.visit_id]);
+    await server("outbox_take", [100]);
+    expect((await c.query(`select status, error from public.outbox where visit_id = $1 and kind = 'token_issued'`, [walked.visit_id])).rows).toEqual([{ status: "dropped", error: "no_longer_true" }]);
+  });
+
   it("booking confirmations wait out quiet hours", async () => {
     const c = await db();
     // Move the location into a zone where it is 23:00 now.

@@ -39,14 +39,15 @@ export async function POST(request: Request) {
     return hookError(400, built.reason);
   }
 
+  const until = Date.now() + ANSWER_MS;
   const code = signInCode(payload);
   if (code && await byMobile(code)) {
-    kickOutbox();
+    kickOutbox(true);
     return NextResponse.json({});
   }
 
   for (const email of built.emails) {
-    const sent = await sendStaffEmail(email);
+    const sent = await sendStaffEmail(email, until - Date.now());
     if (!sent.ok) {
       console.error(`[auth-email] send failed type=${type} status=${sent.status} error=${sent.error}`);
       return hookError(502, "email_send_failed");
@@ -55,10 +56,13 @@ export async function POST(request: Request) {
   return NextResponse.json({});
 }
 
+/** Supabase waits 5 seconds for the whole answer. Later it calls the code off, although it may be on its way. */
+const ANSWER_MS = 4000;
+
 /** Asked for by SMS or WhatsApp, to a confirmed number: the database puts it in the line of messages (D-0444). */
 async function byMobile(c: { user: string; code: string }): Promise<boolean> {
   try {
-    const { data } = await supabaseAnon().rpc("auth_code_deliver", { p_secret: serverRpcSecret(), p_user_id: c.user, p_code: c.code });
+    const { data } = await supabaseAnon().rpc("auth_code_deliver", { p_secret: serverRpcSecret(), p_user_id: c.user, p_code: c.code }).abortSignal(AbortSignal.timeout(1500));
     return data === "mobile";
   } catch {
     return false;

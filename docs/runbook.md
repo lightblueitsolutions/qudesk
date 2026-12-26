@@ -163,7 +163,7 @@ When the email provider and the sending domain work, set `QD_AUTH_EMAIL_READY=1`
 
 - The domain `qudesk.in` is verified in Resend. Its DNS is at GoDaddy: `resend._domainkey` (DKIM TXT), `send` (MX and SPF TXT) and `_dmarc` (TXT). Removing any of them stops the codes.
 - A send that fails is tried once more by itself. The log line `[auth-email] send failed` names the reason, never the address.
-- **100 emails a day.** Resend's free plan stops there, and then no code arrives. At 50 within 24 hours an alarm email comes (P21). Normal use: move to Resend's paid plan, after the owner's yes. Not normal: look who asks for codes again and again.
+- **The daily limit.** Resend's plan has one. At half of it, 50 within 24 hours, an alarm email comes (P21). Normal use: move to Resend's paid plan, after the owner's yes. Not normal: look who asks for codes again and again.
 - `configure-auth.yml` sets `rate_limit_email_sent` (60 an hour) from `supabase/auth/config.json`. After any change of the email settings at Supabase, look under Authentication, Rate Limits, that it still says 60.
 
 ### Staff email fails: switch over by hand (standard §11.6)

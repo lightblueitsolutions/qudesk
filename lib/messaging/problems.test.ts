@@ -27,6 +27,7 @@ describe("why a message was not sent, in plain words", () => {
     expect(problemText("whatsapp_555555")).toBe("WhatsApp refused it (code 555555).");
     expect(problemText("msg91_500")).toBe("MSG91 did not take it (code 500).");
     expect(problemText("whatsapp_network")).toBe("WhatsApp did not answer.");
+    expect(problemText("msg91_no_answer")).toBe("MSG91 did not say if it was sent, so nobody can say if it arrived.");
     expect(problemText("strange thing")).toBe("It could not be sent.");
   });
   it("has a word for every status", () => expect(Object.keys(STATUS_TEXT).sort()).toEqual(["dropped", "failed", "pending", "sending", "sent"]));

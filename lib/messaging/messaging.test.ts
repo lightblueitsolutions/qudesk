@@ -61,6 +61,25 @@ describe("provider keys", () => {
   it("shows only the last four characters", () => expect(keyHint("abcdefgh1234")).toBe("••••1234"));
 });
 
+describe("an answer that never came", () => {
+  const msg = { to: "+919876543210", text: "x", templateId: "t1", templateLanguage: null, variables: ["A"], language: "en" as const };
+  const lost = Object.assign(new Error("The operation timed out"), { name: "TimeoutError" });
+  const refused = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
+  const both = async (f: () => Promise<Response>, over: object = {}) => [
+    await msg91Adapter({ authkey: "k" }, "QUDESK", f as unknown as typeof fetch).send({ ...msg, ...over }),
+    await whatsappCloudAdapter({ access_token: "a", phone_number_id: "123" }, f as unknown as typeof fetch).send({ ...msg, ...over })];
+  it("is not sent again, because it may have arrived", async () => {
+    const no = [{ ok: false, error: "msg91_no_answer", retry: false }, { ok: false, error: "whatsapp_no_answer", retry: false }];
+    expect(await both(async () => { throw lost; })).toEqual(no);
+    expect(await both(async () => { throw new TypeError("terminated"); })).toEqual(no);
+    expect(await both(async () => new Response("", { status: 504 }))).toEqual(no);
+  });
+  it("is sent again when it never left, and a code always is: a second copy does no harm", async () => {
+    expect(await both(async () => { throw refused; })).toMatchObject([{ error: "msg91_network", retry: true }, { error: "whatsapp_network", retry: true }]);
+    expect(await both(async () => { throw lost; }, { code: "123456" })).toMatchObject([{ retry: true }, { retry: true }]);
+  });
+});
+
 describe("adapters", () => {
   const msg = { to: "+919876543210", text: "x", templateId: "t1", templateLanguage: null, variables: ["A", "B"], language: "en" as const };
   it("MSG91 sends a flow with VAR1..n and digits-only mobiles", async () => {

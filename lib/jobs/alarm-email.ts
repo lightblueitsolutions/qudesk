@@ -48,7 +48,7 @@ function explain(a: Alarm): [string, string] {
     return ["messages stopped half way", `${a.detail.count} messages were taken to be sent more than 10 minutes ago and never finished.`];
   if (a.kind === "messages_waiting") return ["messages are waiting", `${a.detail.count} messages have waited more than 10 minutes.`];
   if (a.kind === "staff_emails")
-    return [`${a.detail.count} emails to staff in one day`, "The free plan of the email company stops at 100 a day. After that no sign-in code arrives. If this is normal use, move to its paid plan; if not, look for somebody who asks for codes again and again."];
+    return [`${a.detail.count} emails to staff in one day`, "That is half of what the plan at the email company allows. If this is normal use, move to a bigger plan; if not, look for somebody who asks for codes again and again."];
   if (a.kind === "files_missing")
     return ["an uploaded file is lost", `${a.detail.count} uploaded file(s), such as a logo or a voice recording, are on record but their content is gone. Everything else is in the backup.`];
   if (a.kind === "staff_waiting")

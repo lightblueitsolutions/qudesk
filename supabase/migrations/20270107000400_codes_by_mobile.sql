@@ -164,7 +164,8 @@ begin
   end if;
   if p_kind = 'booking_confirmation' and p_location is not null then v_after := private.quiet_until(p_location); end if;
   insert into public.outbox (entity_id, location_id, kind, channel, language, contact_id, user_id, visit_id, booking_id, order_id, payload, send_after, status, error)
-  values (p_entity, p_location, p_kind, v_channel, private.message_language(p_entity), p_contact, p_user, p_visit, p_booking, p_order,
+  values (p_entity, p_location, p_kind, v_channel, -- The team reads QuDesk in English, and that text is the one looked at for approval.
+          case when p_user is null then private.message_language(p_entity) else 'en' end, p_contact, p_user, p_visit, p_booking, p_order,
           case when v_refused is null then coalesce(p_payload, '{}') else '{}' end, v_after, case when v_refused is null then 'pending' else 'dropped' end, v_refused)
   on conflict do nothing
   returning id into v_id;
@@ -184,12 +185,21 @@ create table private.code_mobiles (
   confirmed_at timestamptz not null default now()
 );
 alter table private.code_mobiles enable row level security;
+create function private.code_mobile_off() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  delete from private.code_mobiles where user_id = new.id;
+  return null;
+end;
+$$;
+revoke all on function private.code_mobile_off() from public;
+create trigger users_code_mobile_off after update of phone on public.users for each row when (old.phone is distinct from new.phone) execute function private.code_mobile_off();
 
--- Codes that went by SMS or WhatsApp, as a print only, for as long as they work.
+-- Codes that went by SMS or WhatsApp, as a print only, and the number they went to. Gone after a day.
 create table private.mobile_codes (
   id bigint generated always as identity primary key,
   user_id uuid not null references public.users (id) on delete cascade,
   code_hash text not null,
+  phone text not null,
   sent_at timestamptz not null default now()
 );
 alter table private.mobile_codes enable row level security;
@@ -225,12 +235,23 @@ $$;
 -- Such a code opens the first step only, and only such a code confirms a number.
 create function private.code_fits(o private.otp_requests, p_code text) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select o.purpose = 'sign_in' or (o.purpose = 'mobile') = private.sent_by_mobile(o, p_code)
+  select case o.purpose when 'sign_in' then true when 'mobile' then private.sent_by_mobile(o, p_code)
+      -- To the number that is on the account now.
+      and exists (select 1 from private.mobile_codes m join public.users u on u.id = m.user_id and u.phone = m.phone
+        where m.user_id = o.user_id and m.code_hash = encode(extensions.digest(o.user_id::text || ':' || p_code, 'sha256'), 'hex') and m.sent_at > now() - interval '15 minutes')
+    else not private.sent_by_mobile(o, p_code) end
 $$;
 revoke all on function private.staff_codes_on(uuid), private.code_mobile(uuid), private.code_fits(private.otp_requests, text), private.sent_by_mobile(private.otp_requests, text) from public;
 
+-- A code by SMS or WhatsApp typed where only an emailed one counts. A mistyped code is not that: it is counted when it is judged.
+create function private.code_misplaced(o private.otp_requests, p_code text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select o.purpose not in ('sign_in', 'mobile') and private.sent_by_mobile(o, p_code)
+$$;
+revoke all on function private.code_misplaced(private.otp_requests, text) from public;
+
 drop function public.auth_otp_request(text, text, text, text);
-CREATE OR REPLACE FUNCTION public.auth_otp_request(p_secret text, p_identifier text, p_purpose text, p_ip text, p_by text DEFAULT 'email'::text)
+CREATE OR REPLACE FUNCTION public.auth_otp_request(p_secret text, p_identifier text, p_purpose text, p_ip text, p_by text DEFAULT 'email'::text, p_password_ok boolean DEFAULT false)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -258,6 +279,13 @@ begin
     if p_purpose = 'mobile' and not exists (select 1 from public.users u where u.id = a.user_id and u.phone is not null and private.staff_codes_on(u.entity_id)) then
       return jsonb_build_object('ok', false, 'reason', 'no_mobile');
     end if;
+    -- An open screen is not enough to make a way in for good.
+    if p_purpose = 'mobile' and not coalesce(p_password_ok, false) then return jsonb_build_object('ok', false, 'reason', 'password_first'); end if;
+    -- The sign-in service makes one code a minute for a person. The last one went the other way, so "use that one" would be wrong.
+    if (case when p_purpose = 'mobile' then exists (select 1 from private.otp_requests o where o.user_id = a.user_id and not o.by_mobile and o.created_at > now() - interval '1 minute')
+        else exists (select 1 from private.mobile_codes m where m.user_id = a.user_id and m.sent_at > now() - interval '1 minute') end) then
+      return jsonb_build_object('ok', false, 'reason', 'wait');
+    end if;
     if v_recent >= 3 then return jsonb_build_object('ok', false, 'reason', 'too_many_codes'); end if;
   else
     -- The first step: whatever is said here is said for every name.
@@ -279,13 +307,13 @@ begin
 end;
 $function$
 ;
-revoke all on function public.auth_otp_request(text, text, text, text, text) from public;
-grant execute on function public.auth_otp_request(text, text, text, text, text) to anon;
+revoke all on function public.auth_otp_request(text, text, text, text, text, boolean) from public;
+grant execute on function public.auth_otp_request(text, text, text, text, text, boolean) to anon;
 
 -- Supabase made a code for this person and hands it to the app. Says which way it goes; 'email' leaves it to the app.
 create function public.auth_code_deliver(p_secret text, p_user_id uuid, p_code text) returns text
 language plpgsql security definer set search_path = '' as $$
-declare o private.otp_requests; u public.users; v_entity uuid;
+declare o private.otp_requests; u public.users;
 begin
   perform private.check_server_secret(p_secret);
   select * into o from private.otp_requests x where x.user_id = p_user_id and x.consumed_at is null and x.created_at > now() - interval '2 minutes'
@@ -295,9 +323,9 @@ begin
   if u.phone is null or not private.staff_codes_on(u.entity_id) or (o.purpose = 'sign_in' and private.code_mobile(p_user_id) is null) then return 'email'; end if;
   -- Each one costs the company money.
   if not private.rate_hit('staff_codes_day:' || u.entity_id, 200, interval '24 hours') then return 'email'; end if;
-  if private.enqueue_message(u.entity_id, null, 'staff_code', null, p_user_id, null, null, null, jsonb_build_object('code', p_code)) is null then return 'email'; end if;
+  if private.enqueue_message(u.entity_id, null, 'staff_code', null, p_user_id, null, null, null, jsonb_build_object('code', p_code, 'phone', u.phone)) is null then return 'email'; end if;
   delete from private.mobile_codes where id in (select m.id from private.mobile_codes m where m.sent_at < now() - interval '1 day' limit 50);
-  insert into private.mobile_codes (user_id, code_hash) values (p_user_id, encode(extensions.digest(p_user_id::text || ':' || p_code, 'sha256'), 'hex'));
+  insert into private.mobile_codes (user_id, code_hash, phone) values (p_user_id, encode(extensions.digest(p_user_id::text || ':' || p_code, 'sha256'), 'hex'), u.phone);
   return 'mobile';
 end;
 $$;
@@ -316,7 +344,7 @@ begin
   return exists (select 1 from private.otp_requests o
     where case when p_request is null then o.user_id = p_user_id else o.request = p_request and o.user_id is not distinct from p_user_id end
       and o.consumed_at is null and o.wrong_tries < 3 and o.created_at > now() - interval '10 minutes'
-      and (p_code is null or private.code_fits(o, p_code))
+      and (p_code is null or not private.code_misplaced(o, p_code))
       and (o.purpose = 'sign_in' or private.locked_until(p_user_id) is null));
 end;
 $function$
@@ -350,7 +378,8 @@ begin
   if p_success then
     update private.otp_requests set consumed_at = now(), updated_at = now() where id = o.id;
     if o.purpose = 'mobile' then
-      insert into private.code_mobiles (user_id, phone) select u.id, u.phone from public.users u where u.id = p_user_id and u.phone is not null
+      insert into private.code_mobiles (user_id, phone) select m.user_id, m.phone from private.mobile_codes m
+          where m.user_id = p_user_id and m.code_hash = encode(extensions.digest(p_user_id::text || ':' || p_code, 'sha256'), 'hex') order by m.sent_at desc limit 1
         on conflict (user_id) do update set phone = excluded.phone, confirmed_at = now();
       perform private.audit(v_entity, 'users.mobile_confirmed', 'user', p_user_id::text, '{}'::jsonb, null, null, p_user_id);
       return jsonb_build_object('ok', true);
@@ -410,6 +439,88 @@ CREATE OR REPLACE FUNCTION private.mailbox_only(p_session uuid)
  SET search_path TO ''
 AS $function$
   select exists (select 1 from private.app_sessions s where s.id = p_session and s.method in ('code', 'mobile_code') and coalesce(s.second_step_by, '') not in ('app', 'backup'))
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.password_change_needs()
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare s private.app_sessions;
+begin
+  if not private.session_allowed() or (select auth.jwt()) ->> 'client_id' is not null then return 'sign_in'; end if;
+  select * into s from private.app_sessions where id = ((select auth.jwt()) ->> 'session_id')::uuid;
+  if private.must_set_password() then
+    return case when s.created_at <= now() - interval '1 hour' then 'sign_in'
+      -- A code by SMS or WhatsApp proves no mailbox: whoever holds the phone does not choose the password.
+      when s.method = 'mobile_code' then 'current' else 'nothing' end;
+  end if;
+  if private.second_step_due(s.user_id, s.id) then return 'sign_in'; end if;
+  return case when s.method = 'code' and s.created_at > now() - interval '15 minutes' then 'nothing' else 'current' end;
+end;
+$function$
+;
+
+-- The number goes with the password, with a two-factor reset, and with a change of the number itself.
+CREATE OR REPLACE FUNCTION private.apply_password_hash(p_user uuid, p_hash text, p_keep_session uuid DEFAULT NULL::uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if p_hash is null or p_hash !~ '^\$2[aby]\$(1[0-4]|0[4-9])\$[./A-Za-z0-9]{53}$' then perform private.fail('invalid_password'); end if;
+  delete from private.no_password_yet where user_id = p_user;
+  -- Whoever got in and confirmed a mobile of their own is out again.
+  delete from private.code_mobiles where user_id = p_user;
+  perform private.ai_end_for_super_admin(p_user);
+  if exists (select 1 from auth.users where id = p_user) then
+    update auth.users set encrypted_password = p_hash where id = p_user;
+    delete from auth.sessions where user_id = p_user and id is distinct from p_keep_session;
+    update private.app_sessions set revoked_at = now(), revoked_reason = 'password', revoked_by = (select auth.uid()), updated_at = now()
+      where user_id = p_user and revoked_at is null and id is distinct from p_keep_session;
+  else
+    update private.auth_provisioning set password_hash = p_hash, done_at = null, attempts = 0, last_error = null, updated_at = now()
+      where user_id = p_user;
+    if not found then perform private.fail('not_found'); end if;
+  end if;
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.reset_user_two_factor(p_client_event_id uuid, p_user_id uuid, p_identity_checked boolean DEFAULT false)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare v_entity uuid; v_prior jsonb;
+begin
+  v_entity := private.require_permission('users.reset_2fa');
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'reset_user_two_factor');
+  if v_prior is not null then return v_prior; end if;
+  perform private.require_manageable_user(v_entity, p_user_id);
+  -- One's own would let an open screen take the second step away.
+  if p_user_id = (select auth.uid()) then perform private.fail('two_factor_not_own'); end if;
+  if not coalesce(p_identity_checked, false) then perform private.fail('identity_not_checked'); end if;
+  delete from private.user_totp where user_id = p_user_id;
+  delete from private.backup_codes where user_id = p_user_id;
+  delete from private.two_factor_email where user_id = p_user_id;
+  delete from private.two_factor_grace where user_id = p_user_id;
+  delete from private.trusted_devices where user_id = p_user_id;
+  delete from private.code_mobiles where user_id = p_user_id;
+  perform private.end_sessions(array(select s.id from private.app_sessions s where s.user_id = p_user_id and s.revoked_at is null), 'admin', (select auth.uid()));
+  perform private.ai_end_where(v_entity, p_user_id, null, 'two_factor_reset', (select auth.uid()));
+  perform private.audit(v_entity, 'users.two_factor_reset', 'user', p_user_id::text, jsonb_build_object('identity_checked', true));
+  perform private.notify(v_entity, array[p_user_id], 'users.two_factor_reset',
+    jsonb_build_object('text', 'Your two-factor sign-in was reset by an administrator. You set it up again when you sign in.'), '/profile');
+  return private.receipt_put(v_entity, p_client_event_id, 'reset_user_two_factor', jsonb_build_object('ok', true));
+exception when sqlstate 'P0001' then
+  if private.person_refused(p_user_id, 'reset_user_two_factor', sqlerrm) then return jsonb_build_object('refused', substr(sqlerrm, 4), 'message', sqlerrm); end if;
+  raise;
+end;
 $function$
 ;
 

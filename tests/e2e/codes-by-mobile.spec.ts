@@ -62,6 +62,9 @@ test("the company switches it on, a staff member confirms the mobile, and signs 
   const card = page.getByTestId("code-mobile");
   await expect(card).toContainText("Not confirmed");
   let before = await waiting();
+  // An open screen is not enough: the password first.
+  await expect(card.getByRole("button", { name: "Send me a code" })).toBeDisabled();
+  await card.getByLabel("Current password").fill(E2E.password);
   await card.getByRole("button", { name: "Send me a code" }).click();
   const proof = await supabaseHandsOver(before);
   expect(await sentToStaff()).toBe(1);

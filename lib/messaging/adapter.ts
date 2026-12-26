@@ -43,9 +43,24 @@ type Fetch = typeof fetch;
 const TIMEOUT_MS = 10_000;
 
 function failure(status: number, error: string): SendResult {
-  // 4xx other than rate limits will fail again; 5xx, 429 and network errors are retried.
-  return { ok: false, error: error.slice(0, 200), retry: status === 0 || status === 429 || status >= 500 };
+  // 4xx other than rate limits will fail again; 5xx and 429 are retried.
+  return { ok: false, error: error.slice(0, 200), retry: status === 429 || status >= 500 };
 }
+
+/** These say that the message never left. After any other silence it may have arrived. */
+const NEVER_LEFT = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+
+/**
+ * No answer. Sent again only if it never left, or if it is a code: somebody waits for that one, and a second copy does no
+ * harm. Neither provider takes a key against repeats, so any other message would come twice (D-0440).
+ */
+function silence(name: string, m: OutgoingMessage, e?: unknown): SendResult {
+  const cause = (e as { cause?: { code?: string } } | undefined)?.cause?.code;
+  if (cause && NEVER_LEFT.has(cause)) return { ok: false, error: `${name}_network`, retry: true };
+  return { ok: false, error: `${name}_no_answer`, retry: !!m.code };
+}
+/** A gateway that got no answer from the provider behind it. */
+const isSilence = (status: number) => status === 502 || status === 504;
 
 export function msg91Adapter(keys: Record<string, string>, sender: string | null, f: Fetch = fetch): MessagingAdapter {
   return {
@@ -62,9 +77,10 @@ export function msg91Adapter(keys: Record<string, string>, sender: string | null
         });
         const body = (await res.json().catch(() => ({}))) as { type?: string; message?: string };
         if (res.ok && body.type === "success") return { ok: true, id: body.message ?? null };
+        if (isSilence(res.status)) return silence("msg91", m);
         return failure(res.status, `msg91_${res.status}`);
-      } catch {
-        return failure(0, "msg91_network");
+      } catch (e) {
+        return silence("msg91", m, e);
       }
     },
   };
@@ -101,10 +117,11 @@ export function whatsappCloudAdapter(keys: Record<string, string>, f: Fetch = fe
         const body = (await res.json().catch(() => ({}))) as { messages?: { id?: string }[]; error?: { code?: number } };
         if (res.ok && body.messages?.[0]?.id) return { ok: true, id: body.messages[0].id };
         const code = body.error?.code;
+        if (typeof code !== "number" && isSilence(res.status)) return silence("whatsapp", m);
         if (typeof code !== "number") return failure(res.status, `whatsapp_${res.status}`);
         return { ok: false, error: `whatsapp_${code}`, retry: res.status === 429 || res.status >= 500 || META_LATER.has(code) };
-      } catch {
-        return failure(0, "whatsapp_network");
+      } catch (e) {
+        return silence("whatsapp", m, e);
       }
     },
   };

@@ -51,7 +51,8 @@ describe("a visitor replies STOP", () => {
     expect(await rows(v)).toEqual([{ kind: "token_issued", status: "dropped", error: "stopped", payload: {} }]);
     await enqueue(v, "ready_for_pickup");
     expect((await rows(v)).at(-1)).toMatchObject({ kind: "ready_for_pickup", status: "dropped", error: "stopped" });
-    expect(await server<unknown[]>("outbox_take", { p_limit: 100 })).toEqual([]);
+    // Of this organisation: other tests leave messages of their own.
+    expect((await server<{ entity_id: string }[]>("outbox_take", { p_limit: 100 })).filter((m) => m.entity_id === org.entityId)).toEqual([]);
     const log = await call<{ error: string }[]>(org.adminId, "outbox_log", [10]);
     expect(log.filter((r) => r.error === "stopped")).toHaveLength(2);
   });

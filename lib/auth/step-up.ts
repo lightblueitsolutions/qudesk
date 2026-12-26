@@ -14,7 +14,7 @@ import { serverRpcSecret, supabaseAnon, supabaseServer } from "@/lib/supabase/se
 const STEP_UP_COOKIE = "qd_step_up";
 const TTL = 10 * 60;
 interface StepUp { uid: string; email: string; request?: string }
-/** step_up: a fresh code by email. mobile: one to the mobile on the account, which confirms that number (D-0444). */
+/** step_up: a fresh code by email. mobile: one to the mobile on the account, which confirms that number (D-0444); the caller has checked the password. */
 type Purpose = "step_up" | "mobile";
 
 export async function sendStepUpCode(purpose: Purpose = "step_up"): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
@@ -23,10 +23,10 @@ export async function sendStepUpCode(purpose: Purpose = "step_up"): Promise<{ ok
   if (!user?.email) return { ok: false, error: "Sign in again, then try once more." };
   const anon = supabaseAnon();
   const secret = serverRpcSecret();
-  const { data: r } = await anon.rpc("auth_otp_request", { p_secret: secret, p_identifier: user.email, p_purpose: purpose, p_ip: await clientIp(), p_by: purpose === "mobile" ? "mobile" : "email" });
+  const { data: r } = await anon.rpc("auth_otp_request", { p_secret: secret, p_identifier: user.email, p_purpose: purpose, p_ip: await clientIp(), ...(purpose === "mobile" ? { p_by: "mobile", p_password_ok: true } : {}) });
   const res = (r ?? {}) as { ok?: boolean; reason?: string; user_id?: string; request?: string };
   if (!res.ok || res.user_id !== user.id) {
-    return { ok: false, error: res.reason === "no_mobile" ? "Save a mobile number first, and ask your administrator if codes by SMS or WhatsApp are switched on." : res.reason === "locked" ? "Too many wrong codes. Try again in 15 minutes." : res.reason === "too_many_codes" || res.reason === "rate_limited" ? "Too many codes asked for. Wait 5 minutes and try again." : "A code could not be sent. Try again later." };
+    return { ok: false, error: res.reason === "no_mobile" ? "Save a mobile number first, and ask your administrator if codes by SMS or WhatsApp are switched on." : res.reason === "wait" ? "You were sent another code less than a minute ago. Wait a minute, then try again." : res.reason === "locked" ? "Too many wrong codes. Try again in 15 minutes." : res.reason === "too_many_codes" || res.reason === "rate_limited" ? "Too many codes asked for. Wait 5 minutes and try again." : "A code could not be sent. Try again later." };
   }
   const { error } = await anon.auth.signInWithOtp({ email: user.email, options: { shouldCreateUser: false } });
   // "... only request this after 40 seconds": the code sent a moment ago still works.

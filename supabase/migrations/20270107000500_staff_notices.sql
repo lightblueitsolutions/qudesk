@@ -180,7 +180,7 @@ begin
           and (r.tier = 1 or exists (select 1 from public.user_locations ul where ul.user_id = u.id and ul.location_id = d.location_id))
       loop
         insert into public.outbox (entity_id, location_id, kind, channel, language, user_id, payload)
-          values (d.entity_id, d.location_id, 'tv_offline', v_channel, private.message_language(d.entity_id), v_user, jsonb_build_object('display_id', d.id));
+          values (d.entity_id, d.location_id, 'tv_offline', v_channel, 'en', v_user, jsonb_build_object('display_id', d.id));
       end loop;
       update public.displays set offline_alerted_at = now() where id = d.id;
       perform private.job_item_done('display_health', d.id::text);
@@ -312,7 +312,7 @@ begin
   from (select (select count(*) from public.outbox o where o.status = 'pending' and o.send_after between now() - interval '24 hours' and now() - interval '10 minutes') as waiting,
                (select count(*) from public.outbox o where o.status = 'sending' and o.updated_at between now() - interval '24 hours' and now() - interval '10 minutes') as stuck) m;
 
-  -- Emails to staff in the last 24 hours: half of what the free plan of the email company allows (P21).
+  -- Emails to staff in the last 24 hours (P21).
   perform private.alarm_while(m.n >= 50, 'staff_emails', 'day', jsonb_build_object('count', m.n))
   from (select count(*) as n from private.staff_emails where sent_at > now() - interval '24 hours') m;
 
@@ -621,10 +621,11 @@ begin
   if p_success then
     update private.otp_requests set consumed_at = now(), updated_at = now() where id = o.id;
     if o.purpose = 'mobile' then
-      insert into private.code_mobiles (user_id, phone) select u.id, u.phone from public.users u where u.id = p_user_id and u.phone is not null
+      insert into private.code_mobiles (user_id, phone) select m.user_id, m.phone from private.mobile_codes m
+          where m.user_id = p_user_id and m.code_hash = encode(extensions.digest(p_user_id::text || ':' || p_code, 'sha256'), 'hex') order by m.sent_at desc limit 1
         on conflict (user_id) do update set phone = excluded.phone, confirmed_at = now();
       perform private.audit(v_entity, 'users.mobile_confirmed', 'user', p_user_id::text, '{}'::jsonb, null, null, p_user_id);
-      perform private.notify(v_entity, array[p_user_id], 'security.two_factor_changed', jsonb_build_object('text', 'Sign-in codes can now come to your mobile.'), '/profile');
+      perform private.notify(v_entity, array[p_user_id], 'security.code_mobile', jsonb_build_object('text', 'Sign-in codes can now come to your mobile.'), '/profile');
       return jsonb_build_object('ok', true);
     end if;
     update public.users set last_sign_in_at = now(), status = case when status = 'invited' then 'active' else status end

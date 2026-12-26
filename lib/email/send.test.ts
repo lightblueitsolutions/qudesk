@@ -7,7 +7,11 @@ vi.mock("@/lib/supabase/server", () => ({
   serverRpcSecret: () => "s",
   supabaseAnon: () => ({ rpc: (name: string) => ({ abortSignal: async () => { if (counted.fails) throw new Error("down"); if (name === "staff_email_sent") counted.n++; return { error: null }; } }) }),
 }));
+/** The count comes after the answer: whoever waits does not wait for it. */
+const later: (() => Promise<unknown>)[] = [];
+vi.mock("next/server", () => ({ after: (f: () => Promise<unknown>) => void later.push(f) }));
 import { sendStaffEmail } from "./send";
+const settle = async () => { for (const f of later.splice(0)) await f(); };
 
 const answers: (Response | Error)[] = [];
 const calls: { key: string | null }[] = [];
@@ -17,7 +21,7 @@ const mail = { to: "a@office.example.test", subject: "s", text: "t" };
 
 beforeEach(() => {
   Object.assign(counted, { n: 0, fails: false });
-  answers.length = calls.length = 0;
+  answers.length = calls.length = later.length = 0;
   vi.stubEnv("RESEND_API_KEY", "not-a-key"); vi.stubEnv("EMAIL_FROM", "QuDesk <x@example.test>");
   vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
     calls.push({ key: new Headers(init.headers).get("idempotency-key") });
@@ -32,6 +36,8 @@ describe("sending a staff email", () => {
   it("counts one that went, and only once", async () => {
     answers.push(yes());
     expect(await sendStaffEmail(mail)).toEqual({ ok: true, id: "m1" });
+    expect([calls.length, counted.n]).toEqual([1, 0]);
+    await settle();
     expect([calls.length, counted.n]).toEqual([1, 1]);
   });
 
@@ -48,6 +54,7 @@ describe("sending a staff email", () => {
     expect(await sendStaffEmail(mail)).toEqual({ ok: false, status: 0, error: "no_answer" });
     answers.push(no(422, "validation_error"));
     expect(await sendStaffEmail(mail)).toMatchObject({ ok: false, status: 422 });
+    await settle();
     expect([calls.length, counted.n]).toEqual([3, 0]);
   });
 
@@ -55,5 +62,19 @@ describe("sending a staff email", () => {
     counted.fails = true;
     answers.push(yes());
     expect(await sendStaffEmail(mail)).toMatchObject({ ok: true });
+    await expect(settle()).resolves.toBeUndefined();
+  });
+
+  it("is over by the moment the caller gives up, first try and second together", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", (_: string, init: RequestInit) => new Promise((_, no) => { calls.push({ key: null }); init.signal!.addEventListener("abort", () => no(new Error("late"))); }));
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; });
+    const since = Date.now();
+    const sent = sendStaffEmail(mail, 4000);
+    await vi.runAllTimersAsync();
+    expect(await sent).toMatchObject({ ok: false, error: "no_answer" });
+    expect(Date.now() - since).toBeLessThanOrEqual(4000);
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 });
