@@ -81,7 +81,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 3.5.0
       # The local stack: migrations, catalogue seed, Auth with the code email, the mailbox.
