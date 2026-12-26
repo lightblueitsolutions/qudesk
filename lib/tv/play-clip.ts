@@ -1,10 +1,5 @@
-import type { BuiltInVoice } from "./built-in-voice";
-import type { ClipRef } from "./voice";
-
-/** Plays one clip; resolves when it ends and rejects when there is no sound to play. */
-export async function playClip(voice: BuiltInVoice, clip: ClipRef): Promise<void> {
-  const sound = await voice.sound(clip);
-  if (!sound) throw new Error("clip");
+/** Plays one sound; resolves when it ends and rejects when it cannot be played. */
+export async function playSound(sound: Blob): Promise<void> {
   const url = URL.createObjectURL(sound);
   try {
     await new Promise<void>((resolve, reject) => {

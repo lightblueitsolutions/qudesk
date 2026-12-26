@@ -20,7 +20,7 @@
 
 - The paper is narrow, all words are complete on both sides, and it is cut just below the last line.
 - No print window opened.
-- You sent **one photo of the print** to your manager. Then close the test visit with Checkout.
+- You sent **one photo of the print** to your manager. Then close the test visit with **Check out**.
 
 ## If it is not right
 
@@ -30,5 +30,5 @@
 | It prints on A4 or on another printer | Do step 2 again. Then start normal Chrome, print anything once on the receipt printer, close Chrome and start with the QuDesk icon |
 | Words are cut at the side | Do step 3 again: the paper size is wrong |
 | A long empty strip after the print | Printing preferences: turn off extra feed, choose cut at end of page |
-| Nothing comes out, or the paper stays white | Only one side of the paper can print: turn the roll over. Close the lid. Then switch the printer off and on |
+| Nothing comes out, or the paper stays white | In QuDesk, Settings, Counters, this counter: "Auto print token" must be on. Only one side of the paper can print: turn the roll over. Close the lid. Then switch the printer off and on |
 | The QuDesk page can't be opened | Check the internet first. A desk that was open before can go on without it |

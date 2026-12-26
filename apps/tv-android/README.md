@@ -7,7 +7,7 @@ play without a tap. All logic lives in the web page.
 - **Set up a TV:** [docs/sop/tv-setup.md](../../docs/sop/tv-setup.md).
 - **Version:** `version.json`. Raise `code` and `name` with every change; a TV takes only a higher code.
 - **Signing (D-0403):** one permanent key, made once with `scripts/make-key.sh`, kept in the owner's
-  password manager and in GitHub's secrets, never here. `signing-certificate.txt` holds its
+  password manager and in the GitHub environment `tv-app-key`, never here. `signing-certificate.txt` holds its
   fingerprint, and `scripts/build-signed.sh` refuses any other key.
 - **Publishing (D-0402):** the workflow "App files" builds and signs on `main` and adds the app to
   the bucket `app-files`. `https://www.qudesk.in/tv.apk` leads to it.

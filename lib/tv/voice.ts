@@ -69,16 +69,17 @@ export function takeCalls(cursor: number | null, gap: boolean, feed: { cursor: n
 }
 
 /** Plays playlists one after another; a new call waits for the one before it to finish. */
-export class VoiceQueue {
+export class VoiceQueue<Sound> {
   private chain: Promise<void> = Promise.resolve();
   private pending = 0;
-  constructor(private readonly play: (clip: ClipRef) => Promise<void>) {}
+  constructor(private readonly load: (clips: ClipRef[]) => Promise<(Sound | null)[]>, private readonly play: (sound: Sound) => Promise<void>) {}
   get busy() { return this.pending > 0; }
   enqueue(clips: ClipRef[]): Promise<void> {
     this.pending++;
     const run = async () => {
-      for (const c of clips) {
-        try { await this.play(c); } catch { /* a missing clip is skipped; the screen still shows the call */ }
+      for (const s of await this.load(clips).catch(() => [])) {
+        // A missing clip is skipped; the screen still shows the call.
+        try { if (s) await this.play(s); } catch { /* the next one */ }
       }
     };
     this.chain = this.chain.then(run).finally(() => { this.pending--; });

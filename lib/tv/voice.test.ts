@@ -45,7 +45,7 @@ describe("queued playback", () => {
     const log: ClipRef[] = [];
     let playing = 0;
     let overlap = false;
-    const q = new VoiceQueue(async (c) => {
+    const q = new VoiceQueue<ClipRef>(async (clips) => clips, async (c) => {
       playing++;
       if (playing > 1) overlap = true;
       log.push(c);
@@ -62,8 +62,8 @@ describe("queued playback", () => {
   });
   it("a missing clip is skipped and the queue goes on", async () => {
     const log: string[] = [];
-    const q = new VoiceQueue(async ({ key }) => { if (key === "x") throw new Error("404"); log.push(key); });
-    await q.enqueue(["a", "x", "b"].map((key) => ({ language: "en", key })));
+    const q = new VoiceQueue<string>(async (clips) => clips.map((c) => (c.key === "gone" ? null : c.key)), async (key) => { if (key === "x") throw new Error("404"); log.push(key); });
+    await q.enqueue(["a", "x", "gone", "b"].map((key) => ({ language: "en", key })));
     expect(log).toEqual(["a", "b"]);
     expect(q.busy).toBe(false);
   });

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { VoiceFile } from "@/lib/app-files/files";
 import { BuiltInVoice } from "./built-in-voice";
+import type { ClipRef } from "./voice";
 import { readList, writePack } from "./voice-pack";
 
 const pack = (language: string, say: Record<string, string>) =>
@@ -36,7 +37,7 @@ function fakeWeb(files: Record<string, Uint8Array<ArrayBuffer>>, parts = true) {
   return web;
 }
 const at = (f: VoiceFile) => `https://s.test/storage/v1/object/public/app-files/${f.path}`;
-const text = async (b: Blob | null) => (b ? await b.text() : null);
+const heard = async (v: BuiltInVoice, clip: ClipRef) => (await (await v.sounds([clip]))[0]?.text()) ?? null;
 
 const en = pack("en", { "n/1": "one", "n/2": "two" });
 const enFile = fileOf("en", en);
@@ -49,9 +50,9 @@ describe("the built-in voice", () => {
     expect(await new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store, fetch: web.fetch }).keep(["en"], [own])).toBe(true);
     web.up = false;
     const again = new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store, fetch: web.fetch });
-    expect(await text(await again.sound({ language: "en", key: "n/2" }))).toBe("two");
-    expect(await text(await again.sound({ language: "en", key: "counter/x", own }))).toBe("desk two");
-    expect(await again.sound({ language: "en", key: "n/9" })).toBeNull();
+    expect(await heard(again, { language: "en", key: "n/2" })).toBe("two");
+    expect(await heard(again, { language: "en", key: "counter/x", own })).toBe("desk two");
+    expect(await heard(again, { language: "en", key: "n/9" })).toBeNull();
   });
 
   it("goes on with the voice it has until the new one is here complete, then drops the old one", async () => {
@@ -62,12 +63,14 @@ describe("the built-in voice", () => {
     await new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store, fetch: web.fetch }).keep(["en"], []);
     const files: Record<string, Uint8Array<ArrayBuffer>> = { [at(nextFile)]: next.slice(0, next.length - 1) };
     const web2 = fakeWeb(files);
-    const tv = new BuiltInVoice({ base: "https://s.test", files: { en: nextFile }, store, fetch: web2.fetch });
+    let now = 0;
+    const tv = new BuiltInVoice({ base: "https://s.test", files: { en: nextFile }, store, fetch: web2.fetch, now: () => now });
     expect(await tv.keep(["en"], [])).toBe(false);
-    expect(await text(await tv.sound({ language: "en", key: "n/1" }))).toBe("one");
+    expect(await heard(tv, { language: "en", key: "n/1" })).toBe("one");
     files[at(nextFile)] = next;
+    now = 60_000;
     expect(await tv.keep(["en"], [])).toBe(true);
-    expect(await text(await tv.sound({ language: "en", key: "n/1" }))).toBe("ONE");
+    expect(await heard(tv, { language: "en", key: "n/1" })).toBe("ONE");
     expect([...held.keys()]).toEqual([`https://tv.test/kept-voice/${nextFile.path}`]);
   });
 
@@ -88,17 +91,66 @@ describe("the built-in voice", () => {
   it.each([true, false])("a settings page reads only the clips it plays (server knows parts: %s)", async (parts) => {
     const web = fakeWeb({ [at(enFile)]: en }, parts);
     const page = new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, fetch: web.fetch });
-    expect(await text(await page.sound({ language: "en", key: "n/1" }))).toBe("one");
-    expect(await text(await page.sound({ language: "en", key: "n/2" }))).toBe("two");
-    expect(await page.sound({ language: "xx", key: "n/2" })).toBeNull();
+    expect(await heard(page, { language: "en", key: "n/1" })).toBe("one");
+    expect(await heard(page, { language: "en", key: "n/2" })).toBe("two");
+    expect(await heard(page, { language: "xx", key: "n/2" })).toBeNull();
   });
 
   it("tries again after a failure", async () => {
     const web = fakeWeb({ [at(enFile)]: en });
     web.up = false;
     const page = new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, fetch: web.fetch });
-    expect(await page.sound({ language: "en", key: "n/1" })).toBeNull();
+    expect(await heard(page, { language: "en", key: "n/1" })).toBeNull();
     web.up = true;
-    expect(await text(await page.sound({ language: "en", key: "n/1" }))).toBe("one");
+    expect(await heard(page, { language: "en", key: "n/1" })).toBe("one");
+  });
+
+  it("a TV without room, or a broken file, fetches it again after longer and longer rests, and speaks meanwhile", async () => {
+    for (const fault of ["no room", "broken"]) {
+      const { store } = fakeStore();
+      const cache = await store.open();
+      if (fault === "no room") cache.put = async () => { throw new DOMException("full", "QuotaExceededError"); };
+      let now = 0;
+      const web = fakeWeb({ [at(enFile)]: en });
+      const tv = new BuiltInVoice({ base: "https://s.test", files: { en: fault === "broken" ? { ...enFile, sha256: "0" } : enFile }, store, fetch: web.fetch, now: () => now });
+      const day = 24 * 60;
+      for (let minute = 0; minute < 3 * day; minute++) { now = minute * 60_000; expect(await tv.keep(["en"], [])).toBe(false); }
+      expect(web.asked).toHaveLength(6); // at once, after 1 minute, 10 minutes and 1 hour, then once a day
+      expect(await heard(tv, { language: "en", key: "n/2" })).toBe("two");
+    }
+  });
+
+  it("speaks from the internet when the browser's store does not work", async () => {
+    const own = "https://s.test/own.mp3";
+    const web = fakeWeb({ [at(enFile)]: en, [own]: new TextEncoder().encode("desk two") });
+    for (const store of [{ open: async () => { throw new Error("damaged"); } }, { open: async () => ({ match: async () => { throw new Error("damaged"); } }) as unknown as Cache }]) {
+      const tv = new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store, fetch: web.fetch });
+      expect(await tv.keep(["en"], [own])).toBe(false);
+      expect(await heard(tv, { language: "en", key: "n/1" })).toBe("one");
+      expect(await heard(tv, { language: "en", key: "counter/x", own })).toBe("desk two");
+    }
+  });
+
+  it("a wish that changes during a download is followed, and nothing it needs is dropped or fetched twice", async () => {
+    const { store, held } = fakeStore();
+    const ml = pack("ml", { "n/1": "onnu" });
+    const mlFile = fileOf("ml", ml);
+    const web = fakeWeb({ [at(enFile)]: en, [at(mlFile)]: ml });
+    const tv = new BuiltInVoice({ base: "https://s.test", files: { en: enFile, ml: mlFile }, store, fetch: web.fetch });
+    expect(await Promise.all([tv.keep(["en"], []), tv.keep(["en", "ml"], [])])).toEqual([true, true]);
+    expect([...held.keys()].sort()).toEqual([enFile, mlFile].map((f) => `https://tv.test/kept-voice/${f.path}`).sort());
+    expect(web.asked).toHaveLength(2);
+  });
+
+  it("a recording that never answers holds back neither the built-in voice nor the calls", async () => {
+    const { store } = fakeStore();
+    const web = fakeWeb({ [at(enFile)]: en });
+    const hangs = ((url: string, init?: RequestInit) => (url.endsWith("own.mp3")
+      ? new Promise((_, no) => init?.signal?.addEventListener("abort", () => no(new Error("stopped")))) : web.fetch(url, init))) as typeof fetch;
+    const tv = new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store, fetch: hangs, fileMs: 20, soonMs: 20 });
+    expect(await tv.keep(["en"], ["https://s.test/own.mp3"])).toBe(false);
+    web.up = false;
+    const call: ClipRef[] = [{ language: "en", key: "n/1" }, { language: "en", key: "counter/x", own: "https://s.test/own.mp3" }, { language: "en", key: "n/2" }];
+    expect(await Promise.all((await tv.sounds(call)).map((b) => b?.text() ?? null))).toEqual(["one", null, "two"]);
   });
 });

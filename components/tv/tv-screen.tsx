@@ -9,7 +9,7 @@ import { logoUrl, pageAt, pairPages } from "@/lib/tv/brand";
 import { tvLine } from "@/lib/tv/phrases";
 import { VOICE_FILES } from "@/lib/app-files/files";
 import { BuiltInVoice } from "@/lib/tv/built-in-voice";
-import { playClip } from "@/lib/tv/play-clip";
+import { playSound } from "@/lib/tv/play-clip";
 import { ownClipUrl, playlist, takeCalls, VoiceQueue, type TenantClip, type VoiceCall } from "@/lib/tv/voice";
 import { tvMayReload } from "@/lib/version/update";
 import { useNewVersion } from "@/components/shell/use-new-version";
@@ -93,7 +93,7 @@ export function TvScreen() {
   const lastTest = useRef<string | null>(null);
   const topic = useRef<string | null>(null);
   const voice = useRef<BuiltInVoice | null>(null);
-  const queue = useRef<VoiceQueue | null>(null);
+  const queue = useRef<VoiceQueue<Blob> | null>(null);
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 
   const speak = useCallback((f: PairedFeed, calls: VoiceCall[]) => {
@@ -172,7 +172,7 @@ export function TvScreen() {
     void navigator.storage?.persist?.().catch(() => undefined);
     const v = new BuiltInVoice({ base, files: VOICE_FILES, store: typeof caches === "undefined" ? undefined : caches });
     voice.current = v;
-    queue.current = new VoiceQueue((clip) => playClip(v, clip));
+    queue.current = new VoiceQueue((clips) => v.sounds(clips), playSound);
     const first = window.setTimeout(refresh, 0);
     const beat = window.setInterval(() => { void post("heartbeat", device.current).catch(() => undefined); }, BEAT_MS);
     const online = () => void refresh();

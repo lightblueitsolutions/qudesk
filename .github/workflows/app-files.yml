@@ -47,23 +47,22 @@ jobs:
       id-token: write
     outputs:
       build: ${{ steps.ask.outputs.build }}
-    env:
-      HAS_KEY: ${{ secrets.TV_KEYSTORE_BASE64 != '' }}
     steps:
-      - name: No key yet
-        if: env.HAS_KEY != 'true'
-        run: echo "::notice::The TV app has no permanent signing key yet, so no TV app is offered."
-      - if: env.HAS_KEY == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - if: env.HAS_KEY == 'true'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Is there a permanent key
+        id: key
+        run: |
+          if grep -Eqx '[0-9a-f]{64}' apps/tv-android/signing-certificate.txt; then echo "made=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice::The TV app has no permanent signing key yet, so no TV app is offered."; fi
+      - if: steps.key.outputs.made == 'yes'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - if: env.HAS_KEY == 'true'
+      - if: steps.key.outputs.made == 'yes'
         run: npm ci --ignore-scripts
       - name: Ask
         id: ask
-        if: env.HAS_KEY == 'true'
+        if: steps.key.outputs.made == 'yes'
         run: npx tsx scripts/app-files/publish.ts tv-app-wanted >> "$GITHUB_OUTPUT"
 
   # Apart from the job that may add files: this one runs the tools of the build.
@@ -73,6 +72,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && needs.tv-app-wanted.outputs.build == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The key lives in this GitHub environment, which gives it to runs on `main` only (docs/runbook.md).
+    environment: tv-app-key
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

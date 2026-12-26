@@ -22,7 +22,9 @@ const CLOCK_SLACK_S = 60;
 type Part = Record<string, unknown>;
 const json = (s: string) => JSON.parse(Buffer.from(s, "base64url").toString("utf8")) as Part;
 
+/** Throws only when GitHub's keys could not be read: then nobody knows, and the run asks again. */
 export async function isAppFilesRun(authorization: string | null, now: number, keys: () => Promise<JsonWebKey[]>): Promise<boolean> {
+  let isSigned: (known: JsonWebKey[]) => boolean;
   try {
     const [head, body, sign, ...rest] = /^Bearer (\S+)$/.exec(authorization ?? "")![1]!.split(".");
     if (!head || !body || !sign || rest.length) return false;
@@ -32,11 +34,14 @@ export async function isAppFilesRun(authorization: string | null, now: number, k
     if (Object.entries(WANTED).some(([k, v]) => b[k] !== v) || !EVENTS.includes(String(b.event_name))) return false;
     const s = now / 1000;
     if (typeof b.exp !== "number" || typeof b.nbf !== "number" || b.exp < s || b.nbf > s + CLOCK_SLACK_S) return false;
-    const key = (await keys()).find((k) => k.kid === h.kid && k.kty === "RSA");
-    return !!key && verify("RSA-SHA256", Buffer.from(`${head}.${body}`), createPublicKey({ key, format: "jwk" }), Buffer.from(sign, "base64url"));
+    isSigned = (known) => {
+      const key = known.find((k) => k.kid === h.kid && k.kty === "RSA");
+      return !!key && verify("RSA-SHA256", Buffer.from(`${head}.${body}`), createPublicKey({ key, format: "jwk" }), Buffer.from(sign, "base64url"));
+    };
   } catch {
     return false;
   }
+  return isSigned(await keys());
 }
 
 export async function githubKeys(): Promise<JsonWebKey[]> {

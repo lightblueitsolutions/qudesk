@@ -157,7 +157,7 @@ jobs:
       - name: Company walls, rights and sign-in on real Supabase
         run: |
           eval "$(supabase status -o env)"
-          DATABASE_URL="$DB_URL" npm run test:stack
+          DATABASE_URL="$DB_URL" SUPABASE_SECRET_KEY="$SECRET_KEY" npm run test:stack
       - name: Lock, open, restore, compare, and a release that fails
         run: |
           eval "$(supabase status -o env)"

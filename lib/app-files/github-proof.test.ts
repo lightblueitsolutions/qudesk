@@ -39,13 +39,18 @@ describe("who may add files of the app", () => {
     expect(await isAppFilesRun(pass({ ...good, ...change }), NOW, keys)).toBe(false);
   });
 
+  it("says so when GitHub's keys cannot be read, and does not ask for them for a pass that is wrong anyway", async () => {
+    const none = async () => { throw new Error("no answer"); };
+    await expect(isAppFilesRun(pass(), NOW, none)).rejects.toThrow("no answer");
+    expect(await isAppFilesRun(pass({ ...good, ref: "x" }), NOW, none)).toBe(false);
+  });
+
   it("not a pass that GitHub did not sign", async () => {
     expect(await isAppFilesRun(pass(good, undefined, other.privateKey), NOW, keys)).toBe(false);
     expect(await isAppFilesRun(pass(good, { alg: "none", kid: "k1" }), NOW, keys)).toBe(false);
     expect(await isAppFilesRun(pass(good, { alg: "RS256", kid: "k2" }), NOW, keys)).toBe(false);
     const [h, , s] = pass().slice(7).split(".");
     expect(await isAppFilesRun(`Bearer ${h}.${enc({ ...good, exp: NOW })}.${s}`, NOW, keys)).toBe(false);
-    expect(await isAppFilesRun(pass(), NOW, async () => { throw new Error("no answer"); })).toBe(false);
     for (const x of [null, "", "Bearer", "Bearer a.b", "Bearer a.b.c", "Basic x"]) expect(await isAppFilesRun(x, NOW, keys)).toBe(false);
   });
 });

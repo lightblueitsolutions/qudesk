@@ -6,7 +6,7 @@ import { useNow } from "@/components/calling/use-now";
 import { Modal } from "@/components/ui/modal";
 import { VOICE_FILES } from "@/lib/app-files/files";
 import { BuiltInVoice } from "@/lib/tv/built-in-voice";
-import { playClip } from "@/lib/tv/play-clip";
+import { playSound } from "@/lib/tv/play-clip";
 import { playlist, type TenantClip } from "@/lib/tv/voice";
 
 /** "12 s ago" for a heartbeat. */
@@ -181,8 +181,8 @@ export function VoiceTest({ id, paired, languages, counter, clips }: {
     const sample = playlist({ seq: 0, number: 23, letter: null, counter_id: counter?.id ?? "", counter_number: counter?.number ?? 1, recall: 0 },
       { base, languages, repeat: 1, tenant: clips });
     let missing = 0;
-    for (const c of sample) {
-      try { await playClip(voice, c); } catch { missing++; }
+    for (const s of await voice.sounds(sample)) {
+      try { if (s) await playSound(s); else missing++; } catch { missing++; }
     }
     setBusy(false);
     setNote(missing ? `${missing} of ${sample.length} clips did not play.` : "Played in this browser.");

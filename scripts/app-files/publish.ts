@@ -43,9 +43,13 @@ export async function place(path: string, o: { now?: () => number; wait?: (ms: n
 async function put(path: string, type: string, bytes: () => Promise<Uint8Array<ArrayBuffer>>) {
   const url = await place(path);
   if (!url) return console.log(`${path}: there already`);
-  const r = await fetch(url, { method: "PUT", headers: { "Content-Type": type, "Cache-Control": "max-age=31536000" }, body: await bytes() });
-  if (!r.ok) throw new Error(`${path} was not taken (${r.status})`);
+  await upload(url, type, await bytes());
   console.log(`${path}: added`);
+}
+
+export async function upload(url: string, type: string, bytes: Uint8Array<ArrayBuffer>) {
+  const r = await fetch(url, { method: "PUT", headers: { "Content-Type": type, "Cache-Control": "max-age=31536000" }, body: bytes });
+  if (!r.ok) throw new Error(`A file was not taken (${r.status})`);
 }
 
 async function main() {

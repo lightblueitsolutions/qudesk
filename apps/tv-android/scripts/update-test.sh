@@ -59,8 +59,13 @@ echo "A build with another key was refused, as Android does."
 adb shell appops set com.qudesk.tv SYSTEM_ALERT_WINDOW allow
 sleep 8
 n=$(wc -l < "$seen")
+boot=$(adb shell cat /proc/sys/kernel/random/boot_id)
 adb reboot
-sleep 5
-timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+# Another start of the device, and that one finished; the connection drops in between.
+for _ in $(seq 1 100); do
+  sleep 3
+  now=$(timeout 10 adb shell 'cat /proc/sys/kernel/random/boot_id; getprop sys.boot_completed' 2>/dev/null | tr '\r\n' '  ' || true)
+  [[ $now == *" 1"* && $now != *"$boot"* ]] && break
+done
 [ "$old" = "$(opened "$n")" ] || { echo "After a restart another TV came back"; exit 1; }
 echo "Switched off and on: the app opened by itself as the same TV."

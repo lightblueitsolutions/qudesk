@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { APP_FILE_NAME, APP_FILES, appFileUrl } from "@/lib/app-files/files";
+import { APP_FILE_NAME, appFileUrl } from "@/lib/app-files/files";
 import { githubKeys, isAppFilesRun } from "@/lib/app-files/github-proof";
+import { placeFor } from "@/lib/app-files/place";
 import { supabaseService } from "@/lib/supabase/service";
 
 const Body = z.object({ path: z.string().regex(APP_FILE_NAME) });
@@ -13,19 +14,23 @@ const Body = z.object({ path: z.string().regex(APP_FILE_NAME) });
  * there is never replaced.
  */
 export async function POST(request: Request) {
-  if (!(await isAppFilesRun(request.headers.get("authorization"), Date.now(), githubKeys))) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  const again = (what: string, e: unknown) => {
+    console.error(`[app-files] ${what}: ${e instanceof Error ? e.name : "unknown"}`);
+    return NextResponse.json({ error: "try_again" }, { status: 503 });
+  };
+  try {
+    if (!(await isAppFilesRun(request.headers.get("authorization"), Date.now(), githubKeys))) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  } catch (e) {
+    return again("GitHub's keys could not be read", e);
+  }
   const body = Body.safeParse(await request.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "invalid_value" }, { status: 400 });
-  const { path } = body.data;
-  const store = supabaseService().storage.from(APP_FILES);
-  const there = await store.exists(path);
-  if (there.data) return NextResponse.json({ there: true });
-  const { data, error } = await store.createSignedUploadUrl(path, { upsert: false });
-  if (error) {
-    console.error(`[app-files] no place for a file: ${error.name}`);
-    return NextResponse.json({ error: "try_again" }, { status: 503 });
+  try {
+    const url = await placeFor(supabaseService(), body.data.path);
+    return NextResponse.json(url ? { there: false, url } : { there: true });
+  } catch (e) {
+    return again("no place for a file", e);
   }
-  return NextResponse.json({ there: false, url: data.signedUrl });
 }
 
 /** Leads to a file that is there. The files are public; this spares the build machines the address of the store. */

@@ -26,20 +26,26 @@ async function fromTvs(file: string): Promise<Bytes | null> {
   return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
 }
 
-async function fromRun(file: string): Promise<Bytes | null> {
+/** Any run may use this name, a stranger's too: the first file with the right checksum counts. */
+async function fromRun(file: string, sha256: string): Promise<Bytes | null> {
   if (!process.env.GH_TOKEN) return null;
   const headers = { Authorization: `Bearer ${process.env.GH_TOKEN}` };
   const list = await fetch(`${ACTIONS}?name=${encodeURIComponent(path.basename(file))}`, { headers });
   if (!list.ok) return null;
-  const run = ((await list.json()) as { artifacts: { expired: boolean; archive_download_url: string }[] }).artifacts.find((a) => !a.expired);
-  if (!run) return null;
-  const zip = await fetch(run.archive_download_url, { headers });
-  if (!zip.ok) return null;
-  const bytes = Buffer.from(await zip.arrayBuffer());
-  return inFolder((dir) => {
-    fs.writeFileSync(path.join(dir, "run.zip"), bytes);
-    return new Uint8Array(execFileSync("unzip", ["-p", path.join(dir, "run.zip"), path.basename(file)], { maxBuffer: 1 << 28 }));
-  });
+  const runs = ((await list.json()) as { artifacts: { expired: boolean; archive_download_url: string }[] }).artifacts.filter((a) => !a.expired);
+  for (const run of runs) {
+    try {
+      const zip = await fetch(run.archive_download_url, { headers });
+      if (!zip.ok) continue;
+      const packed = Buffer.from(await zip.arrayBuffer());
+      const bytes = inFolder((dir) => {
+        fs.writeFileSync(path.join(dir, "run.zip"), packed);
+        return new Uint8Array(execFileSync("unzip", ["-p", path.join(dir, "run.zip"), path.basename(file)], { maxBuffer: 1 << 28 }));
+      });
+      if (right(bytes, sha256)) return bytes;
+    } catch { /* the next one */ }
+  }
+  return null;
 }
 
 function fromFirstCommit(language: string): Bytes | null {
@@ -64,7 +70,7 @@ function inFolder<T>(run: (dir: string) => T): T {
 
 export async function builtVoice(language: string): Promise<Bytes> {
   const file = VOICE_FILES[language]!;
-  for (const from of [() => fromTvs(file.path), () => fromRun(file.path), async () => fromFirstCommit(language)]) {
+  for (const from of [() => fromTvs(file.path), () => fromRun(file.path, file.sha256), async () => fromFirstCommit(language)]) {
     const bytes = await from().catch(() => null);
     if (bytes && right(bytes, file.sha256)) return bytes;
   }
