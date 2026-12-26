@@ -190,3 +190,13 @@ Owner: apply only §8 of the v6 draft (copied to `docs/spec/lbit-v6-settings-sta
 ## LBIT v6.1 audit (2026-12-12)
 
 The owner approved the audit of 230 rules and decided the 17 clashes (D-0175 to D-0192). The gaps that need no owner account are being built in small pull requests, one per section. The owner-only items are in the private files.
+
+## Milestone 1 of the finish plan (2026-12-26)
+
+Built on `release/m1`; it goes live after the owner's yes.
+
+- The robot that fixes errors writes drafts only, and a test checks every workflow file (D-0253).
+- The browser tests have an open shift at every hour of the day (D-0104).
+- The documents describe the environments as they are (D-0254).
+- The consent line promises only what works (D-0255).
+- The public booking link takes no bookings until its robot check has its keys, and says so (D-0256).

@@ -14,6 +14,7 @@ import { CheckList, Select, Toggle } from "./fields";
 import { CopyLink, PairDisplay } from "./setup-client";
 import { DisplayPreview, VoiceClips, VoiceTest } from "./display-tools";
 import { RecordSheet } from "./record-sheet";
+import { currentRobotCheck } from "@/lib/booking-link/robot-check";
 import { expiryBounds, linkExpiry } from "@/lib/booking/link-expiry";
 import { requestTime } from "@/lib/server/now";
 
@@ -389,6 +390,9 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
   return (
     <SettingsPage title={t("{Booking} links")} description={t("Public links {person_plural} use to book a {token} themselves. Share them on your website or social pages.")} scope={scopeNote(ctx)}
       actions={<RecordSheet title="Add link" triggerLabel="Add link" triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
+      {currentRobotCheck() ? null : (
+        <div className="qd-banner qd-banner--warn" role="status"><span className="qd-banner__body">{t("These links take no {booking_plural} yet. QuDesk is still setting up the check that keeps robots out.")}</span></div>
+      )}
       <SettingsCard flush>
       <Table head={["Label", "Link", "Status", "Expires", t("{Booking_plural} this month"), ""]} empty={links.length ? undefined : "No links yet."}>
         {links.map((l) => {

@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { currentRobotCheck } from "@/lib/booking-link/robot-check";
 import { clientIp, linkRpc, verifyTurnstile } from "@/lib/booking-link/server";
 import { toPublicShift, type PublicShift, type RawLinkShift } from "@/lib/booking-link/view";
 import { kickOutbox } from "@/lib/jobs/auth";
@@ -10,7 +11,8 @@ import { messageFor } from "@/lib/server/errors";
 
 /**
  * Public booking-link actions (03 §4). No session: each goes through a server-secret
- * database function that applies the link's rules and the fixed spam guards.
+ * database function that applies the link's rules and the fixed spam guards. Each refuses
+ * first when the robot check has no keys (D-0256).
  */
 
 type Out<T> = { ok: true; data: T } | { ok: false; error: string; code: string };
@@ -24,6 +26,7 @@ function err(code: string, labels?: { organisation: LabelOverrides | null; locat
 }
 
 export async function linkDayAction(s: string, c: string, date: string): Promise<Out<PublicShift[]>> {
+  if (!currentRobotCheck()) return err("link_no_robot_check");
   if (!slug.safeParse(s).success || !code.safeParse(c).success || !z.iso.date().safeParse(date).success) return err("invalid_value");
   const r = await linkRpc<{ ok: boolean; reason?: string; buffer_minutes?: number; shifts?: RawLinkShift[] }>("link_day",
     { p_slug: s, p_code: c, p_date: date, p_ip: await clientIp() });
@@ -34,6 +37,7 @@ export async function linkDayAction(s: string, c: string, date: string): Promise
 }
 
 export async function linkRequestCodeAction(s: string, c: string, mobile: string): Promise<Out<null>> {
+  if (!currentRobotCheck()) return err("link_no_robot_check");
   if (!slug.safeParse(s).success || !code.safeParse(c).success) return err("invalid_value");
   if (!phone.safeParse(mobile).success) return err("invalid_phone");
   const r = await linkRpc<{ ok: boolean; reason?: string }>("link_request_code", { p_slug: s, p_code: c, p_phone: mobile, p_ip: await clientIp() });
@@ -44,6 +48,7 @@ export async function linkRequestCodeAction(s: string, c: string, mobile: string
 }
 
 export async function linkVerifyCodeAction(s: string, c: string, mobile: string, otp: string): Promise<Out<{ token: string; persons: { id: string; name: string }[] }>> {
+  if (!currentRobotCheck()) return err("link_no_robot_check");
   if (!slug.safeParse(s).success || !code.safeParse(c).success || !phone.safeParse(mobile).success) return err("invalid_value");
   const r = await linkRpc<{ ok: boolean; reason?: string; token?: string; persons?: { id: string; name: string }[] }>("link_verify_code",
     { p_slug: s, p_code: c, p_phone: mobile, p_otp: otp.replace(/\D/g, "").slice(0, 6), p_ip: await clientIp() });
@@ -66,6 +71,7 @@ export interface Confirmed {
 }
 
 export async function linkConfirmAction(s: string, c: string, input: z.input<typeof confirmSchema>): Promise<Out<Confirmed>> {
+  if (!currentRobotCheck()) return err("link_no_robot_check");
   if (!slug.safeParse(s).success || !code.safeParse(c).success) return err("invalid_value");
   const p = confirmSchema.safeParse(input);
   if (!p.success) return err(p.error.issues[0]?.path[0] === "phone" ? "invalid_phone" : "invalid_value");

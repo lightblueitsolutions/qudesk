@@ -222,7 +222,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 106 | Public booking page per link, on or off | Spec 05 #64 | HALF BUILT | db: `messaging`, unit: `booking-link/view` | M8 | Works. M8 moves it from time slots to shifts. |
+| 106 | Public booking page per link, on or off | Spec 05 #64 | HALF BUILT | db: `messaging`, unit: `booking-link/view`, `booking-link/robot-check`, browser: `booking-link` | M8 | Takes bookings only once the robot check has its keys (D-0256). M8 moves it from time slots to shifts. |
 | 107 | One-time code before booking | Spec 05 #65 | SAFETY | Private list | M9 |  |
 | 108 | Links expire; wrong tries are limited | D-0191, D-0196 | SAFETY | Private list | M8 |  |
 | 109 | Visitor cancels from the link | Spec 10, parked | NOT BUILT | Not proven | Parked | Parked on purpose (spec 10 §4). |
