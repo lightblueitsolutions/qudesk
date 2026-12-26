@@ -214,7 +214,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   otp_expired: "That code has expired. Ask for a new code.",
   turnstile_failed: "We could not check that you are a person. Try again.",
   // check-ins made without internet
-  offline_day_over: "This check-in belongs to a day that is over. If the {person} is still here, check them in again.",
+  offline_day_ahead: "It is dated on a day that has not come yet. Check this computer's date, then check the {person} in again.",
   reservation_unknown: "This {token} number was not kept for this computer. Check the {person} in again to give a new number.",
   reservation_used: "This {token} number was already used. Check the {person} in again to give a new number.",
   // faults nobody at a desk can repair

@@ -16,6 +16,9 @@ begin
   delete from private.action_receipts where (entity_id, client_event_id) in (
     select entity_id, client_event_id from private.action_receipts where created_at < now() - interval '48 hours'
       and created_at >= (select value::timestamptz from private.app_config where key = 'receipts_kept_from') order by created_at limit 20000);
+  -- Numbers a device kept for a day: it may still send them for 35 days (06 §5).
+  delete from public.token_reservations where business_date < current_date - 35
+    and created_at >= (select value::timestamptz from private.app_config where key = 'receipts_kept_from');
   return v_n;
 end;
 $$;

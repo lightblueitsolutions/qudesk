@@ -1,5 +1,6 @@
 /** Messaging and public booking links (08 phase 8 checks). */
 import { Client } from "pg";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
 
@@ -140,6 +141,17 @@ describe("automatic messages", () => {
       if (!w.rows[0].n) break;
       await call(manager, "call_next", [cid(), c1]);
     }
+  });
+
+  it("a token message goes out for an offline check-in of the last minutes, not for one of an hour ago", async () => {
+    const device = randomUUID();
+    const kept = await call<{ business_date: string; numbers: number[] }>(desk, "reserve_tokens", [org.locationId, device]);
+    const send = async (i: number, minutes: number) => {
+      const r = await call<{ visit_id: string }>(desk, "offline_check_in", [cid(), org.locationId, { device_key: device, business_date: kept.business_date, token_number: kept.numbers[i],
+        occurred_at: new Date(Date.now() - minutes * 60_000).toISOString(), shift_id: shiftToday, phone: phone(), name: "Offline", consent_agreed: true, source_counter_id: deskCounter }]);
+      return (await (await db()).query(`select count(*)::int n from public.outbox where kind = 'token_issued' and visit_id = $1`, [r.visit_id])).rows[0].n;
+    };
+    expect([await send(0, 3), await send(1, 60)]).toEqual([1, 0]);
   });
 
   it("no consent, no automatic message", async () => {

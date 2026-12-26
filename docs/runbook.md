@@ -51,6 +51,16 @@ A merge into `main` starts two things at once: the workflow "Release" and the bu
 ## Counter PC print setup
 Completed in phase 4.
 
+## When the internet is down at a branch (D-0344 to D-0347)
+
+1. Keep the front desk page open, or open it as always: it shows "No internet". Press **Offline check-in** for each visitor. The token prints as usual.
+2. Call the numbers by voice. The TV and the counters come back with the internet.
+3. When the internet is back, sign in if asked. The desk sends everything by itself and says how many went into an earlier day.
+4. Read each line that stays on the desk: send the visitor to another person, or press Try again or Clear.
+5. If it says that the computer's clock is wrong, set the date and time. If no numbers are left, write the names on paper.
+
+For a computer to work this way, open its front desk page once with internet, in the same browser. The list of bookings stays as long as the sign-in lasts (the setting "Sign out after this many hours without activity", 8 at first). After that, or after Sign out, new visitors can still be checked in offline, without bookings and without the consent tick. Never clear the browser's data while check-ins wait.
+
 ## TV setup
 Completed in phase 7.
 

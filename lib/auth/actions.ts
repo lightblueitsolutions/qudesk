@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { DEVICE_COOKIE, IDLE_COOKIE, IDLE_LIMIT_SECONDS, PENDING_COOKIE, PENDING_TTL_SECONDS, secureCookie } from "@/lib/auth/cookies";
+import { endThisSession } from "@/lib/auth/sign-out";
 import { sign } from "@/lib/auth/signed";
 import { PASSWORD_RULE_TEXT, PasswordRule } from "@/lib/validation/password";
 import { hashPassword } from "@/lib/auth/hash-password";
@@ -493,15 +494,6 @@ export async function acceptInvite(_: PasswordState, form: FormData): Promise<Pa
 
 /** Sign out (07 §3.4): a POST server action, no confirmation, session ended on the server. */
 export async function signOutAction(): Promise<void> {
-  const jar = await cookies();
-  try {
-    const supabase = await supabaseServer();
-    await supabase.rpc("auth_signed_out");
-    await supabase.auth.signOut({ scope: "local" });
-  } catch {
-    // Without Supabase configured (local preview) there is no session to end.
-  }
-  for (const c of jar.getAll()) if (c.name.startsWith("sb-")) jar.delete(c.name);
-  jar.delete(IDLE_COOKIE);
+  await endThisSession();
   redirect("/sign-in");
 }

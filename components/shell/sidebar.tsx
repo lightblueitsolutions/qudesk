@@ -4,7 +4,7 @@ import { LogOut, PanelLeft } from "lucide-react";
 import { MenuLink } from "@/components/shell/menu-link";
 import { useSelectedLayoutSegments } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { signOutAction } from "@/lib/auth/actions";
+import { SignOutForm } from "@/components/offline/sign-out-form";
 import type { NavEntry, NavLink } from "@/lib/nav/menu";
 import type { WorkspaceItem } from "@/lib/nav/workspaces";
 import { NavIcon } from "./nav-icon";
@@ -207,7 +207,7 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
               </span>
             ) : null}
           </MenuLink>
-          <form action={signOutAction}>
+          <SignOutForm>
             <button
               type="submit"
               aria-label="Sign out"
@@ -217,7 +217,7 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
             >
               <LogOut size={18} strokeWidth={1.75} />
             </button>
-          </form>
+          </SignOutForm>
         </div>
       </div>
     </nav>

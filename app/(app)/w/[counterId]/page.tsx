@@ -7,15 +7,15 @@ import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { listProviders, listShifts } from "@/lib/setup/data";
 import { FrontDesk, type DeskView } from "@/components/arrival/front-desk";
-import { OfflineDesk } from "@/components/arrival/offline-desk";
+import { OfflineDesk } from "@/components/arrival/offline-desk-part";
 import { ProviderScreen } from "@/components/calling/provider-screen";
 import type { CounterView } from "@/components/calling/types";
-import { TouchpointScreen, type TouchpointView } from "@/components/onward/touchpoint-screen";
-import { PipelineScreen, type PipelineView } from "@/components/onward/pipeline-screen";
+import type { TouchpointView } from "@/components/onward/touchpoint-screen";
+import type { PipelineView } from "@/components/onward/pipeline-screen";
 import type { DeskLists } from "@/components/onward/desk-extras";
 import { HealthChips } from "@/components/tv/health-chip";
 import { phoneCodeOf, placeSuffix } from "@/lib/context/types";
-import { HallDesk } from "@/components/calling/hall-desk";
+import { HallDesk, PipelineScreen, TouchpointScreen } from "@/components/calling/large-screens";
 import { DeskTabs } from "@/components/arrival/desk-tabs";
 import { loadWorkspace } from "@/lib/server/workspace";
 
@@ -77,9 +77,12 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
         {tabs}
         {view.ok ? (
           <>
-          {can("visits.walk_in") ? (
-            <OfflineDesk labels={ctx.labels} locationId={loc.id} counterId={counter.id} countryCode={phoneCodeOf(ctx)}
-              timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat} canNoMobile={can("bookings.no_mobile")} />
+          {can("visits.walk_in") || can("visits.create") ? (
+            <OfflineDesk frame={{
+              entity_id: ctx.organisation.id, user_id: ctx.user.id, location_id: loc.id, counter_id: counter.id, organisation: ctx.organisation.name, location: loc.name,
+              labels: ctx.labels, country_code: phoneCodeOf(ctx), time_zone: loc.timeZone, time_format: ctx.clock.timeFormat,
+              can_walk_in: can("visits.walk_in"), can_no_mobile: can("bookings.no_mobile"),
+            }} />
           ) : null}
           <FrontDesk
             labels={ctx.labels} view={view.data} locationId={loc.id} counterId={counter.id} countryCode={phoneCodeOf(ctx)}
