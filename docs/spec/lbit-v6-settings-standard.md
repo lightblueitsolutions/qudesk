@@ -1,5 +1,7 @@
 # LBIT SaaS General Operating Standard v6 (draft), §8 only
 
+> **Replaced. Kept as a record only.** QuDesk follows standard v8.1, which the owner keeps in the project's private files (D-0251). When something may go live is decided only by the approval rule in `CLAUDE.md` (D-0248); the approval lines of this old copy now point there.
+
 Copied unchanged from the owner's v6 draft (2026-12-11). Only §8 applies to QuDesk for now (owner's instruction); see decision-log D-0155 to D-0161.
 
 ## §8 Settings Standard (added 6.0)
@@ -78,6 +80,6 @@ Every Settings screen has its own permission keys, named `<thing>.view`, `<thing
 - First list every current settings screen with its new place and permission keys, so nothing is lost.
 - Rename and move only; never drop a live setting or its data.
 - Keep the product's own design system.
-- Work on a new branch with a pull request. No merge without the owner's approval, and no data loss.
+- Work on a new branch with a pull request, and no data loss. Going live: the approval rule in `CLAUDE.md`.
 
 ---

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { LinkFlow } from "@/components/booking-link/link-flow";
-import { clientIp, linkRpc, turnstileSiteKey } from "@/lib/booking-link/server";
+import { currentRobotCheck } from "@/lib/booking-link/robot-check";
+import { clientIp, linkRpc } from "@/lib/booking-link/server";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
 
 export const metadata: Metadata = { title: "Book", robots: { index: false, follow: false } };
@@ -12,29 +13,43 @@ interface Meta {
   labels: { organisation: LabelOverrides | null; location: LabelOverrides | null };
 }
 
-/** The public booking link (03 §4): /b/<organisation>/<link code>. No sign-in. */
+/**
+ * The public booking link (03 §4): /b/<organisation>/<link code>. No sign-in. Without the keys
+ * of the robot check it says so and takes no bookings (D-0256).
+ */
 export default async function BookingLinkPage({ params }: PageProps<"/b/[slug]/[code]">) {
   const { slug, code } = await params;
+  const robot = currentRobotCheck();
+  if (!robot) {
+    const t = createT(resolveLabels());
+    return <Closed title={t("Online {booking} is not open right now")} body={t("Ask the {organisation} to book for you.")} />;
+  }
   const valid = /^[a-z0-9-]{1,40}$/.test(slug) && /^[A-Za-z0-9]{4,12}$/.test(code);
   const r = valid ? await linkRpc<Meta>("link_meta", { p_slug: slug, p_code: code, p_ip: await clientIp() }) : null;
   const meta = r && r.ok && r.data.ok ? r.data : null;
   if (!meta) {
     const limited = r && r.ok && r.data.reason === "rate_limited";
     const t = createT(resolveLabels());
-    return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-2 p-6">
-        <h1 className="text-h2 font-semibold">{limited ? "Too many tries" : t("This link is not taking {booking_plural}")}</h1>
-        <p className="text-body text-ink-2">{limited ? "Wait a minute and open the link again." : t("Ask the {organisation} for a current link.")}</p>
-      </main>
-    );
+    return limited
+      ? <Closed title="Too many tries" body="Wait a minute and open the link again." />
+      : <Closed title={t("This link is not taking {booking_plural}")} body={t("Ask the {organisation} for a current link.")} />;
   }
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const cc = typeof meta.country_code === "string" ? meta.country_code : "+91";
   return (
     <LinkFlow
-      slug={slug} code={code} nonce={nonce} siteKey={turnstileSiteKey()}
+      slug={slug} code={code} nonce={nonce} siteKey={robot.siteKey}
       organisation={meta.organisation_name} location={meta.location_name} timeZone={meta.time_zone} timeFormat={meta.time_format ?? "12h"}
       provider={meta.provider} requireCode={meta.require_code} countryCode={/^\+\d{1,4}$/.test(cc) ? cc : "+91"} dates={meta.dates} labels={meta.labels}
     />
+  );
+}
+
+function Closed({ title, body }: { title: string; body: string }) {
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-2 p-6">
+      <h1 className="text-h2 font-semibold">{title}</h1>
+      <p className="text-body text-ink-2">{body}</p>
+    </main>
   );
 }

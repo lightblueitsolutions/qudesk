@@ -1,5 +1,7 @@
 # SaaS General Operating Standard — v6.1
 
+> **Replaced. Kept as a record only.** QuDesk follows standard v8.1, which the owner keeps in the project's private files (D-0251). When something may go live is decided only by the approval rule in `CLAUDE.md` (D-0248); the approval lines of this old copy now point there.
+
 Version 6.1 · 2026-12-12 · Supersedes v6.0 · Default stack: Next.js (App Router) + Supabase (Postgres) + Vercel
 
 ---
@@ -302,7 +304,7 @@ The rules tagged [NN] across this document. Read this list before writing any co
 
 ### §1.10 Temporary security exceptions [NN] *(added 5.1)*
 
-- If a build ever needs a temporary exception to a security rule (e.g. a test account allowed to skip a sign-in step because email is not set up yet), it is: approved by the owner in writing, limited to named records, written into the decision log (§20) and listed on the go-live checklist (§21).
+- If a build ever needs a temporary exception to a security rule (e.g. a test account allowed to skip a sign-in step because email is not set up yet), it is: allowed by the owner (approval rule in `CLAUDE.md`), limited to named records, written into the decision log (§20) and listed on the go-live checklist (§21).
 - Every such exception is reverted, and the revert verified, before the first real tenant goes live. "Temporary" without a removal date and a checklist line is not allowed.
 - This does not loosen §1.1: RLS, server-side permission checks and secrets rules are never excepted.
 
@@ -833,7 +835,7 @@ Every Settings screen has its own permission keys, named `<thing>.view`, `<thing
 - First list every current settings screen with its new place and permission keys, so nothing is lost.
 - Rename and move only; never drop a live setting or its data.
 - Keep the product's own design system.
-- Work on a new branch with a pull request. No merge without the owner's approval, and no data loss.
+- Work on a new branch with a pull request, and no data loss. Going live: the approval rule in `CLAUDE.md`.
 
 ---
 
@@ -1484,7 +1486,7 @@ Lines from the replaced sections that §13.3 does not cover. Unchanged wording.
 - Database changes reach any shared database (staging, production) **only through the CI deploy workflow** on merge to main, never by hand in a dashboard SQL editor. The workflow applies new migrations, then the generated catalogues (§6.1).
 - One concern per migration. A migration that creates a tenant table also creates its RLS policies and indexes (§6.7, §13.2).
 - To change a function, create a new migration with `create or replace`; never edit an applied migration.
-- If an emergency hand change is unavoidable, it is approved by the owner, recorded in the decision log (§20), and the same change is added as a migration in the next pull request.
+- If an emergency hand change is unavoidable, it follows the approval rule in `CLAUDE.md`, is recorded in the decision log (§20), and the same change is added as a migration in the next pull request.
 
 ### §19.3 Backups and recovery
 
@@ -1505,7 +1507,7 @@ Lines from the replaced sections that §13.3 does not cover. Unchanged wording.
 
 ## §21. Go-live checklist *(added 5.1)*
 
-Before the first real tenant uses the product. The owner signs off each line.
+Before the first real tenant uses the product. Going live follows the approval rule in `CLAUDE.md`.
 
 - [ ] Every temporary security exception (§1.10) reverted and the revert verified
 - [ ] Production database: region matches the app (§13.1), point-in-time recovery on, restore drill done (§19.3)
@@ -1518,4 +1520,4 @@ Before the first real tenant uses the product. The owner signs off each line.
 - [ ] Legal review of consent wording, privacy notice and retention periods (§1.1, §12.6)
 - [ ] Product Admin account(s) created in their own table (§0.2)
 - [ ] Every main page meets the §13.3 Definition of fast on staging with realistic data, or each miss is accepted in writing with a fix date *(added 6.0)*
-- [ ] Owner's written approval to go live
+- [ ] The yes the approval rule in `CLAUDE.md` asks for

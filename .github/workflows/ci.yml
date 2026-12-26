@@ -8,8 +8,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
-  # The auto-fix bot dispatches CI on its own branch: GitHub lets GITHUB_TOKEN
-  # start workflow_dispatch runs, unlike pull_request runs.
   workflow_dispatch:
 
 concurrency:

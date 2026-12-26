@@ -9,7 +9,7 @@ This file holds the binding engineering standards: the stack, repository and env
 | Web app | Next.js (App Router, current stable), TypeScript strict, React server components | Read the installed Next.js docs before writing code; APIs change between majors |
 | Styling | Tailwind CSS with design tokens as CSS variables | Light theme by default, dark when the device asks |
 | Database, auth, realtime, storage | Supabase (Postgres, Auth, Realtime, Storage, pg_cron) | Region: Mumbai (`ap-south-1`) |
-| Hosting | Vercel | Region pinned to `bom1` in `vercel.json`; preview deployment per pull request; production from `main` |
+| Hosting | Vercel | Region pinned to `bom1` in `vercel.json`; production from `main`, no test links (D-0249) |
 | Validation | Zod on every server action and route handler input |  |
 | Tests | Vitest (unit, database), Playwright (end to end) | Database tests run against the Supabase local stack in CI |
 | Staff email | One transactional email provider (Resend by default) wired into Supabase Auth SMTP | Sign-in codes and staff notifications only |
@@ -22,10 +22,10 @@ Do not add other services without a decision-log row. Every extra service is ano
 
 ## 2. Repository and environments
 
-- Private GitHub repository. `main` is protected: pull requests only, CI must pass, no force pushes.
+- GitHub repository. `main` is protected: pull requests only, CI must pass, no force pushes.
 - CI on every pull request: lint, type check, unit tests, database tests (isolation, permissions, policies), build, secret scan (gitleaks over history and tree), migration guard, words check.
-- Three environments: **local** (Supabase local stack), **staging** (a separate Supabase project used by every preview deployment) and **production**. Previews never touch the production database.
-- Migrations live in `supabase/migrations`, are plain SQL and run in file order. They are applied to staging on merge to `main`, then promoted to production by a manual, approved workflow run. Each migration runs in its own transaction and the workflow stops at the first failure.
+- Two environments: the **build workspace and CI** (a local Supabase stack or plain Postgres, made-up data) and **live**. `docs/environments.md` describes them; a separate database for clients is decided in milestone 16.
+- Migrations live in `supabase/migrations`, are plain SQL and run in file order. They are applied to the database on merge to `main`, and a merge to `main` follows the approval rule in `CLAUDE.md` (D-0248). Each migration runs in its own transaction and the workflow stops at the first failure.
 - Secrets live only in the host's environment settings and in GitHub environment secrets. `.env.example` lists every variable with empty values. Any secret that ever lands in the repository is rotated at once, not just removed from history.
 - No real visitor data in the repository, test fixtures, screenshots or issues. Seed data is synthetic and industry-neutral.
 - Required docs in the repo: `README.md`, `docs/decision-log.md`, `docs/progress.md`, `docs/environments.md`, `docs/runbook.md` (backups, restore drill, rotating keys, counter PC print setup, TV setup, breach response), and the context files copied into `docs/spec/`.
@@ -47,7 +47,7 @@ Do not add other services without a decision-log row. Every extra service is ano
 - A failed sign-in shows one message ("Sign-in details incorrect.", LBIT v4.1 §5.3, D-0143) that never says which field was wrong. Five failures in 10 minutes lock the account for 15 minutes, enforced in the database.
 - One-time code sign-in is mandatory for the platform admin's first access and for organisation onboarding, and it is the recovery path. The code is 6 digits from a cryptographic source, stored as a SHA-256 hash, valid for 10 minutes and single use. At most 3 code requests per user per 5 minutes; 3 wrong tries invalidate a code. Email is always available as a channel; SMS or WhatsApp only when configured. The wording never says "password". Email subject: "QuDesk — Your sign-in code: XXXXXX".
 - Sessions: an HttpOnly secure cookie, 7-day life with auto-refresh, sign-out after the organisation's auto sign-out (inactivity 1 hour to 30 days, default 8 hours, and/or a fixed daily time; D-0202), sign-out is server side. The session is checked once per request in middleware against the sessions table (D-0201; in-app reads may reuse the answer for 60 seconds, writes never), not again in page code.
-- Sign-in is a password or an emailed one-time code. Two-factor sign-in follows LBIT v6.1 §5.7 (D-0197..D-0200, replacing D-0173/D-0174): set per role in Role Master (Off, Optional, Mandatory; email code and/or authenticator app; remember this computer 0-30 days; users may turn it off; backup codes for the Super Admin role) and per user in User Master (on, locked in); the role wins. The second step is always a different factor: password then app, password then email code, or email code then app; never email code twice. A Super Admin resets two-factor for anyone. A new organisation's Super Admin enters an emailed code at their first sign-in once the email provider is set up (decision 2, D-0200). Existing roles start Off.
+- Sign-in is a password or an emailed one-time code. Two-factor sign-in follows LBIT v6.1 §5.7 (D-0197..D-0200, replacing D-0173/D-0174): set per role in Role Master (Off, Optional, Mandatory; email code and/or authenticator app; remember this computer 0-30 days; users may turn it off; backup codes for the Super Admin role) and per user in User Master (on, locked in); the role wins. The second step is always a different factor: password then app, password then email code, or email code then app; never email code twice. A Super Admin resets two-factor for anyone. A new organisation's Super Admin enters an emailed code at their first sign-in once the email provider is set up (decision 2, D-0200).
 
 ### 3.3 Roles
 
@@ -128,7 +128,7 @@ An in-app notification centre (a bell with an unread count) is always on and can
 ## 5. Privacy (India's DPDP Act 2023)
 
 - **Minimum data.** A person is a name and a mobile, nothing else. No age, gender, address or any other attribute.
-- **Consent.** The booking link and the desk read-back carry a consent line, logged in `consents`: "Your name and mobile are kept by {organisation} for bookings and visit updates, shared across its {location_plural}. Reply STOP or ask at the front desk to stop messages."
+- **Consent.** The desk read-back carries a consent line, logged in `consents`: "Your name and mobile are kept by {organisation} for bookings and visit updates, shared across its {location_plural}. To have them removed, ask at the front desk." The line promises only what works: a reply to stop messages joins it when replies are read (D-0255). The booking link has its own tick, off at first: "Send me messages about this {booking} and my {token} by SMS or WhatsApp."
 - **On screens.** Providers never see full phones; touchpoint and pipeline staff see the last 4 digits. TVs show token numbers only unless masked names are switched on (first 3 letters). Phones never reach a TV, a print or an export.
 - **Data requests page** (permission `privacy.manage`). Requests are logged by mobile, with a 30-day due date.
   - **Access** produces a file of everything held for that mobile (audited as an export).
@@ -136,7 +136,7 @@ An in-app notification centre (a bell with an unread count) is always on and can
   - **Removal** deletes the phone, every name under it, its messages, consent text and booking notes, and cancels future bookings. Visits and events stay, linked to an empty person, so counts and reports still add up. Removal is refused while the person has an open visit, is audited by id before it runs, and cannot be undone.
 - **Retention.** A contact with no booking, visit or consent change for the organisation's retention period (1, 2 or 3 years, default 3) loses its identity nightly, as above. Outbox rows older than 90 days are deleted.
 - **Audit rows** never contain a name or a phone, so removal never touches the audit log.
-- **Breach response** steps are in `docs/runbook.md`: who to tell, what to rotate, and the 72-hour notice. A lawyer should confirm the consent wording and retention period before the first paying tenant (owner's task; note it in `docs/progress.md`).
+- **Breach response** steps are in `docs/runbook.md`: who to tell, what to rotate, and the 72-hour notice. A lawyer should confirm the consent wording and retention period before the first paying tenant (owner's task).
 
 ## 6. CI guards (a failure blocks the merge)
 
@@ -154,7 +154,7 @@ An in-app notification centre (a bell with an unread count) is always on and can
 
 - **Derivation unit tests** with fixed event sequences and known answers: wait and service time; low-confidence flag; projected wait and finish; wait-gap "offer up to"; overrun check; bracket capacity with late start, booked arrivals, walk-ins, carry-over and fill; onward-visit credit; checkout time; queue key insertion for returning, move back and transfer. The demo worked day (`09-demo-tenant-and-worked-day.md`) is the main fixture.
 - **Database tests** against the Supabase local stack: CI guards 1 to 6, token uniqueness under concurrent check-ins, `call_next` under concurrent presses, idempotent retries, projection rebuild equals cache.
-- **End-to-end tests** (Playwright), one per flow in `03-flows.md`, run against a preview deployment with the seeded demo organisation.
+- **End-to-end tests** (Playwright), one per flow in `03-flows.md`, run in CI against a local build and the seeded demo organisation.
 - **Load test** (outside the normal run). Seed one branch with 30 days of 600 visits a day, 20,000 contacts and 150 visitors waiting. Screen reads stay under 500 ms at p95 and reports under 5 seconds.
 - **Definition of done for every feature:**
   - it matches the context files;
@@ -166,6 +166,5 @@ An in-app notification centre (a bell with an unread count) is always on and can
 
 ## 8. Before the first paying tenant
 
-- Turn on daily backups and point-in-time recovery, leaked-password protection and the access token hook.
 - Run a restore drill into a separate project (never over production): compare organisation, user and visit counts, sign in, check the audit tail, then delete the copy. Record it in the decision log, and repeat every 3 months.
 - Walk the whole demo worked day on production with the demo organisation.

@@ -31,7 +31,7 @@ Anything not marked is Decided.
 | 15 | **Wait-gap prompt** in minutes (default 30), says how many to offer from the back of the queue, re-shows after 15 min. |
 | 16 | **Overrun check** at the desk before the token prints and during the shift; only providers who can finish within their own limit are offered, else a one-tap booking for the next shift. The overrun limit is a field on each shift (default 15 min). |
 | 17 | **Only the front desk issues walk-in tokens.** |
-| 18 | **The customisation list in `05-settings-registry.md` is final.** |
+| 18 | **The customisation list in `05-settings-registry.md` is final.** Changed by D-0252: the list is open, and each new switch needs one decision-log line on why. |
 | 19 | **QuDesk never bills, never takes payments and never stores what happened inside a service.** |
 | 20 | **Platform standards** in `07-platform-standards.md` override any other file when they conflict. |
 
@@ -67,7 +67,7 @@ When the context files are silent or contradict each other:
 5. Write a row in `docs/decision-log.md` (number, date, decision, "builder", why, what was rejected) before merging.
 6. Mention it in that phase's `docs/progress.md` note.
 
-Do not stop the build to wait for an answer. Only things that need the owner's money, accounts or legal sign-off wait for the owner (see the instructions file).
+Do not stop the build to wait for an answer. What waits for the owner is in the approval rule in `CLAUDE.md` (D-0248); accounts and legal sign-off are also theirs.
 
 ## 4. Parked items, and the rule this build follows to keep each cheap
 

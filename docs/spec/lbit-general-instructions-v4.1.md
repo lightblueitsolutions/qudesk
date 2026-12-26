@@ -1,5 +1,7 @@
 # SaaS General Operating Standard — v4.1
 
+> **Replaced. Kept as a record only.** QuDesk follows standard v8.1, which the owner keeps in the project's private files (D-0251). When something may go live is decided only by the approval rule in `CLAUDE.md` (D-0248); the approval lines of this old copy now point there.
+
 Version 4.1 · 2026-12-10 · Supersedes v4.0 · Default stack: Next.js (App Router) + Supabase (Postgres) + Vercel
 
 ---

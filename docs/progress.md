@@ -1,29 +1,6 @@
 # Progress
 
-## What only the owner can provide
-
-These need the owner's accounts, money or legal sign-off. Everything else is built around them with test doubles, so no phase waits on them.
-
-| Item | Needed by | Status |
-| --- | --- | --- |
-| GitHub repository, Vercel project, Supabase project in Mumbai | Phase 0 | Done (one Supabase project, see D-0001) |
-| Production Supabase project in Mumbai, with compute above Micro so point-in-time recovery can be turned on | Before the first paying tenant | Open |
-| Vercel Pro plan (Hobby is for non-commercial use) | Before the first paying tenant | Open |
-| Domain, plus a transactional email account (Resend by default) with a verified sending domain | Phase 1 for real staff email; stubbed until then (D-0016) | Open |
-| Cloudflare Turnstile keys | Phase 8 (test keys until then) | Open |
-| Choice confirmation of the SMS provider for the first paying tenant; that tenant's DLT and Meta verification | Phase 8 (test connection only); real keys come from each tenant | Open |
-| A native Malayalam speaker to approve 20 voice clips | Phase 7 | Open |
-| Android signing key for the TV APK (kept out of the repository) | Phase 7 | Open |
-| An 80 mm thermal printer and a counter PC for a print check | Phase 4 | Open |
-| Lawyer review of the consent wording and the retention period | Before the first paying tenant | Open |
-| Production go-live approval (promotion to production is a manual, approved workflow) | After phase 10 | Open |
-| Email for the owner's platform admin (tier 0) account, needed to onboard the demo organisation | Now (D-0026) | Asked 2026-12-05 |
-| A Supabase access token that also has `auth_config_write` (replaces the `SUPABASE_ACCESS_TOKEN` repository secret) so `configure-auth.yml` can set the 6-digit sign-in code email | Now | Asked 2026-12-05 |
-| Required status checks on `main`: "Lint, types, unit tests, guards, build", "Secret scan", "Database tests" | Before the first paying tenant | Open |
-| **Go-live blocker (D-0185):** a separate production Supabase project in Mumbai, with backups and point-in-time recovery, plus a restore drill | Before the first paying tenant | Open |
-| Sentry DSN in Vercel env `NEXT_PUBLIC_SENTRY_DSN` (production and preview), so error monitoring (D-0153) turns on | Before the first paying tenant | Done 2026-12-12 (D-0241) |
-| An edge rate limit of 100 requests per IP per minute (v6.1 §1.4), a Vercel Firewall rule on the owner's plan | Before the first paying tenant | Open |
-| Required checks also include "End-to-end tests" (v6.1 §18.2, the speed gate runs there) | Before the first paying tenant | Open |
+> This file is history. What is finished today is in `docs/feature-ledger.md`, and when something may go live is in `CLAUDE.md`. What the owner still has to provide is in the project's private files (D-0254).
 
 ## Phase 0: Foundation
 
@@ -42,8 +19,6 @@ These need the owner's accounts, money or legal sign-off. Everything else is bui
 ## Phase 1: Platform, sign-in, roles, words, settings, audit
 
 **Done** (PRs #5 to #9). Database: organisations with a random 10-digit ID, users, granular roles from eight templates, labels and the settings registry, hash-chained audit log, notifications, sign-in helpers (lockout, 6-digit code, trusted devices). Screens: sign-in, set password, settings (organisation and location, staff, roles, words, audit viewer), profile, notification centre, location picker, All locations, platform console (organisations, onboarding, plans, usage, support access). Database tests cover isolation between two organisations, the function exposure allow-list, append-only audit and no privilege escalation. Decisions D-0017 to D-0026.
-
-**Waiting on the owner:** the platform admin email (to onboard the demo organisation) and the Supabase token scope (for the sign-in code email). Supabase's built-in email only reaches team members, about 2 per hour, until a sending domain exists.
 
 ## Phase 2: Branch setup
 
@@ -125,8 +100,6 @@ Checks are covered by `supabase/tests/arrival.test.ts` and `lib/derivations/esti
 
 **Result.** Checks covered by `supabase/tests/displays.test.ts` (10 tests), `lib/tv/voice.test.ts` and `lib/derivations/display.test.ts`; all 160 database tests pass. The live sound check needs a TV on the preview with clips uploaded; the clip job runs after merge. Decisions D-0065 to D-0073.
 
-**Owner next:** the native Malayalam speaker listens to the review sample from the "Voice clips" run; the APK signing key (secrets `TV_KEYSTORE_BASE64`, `TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS`, `TV_KEY_PASSWORD`) for a signed APK.
-
 
 ## Phase 8: Messaging and booking links
 
@@ -140,8 +113,6 @@ Checks are covered by `supabase/tests/arrival.test.ts` and `lib/derivations/esti
 | Public link | `/b/<organisation>/<code>`: mobile, optional code, name, date, provider with online places left, colour-only brackets with the quieter suggestion, consent, Turnstile, success page with the WhatsApp button; fixed rate limits | Third link booking refused; no names without a code; colours only |
 
 **Result.** Checks covered by `supabase/tests/messaging.test.ts` (15 tests; 175 database tests in all), `lib/booking-link/view.test.ts` and `lib/messaging/messaging.test.ts`. Decisions D-0074 to D-0083.
-
-**Owner next:** Turnstile keys (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`); for the first tenant using SMS or WhatsApp, their own MSG91 or Meta account, DLT and Meta approvals, and a native Malayalam review of the Malayalam message texts.
 
 ## Phase 9: Reports and live view
 
@@ -218,4 +189,14 @@ Owner: apply only §8 of the v6 draft (copied to `docs/spec/lbit-v6-settings-sta
 
 ## LBIT v6.1 audit (2026-12-12)
 
-The owner approved the audit of 230 rules and decided the 17 clashes (D-0175 to D-0192). The gaps that need no owner account are being built in small pull requests, one per section, none merged until the owner approves. The owner-only items are in the table at the top of this file.
+The owner approved the audit of 230 rules and decided the 17 clashes (D-0175 to D-0192). The gaps that need no owner account are being built in small pull requests, one per section. The owner-only items are in the private files.
+
+## Milestone 1 of the finish plan (2026-12-26)
+
+Built on `release/m1`; it goes live after the owner's yes.
+
+- The robot that fixes errors writes drafts only, and a test checks every workflow file (D-0253).
+- The browser tests have an open shift at every hour of the day (D-0104).
+- The documents describe the environments as they are (D-0254).
+- The consent line promises only what works (D-0255).
+- The public booking link takes no bookings until its robot check has its keys, and says so (D-0256).

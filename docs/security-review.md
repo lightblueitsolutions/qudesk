@@ -43,7 +43,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `GET /api/privacy/access/[id]` | Signed in | `data_request_access`: `privacy.manage` and same organisation, audited. |
 | `GET /api/reports/export` | Signed in | `report_run` plus `report_export_logged`: `reports.export`, audited. The CSV has no names or phones, and formula injection is blocked. |
 | `GET /api/tv` | A paired TV | Device secret from the TV's cookie, checked by `display_feed` and `display_heartbeat`. Token numbers only. |
-| `/tv`, `/b/...`, `/q/...` pages | Anyone | Pairing, the public booking link (rate limited, phone code, Turnstile when keys exist) and the QR redirect. Each calls only the anon functions listed below, with the server secret. |
+| `/tv`, `/b/...`, `/q/...` pages | Anyone | Pairing, the public booking link (rate limited, phone code, Turnstile) and the QR redirect. Each calls only the anon functions listed below, with the server secret. |
 | Signed-in pages and server actions | Signed in | Each action validates with Zod, then calls one function below as the user. The service key is never on a user request path. |
 
 ## Public database functions
@@ -256,14 +256,6 @@ These controls apply to every row below. Each one is proved by a database test t
 | `visit_trail` | signed in | permission `visits.view`; location in scope | touchpoints pipelines checkout |
 | `walk_in` | signed in | permission `visits.walk_in`, `has bookings.no_mobile`, `has caps.override`; location in scope; idempotent (client event id); audited; event | visits and tokens |
 
-## Findings and what remains
+## Findings
 
-| # | Finding | Status |
-| --- | --- | --- |
-| 1 | `main` branch protection needs a pull request, but the three CI checks are not yet required status checks. | Owner step: add "Lint, types, unit tests, guards, build", "Secret scan" and "Database tests" as required checks. |
-| 2 | The Vercel team is on Hobby, which is for non-commercial use only. | Owner step: move to Pro before the first paying tenant. |
-| 3 | Sign-in codes go through Supabase's default mailer, which reaches only team members at about 2 an hour. | Owner step: a sending domain (Resend), plus a Supabase token with `auth_config_write` so `configure-auth.yml` can apply it. |
-| 4 | The booking link runs without Turnstile until keys exist. Rate limits and the phone code still apply. | Owner step: Turnstile keys. |
-| 5 | The "Voice clips" workflow cannot read the project's server key with the current scoped token. | Owner step: a token with secrets read, or a repo secret holding the server key. |
-| 6 | The demo seed writes the organisation (through a seed product admin that exists only inside one transaction) and its history directly, as the database owner. | Accepted (D-0096). It is a hand-run or seed-change workflow with repo secrets. It never runs on a user path. |
-| 7 | One database serves the build and the demo (the owner declined a staging project). | Owner step before go-live: a production project with point-in-time recovery. |
+Findings and their state are kept in the project's private files while this repository is public (D-0254).

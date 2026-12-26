@@ -13,12 +13,15 @@ Next.js (App Router, TypeScript strict) on Vercel in Mumbai (`bom1`), Supabase (
 | `docs/spec/` | The specification (context files 01 to 10, the UX spec, the general instructions) |
 | `docs/design-system/` | The QuDesk design system as supplied (tokens, components, brand assets) |
 | `docs/decision-log.md` | Every decision made during the build |
-| `docs/progress.md` | Phase plans, what works, and what the owner must provide |
+| `docs/feature-ledger.md` | Every promise, its true state, its proof and the milestone that finishes it |
+| `docs/progress.md` | History of the first build |
 | `app/` | Routes |
 | `components/` | UI components (no literal tenant nouns: words come from the label helper) |
 | `lib/` | Labels, settings, permissions, derivations, validation |
 | `supabase/` | Migrations, seed and database tests |
 | `scripts/ci/` | CI guards: words, style, migrations |
+
+Going live follows one rule, written in `CLAUDE.md`.
 
 ## Working locally
 
@@ -29,4 +32,8 @@ npm test               # unit tests
 npm run check:all      # words, style and migration guards
 ```
 
-Copy `.env.example` to `.env.local` and fill in the values from `docs/environments.md`.
+Start a local database with `supabase start`. Copy `.env.example` to `.env.local` and fill it from `supabase status`; make random values for the other secrets. Never put a live key there (`docs/environments.md`).
+
+---
+
+Built by LIGHT BLUE IT SOLUTIONS
