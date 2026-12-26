@@ -201,6 +201,37 @@ describe("the built-in voice", () => {
     expect(await heard(tv(40), { language: "en", key: "n/1" })).toBe("one");
   });
 
+  it("a store that was slow at the first call does not tie the TV to the internet", async () => {
+    const { store } = fakeStore();
+    const web = fakeWeb({ [at(enFile)]: en });
+    const make = (s: Pick<CacheStorage, "open">) => new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store: s, fetch: web.fetch, storeMs: 10 });
+    await make(store).keep(["en"], []);
+    let wait = 60;
+    const tv = make({ open: async () => { await new Promise((done) => setTimeout(done, wait)); return store.open(); } });
+    expect(await heard(tv, { language: "en", key: "n/1" })).toBe("one");
+    expect(web.asked.length).toBeGreaterThan(1);
+    wait = 0;
+    expect(await tv.keep(["en"], [])).toBe(true);
+    web.up = false;
+    expect(await heard(tv, { language: "en", key: "n/2" })).toBe("two");
+  });
+
+  it("a kept voice that can't be read for a moment is not thrown away", async () => {
+    const { store, held } = fakeStore();
+    const web = fakeWeb({ [at(enFile)]: en });
+    const make = () => new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store, fetch: web.fetch });
+    await make().keep(["en"], []);
+    web.up = false;
+    const cache = await store.open();
+    const { match } = cache;
+    cache.match = async () => ({ arrayBuffer: async () => { throw new RangeError("no memory"); } }) as unknown as Response;
+    const tv = make();
+    expect(await tv.keep(["en"], [])).toBe(false);
+    cache.match = match;
+    expect(held.size).toBe(1);
+    expect(await heard(tv, { language: "en", key: "n/2" })).toBe("two");
+  });
+
   it("a line that breaks off again and again is tried every hour for some hours, then once a day", async () => {
     const { store } = fakeStore();
     let now = 0;

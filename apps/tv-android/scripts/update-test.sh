@@ -82,7 +82,11 @@ asks() { # whether the page of the TV's own settings stands in front after a sta
   adb shell am force-stop com.qudesk.tv
   start
   sleep 8
-  adb shell dumpsys activity activities | grep -m1 -i topResumedActivity | tee /dev/stderr | grep -q settings
+  local front
+  front=$(adb shell dumpsys activity activities | grep -i topResumedActivity || true)
+  echo "In front: $front" >&2
+  [ -n "$front" ] || { echo "Nothing stands in front" >&2; exit 1; }
+  [[ $front == *settings* ]]
 }
 adb shell appops set com.qudesk.tv SYSTEM_ALERT_WINDOW default
 asks || { echo "The permission was lost and the app did not ask again"; exit 1; }

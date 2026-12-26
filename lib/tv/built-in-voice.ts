@@ -9,7 +9,7 @@ import { readList, type PackList } from "./voice-pack";
  * voice is here complete, the TV goes on with the one it has. A screen that only tries the
  * voice keeps nothing and reads just the clips it plays.
  */
-interface Pack { list: PackList; soundAt: number; read: (from: number, to: number, signal: AbortSignal) => Promise<Blob> }
+interface Pack { list: PackList; soundAt: number; online?: boolean; read: (from: number, to: number, signal: AbortSignal) => Promise<Blob> }
 
 export const VOICE_STORE = "qudesk-voice-v1";
 const MP3 = "audio/mpeg";
@@ -40,7 +40,8 @@ export class BuiltInVoice {
   /** Kept voices that were found whole since this start. */
   private readonly whole = new Set<string>();
   private readonly rests = new Map<string, { times: number; until: number }>();
-  private readonly opened = new WeakSet<Promise<Pack>>();
+  /** Opened packs that serve the next calls too. */
+  private readonly lasting = new WeakSet<Promise<Pack>>();
   private wish: Wish | null = null;
   private keeping: Promise<boolean> | null = null;
   constructor(private readonly o: Options) {}
@@ -110,7 +111,9 @@ export class BuiltInVoice {
     const kept = await store.match(name);
     if (!kept) return false;
     if (this.whole.has(name)) return true;
-    const sum = await kept.arrayBuffer().then(sha256, () => "");
+    const sum = await kept.arrayBuffer().then(sha256, () => null);
+    // Not readable just now: another copy is fetched, and this one stays until that is here.
+    if (sum === null) return false;
     if (sum !== file.sha256) {
       await store.delete(name);
       this.packs.clear();
@@ -166,8 +169,9 @@ export class BuiltInVoice {
         return sound;
       }));
     } finally {
-      // A voice that did not open in this time is opened anew for the next call.
-      for (const [language, p] of this.packs) if (!this.opened.has(p)) this.packs.delete(language);
+      // Opened anew for the next call: a voice that did not open in this time, and one from the internet
+      // on a screen that keeps voices, because the kept one may answer by then.
+      for (const [language, p] of this.packs) if (!this.lasting.has(p)) this.packs.delete(language);
       limit.clear();
     }
   }
@@ -191,7 +195,7 @@ export class BuiltInVoice {
       const opening = this.open(language, signal);
       p = opening;
       this.packs.set(language, opening);
-      opening.then(() => this.opened.add(opening), () => { if (this.packs.get(language) === opening) this.packs.delete(language); });
+      opening.then((v) => { if (!v.online || !this.o.store) this.lasting.add(opening); }, () => { if (this.packs.get(language) === opening) this.packs.delete(language); });
     }
     return p;
   }
@@ -226,7 +230,7 @@ export class BuiltInVoice {
       // A server that does not know parts sends the whole file.
       return res.status === 206 ? part.slice(0, part.size, MP3) : part.slice(from, to, MP3);
     };
-    return { ...readList(new Uint8Array(await (await read(0, file.listBytes, signal)).arrayBuffer())), read };
+    return { ...readList(new Uint8Array(await (await read(0, file.listBytes, signal)).arrayBuffer())), online: true, read };
   }
 
   private async older(store: Cache, language: string): Promise<Response | undefined> {
