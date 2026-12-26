@@ -70,6 +70,65 @@ describe("whom we expect, when the shift changes", () => {
     expect(await by(b.arjun)).toEqual([[2, 0], [2, 0]]);
   });
 
+  const written = async (b: OpenBranch, id: string, provider: string, hours: string[], n: number) => {
+    const d = reportDay(b, b.today);
+    await rows(`delete from public.arrival_forecasts where shift_id = $1`, [id]);
+    for (const h of hours)
+      await rows(`insert into public.arrival_forecasts (entity_id, location_id, shift_id, provider_id, business_date, hour_start, booked, walk_ins) values ($1, $2, $3, $4, $5, $6, 0, $7)`,
+        [b.org.entityId, b.org.locationId, id, provider, b.today, await d.at(h), n]);
+  };
+
+  it("a running shift that is moved to later keeps the hours that were, on Today and in the report, however often it moves", async () => {
+    const b = await openBranch("expectmove");
+    let s = await shift(b, null, "11:00", "14:00", b.c1);
+    await written(b, s, b.leena, ["11:00", "12:00", "13:00"], 7);
+    s = await shift(b, s, "15:00", "18:00", b.c1);
+    expect([await expected(b), await report(b)]).toEqual([[7, 7, 4, 4, 4], [7, 7]]);
+    s = await shift(b, s, "16:00", "19:00", b.c1);
+    expect([await expected(b), await report(b)]).toEqual([[7, 7, 4, 4, 4], [7, 7]]);
+    // Moved to tomorrow: the hours of today stay with today.
+    const tomorrow = (await one<{ d: string }>(`select ($1::date + 1)::text d`, [b.today])).d;
+    await call(b.org.adminId, "save_shift", [cid(), b.org.locationId, s, { date: tomorrow, start: "10:00", end: "12:00", counter_id: b.c1, provider_id: b.leena, walkin_cap: 12 }]);
+    expect([await expected(b), await report(b)]).toEqual([[7, 7], [7, 7]]);
+  });
+
+  it("a running shift that is cut short leaves its later hours to whoever takes them", async () => {
+    const b = await openBranch("expectshort");
+    const s = await shift(b, null, "10:00", "16:00", b.c1);
+    await written(b, s, b.leena, ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"], 2);
+    await shift(b, s, "10:00", "13:00", b.c1);
+    expect(await report(b)).toEqual([2, 2, 2]);
+    await shift(b, null, "13:00", "16:00", b.c2);
+    expect([await expected(b), await report(b)]).toEqual([[2, 2, 2, 4, 4, 4], [2, 2, 2, 4, 4, 4]]);
+  });
+
+  it("a shift that a weekly pattern makes for today has its expected arrivals too, also when it has begun", async () => {
+    const b = await openBranch("expectpattern");
+    const weekday = (await one<{ n: number }>(`select extract(isodow from $1::date)::int n`, [b.today])).n;
+    const p = { provider_id: b.leena, counter_id: b.c1, weekday, start: "12:00", end: "15:00", walkin_cap: 12, valid_from: b.today };
+    const { id } = await call<{ id: string }>(b.org.adminId, "save_shift_pattern", [cid(), b.org.locationId, null, p]);
+    await rows(`select private.job_forecast_snapshot()`);
+    expect(await report(b)).toEqual([4, 4, 4]);
+    // The pattern can still be changed: the shift that runs stays as it is, the coming ones follow.
+    await call(b.org.adminId, "save_shift_pattern", [cid(), b.org.locationId, id, { ...p, end: "16:00" }]);
+    expect(await rows(`select business_date = $2::date as today, extract(epoch from ends_at - starts_at)::int / 3600 as h from public.shifts where pattern_id = $1 and status = 'active' group by 1, 2 order by 1`, [id, b.today]))
+      .toEqual([{ today: false, h: 4 }, { today: true, h: 3 }]);
+    expect(await report(b)).toEqual([4, 4, 4]);
+  });
+
+  it("a pattern whose shift of today begins within the hour can be changed, and a day can be closed", async () => {
+    const b = await openBranch("expectsoon");
+    const weekday = (await one<{ n: number }>(`select extract(isodow from $1::date)::int n`, [b.today])).n;
+    const p = { provider_id: b.leena, counter_id: b.c1, weekday, start: "13:00", end: "16:00", walkin_cap: 12, valid_from: b.today };
+    const { id } = await call<{ id: string }>(b.org.adminId, "save_shift_pattern", [cid(), b.org.locationId, null, p]);
+    await rows(`select private.job_forecast_snapshot()`);
+    await call(b.org.adminId, "save_shift_pattern", [cid(), b.org.locationId, id, { ...p, end: "15:00" }]);
+    await rows(`select private.job_forecast_snapshot()`);
+    expect(await expected(b)).toEqual([6, 6]);
+    expect(await call(b.org.adminId, "set_closed_date", [cid(), b.org.locationId, b.today, true, "Holiday"])).toMatchObject({ removed: 1 });
+    expect(await expected(b)).toEqual([]);
+  });
+
   it("a cancelled shift expects nobody", async () => {
     const b = await openBranch("expectcancel");
     const s = await shift(b, null, "13:00", "16:00", b.c1);

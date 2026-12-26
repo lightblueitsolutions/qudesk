@@ -29,11 +29,23 @@ describe("central dashboard", () => {
     const r = await centralDashboard("4w");
     expect(r.ok && r.data.locations).toEqual(ids.slice(0, n));
   });
-  it("takes a branch once when one was added while it read", async () => {
-    rpc.mockResolvedValueOnce({ ok: true, data: { period: "today", locations: ids.slice(0, 50), total: 60, next: 50 } });
-    rpc.mockResolvedValueOnce({ ok: true, data: { period: "today", locations: ids.slice(49, 60), total: 61, next: null } });
-    const r = await centralDashboard("today");
-    expect(r.ok && r.data.locations).toEqual(ids.slice(0, 60));
+  it.each([["added", ids.slice(0, 60), ids.slice(1, 60)], ["removed", ids.slice(0, 60).filter((x) => x.location_id !== "b3"), ids.slice(0, 60)]])(
+    "begins again when a branch was %s while it read", async (_, now, before) => {
+      let n = 0;
+      rpc.mockImplementation((__: string, a: { p_offset: number }) => {
+        const list = n++ ? now : before;
+        return Promise.resolve({ ok: true, data: { period: "today", locations: list.slice(a.p_offset, a.p_offset + 50), total: list.length, next: a.p_offset + 50 < list.length ? a.p_offset + 50 : null } });
+      });
+      const r = await centralDashboard("today");
+      expect(r.ok && r.data.locations).toEqual(now);
+    });
+  it("says that the database is too slow rather than keep the page waiting for minutes", async () => {
+    vi.useFakeTimers();
+    try {
+      rpc.mockImplementation((_: string, a: { p_offset: number }) => { vi.advanceTimersByTime(3000); return Promise.resolve({ ok: true, data: { period: "4w", locations: [ids[a.p_offset]], total: 60, next: a.p_offset + 1 } }); });
+      expect(await centralDashboard("4w")).toEqual({ ok: false, code: "unreachable" });
+      expect(rpc.mock.calls.length).toBeLessThan(12);
+    } finally { vi.useRealTimers(); }
   });
   it("shows an error rather than going round for ever", async () => {
     rpc.mockResolvedValue({ ok: true, data: { period: "today", locations: [], total: 60, next: 0 } });

@@ -64,17 +64,23 @@ export function liveView(locationId: string): Promise<RpcResult<LiveView>> {
 /** Central dashboard (D-0230): every location the user can see, one period, one call. */
 export async function centralDashboard(period: CentralPeriod): Promise<RpcResult<CentralData>> {
   type Page = CentralData & { total: number; next: number | null };
-  let first: CentralData | null = null;
-  const all = new Map<string, CentralData["locations"][number]>();
-  // The database answers 50 locations at a time, or fewer when it is slow, and says where to go on (D-0327): read until
-  // nobody is left. One location made meanwhile moves the others on, so each is taken once.
-  for (let offset = 0; ;) {
-    const r = await rpc<Page>("central_dashboard", { p_period: period, p_offset: offset });
-    if (!r.ok) return r;
-    first ??= r.data;
-    for (const l of r.data.locations) all.set(l.location_id, l);
-    if (r.data.next === null) return { ok: true, data: { ...first, locations: [...all.values()] } };
-    if (r.data.next <= offset) return { ok: false, code: "unexpected" };
-    offset = r.data.next;
+  const end = Date.now() + 25_000;
+  // The database answers 50 locations at a time, or fewer when it is slow, and says where to go on (D-0327): read until nobody
+  // is left. When a location came or went meanwhile the places have moved: read once more from the start.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const all: CentralData["locations"] = [];
+    let total: number | null = null;
+    for (let offset = 0; ;) {
+      if (Date.now() > end) return { ok: false, code: "unreachable" };
+      const r = await rpc<Page>("central_dashboard", { p_period: period, p_offset: offset });
+      if (!r.ok) return r;
+      total ??= r.data.total;
+      if (r.data.total !== total) break;
+      all.push(...r.data.locations);
+      if (r.data.next === null) return { ok: true, data: { ...r.data, locations: all } };
+      if (r.data.next <= offset) return { ok: false, code: "unexpected" };
+      offset = r.data.next;
+    }
   }
+  return { ok: false, code: "unexpected" };
 }

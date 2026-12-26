@@ -394,10 +394,11 @@ begin
     -- Whom we expect in each clock hour: as written down before the shift, or as it looks now for a shift still to come.
     due as (
       select a.provider_id, a.hour_start at time zone v_tz as h, sum(a.booked + a.walk_ins) as n from (
-        select af.provider_id, af.hour_start, af.booked, af.walk_ins from public.arrival_forecasts af join shifts s on s.id = af.shift_id
+        select af.provider_id, af.hour_start, af.booked, af.walk_ins from public.arrival_forecasts af
+        where af.location_id = p_location_id and af.business_date = v_today and exists (select 1 from public.shifts s where s.id = af.shift_id and s.status = 'active')
         union all
         select s.provider_id, x.hour_start, x.booked, x.walk_ins from shifts s cross join lateral private.expected_arrivals(s.id) x
-        where s.starts_at > now() and not exists (select 1 from public.arrival_forecasts af where af.shift_id = s.id)) a
+        where s.starts_at > now() and not exists (select 1 from public.arrival_forecasts af where af.shift_id = s.id and af.hour_start + interval '1 hour' > s.starts_at)) a
       group by 1, 2),
     -- Who came: compared are the same people as in report 15. The others came for somebody without a forecast, or only for a job.
     came as (select date_trunc('hour', v.checked_in_at at time zone v_tz) as h, count(*) filter (where c.yes)::int as n, count(*) filter (where not c.yes)::int as others

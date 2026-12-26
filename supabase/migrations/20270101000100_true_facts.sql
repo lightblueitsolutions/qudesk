@@ -21,7 +21,7 @@ create function private.facts_rule() returns smallint language sql immutable set
 create table public.arrival_forecasts (
   entity_id uuid not null references public.entities (id),
   location_id uuid not null references public.locations (id),
-  shift_id uuid not null references public.shifts (id),
+  shift_id uuid not null references public.shifts (id) on delete cascade,
   provider_id uuid not null references public.providers (id),
   business_date date not null,
   hour_start timestamptz not null,
@@ -458,22 +458,33 @@ create function private.write_arrivals(p_shift uuid) returns void language sql s
   on conflict do nothing
 $$;
 
-/* Before a shift begins: the fill of its half-hours for the desk, and the expected arrivals of each hour for report 15. */
+-- A shift that a changed pattern or a holiday takes away before it begins takes its forecasts with it. One that has begun stays as it is.
+alter table public.bracket_forecasts drop constraint bracket_forecasts_shift_id_fkey,
+  add constraint bracket_forecasts_shift_id_fkey foreign key (shift_id) references public.shifts (id) on delete cascade;
+create or replace function private.shift_in_use(p_shift uuid) returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.bookings b where b.shift_id = p_shift and b.status = 'booked')
+    or exists (select 1 from public.shifts s where s.id = p_shift and s.starts_at <= now())
+$$;
+
+/*
+ * Before a shift begins: the fill of its half-hours for the desk, and the expected arrivals of each hour for report 15. A shift that
+ * runs without them was made at the last moment, by a pattern or an upload: it gets those of the hours that are not over.
+ */
 create or replace function private.job_forecast_snapshot()
 returns integer language plpgsql security definer set search_path = '' set lock_timeout = '10s' as $$
 declare s public.shifts; v_n int := 0;
 begin
   for s in
     select * from public.shifts sh
-    where sh.status = 'active' and sh.starts_at between now() and now() + interval '60 minutes'
-      and (not exists (select 1 from public.bracket_forecasts f where f.shift_id = sh.id) or not exists (select 1 from public.arrival_forecasts a where a.shift_id = sh.id and a.hour_start + interval '1 hour' > sh.starts_at))
+    where sh.status = 'active' and sh.starts_at <= now() + interval '60 minutes' and sh.ends_at > now() and sh.business_date >= current_date - 2
+      and ((sh.starts_at >= now() and not exists (select 1 from public.bracket_forecasts f where f.shift_id = sh.id)) or not exists (select 1 from public.arrival_forecasts a where a.shift_id = sh.id and a.hour_start + interval '1 hour' > sh.starts_at))
       and not private.job_item_resting('forecast_snapshot', sh.id::text, interval '1 hour')
   loop
     exit when private.job_must_end();
     begin
       insert into public.bracket_forecasts (entity_id, location_id, shift_id, provider_id, business_date, bracket_start, bracket_end, capacity, predicted_percent)
       select s.entity_id, s.location_id, s.id, s.provider_id, s.business_date, f.bracket_start, f.bracket_end, f.capacity, least(f.percent, 999)
-      from private.bracket_fill(private.bracket_inputs(s.id) || jsonb_build_object('is_today', false)) f
+      from private.bracket_fill(private.bracket_inputs(s.id) || jsonb_build_object('is_today', false)) f where s.starts_at >= now()
       on conflict do nothing;
       perform private.write_arrivals(s.id);
       perform private.job_item_done('forecast_snapshot', s.id::text);
@@ -488,8 +499,8 @@ $$;
 
 /*
  * A changed shift is a new one in place of the old. Expected arrivals go with it (D-0325). A shift that runs keeps what was written
- * down before it began; when it is given to another provider, or begins later now, only for the hours that have begun, under the
- * provider they were expected for. A shift that begins within the hour, or has begun, is counted here; a later one waits for the job.
+ * down before it began, up to its new end; when it is given to another provider, or begins later now, only for the hours that have
+ * begun, under the provider they were expected for, however often it is moved after that. A shift that begins within the hour, or has begun, is counted here; a later one waits for the job.
  */
 create or replace function public.save_shift(p_client_event_id uuid, p_location_id uuid, p_shift_id uuid, p jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -513,10 +524,9 @@ begin
     update public.bookings set shift_id = v_id where shift_id = v_old.id and status = 'booked';
   end if;
   select * into v_new from public.shifts where id = v_id;
-  if v_old.starts_at <= now() then
-    update public.arrival_forecasts set shift_id = v_id where shift_id = v_old.id
-      and (hour_start <= now() or (v_new.starts_at <= now() and v_new.provider_id = v_old.provider_id and v_new.business_date = v_old.business_date));
-  end if;
+  update public.arrival_forecasts set shift_id = v_id where shift_id = v_old.id and case
+    when v_old.starts_at > now() then hour_start + interval '1 hour' <= v_old.starts_at
+    else hour_start <= now() or (hour_start < v_new.ends_at and v_new.starts_at <= now() and v_new.provider_id = v_old.provider_id and v_new.business_date = v_old.business_date) end;
   if v_new.starts_at <= now() + interval '60 minutes' then perform private.write_arrivals(v_id); end if;
   perform private.audit(v_entity, case when p_shift_id is null then 'shifts.created' else 'shifts.updated' end, 'shift', v_id::text,
     p || jsonb_build_object('replaces', p_shift_id), p_location_id);
