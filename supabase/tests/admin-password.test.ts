@@ -91,7 +91,7 @@ describe("password on an existing account", () => {
     const set = (who: string, target: string) => errorOf(as(who, (c) => c.query(`select public.set_user_password($1, $2, $3, true, $4)`, [cid(), target, hash, SERVER_SECRET])));
     expect(await set(org.adminId, org.adminId)).toBe("own_password");
     expect(await set(desk, manager)).toBe("forbidden");
-    expect(await set(manager, org.adminId)).toBe("forbidden");
+    expect(await set(manager, org.adminId)).toBe("person_has_more_rights");
   });
 
   it("is not callable by anon", async () => {

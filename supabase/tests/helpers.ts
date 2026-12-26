@@ -74,7 +74,11 @@ export const cid = () => randomUUID();
 /** Error code from a QD:<code> exception, or the raw message. */
 export async function errorOf(p: Promise<unknown>): Promise<string> {
   try {
-    await p;
+    const r = await p;
+    // A refusal that stays recorded is an answer (D-0284); the caller gets it as an error with status 403.
+    const row = (r as { rows?: Record<string, unknown>[] } | null)?.rows?.[0];
+    const answer = (row ? Object.values(row)[0] : r) as { refused?: string } | null | undefined;
+    if (answer && typeof answer === "object" && answer.refused) return answer.refused;
   } catch (e) {
     const m = (e as Error).message;
     return m.startsWith("QD:") ? m.slice(3) : m;

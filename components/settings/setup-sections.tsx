@@ -10,6 +10,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { Field, TextInput } from "@/components/ui/field";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, OptionalCard, Primary, RowActions, SettingsCard, SettingsPage, Steps } from "./layout";
+import { peopleAbove } from "@/lib/admin/data";
 import { CheckList, Select, Toggle } from "./fields";
 import { CopyLink, PairDisplay } from "./setup-client";
 import { DisplayPreview, VoiceClips, VoiceTest } from "./display-tools";
@@ -45,6 +46,7 @@ export async function HallsSection({ ctx }: { ctx: ShellContext }) {
   const t = createT(ctx.labels);
   const editOps = can(ctx, "users.manage");
   const [halls, counters, displays, users, byUser] = await Promise.all([listHalls(loc.id), listCounters(loc.id), listDisplays(loc.id), locationUsers(loc.id), userHalls()]);
+  const fixed = editOps ? [...await peopleAbove(users.map((u) => u.id))] : [];
   const hallName = (h: { name: string | null }) => h.name ?? t.word("hall");
   const userOpts = users.map((u) => ({ id: u.id, label: u.full_name }));
   const opsOf = (hallId: string) => users.filter((u) => (byUser.get(u.id) ?? []).includes(hallId));
@@ -56,7 +58,7 @@ export async function HallsSection({ ctx }: { ctx: ShellContext }) {
       <Field label="Seats"><TextInput name="seats" type="number" min={1} max={2000} defaultValue={h?.seats ?? 30} required className="figures" /></Field>
       {editOps ? (
         <Field label={t("{Queue_operator_plural}")} help={t("Who may call {person_plural} into this {hall} from its desk. None ticked means everyone at this {location} who can call. A person ticked here sees only the {hall_plural} they are ticked for.")}>
-          <CheckList name="operator_ids" options={userOpts} checked={h ? opsOf(h.id).map((u) => u.id) : []} empty={t("No {user_plural} at this {location} yet.")} />
+          <CheckList name="operator_ids" options={userOpts} checked={h ? opsOf(h.id).map((u) => u.id) : []} fixed={fixed} fixedNote={FIXED_NOTE} empty={t("No {user_plural} at this {location} yet.")} />
         </Field>
       ) : null}
     </>
@@ -91,11 +93,15 @@ export async function HallsSection({ ctx }: { ctx: ShellContext }) {
 
 // ---------------------------------------------------------------- counters
 
+/** Why some names cannot be ticked or unticked (D-0284). */
+const FIXED_NOTE = "Names in grey have rights you do not have, so only a Super Admin can change them.";
+
 export async function CountersSection({ ctx }: { ctx: ShellContext }) {
   const loc = ctx.currentLocation;
   if (!loc) return <NoLocation ctx={ctx} />;
   const t = createT(ctx.labels);
   const [halls, counters, staff, users, displays, deskHalls] = await Promise.all([listHalls(loc.id), listCounters(loc.id), counterStaff(), locationUsers(loc.id), listDisplays(loc.id), counterHalls()]);
+  const fixed = [...await peopleAbove(users.map((u) => u.id))];
   const hallOpts = halls.map((h) => ({ id: h.id, label: h.name ?? t.word("hall") }));
   const userOpts = users.map((u) => ({ id: u.id, label: u.full_name }));
   const userName = new Map(users.map((u) => [u.id, u.full_name]));
@@ -123,7 +129,7 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
         </Field>
       ) : null}
       <Field label="Who may work here" help={t("None on means everyone at this {location}.")}>
-        <CheckList name="user_ids" options={userOpts} checked={c ? staff.get(c.id) ?? [] : []} empty={t("No {user_plural} at this {location} yet.")} />
+        <CheckList name="user_ids" options={userOpts} checked={c ? staff.get(c.id) ?? [] : []} fixed={fixed} fixedNote={FIXED_NOTE} empty={t("No {user_plural} at this {location} yet.")} />
       </Field>
     </>
   );
