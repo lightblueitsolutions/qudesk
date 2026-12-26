@@ -5,11 +5,11 @@ import { notFound, redirect } from "next/navigation";
 import { PrintFit } from "@/components/print/print-fit";
 import { ReceiptHead } from "@/components/print/receipt-head";
 import { openShell } from "@/lib/context/shell";
-import { formatDuration } from "@/lib/derivations/calling";
 import { headers } from "next/headers";
 import { createT } from "@/lib/labels/format";
 import { tokenFieldsOf, type HeadData } from "@/lib/print/token-fields";
 import { slipFieldsOf } from "@/lib/print/slip-fields";
+import { slipTimes } from "@/lib/print/slip-times";
 import { printQr } from "@/lib/print/qr-code";
 import { rpc } from "@/lib/server/rpc";
 import { formatTimeOf } from "@/lib/time/clock";
@@ -17,8 +17,8 @@ import { formatTimeOf } from "@/lib/time/clock";
 export const metadata: Metadata = { title: "Print" };
 
 interface SlipData {
-  token: string; person_name: string | null; pipeline_name: string; opened_at: string; started_at: string | null; ready_at: string | null;
-  stage_seconds: number | null; shows_durations: boolean; instructions: string | null; organisation_name: string; location_name: string; location_phone: string | null; time_zone: string | null; qr_code: string | null; location_id?: string; head: HeadData | null; fields: unknown; slip_fields?: unknown;
+  token: string; person_name: string | null; pipeline_name: string; opened_at: string; ready_at: string | null;
+  shows_durations: boolean; instructions: string | null; organisation_name: string; location_name: string; location_phone: string | null; time_zone: string | null; qr_code: string | null; location_id?: string; head: HeadData | null; fields: unknown; slip_fields?: unknown;
 }
 
 /**
@@ -49,9 +49,7 @@ export default async function PrintSlipPage({ params }: PageProps<"/print/slip/[
       <div className="num">{d.token}</div>
       {f.name && d.person_name ? <div className="dest">{d.person_name}</div> : null}
       <hr className="rule" />
-      {f.received ? <div className="meta">Received {time(d.opened_at)}</div> : null}
-      {f.ready && d.ready_at ? <div className="meta">Ready {time(d.ready_at)}</div> : null}
-      {d.shows_durations && d.stage_seconds != null ? <div className="meta">Took {formatDuration(d.stage_seconds)}</div> : null}
+      {slipTimes(d, time, f).map((line) => <div key={line} className="meta">{line}</div>)}
       {qr || d.instructions ? <hr className="rule" /> : null}
       {qr ? <div className="qr" dangerouslySetInnerHTML={{ __html: qr }} /> : null}
       {d.instructions ? <div className="foot pre">{d.instructions}</div> : null}
