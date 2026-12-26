@@ -66,7 +66,7 @@ const COMPARE = `
       (select array_agg(x order by x) from unnest(private.my_location_ids()) x) as locations,
     (select array_agg(x order by x) from unnest(pg_temp.my_permissions()) x) is not distinct from
       (select array_agg(x order by x) from unnest(private.my_permissions()) x) as permissions,
-    (select bool_and((c.key = any (coalesce(pg_temp.my_permissions(), '{}'))) = private.has_permission(c.key)) from public.permission_catalogue c) as has_permission,
+    (select bool_and((c.key = any (coalesce((select pg_temp.my_permissions()), '{}'))) = private.has_permission(c.key)) from public.permission_catalogue c) as has_permission,
     (select array_agg(x order by x) from unnest(pg_temp.my_realtime_topics()) x) is not distinct from
       (select array_agg(x order by x) from unnest(private.my_realtime_topics()) x) as topics`;
 
