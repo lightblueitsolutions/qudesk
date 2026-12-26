@@ -156,9 +156,10 @@ describe("the built-in voice", () => {
 
   it.each([
     ["breaks off", (kept: ArrayBuffer) => new Response(kept.slice(0, kept.byteLength - 2))],
+    ["has a hole", (kept: ArrayBuffer) => new Response(new Uint8Array(kept).fill(0, kept.byteLength - 3))],
     ["breaks off in its list", (kept: ArrayBuffer) => new Response(kept.slice(0, 12))],
-    ["can't be read", () => ({ blob: async () => { throw new Error("damaged"); } }) as unknown as Response],
-  ])("a kept voice that %s after a power cut is spoken from the internet and fetched again", async (_, damaged) => {
+    ["can't be read", () => ({ blob: async () => { throw new Error("damaged"); }, arrayBuffer: async () => { throw new Error("damaged"); } }) as unknown as Response],
+  ])("a kept voice that %s after a power cut is spoken from the internet and fetched again", async (how, damaged) => {
     const { store, held } = fakeStore();
     const web = fakeWeb({ [at(enFile)]: en });
     const make = () => new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store, fetch: web.fetch });
@@ -168,7 +169,8 @@ describe("the built-in voice", () => {
     const kept = [...held.values()][0]!;
     cache.match = async () => damaged(kept);
     const tv = make();
-    expect(await heard(tv, { language: "en", key: "n/2" })).toBe("two");
+    // A hole shows only when the whole file is looked at, which keep() does right after the start.
+    if (how !== "has a hole") expect(await heard(tv, { language: "en", key: "n/2" })).toBe("two");
     const { put } = cache;
     cache.put = async (...a) => { cache.match = match; await put(...a); };
     expect(await tv.keep(["en"], [])).toBe(true);
@@ -186,18 +188,20 @@ describe("the built-in voice", () => {
     expect(held.size).toBe(1);
   });
 
-  it("a store that hangs once silences one call, not the next ones", async () => {
+  it("a store that hangs or is slow silences nothing, with internet or without", async () => {
     const { store } = fakeStore();
     const web = fakeWeb({ [at(enFile)]: en });
-    let hangs = true;
-    const slow = { open: () => (hangs ? new Promise<Cache>(() => {}) : store.open()) };
-    const tv = new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store: slow, fetch: web.fetch, soonMs: 20 });
-    expect(await heard(tv, { language: "en", key: "n/1" })).toBeNull();
-    hangs = false;
-    expect(await heard(tv, { language: "en", key: "n/1" })).toBe("one");
+    const open = (wait: number) => () => new Promise<Cache>((done) => { if (wait) setTimeout(() => void store.open().then(done), wait); });
+    const tv = (wait: number) => new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store: { open: open(wait) }, fetch: web.fetch, storeMs: 10, soonMs: 500 });
+    const hangs = tv(0);
+    expect(await heard(hangs, { language: "en", key: "n/1" })).toBe("one");
+    expect(await heard(hangs, { language: "en", key: "n/2" })).toBe("two");
+    await new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store, fetch: web.fetch }).keep(["en"], []);
+    web.up = false;
+    expect(await heard(tv(40), { language: "en", key: "n/1" })).toBe("one");
   });
 
-  it("a line that breaks off again and again is tried once an hour, not once a day", async () => {
+  it("a line that breaks off again and again is tried every hour for some hours, then once a day", async () => {
     const { store } = fakeStore();
     let now = 0;
     let asked = 0;
@@ -206,7 +210,7 @@ describe("the built-in voice", () => {
       return new Response(new ReadableStream({ start(c) { c.enqueue(en.slice(0, 5)); c.error(new TypeError("line down")); } }));
     }) as typeof fetch;
     const tv = new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store, fetch: breaks, now: () => now });
-    for (let minute = 0; minute < 24 * 60; minute++) { now = minute * 60_000; expect(await tv.keep(["en"], [])).toBe(false); }
-    expect(asked).toBe(2 + 1 + 23); // at once, after 1 minute, 10 minutes, then every hour
+    for (let minute = 0; minute < 3 * 24 * 60; minute++) { now = minute * 60_000; expect(await tv.keep(["en"], [])).toBe(false); }
+    expect(asked).toBe(1 + 8 + 2); // at once, after 1 minute, 10 minutes and six times an hour, then once a day
   });
 });

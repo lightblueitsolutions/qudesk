@@ -3,7 +3,8 @@
 # Android device or emulator reachable by adb. It builds the app twice with one test key, lets
 # the first pair, installs the second over it and looks whether the same TV comes back. Then it
 # tries one signed with another key, which the TV must refuse: that is why there is one key.
-# Last, the device is restarted in two ways, and the app must come back by itself.
+# Last, the device is restarted in two ways, and the app must come back by itself, and ask again
+# when the permission for that is lost.
 set -euo pipefail
 app=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -75,3 +76,15 @@ echo "Restarted from the menu: the app opened by itself as the same TV."
 # This way Android has no time to write anything, as when the plug is pulled.
 restarted adb reboot
 echo "Restarted without notice: the app opened by itself as the same TV."
+
+# When Android lost that choice, the app asks once more, and only once.
+asks() { # whether the page of the TV's own settings stands in front after a start of the app
+  adb shell am force-stop com.qudesk.tv
+  start
+  sleep 8
+  adb shell dumpsys activity activities | grep -m1 -i topResumedActivity | tee /dev/stderr | grep -q settings
+}
+adb shell appops set com.qudesk.tv SYSTEM_ALERT_WINDOW default
+asks || { echo "The permission was lost and the app did not ask again"; exit 1; }
+if asks; then echo "The app asks at every start"; exit 1; fi
+echo "Permission lost: the app asked once more, then no more."
