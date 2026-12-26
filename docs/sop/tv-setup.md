@@ -11,7 +11,8 @@
 5. **The TV shows a code of 6 digits.** In QuDesk, in the row of this TV, press **Pair**, type the code, press **Pair**. The board appears within a few seconds. (In QuDesk the TV stands as "Waiting for the TV" for up to a minute; reload the page.)
 6. **Sound:** in the same row press **Test voice on TV**. Set the volume so that the last chair hears it.
 7. **Keep it on:** in the TV's own Settings turn off the sleep timer, the screen saver and "turn off when idle" (often under Power or Energy).
-8. **Try a power cut:** pull the plug, wait 10 seconds, plug it in. Wait 3 minutes.
+8. **Restart the TV from its menu, once:** Settings, System, **Restart** (on some TVs under About), or hold the power button of the remote and choose Restart. Don't pull the plug before this: the TV would forget step 4.
+9. **Try a power cut:** pull the plug, wait 10 seconds, plug it in. Wait 3 minutes.
 
 ## It is right when
 
@@ -27,9 +28,9 @@ Do step 3 again, over the old app. The TV stays paired; nothing else to do.
 
 | What you see | What to do |
 | --- | --- |
-| "App not installed" | The TV has an old test version. Remove **QuDesk TV** in the TV's Settings, Apps. Then steps 3 to 6. This is needed once |
+| "App not installed" | The TV has an old test version. Remove **QuDesk TV** in the TV's Settings, Apps. Then steps 3 to 9. This is needed once |
 | The address leads to "not ready for download" | Open `www.qudesk.in/tv` in the TV's own browser for now, and tell your manager |
 | The code is refused | It is valid for 15 minutes and changes by itself. Type the one on the TV now |
 | The board is there, but no voice | Volume and mute first. If "Tap once to turn on sound" stands on the screen, press OK on the remote. A new TV needs up to 5 minutes of internet to fetch its voice |
-| After a power cut the TV shows its own start page | Do step 4 again. If your TV has no such setting: open **QuDesk TV** with the remote after a power cut |
+| After a power cut the TV shows its own start page | Open **QuDesk TV** with the remote. If it asks again, do steps 4 and 8. If your TV has no such setting: open the app like this after every power cut |
 | "Reconnecting…" on the TV | Check the internet. The board comes back by itself. Calls from that time are shown, never spoken |

@@ -3,7 +3,7 @@
 # Android device or emulator reachable by adb. It builds the app twice with one test key, lets
 # the first pair, installs the second over it and looks whether the same TV comes back. Then it
 # tries one signed with another key, which the TV must refuse: that is why there is one key.
-# Last, the device is switched off and on, and the app must come back by itself.
+# Last, the device is restarted in two ways, and the app must come back by itself.
 set -euo pipefail
 app=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -57,25 +57,21 @@ echo "A build with another key was refused, as Android does."
 
 # What a person allows on the page that the app opens on its first start (TV set-up guide).
 adb shell appops set com.qudesk.tv SYSTEM_ALERT_WINDOW allow
-# Android writes such a choice to its disk after 10 seconds.
-sleep 25
-look() { # PROBE
-  echo "-- $1"
-  adb shell appops get com.qudesk.tv SYSTEM_ALERT_WINDOW || true
-  adb shell "ls -l /data/system/appops*; (abx2xml /data/system/appops.xml - 2>/dev/null || cat /data/system/appops.xml) | tr '>' '\\n' | grep -A6 'com.qudesk.tv'; dumpsys package com.qudesk.tv | grep -iE 'userId=|ALERT_WINDOW|stopped='" 2>&1 | head -30 || true
+restarted() { # how; waits for another start of the device, and that one finished; the connection drops in between
+  local n boot now
+  n=$(wc -l < "$seen")
+  boot=$(adb shell cat /proc/sys/kernel/random/boot_id)
+  "$@" || true
+  for _ in $(seq 1 100); do
+    sleep 3
+    now=$(timeout 10 adb shell 'cat /proc/sys/kernel/random/boot_id; getprop sys.boot_completed' 2>/dev/null | tr '\r\n' '  ' || true)
+    [[ $now == *" 1"* && $now != *"$boot"* ]] && break
+  done
+  [ "$old" = "$(opened "$n")" ] || { echo "After a restart another TV came back, or none"; exit 1; }
 }
-adb root || true; adb wait-for-device; sleep 5
-look "before"; adb shell appops write-settings || true; look "after write-settings"
-n=$(wc -l < "$seen")
-boot=$(adb shell cat /proc/sys/kernel/random/boot_id)
-adb reboot
-# Another start of the device, and that one finished; the connection drops in between.
-for _ in $(seq 1 100); do
-  sleep 3
-  now=$(timeout 10 adb shell 'cat /proc/sys/kernel/random/boot_id; getprop sys.boot_completed' 2>/dev/null | tr '\r\n' '  ' || true)
-  [[ $now == *" 1"* && $now != *"$boot"* ]] && break
-done
-adb root || true; adb wait-for-device; look "after the restart"
-adb logcat -d | grep -iE 'appop|qudesk' | head -60
-[ "$old" = "$(opened "$n")" ] || { echo "After a restart another TV came back"; exit 1; }
-echo "Switched off and on: the app opened by itself as the same TV."
+# Android writes that choice to its disk late, but always when it is restarted from its menu (guide, step 8).
+restarted adb shell svc power reboot
+echo "Restarted from the menu: the app opened by itself as the same TV."
+# This way Android has no time to write anything, as when the plug is pulled.
+restarted adb reboot
+echo "Restarted without notice: the app opened by itself as the same TV."
