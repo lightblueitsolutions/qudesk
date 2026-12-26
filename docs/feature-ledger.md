@@ -343,7 +343,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 170 | Errors caught and sent to Sentry | D-0241 | SAFETY | Private list | M1 to M3 |  |
 | 171 | Errors turned into GitHub issues 3 times a day | D-0242 | BUILT | `scripts/sentry/plan.test.ts` | M15 |  |
-| 172 | Errors fixed by themselves | Chat 12 Dec | SAFETY | Private list | M1 to M3 |  |
+| 172 | Errors get a draft fix by themselves; a person publishes it | Chat 12 Dec | SAFETY | Private list | M1 to M3 |  |
 | 173 | "New update" pill | D-0100 | BUILT | unit: `version/update` | M15 |  |
 | 174 | Home-screen icons | D-0105 | BUILT | `app/manifest.ts` | M15 |  |
 | 175 | Fault monitor for the site being down | v8.1 §23 | SAFETY | Private list | M1 to M3 |  |
