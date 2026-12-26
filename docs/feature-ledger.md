@@ -441,8 +441,8 @@ The counts below are those of `release/m5`, with rows 241 to 243, 261 to 263 and
 | 262 | Codes from a secure source, and failed tries counted | Plan M3 (S19), D-0289 | SAFETY | Private list | M1 to M3 |  |
 | 263 | Old records keep the names of staff who left, moved or changed role | Plan rule 4, D-0292 | BUILT | db: `user-and-location-ids` | M3 |  |
 | 281 | A made-up day of 60 visits gives the same numbers in every report, download and overview | Plan M5 | BUILT | db: `counted-day` | M5 |  |
-| 282 | Old and new days follow one counting rule | Plan M5, D-0320 | BUILT | db: `true-reports`, db: `counted-day` | M5 |  |
+| 282 | Old and new days follow one counting rule | Plan M5, D-0320 | BUILT | db: `true-reports`, db: `true-numbers`, db: `counted-day` | M5 |  |
 | 283 | A report says "Updating" while a corrected day is counted again | Plan M5 (R1), D-0324 | BUILT | db: `corrected-days` | M5 |  |
 | 284 | A filter that a report cannot follow is not offered | D-0322 | BUILT | db: `true-reports`, unit: `reports/params` | M5 |  |
-| 285 | A list that shows only a part says so; lists of choices are complete | Plan M5 (R4), D-0328 | BUILT | db: `lists-not-cut`, unit: `supabase/all-rows`, unit: `format/shown` | M5 |  |
+| 285 | A list that shows only a part says so; lists of choices are complete | Plan M5 (R4), D-0328 | BUILT | db: `lists-not-cut`, unit: `supabase/all-rows`, unit: `admin/list-users`, unit: `ai/data`, unit: `format/shown` | M5 |  |
 | 286 | A company with one branch starts on Today | Plan M5 (R7), D-0329 | BUILT | unit: `nav/landing`, db: `users-roles`, browser: `start-page` | M5 |  |

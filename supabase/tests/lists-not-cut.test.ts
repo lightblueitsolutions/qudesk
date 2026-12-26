@@ -59,7 +59,8 @@ describe("a list that is cut", () => {
       select entity_id, location_id, id, checked_in_at, case when id = $2 then null else now() end from public.visits where location_id = $1`, [b.org.locationId, firstVisit]);
     const got = await call<{ visit_id: string; reviewed: boolean }[]>(b.manager, "offline_review_list", [b.org.locationId]);
     expect(got).toHaveLength(101);
-    expect(got.filter((x) => !x.reviewed).map((x) => x.visit_id)).toEqual([firstVisit]);
+    // The page shows the first 100.
+    expect(got.slice(0, 100).filter((x) => !x.reviewed).map((x) => x.visit_id)).toEqual([firstVisit]);
   });
 
   it("inactive records: 201 of many, the last one switched off first", async () => {

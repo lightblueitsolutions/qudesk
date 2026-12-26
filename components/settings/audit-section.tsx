@@ -6,12 +6,14 @@ import { Primary, SettingsCard, SettingsPage } from "./layout";
 import { createT } from "@/lib/labels/format";
 import { allRows } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
+import { dayBounds } from "@/lib/time/days";
 
 interface AuditRow {
   id: number; created_at: string; actor_display_name: string | null; actor_kind: string; action: string;
   resource_type: string; resource_id: string | null; diff: Record<string, unknown>; ip_address: string | null;
 }
 
+/** `from` and `to` are days on the clock of the {location}, as the times in the list are. */
 export interface AuditFilters { from?: string; to?: string; action?: string; resource_type?: string; resource_id?: string; actor_user_id?: string; about_user?: string; location_id?: string }
 
 /**
@@ -22,8 +24,9 @@ export interface AuditFilters { from?: string; to?: string; action?: string; res
 export async function AuditSection({ ctx, filters, page, tabs }: { ctx: ShellContext; filters: AuditFilters; page: number; tabs?: React.ReactNode }) {
   const t = createT(ctx.labels);
   const db = await supabaseServer();
+  const bounds = dayBounds(filters.from, filters.to, ctx.clock.timeZone);
   const [r, people] = await Promise.all([
-    rpc<{ rows: AuditRow[]; has_more: boolean }>("audit_search", { p_filters: filters, p_page: page }),
+    rpc<{ rows: AuditRow[]; has_more: boolean }>("audit_search", { p_filters: { ...filters, from: bounds.from, to: bounds.until }, p_page: page }),
     allRows<{ id: string; full_name: string }>((a, b) => db.from("users").select("id, full_name").order("full_name").order("id").range(a, b)),
   ]);
   const users = people;
@@ -41,8 +44,8 @@ export async function AuditSection({ ctx, filters, page, tabs }: { ctx: ShellCon
       {tabs}
       <SettingsCard flush>
       <form className="grid grid-cols-2 items-end gap-3 border-b border-line px-4 py-3 tablet:grid-cols-3 desktop:grid-cols-4" role="search">
-        <label className="qd-field"><span className="qd-label">From</span><input type="date" name="from" defaultValue={filters.from?.slice(0, 10)} className="qd-input" /></label>
-        <label className="qd-field"><span className="qd-label">To</span><input type="date" name="to" defaultValue={filters.to?.slice(0, 10)} className="qd-input" /></label>
+        <label className="qd-field"><span className="qd-label">From</span><input type="date" name="from" defaultValue={filters.from} className="qd-input" /></label>
+        <label className="qd-field"><span className="qd-label">To</span><input type="date" name="to" defaultValue={filters.to} className="qd-input" /></label>
         <label className="qd-field"><span className="qd-label">{t("{User}")}</span>
           <select name="about_user" defaultValue={who} className="qd-input">
             <option value="">Anyone</option>

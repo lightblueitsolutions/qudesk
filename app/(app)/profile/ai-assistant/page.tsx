@@ -28,7 +28,7 @@ export default async function MyAiAssistantPage({ searchParams }: PageProps<"/pr
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "www.qudesk.in";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const link = `${proto}://${host}${CONNECT_PATH}`;
-  const [state, activity] = await Promise.all([myAiState(), aiActivity(false, filters)]);
+  const [state, activity] = await Promise.all([myAiState(), aiActivity(false, filters, ctx.clock.timeZone)]);
   const s = state.ok ? state.data : null;
   const rows = s?.connections ?? [];
   const acts = activity.ok ? activity.data : [];

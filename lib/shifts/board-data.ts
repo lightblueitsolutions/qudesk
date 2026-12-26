@@ -1,6 +1,6 @@
 import "server-only";
 
-import { allRows } from "@/lib/supabase/all-rows";
+import { allRows, allRowsOf } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 import { addDays, boardSlots, usualCounters, type Slot, type SlotCaps } from "@/lib/shifts/board";
 import { listClosedDates, listCounters, listPatterns, listProviders, listShifts } from "@/lib/setup/data";
@@ -53,7 +53,7 @@ export async function shiftBoard(locationId: string, tz: string, dayStartHour: n
   const booked = new Map<string, number>();
   if (shifts.length) {
     const db = await supabaseServer();
-    const data = await allRows<{ shift_id: string }>((a, b) => db.from("bookings").select("shift_id").in("shift_id", shifts.map((s) => s.id)).eq("status", "booked").order("id").range(a, b));
+    const data = await allRowsOf<{ shift_id: string }>(shifts.map((s) => s.id), (part, a, b) => db.from("bookings").select("shift_id").in("shift_id", part).eq("status", "booked").order("id").range(a, b));
     for (const b of data) booked.set(b.shift_id, (booked.get(b.shift_id) ?? 0) + 1);
   }
 

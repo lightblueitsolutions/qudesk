@@ -312,14 +312,14 @@ begin
             sum(f.e) e, sum(f.a) a, avg(abs(f.e - f.a)) err
           from f group by 1, 2, 3) x;
 
-  -- 16. Walked out: left without being served.
+  -- 16. Walked out: left without being served. `timed`: of how many we know when they left.
   when 'walked_out' then
     with f as (select * from private.report_scope(v_entity, q, array['lost'])), s as (select * from f where tag = 'walked_out')
     select jsonb_build_object(
       'rows', coalesce((select jsonb_agg(jsonb_build_object('location_id', x.loc, 'location', private.location_name(x.loc),
-          'provider_id', x.provider_id, 'provider', private.provider_name(x.provider_id), 'hour', x.hour, 'n', x.n,
+          'provider_id', x.provider_id, 'provider', private.provider_name(x.provider_id), 'hour', x.hour, 'n', x.n, 'timed', x.timed,
           'median_wait_min', private.r_min(x.med), 'mean_wait_min', private.r_min(x.mean)) order by private.location_name(x.loc), private.provider_name(x.provider_id), x.hour)
-        from (select case when g then location_id end loc, provider_id, hour, count(*) n,
+        from (select case when g then location_id end loc, provider_id, hour, count(*) n, count(seconds) timed,
                 percentile_cont(0.5) within group (order by seconds) med, avg(seconds) mean from s group by 1, 2, 3) x), '[]'::jsonb),
       'total', (select count(*) from s))
     into r;
@@ -361,34 +361,49 @@ create or replace function public.today_summary(p_location_id uuid)
  stable security definer
  set search_path = ''
 as $$
-declare v_entity uuid := private.require_permission('reports.view'); v_today date; v_tz text; v_day_start timestamptz; v_capture_4w numeric;
+declare v_entity uuid := private.require_permission('reports.view'); v_today date; v_tz text; v_day_start timestamptz; v_day_end timestamptz; v_capture_4w numeric;
 begin
   perform private.require_location(p_location_id);
   v_today := private.business_date(p_location_id);
   v_tz := private.location_tz(p_location_id);
   v_day_start := private.day_start_at(p_location_id, v_today);
+  v_day_end := private.day_start_at(p_location_id, v_today + 1);
   select round(100.0 * count(*) filter (where fact = 'onward_any' and flag) / nullif(count(*) filter (where fact = 'served_visit' and flag), 0), 1) into v_capture_4w
   from private.report_facts_range(v_entity, array[p_location_id], v_today - 28, v_today - 1, array['served_visit', 'onward_any']);
   return (
     with f as (select * from private.facts_for_day(p_location_id, v_today)),
     shifts as (
-      select s.*, pv.name as provider, pv.target_minutes,
-        private.waiting_ahead(s.queue_id, null, s.id) as waiting,
-        tt.minutes as typical, tt.source as typical_source, tt.median_30
-      from public.shifts s join public.providers pv on pv.id = s.provider_id
-      cross join lateral private.typical_time(pv.id, p_location_id) tt
-      where s.location_id = p_location_id and s.business_date = v_today and s.status = 'active'
+      select x.*, case when x.waiting > 0 then x.finish end as projected, case when x.waiting > 0 then greatest(0, round(extract(epoch from x.finish - x.ends_at) / 60)) else 0 end as over
+      from (
+        select s.*, pv.name as provider, pv.target_minutes, w.n as waiting, tt.minutes as typical, tt.source as typical_source, tt.median_30,
+          exists (select 1 from public.queue_entries q where q.queue_id = s.queue_id and q.shift_id = s.id and q.closed_at is null and q.state = 'called') as serving,
+          greatest(now(), s.starts_at) + make_interval(secs => (w.n * tt.minutes * 60)::int) as finish
+        from public.shifts s join public.providers pv on pv.id = s.provider_id
+        cross join lateral private.typical_time(pv.id, p_location_id) tt
+        cross join lateral (select private.waiting_ahead(s.queue_id, null, s.id) as n) w
+        where s.location_id = p_location_id and s.business_date = v_today and s.status = 'active') x
     ),
-    -- Check-ins for each clock hour, and whom we expect: as written down before the shift, or as it looks now for a shift still to come.
-    came as (select date_trunc('hour', v.checked_in_at at time zone v_tz) as h, count(*)::int as n from public.visits v
-             where v.location_id = p_location_id and v.business_date = v_today and v.status <> 'undone' group by 1),
+    -- One line for each provider, however many shifts: the figures of the day, beside the shift that runs or has somebody left, else the next, else the last.
+    on_shift as (
+      select distinct on (s.provider_id) s.*, y.waiting as all_waiting, y.serving as any_serving, y.projected as last_projected, y.over as most_over
+      from shifts s join (select provider_id, sum(waiting)::int as waiting, bool_or(serving) as serving, max(projected) as projected, max(over) as over from shifts group by 1) y
+        on y.provider_id = s.provider_id
+      order by s.provider_id, (s.waiting > 0 or s.serving or (s.starts_at <= now() and s.ends_at > now())) desc, s.ends_at > now() desc,
+        case when s.ends_at > now() then s.starts_at end, s.ends_at desc
+    ),
+    -- Whom we expect in each clock hour: as written down before the shift, or as it looks now for a shift still to come.
     due as (
-      select a.hour_start at time zone v_tz as h, sum(a.booked + a.walk_ins) as n from (
-        select af.hour_start, af.booked, af.walk_ins from public.arrival_forecasts af where af.location_id = p_location_id and af.business_date = v_today
+      select a.provider_id, a.hour_start at time zone v_tz as h, sum(a.booked + a.walk_ins) as n from (
+        select af.provider_id, af.hour_start, af.booked, af.walk_ins from public.arrival_forecasts af join shifts s on s.id = af.shift_id
         union all
-        select x.hour_start, x.booked, x.walk_ins from shifts s cross join lateral private.expected_arrivals(s.id) x
+        select s.provider_id, x.hour_start, x.booked, x.walk_ins from shifts s cross join lateral private.expected_arrivals(s.id) x
         where s.starts_at > now() and not exists (select 1 from public.arrival_forecasts af where af.shift_id = s.id)) a
-      group by 1)
+      group by 1, 2),
+    -- Who came: compared are the same people as in report 15. The others came for somebody without a forecast, or only for a job.
+    came as (select date_trunc('hour', v.checked_in_at at time zone v_tz) as h, count(*) filter (where c.yes)::int as n, count(*) filter (where not c.yes)::int as others
+             from public.visits v
+             cross join lateral (select not exists (select 1 from due) or coalesce(v.first_provider_id in (select due.provider_id from due), false) as yes) c
+             where v.location_id = p_location_id and v.business_date = v_today and v.status <> 'undone' group by 1)
     select jsonb_build_object(
       'date', v_today, 'now', now(), 'time_zone', v_tz,
       'visits', (select count(*) from f where fact = 'visit'),
@@ -396,7 +411,7 @@ begin
                              and v.status <> 'undone' and v.checked_in_at < now() - interval '7 days'),
       'served', (select count(*) from f where fact = 'served_visit' and flag),
       'waiting', private.waiting_now(p_location_id),
-      'most_waiting', (select jsonb_build_object('provider', provider, 'n', waiting) from shifts where waiting > 0 order by waiting desc limit 1),
+      'most_waiting', (select jsonb_build_object('provider', provider, 'n', all_waiting) from on_shift where all_waiting > 0 order by all_waiting desc, provider limit 1),
       'median_wait_min', (select private.r_min(percentile_cont(0.5) within group (order by seconds)) from f where fact = 'wait'),
       'mean_wait_min', (select private.r_min(avg(seconds)) from f where fact = 'wait'),
       'p90_wait_min', (select private.r_min(percentile_cont(0.9) within group (order by seconds)) from f where fact = 'wait'),
@@ -406,17 +421,16 @@ begin
       'walked_out_longest_min', (select private.r_min(max(seconds)) from f where fact = 'lost' and tag = 'walked_out'),
       'providers', coalesce((select jsonb_agg(jsonb_build_object('provider_id', s.provider_id, 'provider', s.provider, 'counter', private.counter_name(s.counter_id),
           'served', (select count(*) from f where fact = 'served_visit' and f.provider_id = s.provider_id),
-          'waiting', s.waiting,
-          'serving', exists (select 1 from public.queue_entries q where q.queue_id = s.queue_id and q.shift_id = s.id and q.closed_at is null and q.state = 'called'),
+          'waiting', s.all_waiting, 'serving', s.any_serving,
           'median_min', (select private.r_min(percentile_cont(0.5) within group (order by seconds)) from f where fact = 'service' and flag and f.provider_id = s.provider_id),
           'mean_min', (select private.r_min(avg(seconds)) from f where fact = 'service' and flag and f.provider_id = s.provider_id),
           'median_30d_min', round(s.median_30, 1), 'typical_min', round(s.typical, 1)::float, 'typical_source', s.typical_source, 'target_min', s.target_minutes, 'ends_at', s.ends_at,
-          'projected_finish', case when s.waiting > 0 then greatest(now(), s.starts_at) + make_interval(secs => (s.waiting * s.typical * 60)::int) end,
-          'over_minutes', case when s.waiting > 0 then greatest(0, round(extract(epoch from greatest(now(), s.starts_at)
-              + make_interval(secs => (s.waiting * s.typical * 60)::int) - s.ends_at) / 60)) else 0 end)
-          order by s.provider, s.starts_at) from shifts s), '[]'::jsonb),
-      'hours', coalesce((select jsonb_agg(jsonb_build_object('start', x.h at time zone v_tz, 'actual', coalesce(x.actual, 0), 'expected', round(x.expected, 1)) order by x.h)
-        from (select coalesce(came.h, due.h) as h, came.n as actual, due.n as expected from came full join due on due.h = came.h) x), '[]'::jsonb),
+          'projected_finish', s.last_projected, 'over_minutes', s.most_over)
+          order by s.provider, s.provider_id) from on_shift s), '[]'::jsonb),
+      'hours', coalesce((select jsonb_agg(jsonb_build_object('start', x.h at time zone v_tz, 'actual', coalesce(x.actual, 0), 'others', coalesce(x.others, 0),
+          'expected', round(coalesce(x.expected, case when exists (select 1 from due) then 0 end), 1)) order by x.h)
+        from (select coalesce(came.h, e.h) as h, came.n as actual, came.others, e.n as expected
+              from came full join (select due.h, sum(due.n) as n from due group by 1) e on e.h = came.h) x), '[]'::jsonb),
       'half_hours', '[]'::jsonb, -- read by the website before this release
       'halls', coalesce((select jsonb_agg(jsonb_build_object('hall_id', h.id, 'hall', h.name, 'seats', h.seats, 'now', private.hall_occupied(h.id),
           'peak', private.hall_peak(h.id, v_today)) order by h.name)
@@ -427,7 +441,7 @@ begin
                 select user_id, counter_id, tag, count(*) c from f where fact = 'discipline' group by 1, 2, 3) y
               group by user_id order by sum(c) desc limit 3) x), '[]'::jsonb),
       'prompts', coalesce((select jsonb_agg(jsonb_build_object('at', x.at, 'prompt', x.prompt) order by x.at desc)
-        from private.prompts_between(p_location_id, v_day_start, v_day_start + interval '1 day') x), '[]'::jsonb),
+        from private.prompts_between(p_location_id, v_day_start, v_day_end) x), '[]'::jsonb),
       'onward', coalesce((select jsonb_agg(jsonb_build_object('provider_id', x.provider_id, 'provider', private.provider_name(x.provider_id), 'served', x.served,
           'any', x.any_n, 'any_pct', round(100.0 * x.any_n / nullif(x.served, 0), 1),
           'targets', coalesce((select jsonb_object_agg(o.ref_id, jsonb_build_object('n', o.n, 'pct', round(100.0 * o.n / nullif(x.served, 0), 1)))
@@ -448,11 +462,12 @@ create or replace function public.live_view(p_location_id uuid)
  stable security definer
  set search_path = ''
 as $$
-declare v_entity uuid := private.require_permission('live.view'); v_today date; v_day_start timestamptz;
+declare v_entity uuid := private.require_permission('live.view'); v_today date; v_day_start timestamptz; v_day_end timestamptz;
 begin
   perform private.require_location(p_location_id);
   v_today := private.business_date(p_location_id);
   v_day_start := private.day_start_at(p_location_id, v_today);
+  v_day_end := private.day_start_at(p_location_id, v_today + 1);
   return (
     with open_q as (
       select q.*, private.effective_state(q.state, q.last_called_at) st from public.queue_entries q
@@ -471,7 +486,7 @@ begin
       'pipeline_ready', (select count(*) from public.pipeline_orders o where o.location_id = p_location_id and o.status = 'open' and o.ready_at is not null),
       'tvs_online', (select count(*) from tv where online), 'tvs', (select count(*) from tv),
       'last_heartbeat', (select max(last_heartbeat_at) from tv),
-      'prompts', (select count(*) from private.prompts_between(p_location_id, v_day_start, v_day_start + interval '1 day')),
+      'prompts', (select count(*) from private.prompts_between(p_location_id, v_day_start, v_day_end)),
       'halls', coalesce((select jsonb_agg(jsonb_build_object('hall_id', h.id, 'hall', h.name, 'seats', h.seats, 'occupied', private.hall_occupied(h.id))
           order by h.name) from public.halls h where h.location_id = p_location_id and h.deleted_at is null), '[]'::jsonb),
       'providers', coalesce((select jsonb_agg(x.j order by x.name, x.starts_at) from (
@@ -518,6 +533,8 @@ declare
   v_to date;
   v_from date;
   v_part jsonb;
+  v_next int := p_offset;
+  v_began timestamptz := clock_timestamp();
 begin
   if not private.has_permission('reports.view') then perform private.fail('forbidden', 'reports.view'); end if;
   if v_days is null then perform private.fail('invalid_range'); end if;
@@ -526,8 +543,10 @@ begin
     perform private.fail('forbidden', 'reports.compare_locations');
   end if;
 
-  -- 50 branches in one answer; the page asks again from `next` until it has them all.
+  -- 50 branches in one answer, fewer when they are busy ones and 3 seconds are over; the page asks again from `next` until it has them all.
   foreach l in array v_mine[p_offset + 1 : p_offset + 50] loop
+    exit when v_next > p_offset and clock_timestamp() > v_began + interval '3 seconds';
+    v_next := v_next + 1;
     v_to := private.business_date(l);
     v_from := v_to - (v_days - 1);
     with f as materialized (
@@ -592,7 +611,7 @@ begin
   end loop;
 
   return jsonb_build_object('period', p_period, 'days', v_days, 'now', now(), 'locations', v_locs, 'total', cardinality(v_mine),
-    'next', case when cardinality(v_mine) > p_offset + 50 then p_offset + 50 end);
+    'next', case when cardinality(v_mine) > v_next then v_next end);
 end;
 $$;
 revoke all on function public.central_dashboard(text, int) from public, anon;
