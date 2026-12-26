@@ -40,7 +40,7 @@ jobs:
         run: |
           echo "${{ secrets.TV_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/tv.jks"
           TV_KEYSTORE_PATH="$RUNNER_TEMP/tv.jks" gradle -p apps/tv-android assembleRelease --no-daemon -PtvUrl="${{ vars.TV_URL || 'https://www.qudesk.in/tv' }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: qudesk-tv-apk
           path: apps/tv-android/app/build/outputs/apk/**/*.apk
