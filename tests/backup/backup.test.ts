@@ -1,6 +1,7 @@
 /**
  * Backup, restore and release on the real local Supabase stack (D-0262, D-0263): what the
- * nightly job and a release do, with a folder in place of the store outside.
+ * nightly job and a release do, with a folder in place of the store outside. The store's own
+ * code runs against the stack's S3 interface, the one Cloudflare R2 speaks (D-0271).
  */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -13,7 +14,7 @@ import { countRows, differences, open, withTurn, type Counts } from "../../scrip
 import { lock, unlock } from "../../scripts/backup/lock";
 import { release } from "../../scripts/backup/release";
 import { awake, nightly } from "../../scripts/backup/nightly";
-import { folderStore, type Store } from "../../scripts/backup/store";
+import { bucketStore, folderStore, type Store } from "../../scripts/backup/store";
 
 const dbUrl = process.env.E2E_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const storageUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
@@ -290,5 +291,39 @@ describe("a release", () => {
     } finally {
       await live((c) => c.query(`delete from supabase_migrations.schema_migrations where version = '29990101000100'`));
     }
+  });
+});
+
+describe("the store outside, over a real S3 interface", () => {
+  const admin = (way: string, what: string, body?: unknown) =>
+    fetch(`${storageUrl}/storage/v1/${what}`, { method: way, headers: { apikey: key, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const bucket = `copies-${randomBytes(4).toString("hex")}`;
+  const names = ["daily/2026-12-27T224300Z.tar.gpg", "monthly/2026-12.tar.gpg", "proven/2026-12-27T224300Z.gpg"];
+  const s3 = (secret = process.env.S3_SECRET!) => bucketStore({ endpoint: process.env.S3_URL!, bucket, keyId: process.env.S3_KEY_ID!, secret, region: process.env.S3_REGION });
+
+  beforeAll(async () => {
+    expect(process.env.S3_URL, "S3_URL of the local stack").toBeTruthy();
+    expect((await admin("POST", "bucket", { name: bucket, id: bucket, public: false })).status).toBe(200);
+  });
+  // Gone before the next copy is taken: a private bucket stops a backup.
+  afterAll(async () => {
+    await admin("POST", `bucket/${bucket}/empty`, {});
+    await admin("DELETE", `bucket/${bucket}`, {});
+  });
+
+  it("keeps, lists and gives back a copy byte for byte", async () => {
+    const file = path.join(root, "random");
+    fs.writeFileSync(file, randomBytes(3_000_000));
+    for (const n of names) await s3().put(n, file, 30);
+    expect(await s3().names("daily/")).toEqual([names[0]]);
+    expect(await s3().names("proven/")).toEqual([names[2]]);
+    expect(await s3().names("nothing/")).toEqual([]);
+    const back = path.join(root, "random-back");
+    await s3().get(names[0]!, back);
+    expect(fs.readFileSync(back).equals(fs.readFileSync(file))).toBe(true);
+  });
+
+  it("is refused with a wrong key, and the error says no more than that", async () => {
+    await expect(s3("wrong").names("daily/")).rejects.toThrow(/^The backup store did not list its copies \(40[03](, [A-Za-z]+)?\)$/);
   });
 });

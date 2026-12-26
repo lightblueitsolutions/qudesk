@@ -79,6 +79,7 @@ describe("workflow guard", () => {
     expect(workflowProblems("x.yml", good)).toEqual([]);
     expect(workflowProblems("x.yml", good + job("").replace("jobs:\n  a:", "  b: # note"))).toHaveLength(1);
     expect(workflowProblems("x.yml", "env:\n  P: ${{ secrets.SUPABASE_DB_PASSWORD }}\njobs:\n  a:\n    name: A\n")).toHaveLength(1);
+    for (const key of ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "BACKUP_ENCRYPTION_PASSWORD"]) expect(workflowProblems("x.yml", job("").replace("SUPABASE_DB_PASSWORD", key)), key).toHaveLength(1);
     for (const all of ["${{ secrets['SUPABASE_DB_PASSWORD'] }}", "${{ toJSON(secrets) }}"]) expect(workflowProblems("x.yml", `jobs:\n  a:\n    env:\n      P: ${all}\n`), all).toHaveLength(1);
   });
 

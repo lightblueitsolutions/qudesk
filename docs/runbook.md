@@ -4,8 +4,10 @@ Operational procedures. Each section is completed in the phase that builds the f
 
 ## Backups (D-0262)
 
-- **Our own copy, every night** (asked for at 04:13, 07:13 and 11:13 in India; GitHub often starts late, so the first run that finds the last copy older than 18 hours makes the new one) (`.github/workflows/backup.yml`): the whole database and every uploaded file, locked with `BACKUP_ENCRYPTION_PASSWORD` before it leaves the machine, kept in a private Vercel Blob store in Mumbai. The same job opens the copy, restores it into an empty private database and compares the number of rows of every table. Only then does it report "backup done" to the alarm list. If that report is missing for 36 hours, an alarm email goes out.
-- 30 daily copies and 12 monthly copies are kept. The store removes each copy after its last day.
+- **Our own copy, every night** (asked for at 04:13, 07:13 and 11:13 in India; GitHub often starts late, so the first run that finds the last copy older than 18 hours makes the new one) (`.github/workflows/backup.yml`): the whole database and every uploaded file, locked with `BACKUP_ENCRYPTION_PASSWORD` before it leaves the machine, kept in a private Cloudflare R2 bucket, `qudesk-backups` (D-0271). The same job opens the copy, restores it into an empty private database and compares the number of rows of every table. Only then does it report "backup done" to the alarm list. If that report is missing for 36 hours, an alarm email goes out.
+- 30 daily copies and 12 monthly copies are kept. The bucket's own rules remove each copy after its last day, and keep anyone, the backup job too, from removing or replacing one early. If copies are kept too long, the next backup stops and says so.
+- The bucket's rules, for when it has to be made again (Cloudflare, R2, `qudesk-backups`, Settings). Public access: off. Object lifecycle rules, delete objects: `daily/` after 30 days, `proven/` after 30, `monthly/` after 366. Bucket lock rules: `daily/` 25 days, `monthly/` 350 days. Key: "Object Read & Write" for this one bucket only.
+- The copies may be stored outside India: Cloudflare takes "Asia-Pacific" as a wish, not a promise. They are locked before they leave the machine that makes them.
 - **Without the password no copy can be opened, by anyone.** It is in the owner's password manager. To change it: save the new one there first, then replace it in GitHub. Keep the old one for 12 months: older copies open only with it.
 - Only a copy that was restored and compared gets a mark under `proven/`, and only such a copy is kept for its month. A restore takes the newest marked one.
 - An uploaded file that is on record but has no content does not stop the backup. An alarm names it once ("an uploaded file is lost"), and the copy's list (`missing` in `manifest.json`) says which.
@@ -18,7 +20,7 @@ Operational procedures. Each section is completed in the phase that builds the f
 
 The nightly job is a drill in itself. Every 3 months, and before the first real day, do it once by hand, from a copy that is at least a day old, and never over the live database:
 
-1. On a machine with Docker, gpg and this repository, set `BACKUP_ENCRYPTION_PASSWORD` and `BLOB_READ_WRITE_TOKEN` in the shell. Then `npx tsx scripts/backup/cli.ts restore`. It takes the newest proven copy; a name such as `monthly/2027-01.tar.gpg` takes that one. A copy downloaded by hand works too: put it in a folder as `daily/<name>`, set `QD_BACKUP_FOLDER` to the folder and give that name.
+1. On a machine with Docker, gpg and this repository, set `BACKUP_ENCRYPTION_PASSWORD`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` in the shell (a key made for the drill with "Object Read only" is enough; remove it afterwards). Then `npx tsx scripts/backup/cli.ts restore`. It takes the newest proven copy; a name such as `monthly/2027-01.tar.gpg` takes that one. A copy downloaded by hand works too: put it in a folder as `daily/<name>`, set `QD_BACKUP_FOLDER` to the folder and give that name.
 2. It restores the copy into an empty private database, compares every table and every file, and prints the time it took and where the database runs.
 3. On that database: `select * from private.audit_chain_breaks();` must return no rows.
 4. Remove it with the line the script prints.

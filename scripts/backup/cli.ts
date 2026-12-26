@@ -14,7 +14,7 @@ import { liveUrl } from "./database";
 import { awake, nightly } from "./nightly";
 import { release } from "./release";
 import { safeMessage } from "./run";
-import { blobStore, folderStore } from "./store";
+import { bucketStore, folderStore } from "./store";
 
 const need = (name: string) => {
   const v = process.env[name]?.trim();
@@ -26,7 +26,7 @@ async function main() {
   const [command, name] = process.argv.slice(2);
   if (command === "awake") return awake(await liveUrl());
   const password = need("BACKUP_ENCRYPTION_PASSWORD");
-  const store = process.env.QD_BACKUP_FOLDER ? folderStore(process.env.QD_BACKUP_FOLDER) : blobStore(need("BLOB_READ_WRITE_TOKEN"));
+  const store = process.env.QD_BACKUP_FOLDER ? folderStore(process.env.QD_BACKUP_FOLDER) : bucketStore({ endpoint: need("R2_ENDPOINT"), bucket: "qudesk-backups", keyId: need("R2_ACCESS_KEY_ID"), secret: need("R2_SECRET_ACCESS_KEY") });
 
   if (command === "restore") {
     const started = Date.now();
