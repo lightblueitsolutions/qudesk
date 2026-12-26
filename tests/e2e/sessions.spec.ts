@@ -15,6 +15,8 @@ test("a Super Admin signs out a staff member's device", async ({ browser }) => {
   await staff.goto("/profile");
   const mine = staff.getByTestId("my-sessions");
   await expect(mine.getByText("This device")).toBeVisible();
+  // Their User ID, for support only (D-0290).
+  await expect(staff.getByText(/^User ID\s*[1-9][0-9]{7}/)).toBeVisible();
 
   const email = "demo-owner@example.invalid";
   const adminCtx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
