@@ -336,7 +336,7 @@ jobs:
             echo "---"
             echo "**This is a draft. It is not published, and nothing publishes it by itself.**"
             echo
-            echo "A person reads it, moves it into the current release branch and marks it ready, which starts the checks. It goes live with that milestone, after the owner's typed yes (\`CLAUDE.md\`, \"The only approval rule\")."
+            echo "A person reads it, moves it into the current release branch and marks it ready, which starts the checks. It goes live with that milestone, never by itself (\`CLAUDE.md\`, \"The only approval rule\")."
             echo
             echo "Closes #$ISSUE"
             echo
