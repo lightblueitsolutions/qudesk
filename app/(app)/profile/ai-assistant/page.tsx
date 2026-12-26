@@ -7,9 +7,10 @@ import { CopyButton } from "@/components/settings/copy-button";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { aiActivity, filtersFrom, myAiState } from "@/lib/ai/data";
-import { CONNECT_PATH, formatWhen, refusalText, statusLine } from "@/lib/ai/view";
+import { CONNECT_PATH, refusalText, statusLine } from "@/lib/ai/view";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
+import { formatWhen } from "@/lib/time/clock";
 
 export const metadata: Metadata = { title: "AI Assistant" };
 
@@ -28,7 +29,7 @@ export default async function MyAiAssistantPage({ searchParams }: PageProps<"/pr
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "www.qudesk.in";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const link = `${proto}://${host}${CONNECT_PATH}`;
-  const [state, activity] = await Promise.all([myAiState(), aiActivity(false, filters)]);
+  const [state, activity] = await Promise.all([myAiState(), aiActivity(false, filters, ctx.clock.timeZone)]);
   const s = state.ok ? state.data : null;
   const rows = s?.connections ?? [];
   const acts = activity.ok ? activity.data : [];
@@ -75,8 +76,8 @@ export default async function MyAiAssistantPage({ searchParams }: PageProps<"/pr
                 <li key={r.id} className="flex flex-col gap-2 rounded-panel border border-line p-3" data-testid="my-ai-connection">
                   <p className="text-body font-semibold text-ink">{r.ai_app}</p>
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-caption">
-                    <dt className="text-ink-3">Connected on</dt><dd className="figures">{formatWhen(r.connected_at, ctx.clock.timeZone)}</dd>
-                    <dt className="text-ink-3">Last used</dt><dd className="figures">{formatWhen(r.last_used_at, ctx.clock.timeZone)}</dd>
+                    <dt className="text-ink-3">Connected on</dt><dd className="figures">{formatWhen(r.connected_at, ctx.clock)}</dd>
+                    <dt className="text-ink-3">Last used</dt><dd className="figures">{r.last_used_at ? formatWhen(r.last_used_at, ctx.clock) : "Not yet"}</dd>
                     <dt className="text-ink-3">Actions, last 7 days</dt><dd className="figures">{r.actions_7d ?? 0}</dd>
                   </dl>
                   <div className="flex flex-wrap items-center gap-2">
@@ -86,12 +87,12 @@ export default async function MyAiAssistantPage({ searchParams }: PageProps<"/pr
                 </li>
               ))}
             </ul>
-          ) : <p className="text-table text-ink-3">No AI app is connected.</p>}
+          ) : s ? <p className="text-table text-ink-3">No AI app is connected.</p> : <p className="text-table text-bad" role="alert">Your connections could not be read. Load the page again.</p>}
         </Panel>
 
         <div id="activity" className="narrow:col-span-12">
           <Panel title="My AI Activity" meta="Everything done through your AI connections, newest first" bodyClassName="">
-            <AiActivityTable rows={acts} timeZone={ctx.clock.timeZone} filters={filters} apps={apps} />
+            <AiActivityTable rows={acts} failed={!activity.ok} clock={ctx.clock} filters={filters} apps={apps} />
           </Panel>
         </div>
 

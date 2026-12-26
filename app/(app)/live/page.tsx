@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { firstOf } from "@/lib/format/shown";
 import { Kpi, KpiStrip } from "@/components/reports/kpi";
 import { LiveRefresh } from "@/components/reports/live-refresh";
 import { liveTopics } from "@/lib/reports/topics";
@@ -49,7 +50,7 @@ export default async function LivePage() {
     liveView(loc.id),
     rpc<{ id: string; occurred_at: string; reasons: string[]; token: string; provider: string | null; reviewed: boolean }[]>("offline_review_list", { p_location_id: loc.id }),
   ]);
-  const replays = offline.ok ? offline.data : [];
+  const { rows: replays, more: moreReplays } = firstOf(offline.ok ? offline.data : [], 100);
   const canReview = can("caps.override");
   if (!res.ok) {
     return (
@@ -139,6 +140,7 @@ export default async function LivePage() {
                   {r.reviewed ? <Badge tone="ok">Reviewed</Badge> : canReview ? <ReviewButton id={r.id} /> : null}
                 </li>
               ))}
+              {moreReplays ? <li className="px-4 py-2.5 text-caption text-ink-3">Showing 100, those to review first. The others show here as these are reviewed.</li> : null}
             </ul>
           </Panel>
         ) : null}

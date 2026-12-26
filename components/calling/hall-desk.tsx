@@ -13,12 +13,13 @@ import {
   backOfQueue, mayShowAgain, occupancy, overrunPrompt, projectedWait, typicalNote, waitGapPrompt, type Prompt, type ProviderLoad,
 } from "@/lib/derivations/calling";
 import { createT, type Labels } from "@/lib/labels/format";
-import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { formatDayOf, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { IN_SERVICE, RowBadges } from "./provider-screen";
 import { SeatMap } from "./seat-map";
 import type { HallColumn, HallView, QueueRow } from "./types";
 import { useLive } from "./use-live";
 import { useNow } from "./use-now";
+import { useDateStyle } from "@/components/ui/date-style";
 
 interface Props { labels: Labels; view: HallView; timeZone: string; timeFormat: TimeFormat; canTransfer: boolean; canReturning: boolean }
 
@@ -51,7 +52,8 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
   const router = useRouter();
   const now = useNow();
   const time = (iso: string) => formatTimeOf(iso, timeZone, timeFormat);
-  const day = (iso: string) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone }).format(new Date(iso));
+  const dateStyle = useDateStyle();
+  const day = (iso: string) => formatDayOf(iso, timeZone, dateStyle);
   useLive([`hall:${view.hall.id}`, ...view.columns.flatMap((c) => [`counter:${c.counter_id}`, `queue:${c.queue_id}`])], {
     onMessage: (m) => { if (m.kind === "provider.messaged") tone(); },
   });
@@ -318,6 +320,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                   <span><b>{m.provider_name ?? ""}</b> {m.body}</span>
                 </div>
               ))}
+              {view.messages.length > 10 ? <p className="px-4 py-2 text-caption text-ink-3">{view.messages.length - 10} earlier messages are not shown.</p> : null}
             </section>
           ) : null}
         </aside>

@@ -80,7 +80,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
           {can("visits.walk_in") || can("visits.create") ? (
             <OfflineDesk frame={{
               entity_id: ctx.organisation.id, user_id: ctx.user.id, location_id: loc.id, counter_id: counter.id, organisation: ctx.organisation.name, location: loc.name,
-              labels: ctx.labels, country_code: phoneCodeOf(ctx), time_zone: loc.timeZone, time_format: ctx.clock.timeFormat,
+              labels: ctx.labels, country_code: phoneCodeOf(ctx), time_zone: loc.timeZone, time_format: ctx.clock.timeFormat, date_format: ctx.clock.dateFormat,
               can_walk_in: can("visits.walk_in"), can_no_mobile: can("bookings.no_mobile"),
             }} />
           ) : null}

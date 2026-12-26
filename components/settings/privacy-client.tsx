@@ -1,5 +1,6 @@
 "use client";
 
+import { DateBox } from "@/components/ui/date-box";
 import { startTransition, useActionState, useState } from "react";
 import { closeRequestAction, correctNameAction, openRequestAction, removeRequestAction } from "@/lib/privacy/actions";
 import type { ActionState } from "@/lib/admin/actions";
@@ -39,7 +40,7 @@ export function OpenRequestForm({ countryCode, labels, locations, locationId }: 
       {by === "token" ? (
         <>
           <label className={field}>{t("{Token}")}<input name="token" required maxLength={7} placeholder="14 or P-3" className="qd-input figures w-28" autoComplete="off" /></label>
-          <label className={field}>Day<input name="date" type="date" required className="qd-input figures w-40" /></label>
+          <div className={field}><span aria-hidden>Day</span><DateBox name="date" aria-label="Day" required className="w-40" /></div>
           <label className={field}>{t("{Location}")}
             <select name="location_id" required className="qd-select w-44" defaultValue={locationId ?? locations[0]?.id}>
               {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -50,7 +51,7 @@ export function OpenRequestForm({ countryCode, labels, locations, locationId }: 
       {by === "reference" ? (
         <>
           <label className={field}>{t("{Booking} reference")}<input name="reference" required maxLength={40} className="qd-input figures w-44" autoComplete="off" /></label>
-          <label className={field}>{t("Day of the {booking}, if known")}<input name="date" type="date" className="qd-input figures w-40" /></label>
+          <div className={field}><span aria-hidden>{t("Day of the {booking}, if known")}</span><DateBox name="date" aria-label={t("Day of the {booking}, if known")} className="w-40" /></div>
         </>
       ) : null}
       <label className={field}>Request

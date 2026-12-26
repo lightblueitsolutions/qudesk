@@ -193,6 +193,22 @@ describe("a check-in that comes late", () => {
     expect(await send(p, id)).toEqual(first);
     expect(await errorOf(send(p))).toBe("reservation_used");
   });
+
+  it("counts as a visit in the reports of its day, not as somebody who was lost", async () => {
+    const device = randomUUID();
+    const k = await keep(device);
+    const shift = await b.shift(b.c2, b.arjun, 400, 430);
+    const day = await nightPasses(device, [shift]);
+    const facts = async () => Object.fromEntries((await rows<{ fact: string; n: number }>(
+      `select fact, count(*)::int n from private.facts_for_day($1, $2) where fact in ('visit', 'lost') group by 1`, [b.org.locationId, day])).map((x) => [x.fact, x.n]));
+    const before = await facts();
+    await send({ device_key: device, token_number: k.numbers[0], occurred_at: ago(24), shift_id: shift, business_date: day });
+    const after = await facts();
+    expect(after.visit).toBe((before.visit ?? 0) + 1);
+    // When they were served nobody wrote it down, so nobody can say that they left without it.
+    expect(after.lost ?? 0).toBe(before.lost ?? 0);
+    expect((await one<{ n: number }>(`select count(*)::int n from private.report_queue where location_id = $1 and business_date = $2`, [b.org.locationId, day])).n).toBeGreaterThan(0);
+  });
 });
 
 describe("a shift that is not there any more", () => {

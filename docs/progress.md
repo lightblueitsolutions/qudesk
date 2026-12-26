@@ -248,7 +248,23 @@ Built on `release/m6`; it goes live after the owner's yes, and after milestone 5
 - Consent is a tick that starts empty and names who set it and when (D-0341).
 - Copies kept against a double press go after 48 hours (D-0342).
 - A desk opens, works and closes without internet, for today and the next two days with shifts: at least 20 numbers a day, bookings included (D-0344, D-0346).
-- Every check-in goes into the day it happened, none is refused silently, and one made while others are sent is kept (D-0345).
+- Every check-in goes into the day it happened, none is refused silently, and one made while others are sent is kept (D-0345). In reports it is a visit of that day and never a lost one (D-0348).
 - Names kept on the computer are locked and go at sign-out, which asks first when something waits (D-0347).
 
 Checks: `privacy-everyone`, `privacy`, `messaging`, `offline`, `offline-long` and `error-messages` in `supabase/tests`, `lib/offline/queue.test.ts`, and the browser tests `privacy` and `offline-desk` (12 of them, one with a site in trouble). Two reviews of the offline half: 25 points, all repaired.
+
+## Milestone 5 of the finish plan: true reports (2026-12-26)
+
+Built on `release/m5`; it goes live after milestone 4.
+
+- Old and new days follow one counting rule; everything counts once; a filter does what it says or is not offered (D-0320 to D-0323).
+- A correction of any age is counted again within minutes, and the page says "Updating" until then (D-0324).
+- Report 5 is arrivals against the shift; report 15 and Today compare expected with actual check-ins per hour (D-0325).
+- Report 11 shows the scans of each printed code; the central dashboard reaches every branch (D-0326, D-0327).
+- A list that shows only a part says so, and a company with one branch starts on Today (D-0328, D-0329).
+- Dates and date boxes follow the date style of the branch on every page (D-0330).
+
+- After three fresh reviews: a visit is lost once, a silent leaver has no made-up waiting time, expected arrivals follow a changed shift, a dead screen keeps its offline time, and the report job works in short steps (D-0331).
+- After a second review: the central dashboard reads on however short a page is, expected arrivals follow every change of a shift, and another clock counts the stored days again (D-0332, D-0333).
+
+Checks: `counted-day` in `supabase/tests` is a made-up day of 60 visits whose numbers were worked out by hand; all 16 reports, their downloads, Today, Live view and the central dashboard are compared with them, and reports 1, 6, 10 and 16 once more with a separate count of the raw event log. `true-reports`, `true-numbers`, `corrected-days` and `central-dashboard` hold one test for each fault that was found.

@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { E2E } from "./env";
-import { signIn, trustThisBrowser } from "./helpers";
+import { signIn, trustThisBrowser, withSecondLocation } from "./helpers";
 
 /**
  * v6.1 §9 (D-0203). Main screens fit 768 px; provider, touchpoint and monitoring screens work from 360 px wide
@@ -63,13 +63,15 @@ test("provider, touchpoint and monitoring screens work at 360 px with the phone 
     "/reports",
   ];
   const problems: string[] = [];
-  for (const href of screens) {
+  const look = async (href: string) => {
     await page.goto(href);
     if (href === "/reports") await page.waitForURL(/\/reports\/[a-z_]+/);
+    if (href === "/all") await expect(page).toHaveURL(/\/all$/);
     await expect(page.locator("main")).toBeVisible();
     await page.waitForLoadState("load").catch(() => {});
     problems.push(...(await widthProblems(page, `${href} (360)`)), ...(await axeProblems(page, `${href} (360)`)));
-  }
+  };
+  for (const href of screens) await (href === "/all" ? withSecondLocation(() => look(href)) : look(href));
   expect(problems).toEqual([]);
 
   // The menu is hidden behind the top-bar button; it opens over the page and closes with Esc.
@@ -119,11 +121,15 @@ test("main screens fit a 768 px tablet with no sideways scroll", async ({ page }
   await signIn(page, "demo", email);
   const problems: string[] = [];
   for (const href of [`/w/${await counterOf("service")}`, `/w/${await counterOf("touchpoint")}`, "/today", "/all", "/live", "/bookings", "/reports"]) {
-    await page.goto(href);
-    if (href === "/reports") await page.waitForURL(/\/reports\/[a-z_]+/);
-    await expect(page.locator("main")).toBeVisible();
-    await page.waitForLoadState("load").catch(() => {});
-    problems.push(...(await widthProblems(page, `${href} (768)`)));
+    const look = async () => {
+      await page.goto(href);
+      if (href === "/reports") await page.waitForURL(/\/reports\/[a-z_]+/);
+      if (href === "/all") await expect(page).toHaveURL(/\/all$/);
+      await expect(page.locator("main")).toBeVisible();
+      await page.waitForLoadState("load").catch(() => {});
+      problems.push(...(await widthProblems(page, `${href} (768)`)));
+    };
+    await (href === "/all" ? withSecondLocation(look) : look());
   }
   expect(problems).toEqual([]);
 });

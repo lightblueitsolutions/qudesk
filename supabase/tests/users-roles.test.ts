@@ -119,6 +119,14 @@ describe("granular access (D-0109, D-0110)", () => {
     expect(await set("/all")).toBe("landing_page_not_allowed"); // one location only
   });
 
+  it("comparing locations is a start page only where there are two, for a super admin as well (D-0329)", async () => {
+    const one = await makeOrg("one-branch");
+    const set = () => errorOf(as(one.adminId, (c) => c.query(`select public.update_user($1, $2, '{"landing_page":"/all"}'::jsonb)`, [cid(), one.adminId])));
+    expect(await set()).toBe("landing_page_not_allowed");
+    await (await db()).query(`insert into public.locations (entity_id, name, location_code) values ($1, 'Second', 'SECOND')`, [one.entityId]);
+    expect(await set()).toBe("no error");
+  });
+
   it("a counter landing page must be a counter the user may open, at their location", async () => {
     const c = await db();
     const desk = await makeUser(org, "front_desk");

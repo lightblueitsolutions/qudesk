@@ -79,7 +79,7 @@ The real waiting queue is the carry-over, brackets already past drop out, and ca
 - **Tap a bracket to see why**: "2 booked, about 2 walk-ins usual, 1 still waiting, provider usually starts 9:15."
 - **Quieter suggestion.** When the chosen bracket is red or black, the form suggests the nearest bracket in the same shift that is amber or lower: "9:00 to 9:30 is full. 10:00 to 10:30 is quiet. Offer it?" The offer and whether the visitor took it are logged as prompt events.
 - **It never blocks.** Only the shift caps decide whether a booking is allowed. There are no tenant-set per-bracket numbers.
-- **Forecast vs actual.** A report compares each bracket's predicted fill with what actually happened, so the owner can see remotely how far to trust it.
+- **Expected against actual.** A report compares the check-ins expected in each hour with those that came, so the owner can see remotely how far to trust the forecast (§3.5).
 
 ### 3.4 Worked example
 
@@ -92,6 +92,16 @@ The real waiting queue is the carry-over, brackets already past drop out, and ca
 Without the carry-over, 9:30 to 10:00 would look empty and the desk would send people into the tail of the 9:00 rush. (This example assumes no late start; with a 9:15 usual start, the 9:00 bracket's capacity is 1.)
 
 ---
+
+### 3.5 Expected arrivals per hour (D-0325)
+
+In the hour before a shift begins, QuDesk writes down how many check-ins it expects in each clock hour of it. Nothing that happens during the shift changes that number. When the shift itself is changed before it begins, the number is worked out again; a running shift that is changed keeps it up to its new end, and hours that are added get their own. A shift that is made, or moved to begin, within the hour or earlier is written down at once (within 15 minutes when a weekly pattern or an upload made it), for the hours that are not over. When a running shift goes to another provider, the hours that have begun stay with the first one and the rest is expected for the new one. A cancelled shift expects nobody.
+
+- **Booked** = the bookings of the shift × the share of the provider's booked visitors who came on this weekday in the last 8 weeks (from 10 bookings on; everybody until then), spread over the hours in which they usually come, counted from the start of the shift (from 10 arrivals on; evenly until then).
+- **Walk-ins** = the average of the provider's last 4 shift days on this weekday, in the same hours. Until there are 4 such days, the walk-in limit of the shift, spread evenly.
+- **Actual** = the check-ins for that provider in that hour. An hour outside the shift in which somebody came counts with 0 expected.
+
+Report 15 and Today show both side by side, for the same providers. Today shows the other check-ins (for a provider without a forecast, or only for a job) in their own colour. Hours before this rule began have no forecast and are not compared.
 
 ## 4. Booking links (visitors book themselves)
 
