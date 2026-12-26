@@ -7,10 +7,11 @@ export interface SlipTimes { opened_at: string; ready_at: string | null; shows_d
 
 const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
 
-export function slipTimes(d: SlipTimes, time: (iso: string) => string): string[] {
-  const lines = [`Received ${time(d.opened_at)}`];
+/** `shows`: the lines that this pipeline prints (lib/print/slip-fields.ts). */
+export function slipTimes(d: SlipTimes, time: (iso: string) => string, shows: { received: boolean; ready: boolean }): string[] {
+  const lines = shows.received ? [`Received ${time(d.opened_at)}`] : [];
   if (!d.ready_at) return lines;
-  lines.push(`Ready ${time(d.ready_at)}`);
+  if (shows.ready) lines.push(`Ready ${time(d.ready_at)}`);
   if (d.shows_durations) lines.push(`Took ${span(Math.max(0, minute(d.ready_at) - minute(d.opened_at)))}`);
   return lines;
 }

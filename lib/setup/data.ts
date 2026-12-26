@@ -12,7 +12,7 @@ export interface ProviderRow { id: string; name: string; user_id: string | null;
 export interface DisplayRow { id: string; name: string; layout: string; privacy: string; voice_repeat: number; hide_first_stage: boolean; paired_at: string | null; last_heartbeat_at: string | null; voice_languages: string[] | null; announcement: string | null }
 export interface PipelineRow { id: string; name: string; capacity: number | null; current_version: number }
 export interface StageRow { pipeline_id: string; version: number; position: number; name: string; counter_id: string | null }
-export interface BookingLinkRow { id: string; label: string; code: string; provider_id: string | null; active: boolean; expires_at: string }
+export interface BookingLinkRow { id: string; label: string; /** The short code of before; null: only the long one. */ code: string | null; code_ends_at: string | null; provider_id: string | null; active: boolean; expires_at: string }
 export interface TagRow { id: string; name: string; colour: string }
 export interface ShiftRow {
   id: string; provider_id: string; counter_id: string; hall_id: string; business_date: string; starts_at: string; ends_at: string;
@@ -111,7 +111,7 @@ export const listPipelines = cache(async (location: string): Promise<{ rows: Pip
 
 export const listBookingLinks = cache(async (location: string): Promise<BookingLinkRow[]> => {
   const db = await supabaseServer();
-  return allRows<BookingLinkRow>((a, b) => db.from("booking_links").select("id, label, code, provider_id, active, expires_at").eq("location_id", location).is("deleted_at", null).order("created_at").order("id").range(a, b));
+  return allRows<BookingLinkRow>((a, b) => db.from("booking_links").select("id, label, code, code_ends_at, provider_id, active, expires_at").eq("location_id", location).is("deleted_at", null).order("created_at").order("id").range(a, b));
 });
 
 export const listTags = cache(async (): Promise<TagRow[]> => {

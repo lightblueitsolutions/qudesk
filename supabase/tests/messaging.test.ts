@@ -215,12 +215,12 @@ describe("booking links", () => {
       .toBe("forbidden");
   });
 
-  it("20 page loads a minute per IP, then rate limited", async () => {
+  it("600 page loads a minute for one address, then rate limited (D-0381)", async () => {
     const addr = "192.0.2.77";
     // All in one statement, so they fall in the same minute even when the clock turns.
     const { rows } = await as(null, (c) => c.query<{ said: string }>(
-      `select coalesce(public.link_meta($1, $2, $3, $4) ->> 'reason', 'ok') as said from generate_series(1, 21)`, [SERVER_SECRET, slug, linkCode, addr]), { role: "anon", commit: true });
-    expect(rows.map((r) => r.said)).toEqual([...Array(20).fill("ok"), "rate_limited"]);
+      `select coalesce(public.link_meta($1, $2, $3, $4) ->> 'reason', 'ok') as said from generate_series(1, 601)`, [SERVER_SECRET, slug, linkCode, addr]), { role: "anon", commit: true });
+    expect(rows.map((r) => r.said)).toEqual([...Array(600).fill("ok"), "rate_limited"]);
   });
 
   it("a booking from the page waits its turn before it holds the mobile, so it never stands in the way of an arrival (D-0304)", async () => {
@@ -253,10 +253,14 @@ describe("booking links", () => {
     expect(r.rows.every((x) => x.source_kind === "link" && x.linked)).toBe(true);
   });
 
-  it("5 confirmations an hour per IP", async () => {
+  it("600 confirmations an hour for one address: a ceiling against a flood, far above a shared mobile network (D-0381)", async () => {
     const addr = "192.0.2.88";
-    for (let i = 0; i < 5; i++) await confirm({ phone: phone(), name: `Rate ${i}` }, addr);
-    expect(await errorOf(confirm({ phone: phone(), name: "Rate 6" }, addr))).toBe("rate_limited");
+    const hour = (n: number) => db().then((c) => c.query(
+      `insert into private.rate_limits (bucket, window_start, hits) values ($1, to_timestamp(floor(extract(epoch from now()) / 3600) * 3600), $2)
+       on conflict (bucket, window_start) do update set hits = excluded.hits`, [`link_confirm:${addr}`, n]));
+    await hour(599);
+    expect(await errorOf(confirm({ phone: phone(), name: "Rate 600" }, addr))).toBe("no error");
+    expect(await errorOf(confirm({ phone: phone(), name: "Rate 601" }, addr))).toBe("rate_limited");
   });
 
   it("without a code, typing a registered mobile shows no names", async () => {
@@ -302,17 +306,21 @@ describe("booking links", () => {
     }
   });
 
-  it("20 refused confirmations in an hour close the page for that address, and a refusal leaves nothing behind (D-0289)", async () => {
+  it("10 refused confirmations in an hour close the link for that number at that address, 600 for that address, and a refusal leaves nothing behind (D-0289, D-0381)", async () => {
     await call(org.adminId, "set_setting", [cid(), "organisation", null, "booking_links.require_code", true]);
     try {
       const addr = "192.0.2.99";
       const m = phone();
       const said = new Set<string>();
-      for (let i = 0; i < 20; i++) said.add(await errorOf(confirm({ phone: m, name: "Guess", token: `guess-${i}` }, addr)));
+      for (let i = 0; i < 10; i++) said.add(await errorOf(confirm({ phone: m, name: "Guess", token: `guess-${i}` }, addr)));
       expect([...said]).toEqual(["code_required"]);
-      expect(await errorOf(confirm({ phone: m, name: "Guess", token: "guess-21" }, addr))).toBe("rate_limited");
-      expect(await errorOf(confirm({ phone: m, name: "Guess", token: "guess-22" }))).toBe("code_required");
-      expect((await (await db()).query(`select count(*)::int n from public.contacts where phone_e164 = $1`, [m])).rows[0].n).toBe(0);
+      expect(await errorOf(confirm({ phone: m, name: "Guess", token: "guess-11" }, addr))).toBe("rate_limited");
+      expect(await errorOf(confirm({ phone: phone(), name: "Guess", token: "guess-12" }, addr))).toBe("code_required");
+      const c = await db();
+      expect((await c.query(`select hits from private.rate_limits where bucket = $1`, [`link_refused:${addr}`])).rows).toEqual([{ hits: 11 }]);
+      await c.query(`update private.rate_limits set hits = 600 where bucket = $1`, [`link_refused:${addr}`]);
+      expect(await errorOf(confirm({ phone: phone(), name: "Guess", token: "guess-13" }, addr))).toBe("rate_limited");
+      expect((await c.query(`select count(*)::int n from public.contacts where phone_e164 = $1`, [m])).rows[0].n).toBe(0);
     } finally {
       await call(org.adminId, "set_setting", [cid(), "organisation", null, "booking_links.require_code", false]);
     }
