@@ -11,6 +11,13 @@ export const call = async <T = Record<string, unknown>>(user: string, fn: string
 export const rows = async <T = Record<string, unknown>>(q: string, args: unknown[] = []): Promise<T[]> => (await (await db()).query(q, args)).rows as T[];
 export const one = async <T = Record<string, unknown>>(q: string, args: unknown[] = []): Promise<T> => (await rows<T>(q, args))[0]!;
 
+/** Lines of the audit trail as they stood at an earlier moment. Each is a whole chain of its own, so the nightly tamper check stays silent. */
+export const auditLines = (entity: string, action: string, type: string, id: string, at: string, n = 1) => rows(
+  `insert into public.audit_logs (entity_id, chain_key, seq, actor_kind, action, resource_type, resource_id, prev_hash, hash, created_at)
+   select $1::uuid, k.key, 1, 'system', $2::text, $3::text, $4::text, 'genesis',
+     private.audit_row_hash('genesis', k.key, 1, $1::uuid, null, null, 'system', $2::text, $3::text, $4::text, '{}', $5::timestamptz), $5::timestamptz
+   from (select gen_random_uuid()::text as key from generate_series(1, $6::int)) k`, [entity, action, type, id, at, n]);
+
 let phoneN = 1000;
 
 /** `atNight`: the branch's clock says between 3 and 4 at night, and its business day began at 5 the day before. */

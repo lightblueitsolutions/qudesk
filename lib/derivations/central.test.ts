@@ -10,7 +10,7 @@ function loc(id: string, over: Partial<CentralLocation> = {}): CentralLocation {
     wait_median_min: 12, wait_mean_min: 14, wait_p90_min: 25, wait_median_prev_min: 12,
     service_median_min: 9, service_mean_min: 10, capture_pct: 30, capture_pct_prev: 30,
     walked_out: 2, walked_out_prev: 2, flags: 2, flags_prev: 2, flag_kinds: {}, top_flag: null,
-    prompts: 0, overrun_prompts: 0, forecast_error_pts: null, waiting_now: 3, tvs: 1, tvs_online: 1,
+    prompts: 0, overrun_prompts: 0, onward: 27, onward_prev: 27, forecast_hours: 0, forecast_error: null, forecast_actual: null, waiting_now: 3, tvs: 1, tvs_online: 1,
     daily: [], workspaces: [], ...over,
   };
 }
@@ -88,8 +88,21 @@ describe("central dashboard derivations", () => {
   });
 
   it("pools capture exactly from served counts", () => {
-    const t = centralTotals([loc("a", { served: 100, capture_pct: 40 }), loc("b", { served: 300, capture_pct: 20 })]);
+    const t = centralTotals([loc("a", { served: 100, onward: 40, capture_pct: 40 }), loc("b", { served: 300, onward: 60, capture_pct: 20 })]);
     expect(t.capture).toBe(25);
     expect(t.visits).toBe(200);
+  });
+
+  it("does not add up rounded percentages: 60 locations with 1 of 3 make exactly a third", () => {
+    const t = centralTotals(Array.from({ length: 60 }, (_, i) => loc(String(i), { served: 3, onward: 1, capture_pct: 33.3, served_prev: 0, onward_prev: 0, capture_pct_prev: null })));
+    expect(t).toMatchObject({ capture: 33.3, capturePrev: null });
+    expect(centralTotals([loc("a", { served: 3000, onward: 1, capture_pct: 0 })]).capture).toBe(0);
+  });
+
+  it("says when arrivals are far from what was expected, on enough hours only", () => {
+    const seen = (over: Partial<CentralLocation>) => centralInsights(data([loc("a", over)]), names).find((i) => i.id === "forecast:a");
+    expect(seen({ forecast_hours: 20, forecast_error: 4, forecast_actual: 6 })).toMatchObject({ tone: "info", values: { off: 4, came: 6 } });
+    expect(seen({ forecast_hours: 20, forecast_error: 2.5, forecast_actual: 9 })).toBeUndefined();
+    expect(seen({ forecast_hours: 3, forecast_error: 9, forecast_actual: 1 })).toBeUndefined();
   });
 });

@@ -106,13 +106,13 @@ export function OfflineDesk({ frame: given, sends = true, onBusy }: { frame: Des
     const now = new Date();
     const found = d ? dayFor(d, now) : { problem: "no_desk" as const };
     if ("day" in found) { setForm({ day: found.day, bookings: await loadBookings(here, found.day) }); return; }
-    const says = `${formatDayOf(now.toISOString(), frame.time_zone, true)}, ${formatTimeOf(now.toISOString(), frame.time_zone, frame.time_format)}`;
+    const says = `${formatDayOf(now.toISOString(), frame.time_zone, frame.date_format, true)}, ${formatTimeOf(now.toISOString(), frame.time_zone, frame.time_format)}`;
     setProblem(found.problem === "no_desk" ? t("Nothing is kept on this computer yet. Open the {counter_type.front_desk} once with internet.")
       : found.problem === "clock" ? `This computer's clock is wrong: it says ${says}. Set the right date and time, then try again.`
       : t("No {token} numbers are kept for today. This computer says it is {when}. If that is wrong, set the right date. If it is right, write the names on paper until the internet is back.", { when: says }));
   };
   const print = (made: CheckIn, who: Who) => printHtml(tokenHtml({ token: made.token, provider: who.provider }, desk ?? frame,
-    `${formatTimeOf(made.occurred_at, frame.time_zone, frame.time_format)} · ${formatDayOf(made.occurred_at, frame.time_zone)}`, { token: t("{Token}"), provider: t("{Provider}") }, nonce()));
+    `${formatTimeOf(made.occurred_at, frame.time_zone, frame.time_format)} · ${formatDayOf(made.occurred_at, frame.time_zone, frame.date_format)}`, { token: t("{Token}"), provider: t("{Provider}") }, nonce()));
 
   // Names only at the place they belong to; what another one left here is a number.
   const ours = list.filter((c) => c.location_id === here);

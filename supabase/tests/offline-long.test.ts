@@ -193,6 +193,37 @@ describe("a check-in that comes late", () => {
     expect(await send(p, id)).toEqual(first);
     expect(await errorOf(send(p))).toBe("reservation_used");
   });
+
+  it("counts as a visit in the reports of its day, not as somebody who was lost", async () => {
+    const device = randomUUID();
+    const k = await keep(device);
+    const shift = await b.shift(b.c2, b.arjun, 400, 430);
+    const day = await nightPasses(device, [shift]);
+    const facts = async () => Object.fromEntries((await rows<{ fact: string; n: number }>(
+      `select fact, count(*)::int n from private.facts_for_day($1, $2) where fact in ('visit', 'lost') group by 1`, [b.org.locationId, day])).map((x) => [x.fact, x.n]));
+    const before = await facts();
+    await send({ device_key: device, token_number: k.numbers[0], occurred_at: ago(24), shift_id: shift, business_date: day });
+    const after = await facts();
+    expect(after.visit).toBe((before.visit ?? 0) + 1);
+    // When they were served nobody wrote it down, so nobody can say that they left without it.
+    expect(after.lost ?? 0).toBe(before.lost ?? 0);
+    expect((await one<{ n: number }>(`select count(*)::int n from private.report_queue where location_id = $1 and business_date = $2`, [b.org.locationId, day])).n).toBeGreaterThan(0);
+  });
+
+  it("sent the same day, after the shift: no loss either, unless somebody was called and did not come", async () => {
+    const device = randomUUID();
+    const k = await keep(device);
+    const shift = await b.shift(b.c2, b.arjun, -300, -240);
+    const lost = async () => (await one<{ n: number }>(`select count(*)::int n from private.facts_for_day($1, $2) where fact = 'lost'`, [b.org.locationId, b.today])).n;
+    const before = await lost();
+    const [silent, called] = [await send({ device_key: device, token_number: k.numbers[0], occurred_at: ago(4.5), shift_id: shift, business_date: b.today }),
+      await send({ device_key: device, token_number: k.numbers[1], occurred_at: ago(4.4), shift_id: shift, business_date: b.today })];
+    expect([silent.review, called.review]).toEqual([["shift_over"], ["shift_over"]]);
+    // The night closes both.
+    await rows(`update public.queue_entries set state = 'left', closed_at = now(), last_called_at = case when visit_id = $2 then now() end where visit_id in ($1, $2)`, [silent.visit_id, called.visit_id]);
+    await rows(`update public.visits set status = 'closed', outcome = 'incomplete', checkout_kind = 'day_end', checked_out_at = now() where id in ($1, $2)`, [silent.visit_id, called.visit_id]);
+    expect(await lost()).toBe(before + 1);
+  });
 });
 
 describe("a shift that is not there any more", () => {
@@ -232,6 +263,24 @@ describe("what happened at the desk stands", () => {
     expect(r.review).toEqual([]);
     expect(await one(`select shift_id from public.queue_entries where visit_id = $1`, [r.visit_id])).toEqual({ shift_id: now });
     await rows(`update public.shifts set status = 'cancelled' where id = $1`, [now]);
+  });
+
+  it("one that somebody changed, or whose pattern changed after a cancelled booking: the new one is meant too", async () => {
+    const device = randomUUID();
+    const k = await keep(device);
+    const old = await b.shift(b.c2, b.arjun, -30, 110);
+    const p = { device_key: device, business_date: b.today, shift_id: old, occurred_at: ago(0.2) };
+    // As save_shift and take_away_shifts leave it: the old one stays, cancelled as "edited".
+    await rows(`update public.shifts set status = 'cancelled', cancel_reason = 'edited' where id = $1`, [old]);
+    const now = await b.shift(b.c2, b.arjun, -30, 170);
+    const r = await send({ ...p, token_number: k.numbers[0] });
+    expect(r.review).toEqual([]);
+    expect(await one(`select shift_id from public.queue_entries where visit_id = $1`, [r.visit_id])).toEqual({ shift_id: now });
+    // Nobody took its place: the desk has to move the visitor.
+    await rows(`update public.shifts set status = 'cancelled', cancel_reason = 'edited' where id = $1`, [now]);
+    const alone = await send({ ...p, token_number: k.numbers[1] });
+    expect(alone.review).toEqual(["shift_cancelled"]);
+    expect(await one(`select shift_id from public.queue_entries where visit_id = $1`, [alone.visit_id])).toEqual({ shift_id: old });
   });
 
   it("a later no beats a consent that was sent after it, and the one who read it out is named", async () => {
@@ -289,6 +338,8 @@ describe("a visitor who already booked", () => {
     expect(await visit(r.visit_id)).toMatchObject({ kind: "booking", d: yesterday, status: "closed" });
     expect(await one(`select outcome from public.bookings where id = $1`, [bk.booking_id])).toEqual({ outcome: "checked_in" });
     expect((await rows(`select 1 from public.events r join public.events e on e.id = r.reverses_event_id where e.booking_id = $1 and e.kind = 'booking.no_show'`, [bk.booking_id])).length).toBe(1);
+    // Nobody corrected anything by hand, so nobody is named in the report on corrections.
+    expect(await rows(`select 1 from private.facts_for_day($1, $2) where fact = 'discipline' and tag = 'correction'`, [b.org.locationId, b.today])).toEqual([]);
   });
 
   it("whose booking was cancelled meanwhile: a walk-in under the same name, flagged; a moved one is followed", async () => {

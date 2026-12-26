@@ -15,7 +15,7 @@ export async function SessionsSection({ ctx, userId }: { ctx: ShellContext; user
   const t = createT(ctx.labels);
   const db = await supabaseServer();
   const { data } = await db.rpc("list_sessions", { p_user: userId ?? null });
-  const rows = toSessionViews(data as SessionRow[] | null, ctx.clock.timeZone);
+  const rows = toSessionViews(data as SessionRow[] | null, ctx.clock);
   const who = userId ? rows[0]?.userName : undefined;
   return (
     <SettingsPage title="Sessions"

@@ -3,6 +3,7 @@ import "server-only";
 import type { DayShift } from "@/lib/booking/actions";
 import { toBracketInputs, type RawBracketInputs } from "@/lib/booking/bracket-inputs";
 import { rpc } from "@/lib/server/rpc";
+import { Unreachable } from "@/lib/server/trouble";
 
 export interface DayBooking {
   id: string; reference: string; shift_id: string; provider_id: string; provider_name: string; bracket_start: string;
@@ -36,5 +37,8 @@ export interface RegisterRow {
 }
 export async function registerSearch(q: string): Promise<RegisterRow[]> {
   const r = await rpc<RegisterRow[]>("register_search", { p_q: q });
-  return r.ok ? r.data : [];
+  if (r.ok) return r.data;
+  if (r.code === "unreachable") throw new Unreachable();
+  if (r.code === "unexpected") throw new Error("The register could not be read.");
+  return [];
 }

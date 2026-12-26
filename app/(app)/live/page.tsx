@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { firstOf } from "@/lib/format/shown";
 import { Kpi, KpiStrip } from "@/components/reports/kpi";
 import { LiveRefresh } from "@/components/reports/live-refresh";
 import { liveTopics } from "@/lib/reports/topics";
@@ -49,7 +50,7 @@ export default async function LivePage() {
     liveView(loc.id),
     rpc<{ id: string; occurred_at: string; reasons: string[]; token: string; provider: string | null; reviewed: boolean }[]>("offline_review_list", { p_location_id: loc.id }),
   ]);
-  const replays = offline.ok ? offline.data : [];
+  const { rows: replays, more: moreReplays } = firstOf(offline.ok ? offline.data : [], 100);
   const canReview = can("caps.override");
   if (!res.ok) {
     return (
@@ -136,9 +137,10 @@ export default async function LivePage() {
                   <span className="flex-1 text-caption text-ink-3">
                     {r.reasons.length ? r.reasons.map((x) => t(OFFLINE_REASON[x] ?? "")).filter(Boolean).join(" · ") : "Nothing to check"}
                   </span>
-                  {r.reviewed ? <Badge tone="ok">Reviewed</Badge> : canReview ? <ReviewButton id={r.id} /> : null}
+                  {r.reviewed ? (r.reasons.some((x) => x !== "day_over") ? <Badge tone="ok">Reviewed</Badge> : null) : canReview ? <ReviewButton id={r.id} /> : null}
                 </li>
               ))}
+              {moreReplays ? <li className="px-4 py-2.5 text-caption text-ink-3">{replays.some((r) => !r.reviewed) ? "Showing 100, those to review first. The others show here as these are reviewed." : "Showing the last 100."}</li> : null}
             </ul>
           </Panel>
         ) : null}

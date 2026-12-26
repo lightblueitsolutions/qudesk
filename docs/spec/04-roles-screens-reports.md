@@ -116,7 +116,7 @@ The provider screen and the touchpoint screen must also work on a phone held in 
 
 ## 5. Reports
 
-Every report is a query over the event log, filterable by branch, provider, counter, user, date range, weekday and hour. The first two carry most of the business value.
+Every report is a query over the event log, filterable by branch, provider, counter, user, date range, weekday and hour. A filter that a report has no figures for is not offered, and the database refuses it (D-0322). The first two carry most of the business value.
 
 | # | Report | Question it answers | Main figures |
 | --- | --- | --- | --- |
@@ -124,30 +124,36 @@ Every report is a query over the event log, filterable by branch, provider, coun
 | 2 | Data discipline (the remote-owner report) | Who cuts corners? | Per user: no-mobile bookings, soft-block overrides, undos, out-of-order calls, guard overrides, corrections, same-day bookings refused by the buffer |
 | 3 | Booking mix | How do people arrive? | Pre-book vs walk-in vs direct vs booking link vs P-series, count and %, per provider and day |
 | 4 | Booking lead time | How far ahead do people book? | Distribution in days and hours |
-| 5 | Arrival vs chosen bracket | Do booked visitors come when they said? | % inside their bracket, median drift in minutes (early or late) |
+| 5 | Arrival against the shift | Do booked visitors come while their provider is there? | Before, during and after the shift, share during it; minutes from its start, median and mean (D-0325) |
 | 6 | Service time | How long does each provider take? | Median and mean per provider, per day, per weekday; today vs 30 days; vs target |
 | 7 | Wait time | How long do people wait? | Check-in to first call, per provider and hour; median and 90th percentile |
 | 8 | Turnaround | How long is the whole visit? | Check-in to checkout per visit |
 | 9 | Pipeline stages | How fast is each pipeline? | Order to start, start to ready, total; fastest, slowest, busiest hour; ready to collected where tapped |
 | 10 | Lost visits | Who did we lose? | No-shows, declined another provider, missed, walked out, per provider and day |
-| 11 | Bookings by source | Which channel brings people? | Bookings and show-ups per counter, user and booking-link label |
+| 11 | Bookings by source | Which channel brings people? | Bookings and show-ups per counter, user and booking-link label; how often each branch's printed code was scanned (D-0326) |
 | 12 | Peak heat map | When is it busy? | Check-ins by weekday x hour |
 | 13 | Transfers | Are transfers working, and is the guard ignored? | Transfers per provider (from and to), prompt offers and acceptances, guard warnings overridden, by user |
 | 14 | Display uptime | Are the TVs alive? | Offline minutes per TV per day |
-| 15 | Bracket forecast vs actual | How far can the rush forecast be trusted? | Predicted fill vs actual load per bracket; mean absolute error per provider over time |
-| 16 | Walked out | Who left without being served? | Count, wait before leaving, provider, hour |
+| 15 | Expected against actual arrivals | How far can the forecast be trusted? | Check-ins expected and check-ins that came, per hour; the average difference per provider, by day or hour (D-0325) |
+| 16 | Walked out | Who left without being served? | Count, for how many the wait is known, wait before leaving, provider, hour |
 
 ### 5.1 Metric rules
 
 - **Service time** = from the last call of a token to Finish, or to the next call on that counter. When a checkout or the nightly close ends the service, its length is a guess and low-confidence (D-0300). Low-confidence and undone services are excluded.
 - **Medians lead, means follow.** One forgotten click at lunch turns a 12-minute mean into 25 minutes; the median barely moves. Every time figure shows the median first.
-- **Exclusions from averages:** services under 30 seconds, services over 4 times the provider's usual time, low-confidence services, incomplete visits and Missed tokens. The usual time is the median of the 30 days before that day once they hold 30 services, and the target until then. Reports and live screens leave out the same services (D-0306).
+- **Exclusions from averages:** services under 30 seconds, services over 4 times the provider's usual time, low-confidence services, incomplete visits and Missed tokens. So the wait of somebody who was called, did not come and was never served is in no average; a visit that is still open counts until then (D-0331). The usual time is the median of the 30 days before that day once they hold 30 services, and the target until then. Reports and live screens leave out the same services (D-0306).
 - **Typical time** is what every estimate, projected finish and prompt uses: today's median once 5 services count today, else the median of the last 30 days once 30 services count, else the target. A screen that shows it says which of the three it is.
+- **Lost** (D-0331). A visit is lost once, for the provider it was last waiting for, and only when nobody served it that day: missed, or walked out. Somebody served by one provider who then leaves before the next is not lost. A visitor who was checked in without internet, and whose check-in came after the day, or after the shift without ever being called, is a visit but not lost (D-0348).
+- **Wait before leaving** is known when the desk checks the visitor out. A visitor who left without a word is found by the nightly close; nobody knows when they went, so they are counted without a time.
 - **Wait** runs from check-in, return or transfer-in to the first call at that counter.
 - **Onward-visit credit.** A touchpoint tap or pipeline order counts toward the provider the visitor is with, counted from the moment of the call, or else the last one who served them before it, once per counter per visit (D-0302). Taps before any call are counted as "before service", not credited.
+- **Counting once** (D-0321). A visit counts once for each provider who served it, and once for the branch. A service is in one row of report 6: counted, or "Left out". A stop reached both before and after a service counts for the service. One press of Undo or Correct is one flag, however many records it reverses. A suggestion on a screen counts once however often it was shown, and as followed when somebody acted on it.
+- **Hour** in a filter or split: that of the check-in for reports 1, 3, 8 and 12, of joining the queue for waits and walk-outs, of the end of the service for report 6 (when it ended, not when the nightly close wrote it down), and of the start of the shift for bookings. The weekday is that of the business day, so 12:30 AM on Friday's business day is Friday.
+- **One rule for old and new days** (D-0320). Stored days carry the number of the rule they were counted by. Only days counted by today's rule are shown from storage; any other day is counted from its events on the spot, until the job has stored it again.
+- **Corrections** (D-0324). Whatever changes a day in the past puts that day in line to be counted again, however old it is. The page says "Updating" until that is done, normally within a few minutes.
 - "Faster on a particular day" is the weekday split of report 6, not a separate report.
-- **Periods:** today, 7 days, 4 weeks, 3 months, or a custom range up to 370 days. Weeks start on Monday.
+- **Periods:** today, 7 days, 4 weeks, 3 months, or a custom range up to 370 days. A named period counts back from each branch's own business day. Weeks start on Monday.
 - **Exports:** CSV of any report table. Exports never include mobile numbers. Each export is audited.
-- **Owner summary.** A one-page Today view under Reports shows visits, median wait, median service per provider, hall peak occupancy, walked out, and the top 3 discipline flags. It is built for a phone screen, because the owner reads it remotely.
+- **Owner summary.** A one-page Today view under Reports shows visits, median wait, median service per provider, hall peak occupancy, walked out, and the top 3 discipline flags. It is built for a phone screen, because the owner reads it remotely. A provider is one line however many shifts they have, beside the shift that is running, or else the next one.
 - **Speed.** Report figures are computed from events. If a long-range report is slow, add nightly identity-free daily aggregate tables, which also keep history after a person's identity is removed.
 - **Branch comparison.** Every report can be grouped by branch, because keys are neutral and identical across branches. The owner compares branch against branch on the same metric definitions.

@@ -2,7 +2,8 @@
  * Report filters from the page's query string (ux-spec 10.14 filter bar). The same
  * parsing serves the page and the CSV export, so an export always matches the screen.
  */
-import type { Split } from "./catalogue";
+import { realDate } from "@/lib/time/days";
+import type { ReportDef, Split } from "./catalogue";
 
 export type Period = "today" | "7d" | "4w" | "3m" | "custom";
 export const PERIODS: { id: Period; label: string }[] = [
@@ -27,22 +28,23 @@ export interface ReportFilters {
 type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const int = (s: string, lo: number, hi: number) => (/^\d+$/.test(s) && +s >= lo && +s <= hi ? +s : null);
 
-export function parseFilters(sp: Search, allowed: Split[]): ReportFilters {
+/** A filter the report cannot follow is not read, so the figures always match the filters on the screen. */
+export function parseFilters(sp: Search, def: Pick<ReportDef, "splits" | "without">): ReportFilters {
   const period = (["today", "7d", "4w", "3m", "custom"] as const).find((p) => p === one(sp.period)) ?? "4w";
-  const split = (allowed as string[]).includes(one(sp.split)) ? (one(sp.split) as Split) : "none";
+  const split = (def.splits as string[]).includes(one(sp.split)) ? (one(sp.split) as Split) : "none";
   const scope = one(sp.loc);
+  const hours = !def.without?.includes("hours");
   return {
     period,
-    from: DATE.test(one(sp.from)) ? one(sp.from) : "",
-    to: DATE.test(one(sp.to)) ? one(sp.to) : "",
+    from: realDate(one(sp.from)) ?? "",
+    to: realDate(one(sp.to)) ?? "",
     scope: scope === "all" || UUID.test(scope) ? scope : "current",
-    providerId: UUID.test(one(sp.provider)) ? one(sp.provider) : "",
+    providerId: !def.without?.includes("provider") && UUID.test(one(sp.provider)) ? one(sp.provider) : "",
     weekday: int(one(sp.weekday), 1, 7),
-    hourFrom: int(one(sp.hfrom), 0, 23),
-    hourTo: int(one(sp.hto), 0, 23),
+    hourFrom: hours ? int(one(sp.hfrom), 0, 23) : null,
+    hourTo: hours ? int(one(sp.hto), 0, 23) : null,
     group: one(sp.group) === "1",
     split,
   };
@@ -61,7 +63,8 @@ export function toRunParams(f: ReportFilters, locations: { id: string }[], curre
   if (f.hourFrom !== null || f.hourTo !== null) {
     const a = f.hourFrom ?? 0;
     const b = f.hourTo ?? 23;
-    p.hours = Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => a + i);
+    // 22:00 to 02:00 runs over midnight.
+    p.hours = Array.from({ length: ((b - a + 24) % 24) + 1 }, (_, i) => (a + i) % 24);
   }
   return p;
 }

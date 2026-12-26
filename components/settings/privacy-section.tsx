@@ -1,10 +1,10 @@
-import { formatBusinessDate } from "@/lib/time/clock";
 import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT } from "@/lib/labels/format";
 import { rpc } from "@/lib/server/rpc";
 import { Badge } from "@/components/ui/panel";
 import { SettingsCard, SettingsPage } from "./layout";
 import { OpenRequestForm, RequestActions } from "./privacy-client";
+import { formatBusinessDate, formatDateOf, formatPlainDate, type DateFormat } from "@/lib/time/clock";
 
 interface RequestRow {
   id: string; mobile: string | null; reference: string | null; token: string | null; date: string | null; location_name: string | null;
@@ -18,8 +18,8 @@ const RESULT: Record<string, string> = {
 };
 
 /** What the visitor was found by: the mobile, or the reference or token with its day and place. */
-const askedFor = (x: RequestRow, t: ReturnType<typeof createT>) =>
-  x.mobile ?? [x.reference ?? t("{Token} {n}", { n: x.token ?? "" }), x.date ? formatBusinessDate(x.date, true) : null, x.location_name].filter(Boolean).join(", ");
+const askedFor = (x: RequestRow, t: ReturnType<typeof createT>, style: DateFormat) =>
+  x.mobile ?? [x.reference ?? t("{Token} {n}", { n: x.token ?? "" }), x.date ? formatBusinessDate(x.date, style, true) : null, x.location_name].filter(Boolean).join(", ");
 
 /** Audit Trail, Privacy requests tab (07 §5; v6 §8, D-0156): the data requests log with a 30-day due date per request. */
 export async function PrivacySection({ ctx, page, tabs }: { ctx: ShellContext; page: number; tabs?: React.ReactNode }) {
@@ -51,17 +51,18 @@ export async function PrivacySection({ ctx, page, tabs }: { ctx: ShellContext; p
             <tbody>
               {rows.map((x) => (
                 <tr key={x.id} className="border-b border-line">
-                  <td className="figures h-11.5 whitespace-nowrap pl-4 pr-3 font-semibold">{askedFor(x, t)}</td>
+                  <td className="figures h-11.5 whitespace-nowrap pl-4 pr-3 font-semibold">{askedFor(x, t, ctx.clock.dateFormat)}</td>
                   <td className="px-3 capitalize">{x.kind}</td>
-                  <td className="figures whitespace-nowrap px-3 text-ink-2">{x.created_at.slice(0, 10)}</td>
-                  <td className={`figures whitespace-nowrap px-3 ${x.overdue ? "text-bad" : "text-ink-2"}`}>{x.due_on}</td>
+                  <td className="figures whitespace-nowrap px-3 text-ink-2">{formatDateOf(x.created_at, ctx.clock)}</td>
+                  <td className={`figures whitespace-nowrap px-3 ${x.overdue ? "text-bad" : "text-ink-2"}`}>{formatPlainDate(x.due_on, ctx.clock.dateFormat)}</td>
                   <td className="px-3">{x.status === "open" ? <Badge tone={x.overdue ? "bad" : "warn"}>{x.overdue ? "Overdue" : "Open"}</Badge> : <span className="text-ink-2">{t(RESULT[x.result ?? ""] ?? x.status)}</span>}</td>
-                  <td className="whitespace-nowrap pr-4 text-right">{x.status === "open" ? <RequestActions id={x.id} kind={x.kind} personId={x.person_id} who={askedFor(x, t)} labels={ctx.labels} /> : null}</td>
+                  <td className="whitespace-nowrap pr-4 text-right">{x.status === "open" ? <RequestActions id={x.id} kind={x.kind} personId={x.person_id} who={askedFor(x, t, ctx.clock.dateFormat)} labels={ctx.labels} /> : null}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {rows.length === 0 ? <p className="flex h-24 items-center justify-center text-table text-ink-3">No data requests yet.</p> : null}
+          {!r.ok ? <p className="p-4 text-table text-bad" role="alert">The requests could not be read. Refresh to try again.</p>
+            : rows.length === 0 ? <p className="flex h-24 items-center justify-center text-table text-ink-3">No data requests yet.</p> : null}
         </div>
         <div className="flex items-center gap-2 border-t border-line px-4 py-3">
           <span className="flex-1 text-caption text-ink-3">Page {page}</span>

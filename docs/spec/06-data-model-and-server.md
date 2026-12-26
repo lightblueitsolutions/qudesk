@@ -191,7 +191,7 @@ The front desk keeps working without internet, from opening to closing and into 
 - One that cannot be sent now is passed over and tried again; the others go on. One made while others are being sent goes in the same round.
 - One that is refused stays on the desk with its name and the reason until somebody presses Try again or Clear.
 - A check-in from an earlier day goes into that day with its own token, as a visit that the day end closed. The desk says how many went into an earlier day.
-- A shift that was cancelled, taken off the board (`private.removed_shifts` remembers it for 35 days) or is over, or a booking that was closed meanwhile, does not stop the check-in. A shift that was made again from its pattern counts as the same one. Otherwise the desk shows it until somebody presses Done.
+- A shift that was cancelled, taken off the board (`private.removed_shifts` remembers it for 35 days) or is over, or a booking that was closed meanwhile, does not stop the check-in. A shift that somebody changed, or that was made again from its pattern, counts as the same one while the provider has the same hours. Otherwise the desk shows it until somebody presses Done.
 - A consent counts from the moment it was given: a later no is never overruled by one that is sent after it. It names the person who was signed in when it was read out.
 - No automatic token message goes out for a check-in older than 15 minutes.
 - A manager sees these in the live view, labelled "Checked in offline": a possible repeat (same mobile at the branch within 2 hours), a passed hard cap, and the cases above.

@@ -8,11 +8,11 @@
 import type { CheckIn, Day, Desk, KeptBooking, Who } from "./queue";
 import { deskNow, freeNumbers } from "./queue";
 import type { Labels } from "@/lib/labels/format";
-import type { TimeFormat } from "@/lib/time/clock";
+import type { DateFormat, TimeFormat } from "@/lib/time/clock";
 
 /** The desk as the offline page draws it. No visitor is in it. */
 export interface DeskProfile extends Desk {
-  counter_id: string; labels: Labels; country_code: string; time_zone: string; time_format: TimeFormat;
+  counter_id: string; labels: Labels; country_code: string; time_zone: string; time_format: TimeFormat; date_format: DateFormat;
   can_walk_in: boolean; can_no_mobile: boolean;
   /** Who is signed in, and when that ends by itself. */
   user_id: string; idle_hours: number; signed_out_at: string | null;

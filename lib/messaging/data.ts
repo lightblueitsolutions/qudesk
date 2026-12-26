@@ -1,5 +1,6 @@
 import "server-only";
 
+import { unread } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 
 export interface ConnectionRow {
@@ -29,6 +30,7 @@ export async function listMessageTemplates(): Promise<TemplateRow[]> {
 
 export async function outboxLog(limit = 100): Promise<OutboxLogRow[]> {
   const db = await supabaseServer();
-  const { data } = await db.rpc("outbox_log", { p_limit: limit });
+  const { data, error, status } = await db.rpc("outbox_log", { p_limit: limit });
+  if (error) throw unread(error, status);
   return (data ?? []) as OutboxLogRow[];
 }
