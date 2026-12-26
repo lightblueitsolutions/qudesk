@@ -32,7 +32,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `ai_connections_list` | signed in | permission `ai_assistant.view` | AI Assistant rule screen (§22.4) |
 | `ai_disconnect` | signed in | own connection, or anyone's / all with `ai_assistant.manage`; ends consent and the app's Supabase sessions; audited; refused through an AI token | §22.4, §22.6 |
 | `ai_tool_begin` | signed in (AI token) | AI gate; rate limited per user (60/min) and per organisation (300/min) | /connect-ai endpoint (§22.3) |
-| `ai_tool_log` | signed in (AI token) | writes one AI Activity row for the caller's own connection; plain words built by QuDesk, scrubbed | /connect-ai endpoint (§22.7) |
+| `ai_tool_log` | signed in (AI token) | writes one AI Activity row for the caller's own connection, only through QuDesk's AI address (D-0281); plain words built by QuDesk, scrubbed | /connect-ai endpoint (§22.7) |
 | `my_ai_state` | signed in | the caller's own AI access and connections | connect page, AI Assistant page |
 | `set_ai_assistant_access` | signed in | permission `ai_assistant.manage`; plan must include it; Off ends every connection; audited; refused through an AI token | §22.4 |
 | `set_my_ai_access` | signed in | the caller only; Off ends their connections; audited; refused through an AI token | §22.6 |
@@ -62,9 +62,9 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_otp_request` | anon + signed in | server RPC secret; rate limited | auth support |
 | `auth_otp_result` | anon + signed in | server RPC secret; audited | auth support |
 | `auth_resolve_identifier` | anon + signed in | server RPC secret; returns a username only to the server, never says whether a number exists | mobile-number sign-in (D-0154) |
-| `auth_session_check` | anon | server RPC secret; records the device on first sight only when Supabase holds the session and two-factor does not apply to the user (D-0219, D-0257); applies revocation and the organisation auto sign-out; forced sign-outs audited | sessions (v6.1 §5.5, D-0201) |
-| `auth_session_complete` | anon | server RPC secret; called by the app at the end of every sign-in; marks that Supabase session complete (only for its own user) so the database accepts it where two-factor applies | sessions (v6.1 §5.7, D-0219) |
-| `auth_signed_out` | signed in | audited; marks only the caller's own current session signed out | auth support, sessions (D-0201) |
+| `auth_session_check` | anon | server RPC secret; answers for a session the end of a sign-in recorded, and refuses any other (D-0280); applies revocation and the organisation auto sign-out (8 hours for a product admin); forced sign-outs audited | sessions (v6.1 §5.5, D-0201) |
+| `auth_session_complete` | anon | server RPC secret; called by the app at the end of every sign-in; records that Supabase session (only for its own user, staff or product admin) with how it was done. Without it the database gives the session nothing (D-0280) | sessions (v6.1 §5.7, D-0219) |
+| `auth_signed_out` | signed in | only from a session QuDesk recorded; audited in the person's own organisation; marks only the caller's own current session signed out | auth support, sessions (D-0201) |
 | `auth_trust_device` | anon + signed in | server RPC secret | auth support |
 | `auth_username_available` | anon + signed in | server RPC secret; rate limited | auth support |
 | `book` | signed in | permission `bookings.create`, `has bookings.no_mobile`; idempotent (client event id); audited; event | register and booking |
@@ -86,7 +86,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `counter_view` | signed in | permission `calls.manage`, `has calls.out_of_order`, `has contacts.view`; location in scope | touchpoints pipelines checkout |
 | `create_location` | signed in | permission `locations.manage`; idempotent (client event id); audited | organisations users roles |
 | `create_order` | signed in | permission `orders.create`; idempotent (client event id); audited | touchpoints pipelines checkout |
-| `create_user` | signed in | permission `users.create`, `has users.landing_page`; idempotent (client event id); audited; optional first password arrives only as a bcrypt hash (D-0135) | organisations users roles, admin set password |
+| `create_user` | signed in | permission `users.create`, `has users.landing_page`; idempotent (client event id); audited; optional first password arrives only as a bcrypt hash (D-0135); a password hash only with the server RPC secret (D-0282) | organisations users roles, admin set password |
 | `data_request_access` | signed in | permission `privacy.manage`; audited | privacy |
 | `data_request_close` | signed in | permission `privacy.manage`; idempotent (client event id); audited | privacy |
 | `data_request_open` | signed in | permission `privacy.manage`; idempotent (client event id); audited | privacy |
@@ -118,7 +118,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `find_token` | signed in | permission `visits.view`; location in scope | visits and tokens |
 | `find_visits` | signed in | permission `visits.view`, `has contacts.view`; location in scope | touchpoints pipelines checkout |
 | `list_sessions` | signed in | Super Admin only; own organisation | sessions (D-0201) |
-| `set_user_password` | signed in | permission `users.edit`; may manage that user; not your own account; takes only a bcrypt hash (checked); writes Supabase Auth's hash and ends that account's sessions, or queues the hash for provisioning; idempotent (client event id); audited `users.password_set_by_admin` with no secret (D-0135) | admin set password |
+| `set_user_password` | signed in | permission `users.edit`; may manage that user; not your own account; takes only a bcrypt hash (checked); writes Supabase Auth's hash and ends that account's sessions, or queues the hash for provisioning; idempotent (client event id); audited `users.password_set_by_admin` with no secret (D-0135); a password hash only with the server RPC secret (D-0282) | admin set password |
 | `set_counter_halls` | signed in | permission `counters.manage`; counter and waiting areas at a location of the caller; front desks only; idempotent (client event id); audited `counters.halls_set`; grants no permission (D-0139) | front desk halls |
 | `set_user_modules` | signed in | permission `users.edit`; may manage that user; module keys checked; a module only narrows the role (role AND module), never grants; idempotent (client event id); audited `users.modules_set` (D-0138) | user modules |
 | `rename_user` | signed in | permission `users.edit`; may manage that user; username unique across users and product admins; idempotent (client event id); audited `users.renamed` (D-0137) | rename user |
@@ -159,7 +159,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `move_back_and_call_next` | signed in | `require_caller` (as above); idempotent (client event id) | calling |
 | `move_booking` | signed in | permission `bookings.edit`; location in scope; idempotent (client event id); audited; event | register and booking |
 | `my_counters` | signed in | location in scope | branch structure |
-| `my_sign_ins` | signed in | only the caller's own rows (last 20) | sign-in history (D-0146) |
+| `my_sign_ins` | signed in | only the caller's own rows (last 20), and none until a due password is chosen | sign-in history (D-0146) |
 | `my_sessions` | signed in | only the caller's own live sessions | sessions (D-0201) |
 | `my_subscription` | signed in | permission `settings.view`; read only | Subscription page (D-0146) |
 | `master_usage` | signed in | the master's own manage permission; location in scope; counts only | mark inactive (D-0147) |
@@ -193,8 +193,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `outbox_log` | signed in | permission `messaging.manage` | messaging |
 | `outbox_take` | anon + signed in | server RPC secret | messaging |
 | `overrun_check` | signed in | member; location in scope; read-only advisory figure | visits and tokens |
-| `password_changed` | signed in | audited; ends a Super Admin's AI connections (D-0257) | organisations users roles |
-| `password_change_start` | signed in | own; where two-factor applies only from a sign-in that passed it, never through an AI token; lets Supabase Auth save one new password within 10 seconds, and is closed when that fails (`private.guard_auth_password` on `auth.users`) | D-0257 |
+| `password_change_needs` | signed in | own; says what QuDesk asks for before a new password: the current one, nothing, or a new sign-in. Holds no data | D-0282 |
+| `password_save` | signed in | server RPC secret; own; from a recorded session only, never through an AI token; needs the current password checked unless `password_change_needs` says otherwise; takes only a bcrypt hash (checked); clears the forced change, signs out other devices, ends a Super Admin's AI connections; audited. Supabase Auth itself saves no password (`private.guard_auth_password` on `auth.users`, for everyone) | D-0257, D-0282 |
 | `pipeline_view` | signed in | permission `contacts.view`; location in scope | touchpoints pipelines checkout |
 | `workspace_view` | signed in (security invoker) | runs as the caller: `my_counters` scope, then each part's own checks (`counter_view`, `front_desk_view`, `pipeline_view`, `hall_view`, `display_health`) | counter workspace (D-0168) |
 | `platform_create_organisation` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |

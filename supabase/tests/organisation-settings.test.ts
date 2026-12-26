@@ -1,6 +1,6 @@
 /** Editable organisation settings and live settings changes (D-0127, D-0128). */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, cid, closeDb, db, errorOf, makeOrg, makeUser, type Org } from "./helpers";
+import { as, cid, closeDb, db, errorOf, makeOrg, makeUser, signedIn, type Org } from "./helpers";
 
 let org: Org;
 beforeAll(async () => {
@@ -60,7 +60,7 @@ describe("organisation settings", () => {
     expect(Object.keys(sent.rows[0].payload)).toEqual(["kind"]);
     const desk = await makeUser(org, "front_desk");
     const topicsOf = async (sub: string) => (await d.query(
-      `select set_config('request.jwt.claims', $1, false), private.my_realtime_topics() t`, [JSON.stringify({ sub, role: "authenticated" })])).rows[0].t as string[];
+      `select set_config('request.jwt.claims', $1, false), private.my_realtime_topics() t`, [JSON.stringify(await signedIn(sub))])).rows[0].t as string[];
     expect(await topicsOf(desk)).toContain(`entity:${org.entityId}`);
     const other = await makeOrg("orgedit-other");
     expect(await topicsOf(other.adminId)).not.toContain(`entity:${org.entityId}`);

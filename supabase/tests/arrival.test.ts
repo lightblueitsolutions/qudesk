@@ -1,7 +1,7 @@
 /** Arrival and the event engine (08 phase 4 checks). */
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
+import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, SERVER_SECRET, signedIn, type Org } from "./helpers";
 
 let org: Org;
 let desk: string;
@@ -87,12 +87,13 @@ describe("tokens", () => {
   it("fifty concurrent arrivals get fifty distinct consecutive numbers", async () => {
     const before = (await (await db()).query(`select coalesce(max(token_number), 0) n from public.visits where location_id = $1 and token_series = 'main'`, [org.locationId])).rows[0].n as number;
     const url = process.env.QD_TEST_DATABASE_URL ?? "postgres://postgres@localhost:54329/qudesk_test";
+    const claims = await signedIn(desk);
     const numbers = await Promise.all(Array.from({ length: 50 }, async (_, i) => {
       const c = new Client({ connectionString: url });
       await c.connect();
       try {
         await c.query("begin");
-        await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: desk, role: "authenticated" })]);
+        await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
         await c.query("set local role authenticated");
         const r = await c.query(`select public.walk_in($1, $2) r`, [cid(), { phone: `+9198000020${String(i).padStart(2, "0")}`, name: `C${i}`, shift_id: shiftL, override_reason: "Load test" }]);
         await c.query("commit");

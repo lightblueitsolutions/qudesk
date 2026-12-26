@@ -14,8 +14,8 @@ export default async function Home() {
   const shell = await loadShell();
   if (shell.kind === "signed_out") redirect("/sign-in");
   if (shell.kind === "no_access") redirect("/suspended");
+  if (shell.kind === "set_password") redirect("/set-password");
   if (shell.kind === "product_admin") redirect("/platform/organisations");
-  if (shell.mustSetPassword) redirect("/set-password");
   const { ctx } = shell;
   if (ctx.user.isSuperAdmin && !ctx.organisation.setupCompleted) redirect("/setup");
   const landing = shell.landingPage;

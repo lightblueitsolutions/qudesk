@@ -10,6 +10,7 @@ const world = vi.hoisted(() => ({
   mails: 0,
   canTry: true,
   backup: "",
+  recorded: true,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -37,6 +38,7 @@ vi.mock("@/lib/supabase/server", () => {
       data: name === "auth_login_lookup" ? { ok: true, user_id: "u1", email: "owner@example.com", two_factor: world.state }
         : name === "auth_two_factor_state" ? world.state
         : name === "auth_otp_request" ? { ok: world.otpOk }
+        : name === "auth_session_complete" ? world.recorded
         : name === "auth_otp_can_try" ? world.canTry
         : name === "auth_otp_result" ? { tries_left: 0 }
         : name === "auth_backup_code_use" ? args.p_code_hash === createHash("sha256").update(world.backup).digest("hex")
@@ -55,7 +57,7 @@ const backup = () => verifyApp({ step: "app" }, form({ kind: "backup", code: wor
 
 beforeEach(() => {
   world.jar.clear();
-  Object.assign(world, { mail: null, mails: 0, otpOk: true, canTry: true, backup: "abcde12345" });
+  Object.assign(world, { mail: null, mails: 0, otpOk: true, canTry: true, backup: "abcde12345", recorded: true });
   world.state = { mode: "mandatory", applies: true, methods: ["email", "app"], remember_days: 0, has_app: false, backup_codes: true, backup_codes_left: 5, first_code: false };
 });
 

@@ -14,8 +14,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const shell = await loadShell();
   if (shell.kind === "signed_out") redirect("/sign-in");
   if (shell.kind === "no_access") redirect("/suspended");
+  if (shell.kind === "set_password") redirect("/set-password");
   if (shell.kind === "product_admin") redirect("/platform/organisations");
-  if (shell.mustSetPassword) redirect("/set-password");
   const ctx = shell.ctx;
   // First-login setup (v4.1 §2.5, D-0148): a Super Admin finishes it before any module.
   if (ctx.user.isSuperAdmin && !ctx.organisation.setupCompleted) redirect("/setup");

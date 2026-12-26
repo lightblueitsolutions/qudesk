@@ -112,7 +112,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
     hash = await hashPassword(pw.data);
   }
   const r = await rpc<{ id: string }>("create_user", {
-    p_client_event_id: cidOf(f), p, p_password_hash: hash, p_force_reset: f.get("force_reset") === "on",
+    p_client_event_id: cidOf(f), p, p_password_hash: hash, p_force_reset: f.get("force_reset") === "on", p_secret: hash ? serverRpcSecret() : null,
   });
   if (!r.ok) return failed(r.code);
   kickJob("/api/jobs/provision");
@@ -201,6 +201,7 @@ export async function setUserPasswordAction(_: ActionState, f: FormData): Promis
   if (pw.data !== String(f.get("password_confirm") ?? "")) return failed("password_mismatch", "password");
   const r = await rpc("set_user_password", {
     p_client_event_id: cidOf(f), p_user_id: str(f, "id"), p_password_hash: await hashPassword(pw.data), p_force_reset: f.get("force_reset") === "on",
+    p_secret: serverRpcSecret(),
   });
   // An account not created yet takes the password when the provisioning job runs.
   if (r.ok) kickJob("/api/jobs/provision");

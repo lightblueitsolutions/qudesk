@@ -3,24 +3,26 @@
  * (migration 20261212000400). This proves the new functions give exactly the answers of
  * the old SQL, for every user in the database (every role, both organisations, a user in
  * two locations, a user with a module exclusion), every permission key and no user at all.
- * The old definitions are copied verbatim below as session-temporary functions.
+ * The old definitions are copied below as session-temporary functions, with the rule of
+ * D-0280 added: a person who is invited or must change their password belongs to no
+ * organisation yet. Other test files leave such people behind, so this compares them too.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { closeDb, db, makeOrg, makeUser, type Org } from "./helpers";
+import { closeDb, db, makeOrg, makeUser, signedIn, type Org } from "./helpers";
 
 const OLD = `
 create function pg_temp.current_entity_id() returns uuid language sql stable as $f$
   select u.entity_id from public.users u join public.entities e on e.id = u.entity_id
-  where u.id = (select auth.uid()) and u.status in ('active', 'invited') and e.status = 'active' $f$;
+  where u.id = (select auth.uid()) and u.status = 'active' and not u.force_password_reset and e.status = 'active' $f$;
 create function pg_temp.is_super_admin() returns boolean language sql stable as $f$
   select coalesce((select r.tier = 1 from public.users u join public.roles r on r.id = u.role_id
-    where u.id = (select auth.uid()) and u.status in ('active', 'invited')), false) $f$;
+    where u.id = (select auth.uid()) and u.entity_id = (select pg_temp.current_entity_id())), false) $f$;
 create function pg_temp.is_product_admin() returns boolean language sql stable as $f$
   select exists (select 1 from public.platform_admins pa where pa.user_id = (select auth.uid()) and pa.active) $f$;
 create function pg_temp.has_all_locations() returns boolean language sql stable as $f$
   select coalesce((select r.tier = 1 or r.location_scope = 'all'
     from public.users u join public.roles r on r.id = u.role_id and r.deleted_at is null
-    where u.id = (select auth.uid()) and u.status in ('active', 'invited')), false) $f$;
+    where u.id = (select auth.uid()) and u.entity_id = (select pg_temp.current_entity_id())), false) $f$;
 create function pg_temp.my_location_ids() returns uuid[] language sql stable as $f$
   select coalesce(case when (select pg_temp.has_all_locations()) then
       (select array_agg(l.id) from public.locations l where l.entity_id = (select pg_temp.current_entity_id()) and l.deleted_at is null)
@@ -97,7 +99,7 @@ describe("policy helpers in plpgsql", () => {
     expect(users.length).toBeGreaterThan(12);
     const bad: string[] = [];
     for (const sub of [...users, null]) {
-      await c.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(sub ? { sub, role: "authenticated" } : { role: "anon" })]);
+      await c.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(sub ? await signedIn(sub) : { role: "anon" })]);
       const row = (await c.query(COMPARE)).rows[0] as Record<string, boolean>;
       for (const [k, ok] of Object.entries(row)) if (!ok) bad.push(`${sub ?? "anon"}:${k}`);
     }

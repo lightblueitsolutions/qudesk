@@ -52,6 +52,7 @@ const SENT = "We emailed a 6-digit code to confirm it is you.";
 const SENT_JUST_NOW = "We emailed you a code less than a minute ago. Use that one, or wait a minute for a new one.";
 const CODE_SENT = "If the account exists, a 6-digit code is on its way. It works for 10 minutes.";
 const APP_WRONG = "That code is not right. Check the time on your phone and try the newest code.";
+const NOT_FINISHED = "QuDesk could not finish your sign-in. Try again in a minute.";
 const APP_EXPIRED = "This sign-in has timed out. Start again.";
 const USE_PASSWORD = "Your account needs your password and a second step. Sign in with your password. If you forgot it, ask your administrator or support to reset it.";
 
@@ -81,25 +82,24 @@ async function clientIp(): Promise<string> {
 const maskEmail = (e: string) => e.replace(/^(.)[^@]*(@.*)$/, "$1•••$2");
 
 /**
- * Ends a sign-in: vouches for the new session (v6.1 §5.7 in the database, D-0219: a session of a
- * user to whom two-factor applies is refused everywhere until this marks it complete), then
- * keeps the sign-in for the user's own history on their profile (v4.1 §10.3).
+ * Ends a sign-in: records the new session, without which the database refuses it everywhere
+ * (D-0280), then keeps the sign-in for the user's own history on their profile (v4.1 §10.3).
+ * False: the session could not be recorded, so it is ended and nobody is signed in.
  */
-async function recordSignIn(userId: string, method: "password" | "code", ip: string, accessToken: string | null | undefined) {
+async function finishSignIn(userId: string, method: "password" | "code", ip: string, accessToken: string | null | undefined): Promise<boolean> {
   const h = await headers();
   const ua = (h.get("user-agent") ?? "").slice(0, 300);
   const anon = supabaseAnon();
-  const session = sessionIdOf(accessToken);
-  if (session) {
-    await anon.rpc("auth_session_complete", { p_secret: serverRpcSecret(), p_session: session, p_user: userId,
-      p_user_agent: ua, p_ip: ip, p_place: placeFromHeaders(h) }).then(() => null, () => null);
+  const { data: recorded } = await anon.rpc("auth_session_complete", { p_secret: serverRpcSecret(), p_session: sessionIdOf(accessToken), p_user: userId,
+    p_user_agent: ua, p_ip: ip, p_place: placeFromHeaders(h), p_method: method });
+  if (recorded !== true) {
+    await (await supabaseServer()).auth.signOut({ scope: "local" }).catch(() => null);
+    return false;
   }
   await anon.rpc("auth_record_sign_in", { p_secret: serverRpcSecret(), p_user_id: userId, p_method: method, p_ip: ip, p_user_agent: ua }).then(() => null, () => null);
-}
-
-async function startSession() {
   const jar = await cookies();
   jar.set(IDLE_COOKIE, await sign(String(Math.floor(Date.now() / 1000)), serverRpcSecret()), secureCookie(IDLE_LIMIT_SECONDS));
+  return true;
 }
 
 async function setPending(p: Pending) {
@@ -260,8 +260,7 @@ export async function signInWithPassword(_: SignInState, form: FormData): Promis
   const { data: signed, error } = await supabase.auth.signInWithPassword({ email: lookup.email, password });
   await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: uid, p_success: !error, p_ip: ip });
   if (error) return { step: "password", error: WRONG };
-  await recordSignIn(uid, "password", ip, signed.session?.access_token);
-  await startSession();
+  if (!await finishSignIn(uid, "password", ip, signed.session?.access_token)) return { step: "password", error: NOT_FINISHED };
   redirect(await landing(uid));
 }
 
@@ -329,8 +328,7 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
     await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: pending.uid, p_success: true, p_ip: ip });
     await trustDevice(pending.uid, pending.remember ?? 0);
   }
-  await recordSignIn(pending.uid, pending.purpose === "second_factor" ? "password" : "code", ip, auth.session?.access_token);
-  await startSession();
+  if (!await finishSignIn(pending.uid, pending.purpose === "second_factor" ? "password" : "code", ip, auth.session?.access_token)) return { step: back, error: NOT_FINISHED };
   redirect(await landing(pending.uid));
 }
 
@@ -378,8 +376,7 @@ export async function verifyApp(_: SignInState, form: FormData): Promise<SignInS
   jar.delete(PENDING_COOKIE);
   if (pending.first === "password") await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: pending.uid, p_success: true, p_ip: ip });
   await trustDevice(pending.uid, pending.remember ?? 0);
-  await recordSignIn(pending.uid, pending.first === "code" ? "code" : "password", ip, adopted);
-  await startSession();
+  if (!await finishSignIn(pending.uid, pending.first === "code" ? "code" : "password", ip, adopted)) return { step: "password", error: NOT_FINISHED };
   redirect(await landing(pending.uid));
 }
 
@@ -403,23 +400,64 @@ export async function resendSecondCode(): Promise<SignInState> {
   return mailed.ok ? mailed.state : { step: "code", email: maskEmail(pending.email), error: mailed.error };
 }
 
-export interface PasswordState { error?: string }
+export interface PasswordState { error?: string; currentError?: string }
 
-/** Sets a new password (first sign-in, forced reset, or by choice). */
+/** Is this the signed-in person's password? A wrong one counts like a wrong one at sign-in. Null: yes. */
+async function wrongCurrentPassword(email: string, password: string): Promise<string | null> {
+  const secret = serverRpcSecret();
+  const anon = supabaseAnon();
+  const ip = await clientIp();
+  const { data } = await anon.rpc("auth_login_lookup", { p_secret: secret, p_identifier: email, p_ip: ip });
+  const lookup = (data ?? {}) as { ok?: boolean; user_id?: string; reason?: string };
+  if (!lookup.ok) return lookup.reason ? LOCKED : NOT_CHECKED;
+  const probe = supabaseAnon();
+  const { data: auth, error } = await probe.auth.signInWithPassword({ email, password });
+  if (error && error.code !== "invalid_credentials") return NOT_CHECKED;
+  await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: lookup.user_id, p_success: !error, p_ip: ip });
+  if (auth.session) await probe.auth.signOut({ scope: "local" }).catch(() => null);
+  return error ? "That is not your current password." : null;
+}
+const NOT_CHECKED = "Your current password could not be checked. Try again in a minute.";
+
+/**
+ * Sets a new password (first sign-in, forced change, or by choice). By choice asks for the
+ * current one first; the database says when that is not needed. The password is scrambled
+ * here and saved in one step that only this server can take (D-0282).
+ */
 export async function setPassword(_: PasswordState, form: FormData): Promise<PasswordState> {
+  const supabase = await supabaseServer();
+  const { data: needs } = await supabase.rpc("password_change_needs");
+  if (needs !== "current" && needs !== "nothing") redirect("/set-password"); // the page says to sign in again
   const pw = PasswordRule.safeParse(form.get("password"));
   if (!pw.success) return { error: PASSWORD_RULE_TEXT };
   if (form.get("password") !== form.get("confirm")) return { error: "The two entries do not match." };
-  const supabase = await supabaseServer();
-  const { error: closed } = await supabase.rpc("password_change_start");
-  if (closed) return { error: "This sign-in has ended. Sign in again to change your password." };
-  const { error } = await supabase.auth.updateUser({ password: pw.data });
-  if (error) {
-    await supabase.rpc("password_change_start", { p_open: false });
-    return { error: "The new password could not be saved. Try a different one." };
+  const { data } = await supabase.auth.getUser();
+  const email = data.user?.email;
+  if (!email) return { error: NOT_SAVED };
+  if (needs === "current") {
+    // The page was opened when the current password was not needed yet; opened again, it asks.
+    if (!form.has("current")) redirect("/set-password");
+    const current = z.string().min(1).max(128).safeParse(form.get("current"));
+    if (!current.success) return { currentError: "Type your current password." };
+    const wrong = await wrongCurrentPassword(email, current.data);
+    if (wrong) return { currentError: wrong };
   }
-  await supabase.rpc("password_changed");
+  if (await isPasswordOf(email, pw.data)) return { error: "Choose a password that is different from the one you have now." };
+  const { error } = await supabase.rpc("password_save", {
+    p_secret: serverRpcSecret(), p_password_hash: await hashPassword(pw.data), p_current_ok: needs === "current",
+  });
+  if (error) return { error: NOT_SAVED };
   redirect("/");
+}
+const NOT_SAVED = "The new password could not be saved. Try again in a minute.";
+
+/** Would this password sign the person in now? Only asked for the person who is signed in. */
+async function isPasswordOf(email: string, password: string): Promise<boolean> {
+  const probe = supabaseAnon();
+  const { data } = await probe.auth.signInWithPassword({ email, password });
+  if (!data.session) return false;
+  await probe.auth.signOut({ scope: "local" }).catch(() => null);
+  return true;
 }
 
 /**

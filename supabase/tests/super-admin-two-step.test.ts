@@ -22,6 +22,19 @@ const check = (session: string, uid: string) => anon(`select public.auth_session
 const complete = (session: string, uid: string) => anon(`select public.auth_session_complete($1, $2, $3) r`, [SERVER_SECRET, session, uid]);
 const entityOf = (sub: string, session: string) =>
   asClaims({ sub, session_id: session }, async (c) => (await c.query(`select private.current_entity_id() e`)).rows[0].e as string | null);
+/** What Supabase Auth does when someone saves a new password through it. */
+async function saveThroughAuth(uid: string, hash: string) {
+  const c = await db();
+  await c.query(`set session authorization supabase_auth_admin`);
+  try { return (await c.query(`update auth.users set encrypted_password = $2 where id = $1`, [uid, hash])).rowCount; } finally { await c.query(`reset session authorization`); }
+}
+const addAuthUser = (uid: string) => sql(`insert into auth.users (id, email, encrypted_password) values ($1, $2, 'first') on conflict (id) do nothing`, [uid, `pw-${randomUUID().slice(0, 8)}@example.test`]);
+const HASH = "$2a$10$" + "a".repeat(53);
+/** A whole password change, as the app does it: QuDesk's server checked the current one and saves the new one. */
+async function changePassword(uid: string) {
+  await addAuthUser(uid);
+  await asCommit(uid, (c) => c.query(`select public.password_save($1, $2, true)`, [SERVER_SECRET, HASH]));
+}
 async function rawSession(uid: string): Promise<string> {
   const id = randomUUID();
   await sql(`insert into auth.sessions (id, user_id) values ($1, $2)`, [id, uid]);
@@ -60,7 +73,7 @@ describe("getting in without a password", () => {
     expect(await state(fresh.adminId)).toMatchObject({ mode: "mandatory", applies: false });
     const s = await rawSession(fresh.adminId);
     await complete(s, fresh.adminId);
-    await asCommit(fresh.adminId, (c) => c.query(`select public.password_changed()`));
+    await changePassword(fresh.adminId);
     expect(await state(fresh.adminId)).toMatchObject({ applies: true });
     expect(await entityOf(fresh.adminId, s)).toBe(fresh.entityId); // the same sign-in goes on
     expect(await entityOf(fresh.adminId, await rawSession(fresh.adminId))).toBeNull();
@@ -93,47 +106,28 @@ describe("getting in without a password", () => {
 });
 
 describe("a new password", () => {
-  /** What Supabase Auth does when someone saves a new password through it. */
-  const saveThroughAuth = async (uid: string, hash: string) => {
-    const c = await db();
-    await c.query(`set session authorization supabase_auth_admin`);
-    try { return (await c.query(`update auth.users set encrypted_password = $2 where id = $1`, [uid, hash])).rowCount; } finally { await c.query(`reset session authorization`); }
-  };
-  const addAuthUser = (uid: string) => sql(`insert into auth.users (id, email, encrypted_password) values ($1, $2, 'first') on conflict (id) do nothing`, [uid, `pw-${randomUUID().slice(0, 8)}@example.test`]);
-
-  it("is saved only from a sign-in that passed the second step, once", async () => {
+  it("is saved only from a sign-in that passed the second step, and never through Supabase Auth", async () => {
     const one = await makeOrg("sapw");
     await addAuthUser(one.adminId);
-    expect(await saveThroughAuth(one.adminId, "chosen at the first sign-in")).toBe(1);
+    expect(await errorOf(saveThroughAuth(one.adminId, "not asked for"))).toBe("forbidden"); // the first one too (D-0282)
+    await changePassword(one.adminId);
     expect(await state(one.adminId)).toMatchObject({ applies: true });
-    expect(await errorOf(saveThroughAuth(one.adminId, "x"))).toBe("forbidden");
 
-    const start = (session: string, extra: object = {}) => asClaims({ sub: one.adminId, session_id: session, ...extra }, async (c) => {
-      await c.query(`select public.password_change_start()`);
-      return (await c.query(`select 1`)).rowCount;
-    });
+    const start = (session: string, extra: object = {}) => asClaims({ sub: one.adminId, session_id: session, ...extra }, async (c) =>
+      (await c.query(`select public.password_save($1, $2, true)`, [SERVER_SECRET, HASH])).rowCount);
     const half = await rawSession(one.adminId);
     expect(await errorOf(start(half))).toBe("session_ended");
     await complete(half, one.adminId);
     expect(await start(half)).toBe(1);
-    expect(await errorOf(start(half, { client_id: randomUUID() }))).toBe("forbidden");
-
-    // The same, kept this time: asked for, closed again, asked for, saved.
-    const ask = (open: boolean) => asCommit(one.adminId, (c) => c.query(`select public.password_change_start($1)`, [open]));
-    await ask(true);
-    await ask(false);
-    expect(await errorOf(saveThroughAuth(one.adminId, "x"))).toBe("forbidden");
-    await ask(true);
-    expect(await saveThroughAuth(one.adminId, "changed")).toBe(1);
-    expect(await errorOf(saveThroughAuth(one.adminId, "again"))).toBe("forbidden");
-    await sql(`insert into private.password_changes_open values ($1, now() - interval '1 second')`, [one.adminId]);
-    expect(await errorOf(saveThroughAuth(one.adminId, "too late"))).toBe("forbidden");
+    expect(await errorOf(start(half, { client_id: randomUUID() }))).toBe("session_ended");
+    expect(await errorOf(saveThroughAuth(one.adminId, "after a change"))).toBe("forbidden");
   });
 
-  it("is saved as before for everyone else, and when the provisioning job brings an administrator's password", async () => {
+  it("is saved the same way for everyone else, and when the provisioning job brings an administrator's password", async () => {
     await addAuthUser(desk);
     await sql(`update public.roles set two_factor = 'off' where id = (select role_id from public.users where id = $1)`, [desk]);
-    expect(await saveThroughAuth(desk, "own choice")).toBe(1);
+    expect(await errorOf(saveThroughAuth(desk, "own choice"))).toBe("forbidden");
+    await changePassword(desk);
     const two = await makeOrg("sajob");
     await sql(`select private.apply_password_hash($1, extensions.crypt('Sunrise-42-lamp', extensions.gen_salt('bf', 10)))`, [two.adminId]);
     await addAuthUser(two.adminId);
@@ -166,7 +160,7 @@ describe("AI apps", () => {
     const app = randomUUID();
     await sql(`insert into auth.oauth_clients (id, client_name) values ($1, 'AI app 2')`, [app]);
     const { id } = await anon(`select public.ai_connection_open($1, $2, $3, true) r`, [SERVER_SECRET, org.adminId, app]);
-    await asCommit(org.adminId, (c) => c.query(`select public.password_changed()`));
+    await changePassword(org.adminId);
     expect((await sql(`select ended_reason from private.ai_connections where id = $1`, [id]))[0].ended_reason).toBe("password_changed");
   });
 });
