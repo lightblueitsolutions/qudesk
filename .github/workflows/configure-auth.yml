@@ -17,6 +17,8 @@ permissions:
 jobs:
   configure:
     name: Apply Auth settings
+    # From another branch this would run that branch's change on the live project.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

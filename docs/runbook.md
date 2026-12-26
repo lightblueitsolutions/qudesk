@@ -4,9 +4,12 @@ Operational procedures. Each section is completed in the phase that builds the f
 
 ## Backups (D-0262)
 
-- **Our own copy, every night at about 04:15 in India** (`.github/workflows/backup.yml`): the whole database and every uploaded file, locked with `BACKUP_ENCRYPTION_PASSWORD` before it leaves the machine, kept in a private Vercel Blob store in Mumbai. The same job opens the copy, restores it into an empty private database and compares the number of rows of every table. Only then does it report "backup done" to the alarm list. If that report is missing for 28 hours, an alarm email goes out.
+- **Our own copy, every night** (asked for at 04:13, 07:13 and 11:13 in India; GitHub often starts late, so the first run that finds the last copy older than 18 hours makes the new one) (`.github/workflows/backup.yml`): the whole database and every uploaded file, locked with `BACKUP_ENCRYPTION_PASSWORD` before it leaves the machine, kept in a private Vercel Blob store in Mumbai. The same job opens the copy, restores it into an empty private database and compares the number of rows of every table. Only then does it report "backup done" to the alarm list. If that report is missing for 36 hours, an alarm email goes out.
 - 30 daily copies and 12 monthly copies are kept. The store removes each copy after its last day.
 - **Without the password no copy can be opened, by anyone.** It is in the owner's password manager. To change it: save the new one there first, then replace it in GitHub. Keep the old one for 12 months: older copies open only with it.
+- Only a copy that was restored and compared gets a mark under `proven/`, and only such a copy is kept for its month. A restore takes the newest marked one.
+- An uploaded file that is on record but has no content does not stop the backup. An alarm names it once ("an uploaded file is lost"), and the copy's list (`missing` in `manifest.json`) says which.
+- GitHub switches scheduled work off in a public repository after 60 days without any change to it. The "backup is missing" alarm then arrives; switch "Nightly backup", "Outside watch" and the others on again under Actions.
 - **Supabase's own daily backup** is a second copy, but it goes when the Supabase project goes.
 - A visitor whose identity was removed is still in the copies made before that, until those expire (30 days, a monthly copy 12 months). After a restore, removals made since the copy are done again before staff use it: `select resource_id, created_at from public.audit_logs where action = 'privacy.identity_removed' and created_at > '<time of the copy>';` on the old database, or from the organisations when the old database is gone. The nightly cleaning repeats its own part.
 - A new storage bucket that is private stops the backup with a clear error until `scripts/backup/backup.ts` knows how to read it.
@@ -15,13 +18,13 @@ Operational procedures. Each section is completed in the phase that builds the f
 
 The nightly job is a drill in itself. Every 3 months, and before the first real day, do it once by hand, from a copy that is at least a day old, and never over the live database:
 
-1. On a machine with Docker, gpg and this repository, set `BACKUP_ENCRYPTION_PASSWORD` and `BLOB_READ_WRITE_TOKEN` in the shell. Then `npx tsx scripts/backup/cli.ts restore`. It takes the newest copy; a name such as `monthly/2027-01.tar.gpg` takes that one. A copy downloaded by hand works too: put it in a folder as `daily/<name>` and set `QD_BACKUP_FOLDER`.
+1. On a machine with Docker, gpg and this repository, set `BACKUP_ENCRYPTION_PASSWORD` and `BLOB_READ_WRITE_TOKEN` in the shell. Then `npx tsx scripts/backup/cli.ts restore`. It takes the newest proven copy; a name such as `monthly/2027-01.tar.gpg` takes that one. A copy downloaded by hand works too: put it in a folder as `daily/<name>`, set `QD_BACKUP_FOLDER` to the folder and give that name.
 2. It restores the copy into an empty private database, compares every table and every file, and prints the time it took and where the database runs.
 3. On that database: `select * from private.audit_chain_breaks();` must return no rows.
 4. Remove it with the line the script prints.
 5. Add a decision-log row: the date, the copy, the time it took and the result.
 
-**The live database is lost.** Suspend nothing and overwrite nothing. Restore the newest copy as above to know that it is good, make a new Supabase project in Mumbai, load the copy into it, repeat the removals (see Backups), point Vercel at it, and redeploy, each step with the owner's yes. Loading into a new hosted project has not been practised yet; it is part of milestone 16.
+**The live database is lost.** Suspend nothing and overwrite nothing. Restore the newest copy as above to know that it is good, make a new Supabase project in Mumbai, load the copy into it, remove the one secret that cannot be opened in another project (`delete from vault.secrets where name = 'qudesk_job_kick';`, the next message makes a new one), repeat the removals (see Backups), point Vercel at it, and redeploy, each step with the owner's yes. Loading into a new hosted project has not been practised yet; it is part of milestone 16.
 
 **One bad change, the database itself is well.** Find the time just before it in the audit log (Settings, Audit), restore the copy from before it privately, and bring back only the rows that are wrong, by a reviewed script with its own yes.
 
@@ -31,9 +34,9 @@ A merge into `main` starts two things at once: the workflow "Release" and the bu
 
 1. Backup, locked and stored. 2. The backup is restored privately and compared. 3. The database change runs on that private copy. 4. The database change runs on the live database and is checked. Then the website follows.
 
-- **It failed at 1, 2 or 3.** Nothing live has changed and the website stays on the old version. Repair in a new pull request.
-- **It failed at 4.** The website stays on the old version. A migration that failed left nothing behind (each runs as a whole or not at all), but one before it may be live. Read which one in the job, then repair with a new migration.
-- **The new website is bad.** Vercel, Deployments, the last good one, "Instant Rollback". That needs no approval. Database changes are written so that the version before still works with them.
+- **It failed at 1, 2 or 3.** The live database is unchanged and the website stays on the old version. Repair in a new pull request. One thing does not wait: when `supabase/auth/` changed in the same merge, "Configure Supabase Auth" has applied those sign-in settings by itself.
+- **It failed at 4.** The website stays on the old version. A migration that failed left nothing behind (each runs as a whole or not at all), but one before it may be live. The job names its file and the number of the error, never the database's own words, because they can quote a row and this log is public. To read them, run the same change on a restored copy on your own machine. Then repair with a new migration.
+- **The new website is bad.** Vercel, Deployments, the last good one, "Instant Rollback". That needs no approval. From then on Vercel no longer puts a new version live by itself: after the repair, promote the repaired version by hand (Deployments, the version, "Promote"), or its database change goes live without its website. Database changes are written so that the version before still works with them.
 
 ## Rotating keys
 - Supabase secret key: create a new secret key in the Supabase dashboard, set `SUPABASE_SECRET_KEY` in Vercel, redeploy, then revoke the old key.
@@ -76,7 +79,7 @@ The owner's lawyer confirms these duties and the notice wording before the first
 - A renewed token or key: `update private.deadlines set due_on = '<new date>' where name = '<name>';`. A new one: add a row. Only its name, never the key.
 - The audit trail alarm: someone changed or removed a recorded row. Keep the database as it is, compare with last night's backup, and follow "Breach response". Once it is explained, a decision-log row says so and the alarm is closed by hand: `select private.clear_alarm(kind, key) from private.alarms where id = <number>;`. The check runs at night, so a row that was added and removed between two checks leaves no trace here.
 
-**An email from GitHub** means one of these: "Outside watch" failed (the live sign-in page did not answer for 5 minutes), "Nightly backup" failed, "Release" failed (nothing went live), "Configure Supabase Auth" failed on a Monday (a sign-in setting was changed by hand), or an error draft was assigned to you. GitHub sends the emails for scheduled jobs to the person who last changed their schedule.
+**An email from GitHub** means one of these: "Outside watch" failed (the live sign-in page did not answer for 5 minutes; asked for every 15 minutes, on some days only every few hours), "Nightly backup" failed, "Release" failed (nothing went live), "Configure Supabase Auth" failed on a Monday (a sign-in setting was changed by hand), or an error draft was assigned to you. GitHub sends the emails for scheduled jobs to the person who last changed their schedule.
 
 ## Emergency script (D-0261)
 

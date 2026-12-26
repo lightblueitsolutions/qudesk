@@ -37,7 +37,7 @@ function explain(a: Alarm): [string, string] {
   if (a.kind === "late" && a.key === "sign_in_page")
     return ["the sign-in page does not answer", "It did not answer for 5 minutes. Staff may not be able to sign in."];
   if (a.kind === "late" && a.key === "backup")
-    return ["last night's backup is missing", "No checked backup has arrived for 28 hours. The product works; its safety copy is old."];
+    return ["last night's backup is missing", "No checked backup has arrived for 36 hours. The product works; its safety copy is old."];
   if (a.kind === "late") return [`${jobName(a.key)} is late`, "It has not run when it should have."];
   if (a.kind === "job") return [`${jobName(a.key)} failed`, "Nothing else stopped. It will be tried again at its next turn."];
   if (a.kind === "job_item")
@@ -46,6 +46,8 @@ function explain(a: Alarm): [string, string] {
   if (a.kind === "messages_waiting" && a.key === "sending")
     return ["messages stopped half way", `${a.detail.count} messages were taken to be sent more than 10 minutes ago and never finished.`];
   if (a.kind === "messages_waiting") return ["messages are waiting", `${a.detail.count} messages have waited more than 10 minutes.`];
+  if (a.kind === "files_missing")
+    return ["an uploaded file is lost", `${a.detail.count} uploaded file(s), such as a logo or a voice recording, are on record but their content is gone. Everything else is in the backup.`];
   if (a.kind === "staff_waiting")
     return [a.count === 1 ? "a new staff sign-in is not ready" : `${a.count} new staff sign-ins are not ready`, `${a.count === 1 ? "A new staff member has" : `${a.count} new staff have`} waited more than 10 minutes for their sign-in.`];
   if (a.kind === "deadline") {

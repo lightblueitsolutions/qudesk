@@ -15,7 +15,9 @@ export type Store = {
 export function blobStore(token: string): Store {
   return {
     async put(name, file, days) {
-      await put(name, fs.createReadStream(file), { access: "private", token, multipart: true, ttlDays: days, contentType: "application/octet-stream" });
+      const kept = await put(name, fs.createReadStream(file), { access: "private", token, multipart: true, ttlDays: days, contentType: "application/octet-stream" });
+      // The privacy text promises an end to every copy, so a store that gives none is a fault.
+      if (!kept.expiresAt) throw new Error("The store did not give the copy a last day");
     },
     async names(prefix) {
       const out: string[] = [];

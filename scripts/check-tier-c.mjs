@@ -26,6 +26,8 @@ export const tierCPaths = [
   /^scripts\//,
   /^(playwright|vitest)(\.\w+)?\.config\./,
   /^eslint\.config\./,
+  // What the checks and the release install and run, beside their keys
+  /^package(-lock)?\.json$/,
   // Approvals themselves
   /^docs\/approvals\//,
   // Logins, permissions, tenancy, platform admin (plans and billing live here)

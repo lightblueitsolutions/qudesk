@@ -41,7 +41,18 @@ describe("uploaded files", () => {
     expect(await add(desk, file(bucket, a, "y"))).toMatch(/row-level security/);
   });
 
-  it("nobody removes or changes a file of another organisation", async () => {
+  it.each(["brand", "voice"])("%s: a Super Admin sees and removes the files of their own organisation only", async (bucket) => {
+    await (await db()).query(`insert into storage.objects (bucket_id, name) values ($1, $2)`, file(bucket, a, "own"));
+    const seen = await as(a.adminId, async (c) => (await c.query(`select name from storage.objects where bucket_id = $1`, [bucket])).rows.map((r) => r.name));
+    expect(seen).toEqual([`${a.entityId}/own.png`]);
+    const remove = (user: string, org: Org) => as(user, async (c) => {
+      await c.query(`set local storage.allow_delete_query = 'true'`);
+      return (await c.query(`delete from storage.objects where bucket_id = $1 and name like $2`, [bucket, `${org.entityId}/%`])).rowCount;
+    });
+    expect([await remove(a.adminId, a), await remove(a.adminId, b), await remove(desk, a)]).toEqual([1, 0, 0]);
+  });
+
+  it("nobody changes a file of another organisation or takes it over", async () => {
     const left = await as(a.adminId, async (c) => {
       await c.query(`set local storage.allow_delete_query = 'true'`);
       const gone = await c.query(`delete from storage.objects where name like $1`, [`${b.entityId}/%`]);

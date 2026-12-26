@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { countRows, open } from "./database";
-import { prove, take } from "./backup";
+import { countRows, isLocal, open, withTurn } from "./database";
+import { takeProven } from "./backup";
 import { run } from "./run";
 import type { Store } from "./store";
 
@@ -9,7 +9,12 @@ import type { Store } from "./store";
 const NEVER_FEWER = ["public.entities", "public.users", "public.visits", "public.events", "public.audit_logs"];
 
 const push = async (url: string, workdir: string) => {
-  await run("supabase", ["db", "push", "--workdir", workdir, "--db-url", url, "--include-all", "--include-seed", "--yes"]);
+  // The password goes in the environment: arguments show in the machine's list of programs.
+  const u = new URL(url);
+  const PGPASSWORD = decodeURIComponent(u.password);
+  u.password = "";
+  await run("supabase", ["db", "push", "--workdir", workdir, "--db-url", u.toString(), "--include-all", "--include-seed", "--yes"], {
+    env: { PGPASSWORD, PGSSLMODE: isLocal(url) ? "disable" : "require" } });
   // The CLI runs a seed file only once; the catalogue is written to be run again (D-0112).
   const c = await open(url);
   try {
@@ -39,11 +44,13 @@ export async function check(url: string, workdir: string, before: Record<string,
  * restored copy, the change on the live database, the check. The first failure stops the rest,
  * and the website waits for the end of this job, so it stays on the old version (D-0263).
  */
-export async function release(o: { dbUrl: string; storageUrl: string; store: Store; password: string; workdir: string; log?: (line: string) => void }) {
+export const release = (o: ReleaseOptions) => withTurn(o.dbUrl, () => inOrder(o));
+
+type ReleaseOptions = { dbUrl: string; storageUrl: string; store: Store; password: string; workdir: string; log?: (line: string) => void };
+
+async function inOrder(o: ReleaseOptions) {
   const log = o.log ?? console.log;
-  const name = await take(o);
-  log("1. Backup taken.");
-  const copy = await prove({ ...o, name });
+  const copy = await takeProven({ ...o, taken: () => log("1. Backup taken.") });
   try {
     log("2. Backup restored into an empty database: every table has the same number of rows.");
     await push(copy.url, o.workdir);

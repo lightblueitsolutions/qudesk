@@ -8,7 +8,8 @@ const alarm = (kind: string, key: string, detail: Record<string, unknown> = {}, 
 describe("the alarm email", () => {
   it.each<[Alarm, string, RegExp]>([
     [alarm("late", "sign_in_page"), "QuDesk: the sign-in page does not answer", /did not answer for 5 minutes/],
-    [alarm("late", "backup"), "QuDesk: last night's backup is missing", /28 hours/],
+    [alarm("late", "backup"), "QuDesk: last night's backup is missing", /36 hours/],
+    [alarm("files_missing", "uploads", { count: 1 }), "QuDesk: an uploaded file is lost", /Everything else is in the backup/],
     [alarm("late", "cron:qudesk-retention"), "QuDesk: the nightly cleaning is late", /has not run/],
     [alarm("job", "qudesk-audit-check"), "QuDesk: the nightly tamper check failed", /Nothing else stopped/],
     [alarm("job", "day_end"), "QuDesk: the nightly close failed", /tried again/],

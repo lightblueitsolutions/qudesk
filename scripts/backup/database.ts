@@ -33,13 +33,38 @@ export async function liveUrl(): Promise<string> {
 
 export type Counts = Record<string, number>;
 
-/** The exact number of rows of every table, in one statement. */
+/**
+ * One backup or release at a time, wherever it was started: they would take the same names in the
+ * store, and a release would wait behind the reading of the tables with every screen behind it.
+ */
+export async function withTurn<T>(url: string, fn: () => Promise<T>, waitMs = 25 * 60_000): Promise<T> {
+  const c = await open(url);
+  try {
+    const until = Date.now() + waitMs;
+    while (!(await c.query<{ ok: boolean }>("select pg_try_advisory_lock(hashtext('qudesk backup or release')) as ok")).rows[0]!.ok) {
+      if (Date.now() >= until) throw new Error("Another backup or release is still running");
+      await new Promise((r) => setTimeout(r, Math.min(5_000, waitMs)));
+    }
+    return await fn();
+  } finally {
+    await c.end();
+  }
+}
+
+/**
+ * The exact number of rows of every table, in one statement. A table that an extension keeps for
+ * itself is left out: a dump holds the extension, not such rows, unless the extension asks for it.
+ */
 export async function countRows(c: Client): Promise<Counts> {
   const { rows } = await c.query<{ name: string; n: string }>(`
     select n.nspname || '.' || c.relname as name,
       (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from %I.%I', n.nspname, c.relname), false, true, '')))[1]::text as n
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where c.relkind = 'r' and n.nspname !~ '^pg_' and n.nspname <> 'information_schema' order by 1`);
+    where c.relkind = 'r' and n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
+      and not exists (select 1 from pg_depend d join pg_extension e on e.oid = d.refobjid
+        where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.refclassid = 'pg_extension'::regclass and d.deptype = 'e'
+          and not c.oid = any (coalesce(e.extconfig, '{}')))
+    order by 1`);
   return Object.fromEntries(rows.map((r) => [r.name, Number(r.n)]));
 }
 

@@ -8,11 +8,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { prove, take } from "../../scripts/backup/backup";
-import { countRows, differences, open, type Counts } from "../../scripts/backup/database";
+import { inTemp, prove, save, takeProven } from "../../scripts/backup/backup";
+import { countRows, differences, open, withTurn, type Counts } from "../../scripts/backup/database";
 import { lock, unlock } from "../../scripts/backup/lock";
 import { release } from "../../scripts/backup/release";
-import { folderStore } from "../../scripts/backup/store";
+import { folderStore, type Store } from "../../scripts/backup/store";
 
 const dbUrl = process.env.E2E_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const storageUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
@@ -41,6 +41,9 @@ beforeAll(async () => {
     await c.query(`create or replace function public.backup_test_trigger() returns event_trigger language plpgsql as 'begin end'`);
     await c.query(`create event trigger backup_test_trigger on ddl_command_end when tag in ('CREATE TABLE') execute function public.backup_test_trigger()`);
     await c.query(`create publication backup_test_publication for table realtime.messages`);
+    // An extension that keeps rows for itself, which no dump holds.
+    await c.query(`create extension if not exists pg_net`);
+    await c.query(`insert into net._http_response (id, status_code) values (-1, 200)`);
   });
   const res = await fetch(`${storageUrl}/storage/v1/object/brand/${uploaded}`, { method: "POST", headers: { apikey: key, "content-type": "image/png" }, body: MARK });
   expect(res.status, await res.text()).toBe(200);
@@ -51,6 +54,7 @@ afterAll(async () => {
     await c.query(`drop event trigger if exists backup_test_trigger`);
     await c.query(`drop function if exists public.backup_test_trigger()`);
     await c.query(`drop publication if exists backup_test_publication`);
+    await c.query(`drop extension if exists pg_net`);
   });
   await fetch(`${storageUrl}/storage/v1/object/brand/${uploaded}`, { method: "DELETE", headers: { apikey: key } });
   fs.rmSync(root, { recursive: true, force: true });
@@ -59,9 +63,12 @@ afterAll(async () => {
 describe("the nightly copy", () => {
   it("opens with the password into an empty database where every table has the same number of rows", async () => {
     const before = await live(countRows);
-    const name = await take({ dbUrl, storageUrl, store, password, now: new Date("2026-12-27T22:43:00Z") });
-    expect(name).toBe("daily/2026-12-27T224300Z.tar.gpg");
-    locked = path.join(root, "store", name);
+    const first = await takeProven({ dbUrl, storageUrl, store, password, now: new Date("2026-12-27T22:43:00Z") });
+    await first.remove();
+    expect(first.name).toBe("daily/2026-12-27T224300Z.tar.gpg");
+    expect(first.manifest.missing).toEqual([]);
+    expect(Object.keys(before).filter((t) => t.startsWith("net."))).toEqual([]);
+    locked = path.join(root, "store", first.name);
     const copy = await prove({ store, password });
     try {
       expect(Object.keys(copy.manifest.rows).length).toBeGreaterThan(80);
@@ -97,13 +104,66 @@ describe("the nightly copy", () => {
     await expect(unlock(bad, path.join(root, "changed"), password)).rejects.toThrow(/gpg/);
   });
 
-  it("keeps 30 days of copies, and the first copy of each month for 12 months", async () => {
-    await take({ dbUrl, storageUrl, store, password, now: new Date("2026-12-28T22:43:00Z") });
-    await take({ dbUrl, storageUrl, store, password, now: new Date("2027-01-01T22:43:00Z") });
-    expect(await store.names("daily/")).toHaveLength(3);
-    expect(await store.names("monthly/")).toEqual(["monthly/2026-12.tar.gpg", "monthly/2027-01.tar.gpg"]);
+  it("keeps a copy for the month only after it was proven, and restores the newest proven one", async () => {
     const days = (n: string) => fs.readFileSync(path.join(root, "store", `${n}.days`), "utf8");
-    expect([days("daily/2026-12-28T224300Z.tar.gpg"), days("monthly/2026-12.tar.gpg")]).toEqual(["30", "366"]);
+    expect(await store.names("monthly/")).toEqual(["monthly/2026-12.tar.gpg"]);
+    // The store hands back something else than it was given: the proof fails.
+    const broken: Store = { ...store, get: async (_, file) => fs.writeFileSync(file, "x") };
+    await expect(takeProven({ dbUrl, storageUrl, store: broken, password, now: new Date("2027-01-01T22:43:00Z") })).rejects.toThrow(/gpg/);
+    expect(await store.names("daily/")).toContain("daily/2027-01-01T224300Z.tar.gpg");
+    expect(await store.names("monthly/")).toEqual(["monthly/2026-12.tar.gpg"]);
+    expect(await store.names("proven/")).toEqual(["proven/2026-12-27T224300Z.gpg"]);
+    const copy = await prove({ store, password });
+    await copy.remove();
+    expect(copy.manifest.files.map((f) => f.name)).toContain(uploaded);
+    await (await takeProven({ dbUrl, storageUrl, store, password, now: new Date("2027-01-02T22:43:00Z") })).remove();
+    expect(await store.names("monthly/")).toEqual(["monthly/2026-12.tar.gpg", "monthly/2027-01.tar.gpg"]);
+    expect([days("daily/2026-12-27T224300Z.tar.gpg"), days("proven/2026-12-27T224300Z.gpg"), days("monthly/2026-12.tar.gpg")]).toEqual(["30", "30", "366"]);
+  });
+
+  it("goes on when a record has no file, and says which", async () => {
+    const lost = `backup-test/lost-${randomBytes(4).toString("hex")}.png`;
+    await live((c) => c.query(`insert into storage.objects (bucket_id, name) values ('brand', $1)`, [lost]));
+    // What the hosted store says; the local one, which keeps files on disk, says 500.
+    const real = globalThis.fetch;
+    globalThis.fetch = async (...a) => String(a[0]).includes(lost) ? Response.json({ statusCode: "404", error: "not_found", code: "NoSuchKey" }, { status: 400 }) : real(...a);
+    try {
+      const copy = await takeProven({ dbUrl, storageUrl, store, password, now: new Date("2027-01-03T22:43:00Z") });
+      await copy.remove();
+      expect(copy.manifest.missing).toEqual([{ bucket: "brand", name: lost }]);
+      expect(copy.manifest.files.map((f) => f.name)).toContain(uploaded);
+    } finally {
+      globalThis.fetch = real;
+      await live(async (c) => {
+        await c.query("begin");
+        await c.query("set local storage.allow_delete_query = 'true'");
+        await c.query("delete from storage.objects where name = $1", [lost]);
+        await c.query("commit");
+      });
+    }
+  });
+
+  it("waits for its turn: one backup or release at a time", async () => {
+    await withTurn(dbUrl, async () => {
+      await expect(withTurn(dbUrl, async () => "in", 50)).rejects.toThrow(/still running/);
+    });
+    expect(await withTurn(dbUrl, async () => "in", 50)).toBe("in");
+  });
+
+  it("holds no table while it fetches the uploaded files", async () => {
+    const real = globalThis.fetch;
+    let held = -1;
+    globalThis.fetch = async (...a) => {
+      if (held < 0) held = await live(async (c) => (await c.query(`select count(*)::int n from pg_locks l join pg_class r on r.oid = l.relation where r.relname = 'visits' and l.pid <> pg_backend_pid() and l.mode = 'AccessShareLock'
+        and exists (select 1 from pg_stat_activity a where a.pid = l.pid and a.state = 'idle in transaction')`)).rows[0].n);
+      return real(...a);
+    };
+    try {
+      await inTemp((dir) => save(dbUrl, storageUrl, dir));
+    } finally {
+      globalThis.fetch = real;
+    }
+    expect(held).toBe(0);
   });
 
   it("refuses a short password", async () => {
@@ -124,8 +184,10 @@ describe("a release", () => {
 
   it("stops at a database change that fails, before the live database is touched", async () => {
     const before = await live(countRows);
-    const dir = version("bad", "update private.backup_test set note = 'changed';\nselect 1 / 0;");
-    await expect(go(dir)).rejects.toThrow(/supabase/);
+    const dir = version("bad", `update private.backup_test set note = '${MARK}, 61) (changed';\ncreate unique index on private.backup_test ((left(note, 3)));\ninsert into private.backup_test values ('${MARK}, 61) (again');`);
+    const said = await go(dir).then(() => "", (e: Error) => e.message);
+    // The database quotes the row; the public log gets the file and the number of the error only.
+    expect(said).toBe("supabase db stopped with code 1: in 29990101000100_release_test.sql, SQLSTATE 23505");
     expect(lines.map((l) => l[0])).toEqual(["1", "2"]);
     await live(async (c) => {
       expect(differences(steady(before), steady(await countRows(c)))).toEqual([]);

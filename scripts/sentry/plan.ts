@@ -66,7 +66,7 @@ export function planActions(unresolved: SentryIssue[], github: GithubIssue[]): A
 
 /** GitHub issue text. Only what the scrubbed Sentry issue already holds; no event data. */
 export function issueTitle(s: SentryIssue): string {
-  const t = `[${s.shortId}] ${s.title}`;
+  const t = `[${s.shortId}] ${s.title.replace(/\S*\/(invite|q|b)\/\S+/g, "…")}`;
   return t.length > 200 ? `${t.slice(0, 197)}...` : t;
 }
 
@@ -78,8 +78,20 @@ export type SentryEvent = {
 type SentryFrame = { filename?: string | null; function?: string | null; lineNo?: number | null; inApp?: boolean };
 
 const MOST_FRAMES = 15;
-/** Anyone can send an event, so only what a file or function name can hold gets through. */
-const name = (v: string | null | undefined, length: number) => (v ?? "").split(/[?#]/)[0]!.replace(/[^\w./@$()[\]-]/g, "").slice(0, length) || "unknown";
+/** Anyone can send an event, so only what a function name or a version can hold gets through. */
+const name = (v: string | null | undefined, length: number) => (v ?? "").replace(/[^\w.$]/g, "").slice(0, length) || "unknown";
+/**
+ * A file of the product, or "page". An error in the page itself carries the page's address, which
+ * can hold somebody's private link, and this text is public.
+ */
+const file = (v: string | null | undefined) => {
+  const path = (v ?? "").split(/[?#]/)[0]!;
+  const ours = /^https?:/.test(path) ? /^https?:\/\/[^/]+\/(_next\/static\/[\w./()[\]@-]+\.js)$/ : /^(?:[\w-]+:\/\/)?[./]*((?:app|components|lib|scripts|node_modules|_next)\/[\w./()[\]@-]+\.(?:[cm]?[jt]sx?))$/;
+  return ours.exec(path)?.[1]?.slice(0, 160) ?? "page";
+};
+/** Where in the product: known words of an address stay, anything that could be a code goes. */
+const where = (v: string) => v.split(/[?#]/)[0]!.split("/").map((p, i, all) =>
+  /^(invite|q|b)$/.test(all[i - 1] ?? "") || /^(invite|q|b)$/.test(all[i - 2] ?? "") || /\d{3,}|[`|<>\n]/.test(p) || p.length > 40 ? (p && "…") : p).join("/").slice(0, 160) || "unknown";
 
 /** The kind of error and the lines of code it came through, newest first. No message, no values. */
 export function traceOf(event: SentryEvent): string[] {
@@ -91,7 +103,7 @@ export function traceOf(event: SentryEvent): string[] {
   const release = event.tags?.find((t) => t.key === "release")?.value;
   return [
     `${name(last.type, 80)}${release ? ` (version ${name(release, 40)})` : ""}`,
-    ...(own.length ? own : frames).slice(-MOST_FRAMES).reverse().map((f) => `  at ${name(f.function, 80)} (${name(f.filename, 160)}:${Number(f.lineNo) || 0})`),
+    ...(own.length ? own : frames).slice(-MOST_FRAMES).reverse().map((f) => `  at ${name(f.function, 80)} (${file(f.filename)}:${Number(f.lineNo) || 0})`),
   ];
 }
 
@@ -101,7 +113,7 @@ export function issueBody(s: SentryIssue, trace: string[] = []): string {
     "",
     `| | |`,
     `| --- | --- |`,
-    `| Where | \`${s.culprit || "unknown"}\` |`,
+    `| Where | \`${where(s.culprit ?? "")}\` |`,
     `| Level | ${s.level} |`,
     `| Events | ${s.count} |`,
     `| First seen (UTC) | ${s.firstSeen} |`,

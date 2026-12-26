@@ -11,7 +11,7 @@ export const DAILY_DAYS = 30;
 export const MONTHLY_DAYS = 366;
 
 type SavedFile = { bucket: string; name: string; sha256: string };
-export type Manifest = { takenAt: string; rows: Counts; roles: string[]; files: SavedFile[] };
+export type Manifest = { takenAt: string; rows: Counts; roles: string[]; files: SavedFile[]; missing: { bucket: string; name: string }[] };
 
 const sha256 = (file: string) => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 export async function inTemp<T>(fn: (dir: string) => Promise<T>): Promise<T> {
@@ -21,6 +21,18 @@ export async function inTemp<T>(fn: (dir: string) => Promise<T>): Promise<T> {
     return await fn(dir);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** One uploaded file, or null when the store of uploads has no such file. A short fault is tried again. */
+async function download(url: string, bucket: string): Promise<Buffer | null> {
+  for (let i = 1; ; i++) {
+    const res = await fetch(url).catch(() => null);
+    if (res?.ok) return Buffer.from(await res.arrayBuffer());
+    // Supabase answers "no such file" with 400 and says so in the text. Any other answer is a fault.
+    if (res?.status === 404 || (res?.status === 400 && (await res.text()).includes("NoSuchKey"))) return null;
+    if (i === 3) throw new Error(`An uploaded file of the bucket ${bucket} could not be read (${res?.status ?? "no answer"})`);
+    await new Promise((r) => setTimeout(r, i * 2_000));
   }
 }
 
@@ -43,40 +55,32 @@ export async function save(dbUrl: string, storageUrl: string, dir: string): Prom
       env: { PGHOST: u.hostname, PGPORT: u.port || "5432", PGUSER: decodeURIComponent(u.username), PGPASSWORD: decodeURIComponent(u.password), PGDATABASE: u.pathname.slice(1), PGSSLMODE: isLocal(dbUrl) ? "disable" : "require" },
     });
 
+    // The frozen view ends here: while it is open, a change of a table waits, and every screen behind it.
+    await c.query("commit");
+
     fs.mkdirSync(path.join(dir, "files"));
     const files: SavedFile[] = [];
-    for (const [i, o] of objects.entries()) {
+    const missing: Manifest["missing"] = [];
+    for (const o of objects) {
       // Every bucket is public today. A private one needs its own way in, so it stops the backup here.
       if (!o.public) throw new Error(`The bucket ${o.bucket} is private and its files are not in the backup yet`);
-      const res = await fetch(`${storageUrl}/storage/v1/object/public/${encodeURIComponent(o.bucket)}/${o.name.split("/").map(encodeURIComponent).join("/")}`);
-      if (!res.ok) throw new Error(`An uploaded file of the bucket ${o.bucket} could not be read (${res.status})`);
-      const to = path.join(dir, "files", String(i));
-      fs.writeFileSync(to, Buffer.from(await res.arrayBuffer()));
+      const bytes = await download(`${storageUrl}/storage/v1/object/public/${encodeURIComponent(o.bucket)}/${o.name.split("/").map(encodeURIComponent).join("/")}`, o.bucket);
+      if (!bytes) {
+        // Replaced or removed since the list was read: nothing is wrong. Still listed: its content is lost.
+        const { rowCount } = await c.query("select 1 from storage.objects where bucket_id = $1 and name = $2", [o.bucket, o.name]);
+        if (rowCount) missing.push({ bucket: o.bucket, name: o.name });
+        continue;
+      }
+      const to = path.join(dir, "files", String(files.length));
+      fs.writeFileSync(to, bytes);
       files.push({ bucket: o.bucket, name: o.name, sha256: sha256(to) });
     }
-    const manifest: Manifest = { takenAt: at.toISOString(), rows, roles, files };
+    const manifest: Manifest = { takenAt: at.toISOString(), rows, roles, files, missing };
     fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest, null, 1));
     return manifest;
   } finally {
     await c.end();
   }
-}
-
-/** Saves, locks and stores one copy. The first copy of a month is also kept for 12 months. */
-export async function take(o: { dbUrl: string; storageUrl: string; store: Store; password: string; now?: Date }): Promise<string> {
-  const at = (o.now ?? new Date()).toISOString();
-  return inTemp(async (tmp) => {
-    const dir = path.join(tmp, "copy");
-    fs.mkdirSync(dir);
-    await save(o.dbUrl, o.storageUrl, dir);
-    const file = path.join(tmp, "copy.gpg");
-    await lock(dir, file, o.password);
-    const name = `daily/${at.slice(0, 19).replaceAll(":", "")}Z.tar.gpg`;
-    await o.store.put(name, file, DAILY_DAYS);
-    const month = `monthly/${at.slice(0, 7)}.tar.gpg`;
-    if (!(await o.store.names("monthly/")).includes(month)) await o.store.put(month, file, MONTHLY_DAYS);
-    return name;
-  });
 }
 
 export type Copy = { url: string; manifest: Manifest; remove: () => Promise<void> };
@@ -86,8 +90,8 @@ export type Copy = { url: string; manifest: Manifest; remove: () => Promise<void
  * and every file with the copy's own list. It never connects to the live database.
  */
 export async function prove(o: { store: Store; password: string; name?: string }): Promise<Copy> {
-  const name = o.name ?? (await o.store.names("daily/")).at(-1);
-  if (!name) throw new Error("The store holds no copy");
+  const name = o.name ?? (await o.store.names("proven/")).at(-1)?.replace("proven/", "daily/").replace(/\.gpg$/, ".tar.gpg");
+  if (!name) throw new Error("The store holds no copy that was proven. Give the name of one, such as daily/<name>");
   return inTemp(async (tmp) => {
     const file = path.join(tmp, "copy.gpg");
     await o.store.get(name, file);
@@ -130,6 +134,38 @@ export async function prove(o: { store: Store; password: string; name?: string }
       return { url, manifest, remove };
     } catch (e) {
       await remove();
+      throw e;
+    }
+  });
+}
+
+/**
+ * Saves, locks and stores one copy, then proves it from the store. Only a proven copy gets a mark
+ * under `proven/`, which a restore looks for, and only a proven one is kept as the copy of its month.
+ */
+export async function takeProven(o: { dbUrl: string; storageUrl: string; store: Store; password: string; now?: Date; taken?: () => void }): Promise<Copy & { name: string }> {
+  const at = (o.now ?? new Date()).toISOString();
+  return inTemp(async (tmp) => {
+    const dir = path.join(tmp, "copy");
+    fs.mkdirSync(dir);
+    await save(o.dbUrl, o.storageUrl, dir);
+    const file = path.join(tmp, "copy.gpg");
+    await lock(dir, file, o.password);
+    fs.rmSync(dir, { recursive: true });
+    const stamp = `${at.slice(0, 19).replaceAll(":", "")}Z`;
+    const name = `daily/${stamp}.tar.gpg`;
+    await o.store.put(name, file, DAILY_DAYS);
+    o.taken?.();
+    const copy = await prove({ store: o.store, password: o.password, name });
+    try {
+      const mark = path.join(tmp, "mark");
+      fs.writeFileSync(mark, "restored and compared");
+      await o.store.put(`proven/${stamp}.gpg`, mark, DAILY_DAYS);
+      const month = `monthly/${at.slice(0, 7)}.tar.gpg`;
+      if (!(await o.store.names("monthly/")).includes(month)) await o.store.put(month, file, MONTHLY_DAYS);
+      return { ...copy, name };
+    } catch (e) {
+      await copy.remove();
       throw e;
     }
   });

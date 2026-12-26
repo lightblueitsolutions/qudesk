@@ -154,7 +154,7 @@ describe("the every-minute watch", () => {
     await watch(true);
     expect(await sql(`select 1 from private.alarms where cleared_at is null`)).toEqual([]);
 
-    await later("backup", "29 hours");
+    await later("backup", "37 hours");
     expect((await watch()).map((x) => [x.kind, x.key])).toEqual([["late", "backup"]]);
   });
 

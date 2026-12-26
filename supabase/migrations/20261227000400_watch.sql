@@ -149,8 +149,9 @@ revoke all on function private.job_audit_check(), private.cron_gap(text) from pu
 revoke execute on function public.job_watch(boolean), public.job_alarms_emailed(bigint[]) from public, anon, authenticated;
 grant execute on function public.job_watch(boolean), public.job_alarms_emailed(bigint[]) to service_role;
 
--- The clock for the nightly backup starts now: its first night has 28 hours to arrive.
-select private.beat('backup', interval '28 hours');
+-- The clock for the nightly backup starts now: the first one has 36 hours to arrive.
+-- GitHub starts scheduled work hours late on some days, so a shorter limit would raise false alarms.
+select private.beat('backup', interval '36 hours');
 insert into private.deadlines (name, due_on) values ('supabase_access_token', date '2027-03-04');
 
 do $$

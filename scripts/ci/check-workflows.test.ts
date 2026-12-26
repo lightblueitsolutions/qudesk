@@ -65,8 +65,17 @@ describe("workflow guard", () => {
     const sha = "a".repeat(40);
     expect(workflowProblems("x.yml", `      - uses: actions/checkout@${sha} # v7.0.1\n`)).toEqual([]);
     expect(workflowProblems("x.yml", `        image: postgres:17@sha256:${"b".repeat(64)}\n`)).toEqual([]);
-    for (const bad of ["      - uses: actions/checkout@v7", "      - uses: actions/checkout@v7.0.1 # v7.0.1", `      - uses: actions/checkout@${sha}`, "        image: postgres:17"])
+    for (const bad of ["      - uses: actions/checkout@v7", "      - uses: actions/checkout@v7.0.1 # v7.0.1", `      - uses: actions/checkout@${sha}`, "        image: postgres:17",
+      '      - "uses": actions/checkout@main', "      - {uses: actions/checkout@main}", "      - uses : actions/checkout@main", "    container: node:20", '        "image": postgres:17',
+      "      db: { image: postgres:17 }", "      - run: docker run --rm x:latest", "      - run: curl -sSf https://example.com/i.sh | bash"])
       expect(workflowProblems("x.yml", `${bad}\n`), bad).not.toEqual([]);
+  });
+
+  it("keeps the keys of the live project for main", () => {
+    const job = (line: string) => `jobs:\n  a:\n    name: A\n${line}    steps:\n      - run: x\n        env:\n          P: \${{ secrets.SUPABASE_DB_PASSWORD }}\n`;
+    expect(workflowProblems("x.yml", job(""))).toHaveLength(1);
+    expect(workflowProblems("x.yml", job("    if: github.ref != 'refs/heads/main'\n"))).toHaveLength(1);
+    expect(workflowProblems("x.yml", job("    if: github.ref == 'refs/heads/main'\n"))).toEqual([]);
   });
 
   it("no workflow in this repository, and no script it runs with a token, publishes by itself", () => {

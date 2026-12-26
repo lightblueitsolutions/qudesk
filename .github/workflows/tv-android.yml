@@ -5,10 +5,10 @@ name: TV app
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["apps/tv-android/**", ".github/workflows/tv-android.yml"]
+    paths: ["apps/tv-android/**"]
   push:
     branches: [main]
-    paths: ["apps/tv-android/**", ".github/workflows/tv-android.yml"]
+    paths: ["apps/tv-android/**"]
 
 permissions:
   contents: read
