@@ -1,36 +1,29 @@
 import { Client } from "pg";
 import { seedDemo } from "../../scripts/seed-demo";
 import { E2E } from "./env";
+import { demoDayStartHour, OPEN_SHIFT } from "./open-day";
 
 /** Seeds the local stack: the server RPC secret's hash and both demo organisations. */
 export default async function globalSetup() {
   const c = new Client({ connectionString: E2E.dbUrl });
   await c.connect();
+  const now = new Date();
   try {
     await c.query(
       `insert into private.server_secrets (name, hash) values ('server_rpc', encode(extensions.digest($1, 'sha256'), 'hex'))
        on conflict (name) do update set hash = excluded.hash`, [E2E.serverRpcSecret]);
-    await seedDemo(c, { adminEmail: "demo-owner@example.invalid", adminPassword: E2E.password, staffPassword: E2E.password, historyDays: 8, log: console.log });
-    // The demo's shifts run 09:00 to 13:00 IST, Monday to Saturday. The specs need a shift
-    // running now at whatever hour CI runs (D-0104): each demo service counter gets one for
-    // the current business day, from an hour ago (or the day's start) to four hours ahead
-    // (or just before the day ends).
-    const win = `
-      with loc as (
-        select l.id, l.entity_id, private.business_date(l.id) d, private.location_tz(l.id) tz, l.day_start_hour h
-        from public.locations l join public.entities e on e.id = l.entity_id where e.slug = 'demo'),
-      win as (
-        select loc.*, greatest(now() - interval '1 hour', (d::timestamp + make_interval(hours => h)) at time zone tz) s,
-               least(now() + interval '4 hours', ((d + 1)::timestamp + make_interval(hours => h)) at time zone tz - interval '5 minutes') e
-        from loc)`;
-    await c.query(`${win}
+    await seedDemo(c, { adminEmail: "demo-owner@example.invalid", adminPassword: E2E.password, staffPassword: E2E.password, historyDays: 8, dayStartHour: demoDayStartHour(now), log: console.log });
+    // The seed skips a demo that is already there, so a second local run sets the hour here.
+    await c.query("update public.locations l set day_start_hour = $1 from public.entities e where e.id = l.entity_id and e.slug = 'demo'", [demoDayStartHour(now)]);
+    // Each demo service counter gets a shift running now, for the current business day.
+    await c.query(`${OPEN_SHIFT}
       update public.shifts sh set status = 'cancelled' from win
-      where sh.location_id = win.id and sh.status = 'active' and tstzrange(sh.starts_at, sh.ends_at) && tstzrange(win.s, win.e)`);
-    await c.query(`${win}
+      where sh.location_id = win.id and sh.status = 'active' and tstzrange(sh.starts_at, sh.ends_at) && tstzrange(win.s, win.e)`, [now]);
+    await c.query(`${OPEN_SHIFT}
       insert into public.shifts (entity_id, location_id, provider_id, counter_id, queue_id, hall_id, business_date, starts_at, ends_at, prebook_cap, walkin_cap, online_cap)
       select distinct on (sh.counter_id) win.entity_id, win.id, sh.provider_id, sh.counter_id, sh.queue_id, sh.hall_id, win.d, win.s, win.e, 10, 10, 4
       from win join public.shifts sh on sh.location_id = win.id and sh.provider_id is not null
-      order by sh.counter_id, sh.business_date desc`);
+      order by sh.counter_id, sh.business_date desc`, [now]);
   } finally {
     await c.end();
   }
