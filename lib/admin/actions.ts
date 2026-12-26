@@ -28,7 +28,7 @@ import { isCurrencyCode } from "@/lib/regions/currencies";
  * `cid` is the screen's client_event_id, so a double press is recorded once.
  */
 
-export interface ActionState { ok?: boolean; error?: string; field?: string; at?: number; id?: string; link?: string; linkFor?: string }
+export interface ActionState { ok?: boolean; error?: string; /** Why it was refused, where the screen can help. */ code?: string; field?: string; at?: number; id?: string; link?: string; linkFor?: string }
 
 // A settings change reaches the whole shell at once: sidebar, header, menus and buttons
 // all read from the root layout, so the root layout is revalidated, not just the page.
@@ -112,7 +112,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
     hash = await hashPassword(pw.data);
   }
   const r = await rpc<{ id: string }>("create_user", {
-    p_client_event_id: cidOf(f), p, p_password_hash: hash, p_force_reset: f.get("force_reset") === "on",
+    p_client_event_id: cidOf(f), p, p_password_hash: hash, p_force_reset: f.get("force_reset") === "on", p_secret: hash ? serverRpcSecret() : null,
   });
   if (!r.ok) return failed(r.code);
   kickJob("/api/jobs/provision");
@@ -201,6 +201,7 @@ export async function setUserPasswordAction(_: ActionState, f: FormData): Promis
   if (pw.data !== String(f.get("password_confirm") ?? "")) return failed("password_mismatch", "password");
   const r = await rpc("set_user_password", {
     p_client_event_id: cidOf(f), p_user_id: str(f, "id"), p_password_hash: await hashPassword(pw.data), p_force_reset: f.get("force_reset") === "on",
+    p_secret: serverRpcSecret(),
   });
   // An account not created yet takes the password when the provisioning job runs.
   if (r.ok) kickJob("/api/jobs/provision");
@@ -354,7 +355,7 @@ const pick = (f: FormData, keys: string[]) => {
 };
 
 export async function saveOrganisationAction(_: ActionState, f: FormData): Promise<ActionState> {
-  const p: Record<string, string> = pick(f, ["name", "location_word", "location_word_plural", "location_id_format", "location_id_width",
+  const p: Record<string, string> = pick(f, ["name", "location_word", "location_word_plural",
     "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour", "default_region", "default_currency"]);
   if (p.theme_colour && !/^#[0-9a-fA-F]{6}$/.test(p.theme_colour)) return failed("invalid_setting", "theme_colour");
   // v6.1 §3.2: never "Brand" (the database refuses it too, D-0205).

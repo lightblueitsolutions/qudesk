@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { signOutAction } from "@/lib/auth/actions";
 import { BareCard } from "@/components/auth/bare-card";
 import { CounterPicker } from "@/components/counter/counter-picker";
-import { loadShell } from "@/lib/context/shell";
+import { openShell } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { chosenCounter, myCounters } from "@/lib/calling/data";
 
@@ -13,7 +13,7 @@ const TYPE_ORDER = ["front_desk", "service", "touchpoint", "pipeline"];
 
 /** Counter picker (ux-spec §5.2, template J). */
 export default async function CounterPage() {
-  const shell = await loadShell();
+  const shell = await openShell();
   if (shell.kind !== "tenant") redirect("/");
   const { ctx } = shell;
   const t = createT(ctx.labels);

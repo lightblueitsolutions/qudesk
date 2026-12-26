@@ -52,7 +52,7 @@ export async function confirmConnectAction(_: ConnectState, f: FormData): Promis
     const anon = supabaseAnon();
     const { data } = await anon.rpc("auth_totp_get", { p_secret: secret, p_user_id: uid });
     const t = (data ?? {}) as { ok?: boolean; reason?: string; secret_enc?: string; last_step?: number; confirmed?: boolean };
-    if (t.reason === "locked") return { error: "Too many wrong codes. Wait 10 minutes and try again." };
+    if (t.reason === "locked") return { error: "Too many wrong codes. Try again in 15 minutes." };
     const key = t.ok && t.confirmed && t.secret_enc ? unseal(t.secret_enc, secret) : null;
     const step = key && /^[0-9]{6}$/.test(code) ? verifyTotp(key, code, Date.now(), Number(t.last_step ?? 0)) : null;
     const { data: ok } = await anon.rpc("auth_totp_result", { p_secret: secret, p_user_id: uid, p_step: step, p_ip: await ip() });

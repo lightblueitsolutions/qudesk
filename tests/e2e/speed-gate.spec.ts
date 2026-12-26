@@ -66,6 +66,9 @@ async function signedIn(browser: Browser, username: string, email: string): Prom
 
 test("main pages stay inside their round-trip, render-time and JavaScript budgets", async ({ browser }) => {
   test.setTimeout(240_000);
+  // All tests share one browser. A page an earlier test left open re-reads itself every 20 seconds
+  // (4 trips), and those would be counted as this page's: close whatever is still open.
+  await Promise.all(browser.contexts().map((c) => c.close()));
   const page = await signedIn(browser, "demo", "demo-owner@example.invalid");
   const pages: [string, string][] = [
     ...["/today", "/all", "/bookings", "/live", "/shifts", "/register", "/reports", "/settings"].map((p) => [p, p] as [string, string]),
@@ -118,13 +121,17 @@ test("a call or a move shows on reception and on the receiving counter within 5 
   const shifts = Object.fromEntries((await db.query(
     `select counter_id, id from public.shifts where counter_id = any($1) and status = 'active' and now() between starts_at and ends_at`, [[desk1, desk2]])).rows
     .map((r) => [r.counter_id as string, r.id as string]));
-  test.skip(!shifts[desk1] || !shifts[desk2], "the demo day has no open shift on Desk 1 and Desk 2 right now");
+  // global-setup.ts opens one on every service counter, at any hour.
+  expect([shifts[desk1], shifts[desk2]], "an open shift on Desk 1 and Desk 2").toEqual([expect.any(String), expect.any(String)]);
 
   const asDemo = async (sql: string, args: unknown[]) => {
     await db.query("begin");
     try {
       const u = (await db.query(`select id from public.users where username = 'demo' limit 1`)).rows[0].id;
-      await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: u, role: "authenticated" })]);
+      // A session of its own, recorded like a sign-in through QuDesk (D-0280).
+      const session = (await db.query(`insert into auth.sessions (id, user_id) values (gen_random_uuid(), $1) returning id`, [u])).rows[0].id;
+      await db.query(`insert into private.app_sessions (id, entity_id, user_id, sign_in_complete, second_step_at, second_step_by) select $1, entity_id, id, true, now(), 'app' from public.users where id = $2`, [session, u]);
+      await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: u, role: "authenticated", session_id: session })]);
       await db.query("set local role authenticated");
       const r = await db.query(sql, args);
       await db.query("commit");

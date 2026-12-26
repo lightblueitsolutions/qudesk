@@ -1,3 +1,4 @@
+import { businessDate } from "@/lib/time/clock";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageFrame } from "@/components/shell/page-frame";
@@ -110,7 +111,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
   if (counter.type === "touchpoint") {
     const view = (w.view ?? { ok: false, code: "unexpected" }) as Part<TouchpointView>;
     const tz0 = loc.timeZone ?? ctx.clock.timeZone;
-    const today0 = new Intl.DateTimeFormat("en-CA", { timeZone: tz0 }).format(new Date());
+    const today0 = businessDate(new Date(), tz0, loc.dayStartHour);
     const booking = can("bookings.create") ? {
       locationId: loc.id, locationName: loc.name, organisationName: ctx.organisation.name, countryCode: phoneCodeOf(ctx),
       timeZone: tz0, timeFormat: ctx.clock.timeFormat, today: today0, canNoMobile: can("bookings.no_mobile"), canOverride: can("caps.override"),
@@ -137,7 +138,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
     );
   }
   const tz = loc.timeZone ?? ctx.clock.timeZone;
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
+  const today = businessDate(new Date(), tz, loc.dayStartHour);
   const [shifts, { rows: providers }] = await Promise.all([listShifts(loc.id, today, today), listProviders()]);
   const mine = shifts.filter((s) => s.counter_id === counter.id);
   const time = (iso: string) => new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: ctx.clock.timeFormat === "12h", timeZone: tz }).format(new Date(iso));

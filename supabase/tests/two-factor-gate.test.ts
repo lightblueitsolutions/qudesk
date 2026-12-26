@@ -56,8 +56,11 @@ describe("two-factor session gate", () => {
     expect(await entityOf(guarded, s)).toBeNull();
   });
 
-  it("keeps today's behaviour where two-factor does not apply", async () => {
+  it("holds everyone to it, also where two-factor does not apply (D-0280)", async () => {
     const s = await rawSession(plain);
+    expect(await entityOf(plain, s)).toBeNull();
+    expect(await check(s, plain)).toBe("revoked");
+    await complete(s, plain);
     expect(await entityOf(plain, s)).toBe(org.entityId);
     expect(await check(s, plain)).toBe("ok");
   });

@@ -60,12 +60,20 @@ export function scrubEvent<E extends ErrorEvent>(event: E): E {
   return event;
 }
 
+/**
+ * What the three browser families say when a visitor's connection dropped or the page was left in
+ * the middle of a request. Not a fault of the product, so it is not reported (D-0267): whether the
+ * site itself answers is watched every minute (D-0259). A failed file of the app has other words.
+ */
+export const DROPPED_CONNECTION = /^(TypeError: )?(Load failed|Failed to fetch|NetworkError when attempting to fetch resource\.?)( \([\w.:-]+\))?$/;
+
 /** Options shared by every runtime. */
 export const baseOptions = {
   dsn: SENTRY_DSN,
   enabled: SENTRY_DSN !== "",
   environment: process.env.NEXT_PUBLIC_VERCEL_ENV ?? process.env.VERCEL_ENV ?? process.env.NODE_ENV,
   release: process.env.NEXT_PUBLIC_COMMIT_SHA,
+  ignoreErrors: [DROPPED_CONNECTION],
   tracesSampleRate: 0.05,
   sendDefaultPii: false,
   dataCollection: {

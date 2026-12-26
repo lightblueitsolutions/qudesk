@@ -11,8 +11,8 @@ afterAll(closeDb);
 // Each of these checks the server secret first. Later phases add the display-device and
 // booking-link functions here, each with its own test.
 const ANON_ALLOWED = [
-  "ai_connection_open", "auth_backup_code_use", "auth_device_trusted", "auth_invite_accept", "auth_invite_info", "auth_login_lookup", "auth_login_result", "auth_otp_can_try", "auth_otp_request",
-  "auth_otp_result", "auth_record_sign_in", "auth_resolve_identifier", "auth_session_check", "auth_session_complete", "auth_totp_enrol", "auth_totp_get", "auth_totp_result", "auth_trust_device", "auth_two_factor_state",
+  "ai_connection_open", "auth_authenticator_save", "auth_backup_code_use", "auth_device_trusted", "auth_invite_accept", "auth_invite_info", "auth_login_lookup", "auth_login_result", "auth_otp_can_try", "auth_otp_request",
+  "auth_otp_result", "auth_record_sign_in", "auth_resolve_identifier", "auth_second_step_done", "auth_session_check", "auth_session_complete", "auth_totp_enrol", "auth_totp_get", "auth_totp_result", "auth_trust_device", "auth_try_done", "auth_two_factor_state",
   "auth_username_available",
   "display_feed", "display_heartbeat", "display_pair_start",
   "job_kick_ok", "link_confirm", "link_day", "link_meta", "link_request_code", "link_verify_code", "messaging_keys", "messaging_test_result", "outbox_done", "outbox_due_count", "outbox_take",
@@ -32,7 +32,7 @@ describe("function exposure", () => {
       select p.proname, has_function_privilege('authenticated', p.oid, 'execute') as auth,
              has_function_privilege('anon', p.oid, 'execute') as anon
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' order by 1`);
-    const policyHelpers = ["current_entity_id", "has_permission", "is_product_admin", "is_super_admin", "my_location_ids", "my_permissions", "my_realtime_topics"];
+    const policyHelpers = ["branch_people", "branch_providers", "current_entity_id", "has_all_locations", "has_permission", "is_product_admin", "is_super_admin", "my_location_ids", "my_permissions", "my_realtime_topics"];
     expect(r.rows.filter((x) => x.anon).map((x) => x.proname)).toEqual([]);
     expect(r.rows.filter((x) => x.auth).map((x) => x.proname).sort()).toEqual(policyHelpers);
   });
@@ -67,8 +67,14 @@ describe("policy audit", () => {
   });
 
   it("no insert, update or delete policy exists for signed-in users", async () => {
-    const r = await (await db()).query(`select tablename, policyname, cmd from pg_policies where cmd <> 'SELECT'`);
-    expect(r.rows).toEqual([]);
+    // The scheduler's own two policies are not ours. Uploads go straight to Supabase's storage, which
+    // only a real stack has (D-0268): there, and only there, four policies let a person add and
+    // remove files in the folder of their own organisation (tests/stack/files-wall.test.ts).
+    const files = process.env.QD_TEST_ON_SUPABASE === "1"
+      ? ["brand_tenant_delete DELETE", "brand_tenant_insert INSERT", "voice_tenant_delete DELETE", "voice_tenant_insert INSERT"] : [];
+    const r = await (await db()).query(`select schemaname, policyname, cmd from pg_policies where cmd <> 'SELECT' and schemaname <> 'cron' order by policyname`);
+    expect(r.rows.filter((p) => p.schemaname !== "storage")).toEqual([]);
+    expect(r.rows.map((p) => `${p.policyname} ${p.cmd}`)).toEqual(files);
   });
 
   it("signed-in users hold no write grants on public tables", async () => {
