@@ -142,7 +142,10 @@ test("sets up a sign-in, signs in with all five parts, and brings in an organisa
 test("the new Super Admin signs in with an emailed code and sees only their own payment", async ({ page }) => {
   test.setTimeout(90_000);
   // The console does not exist on the address of the organisations.
-  for (const path of ["/pac", "/pac/sign-in", `/o/${number}`, "/plans", "/platform"]) expect((await page.request.get(`${E2E.appUrl}${path}`)).status(), path).toBe(404);
+  for (const path of ["/pac", "/pac/sign-in", "/pac/plans"]) expect((await page.request.get(`${E2E.appUrl}${path}`)).status(), path).toBe(404);
+  const pages = [`/o/${number}`, "/plans", "/activity", "/add", "/platform", "/platform/organisations"];
+  // Like every unknown page there: a stranger is asked to sign in, and whoever is signed in reads that it does not exist.
+  for (const path of pages) expect((await page.goto(path))!.url(), path).toContain("/sign-in");
 
   await expect.poll(async () => (await query("select 1 from auth.users where email = $1", [NEW.email])).length, { timeout: 30_000 }).toBe(1);
   await page.goto("/sign-in");
@@ -168,4 +171,5 @@ test("the new Super Admin signs in with an emailed code and sees only their own 
   await expect(page.getByRole("cell", { name: `UTR ${tag}` })).toBeVisible();
   await expect(page.locator("main tbody tr")).toHaveCount(1);
   await page.screenshot({ path: "test-results/screens/console-subscription.png", fullPage: true });
+  for (const path of pages) expect((await page.goto(path))!.status(), path).toBe(404);
 });
