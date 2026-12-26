@@ -79,7 +79,7 @@ async function buildBranch(org: Org, location: string, tag: string): Promise<Bra
   const event = (await sql(`select id from public.events where visit_id = $1 and kind = 'touch.tapped'`, [t1.visit_id]))[0]!.id as string;
   return {
     location, hall, hall2, front, service, service2, touch, touch2, entry, stage, stage2, provider, provider2, shift: s1, shift2: s2, pipeline, pipeline2,
-    visit: t1.visit_id, queueEntry: t1.queue_entry_id, waiting: t3.queue_entry_id, order: order as string, booking: booking as string, contact: v.contact, person: v.person, event,
+    visit: t1.visit_id, queueEntry: t1.queue_entry_id, waiting: t3.queue_entry_id, order, booking, contact: v.contact as string, person: v.person as string, event,
     display, tag: tagId, link, provUser, provUser2, phone, name,
   };
 }
