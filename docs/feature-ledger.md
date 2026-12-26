@@ -178,7 +178,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 82 | One screen: arrivals, waiting areas, search, checkout | Spec 04, D-0048 | BUILT | db: `workspace-view`, browser: `walk-in-and-call` | M4 | M4 moves a search icon that covers the text. |
+| 82 | One screen: arrivals, waiting areas, search, checkout | Spec 04, D-0048 | BUILT | db: `workspace-view`, browser: `walk-in-and-call`, browser: `small-faults` | M4 | The search icon no longer covers the text (D-0313). |
 | 83 | Check in, Walk-in and Book buttons on every page | D-0120, D-0231 | BUILT | browser: `check-in` | M13 | M13 gives page titles their space back. |
 | 84 | Tags on visits | Spec 05 #53 | BUILT | db: `onward` | M15 |  |
 | 85 | Keyboard shortcuts | Spec 04 | BUILT | `components/calling/provider-screen.tsx` | M11 | M11 adds a way to switch off two keys. |
@@ -296,7 +296,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 147 | Role editor grid, copy a role, New badges | D-0151, D-0161 | SAFETY | Private list | M1 to M3 |  |
 | 148 | Switch off modules per user and per branch | D-0150 | SAFETY | Private list | M1 to M3 |  |
 | 149 | Nobody gives rights they do not have | Spec 07 | SAFETY | Private list | M1 to M3 |  |
-| 150 | Own start page per user | D-0011, D-0110 | BUILT | db: `users-roles`, unit: `nav/landing` | M4 | M4 makes the logo open it too. |
+| 150 | Own start page per user | D-0011, D-0110 | BUILT | db: `users-roles`, unit: `nav/landing`, browser: `small-faults` | M4 | The logo opens it too (D-0313). |
 | 151 | Staff, Manager and Owner-view roles for the first client | Chat 8 Dec | NOT BUILT | Not proven | M16 | Created on that client's start date. |
 | 152 | Invite link, and handing over Super Admin | Chat 10 Dec | SAFETY | Private list | M1 to M3 |  |
 | 153 | Employee ID unique | D-0194 | SAFETY | Private list | M1 to M3 |  |

@@ -41,7 +41,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <Sidebar
         entries={entries}
         workspaces={workspaces}
-        homeHref="/today"
+        // Each person's own start page: "/" works it out (D-0110, D-0313).
+        homeHref="/"
         // D-0131: the organisation's name sits under the logo; the top bar holds only the location selector.
         subtitle={ctx.organisation.name}
         pinned={centralLink({ locationCount: ctx.locations.length, isSuperAdmin: ctx.user.isSuperAdmin })}

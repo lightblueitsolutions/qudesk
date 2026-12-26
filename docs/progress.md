@@ -214,3 +214,14 @@ Built on `release/m2`; it goes live after the owner's yes.
 - The live site is watched from outside too; the error robot sees where the code broke; one approval, one version (D-0264 to D-0267).
 - Company walls proven on real Supabase, files included; build tools pinned (D-0268, D-0269).
 - An emergency script to suspend an organisation or to rescue one without a Super Admin (D-0261).
+
+## Milestone 4 of the finish plan: calling, queue and day end (2026-12-26)
+
+Built on `release/m4`; it goes live after the owner's yes, and after milestone 3.
+
+- The button says Finish; a visitor at the counter at checkout or at the nightly close was served (D-0300).
+- The running shift keeps its counter until it ends or nobody waits; the button calls the visitor it showed (D-0301).
+- An extra stop is credited from the call (D-0302). One fixed locking order, one automatic retry (D-0304).
+- One typical service time from 30 days, "target" where it is the target; no overrun with nobody waiting; one count for a waiting area (D-0306 to D-0308).
+- The 11:59 pm close leaves a running shift alone; one business day everywhere; shifts may cross midnight (D-0309 to D-0311).
+- Readable pages for wrong addresses, faults and old printed codes; the logo opens each person's own start page (D-0312, D-0313).
