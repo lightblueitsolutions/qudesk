@@ -16,6 +16,7 @@ import { shiftBoard } from "@/lib/shifts/board-data";
 import { addDays, mondayOf } from "@/lib/shifts/board";
 import { sampleShiftSheet } from "@/lib/shifts/sheet";
 import { businessDate, formatBusinessDate, formatDayMonth, formatPlainDate } from "@/lib/time/clock";
+import { realDate } from "@/lib/time/days";
 import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -44,7 +45,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
   const sp = await searchParams;
   const view = one(sp.view) === "day" ? "day" : one(sp.view) === "list" ? "list" : "week";
   const asked = one(sp.date);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
+  const date = realDate(asked) ?? today;
   const monday = mondayOf(date);
   const days = view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const step = view === "day" ? 1 : 7;

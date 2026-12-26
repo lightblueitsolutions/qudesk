@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
-import { allRows, allRowsOf } from "@/lib/supabase/all-rows";
+import { allRows, allRowsOf, unread } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 
 /** Reads for the phase 1 admin screens. Row-level security scopes every one. */
@@ -80,8 +80,8 @@ export async function listUsers(page: number, q: string, filter: UserFilter = {}
   } else if (filter.ids) {
     rows = byName(await allRowsOf<UserRow>(filter.ids, (part, a, b) => people().in("id", part).range(a, b))).slice(first, last + 1);
   } else {
-    const { data, error } = await people().range(first, last);
-    if (error) throw new Error("The list of people could not be read.");
+    const { data, error, status } = await people().range(first, last);
+    if (error) throw unread(error, status);
     rows = (data ?? []) as UserRow[];
   }
   const ids = rows.slice(0, 50).map((r) => r.id);
@@ -131,7 +131,8 @@ export async function storedSettings(): Promise<{ level: string; scope_id: strin
 
 export async function listNotifications(page: number) {
   const db = await supabaseServer();
-  const { data } = await db.from("notifications").select("id, kind, body, link, read_at, created_at").order("created_at", { ascending: false }).order("id").range((page - 1) * 50, page * 50);
+  const { data, error, status } = await db.from("notifications").select("id, kind, body, link, read_at, created_at").order("created_at", { ascending: false }).order("id").range((page - 1) * 50, page * 50);
+  if (error) throw unread(error, status);
   return (data ?? []) as { id: string; kind: string; body: { text?: string }; link: string | null; read_at: string | null; created_at: string }[];
 }
 

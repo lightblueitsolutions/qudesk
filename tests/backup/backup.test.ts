@@ -45,6 +45,9 @@ beforeAll(async () => {
     // An extension that keeps rows for itself, which no dump holds.
     await c.query(`create extension if not exists pg_net`);
     await c.query(`insert into net._http_response (id, status_code) values (-1, 200)`);
+    // The report job writes days every minute. It rests meanwhile, so that its tables are compared like all others; the lock waits for a run under way.
+    await c.query(`select cron.alter_job(jobid, active := false) from cron.job where jobname = 'qudesk-report-facts'`);
+    await c.query(`select pg_advisory_lock(hashtextextended('qd_report_facts', 0)), pg_advisory_unlock(hashtextextended('qd_report_facts', 0))`);
   });
   const res = await fetch(`${storageUrl}/storage/v1/object/brand/${uploaded}`, { method: "POST", headers: { apikey: key, "content-type": "image/png" }, body: MARK });
   expect(res.status, await res.text()).toBe(200);
@@ -56,6 +59,7 @@ afterAll(async () => {
     await c.query(`drop function if exists public.backup_test_trigger()`);
     await c.query(`drop publication if exists backup_test_publication`);
     await c.query(`drop extension if exists pg_net`);
+    await c.query(`select cron.alter_job(jobid, active := true) from cron.job where jobname = 'qudesk-report-facts'`);
   });
   await fetch(`${storageUrl}/storage/v1/object/brand/${uploaded}`, { method: "DELETE", headers: { apikey: key } });
   fs.rmSync(root, { recursive: true, force: true });

@@ -14,10 +14,13 @@ function midnight(date: string, timeZone: string, plusDays = 0): string {
   const want = day.getTime();
   let at = want;
   // Twice: the first guess can lie on the other side of a change of the clocks.
-  for (let i = 0; i < 2; i++) {
+  const ahead = () => {
     const p = zonedParts(new Date(at), timeZone);
-    at -= Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour24}:${p.minute}:${p.second}Z`) - want;
-  }
+    return Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour24}:${p.minute}:${p.second}Z`) - want;
+  };
+  for (let i = 0; i < 2; i++) at -= ahead();
+  // Where the clocks jump over midnight itself there is no midnight: the day begins where they land.
+  if (ahead() < 0) at -= ahead();
   return new Date(at).toISOString();
 }
 

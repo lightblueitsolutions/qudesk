@@ -1,6 +1,6 @@
 import type { T } from "@/lib/labels/format";
 import type { DateFormat } from "@/lib/time/clock";
-import { cellText, columnMedians, formatCell, type ChartDef, type Column, type Row } from "@/lib/reports/catalogue";
+import { cellText, columnMedians, formatCell, rowNameKeys, type ChartDef, type Column, type Row } from "@/lib/reports/catalogue";
 
 const NUMERIC = new Set(["int", "num", "min", "pct", "pts", "drift", "hours"]);
 
@@ -51,8 +51,7 @@ export function ReportChart({ t, chart, rows, cols, grouped, dateFormat }: { t: 
   // A bar is named after everything that makes its row: branch, the chart's own name, and the day, weekday or hour of a split.
   const cell = (r: Row, key: string) => formatCell(cols.find((c) => c.key === key)?.kind ?? "text", r[key], undefined, dateFormat);
   const name = (r: Row, key: string) => {
-    const keys = [grouped ? "location" : "", cols.some((c) => c.key === key) ? key : "", ...["split", "date"].filter((k) => k !== key)].filter((k) => k && cols.some((c) => c.key === k));
-    return keys.map((k) => cell(r, k)).join(" · ") || "All";
+    return rowNameKeys(cols, key, grouped).map((k) => cell(r, k)).join(" · ") || "All";
   };
   if (chart.kind === "heatmap") {
     const counts = new Map<string, number>();

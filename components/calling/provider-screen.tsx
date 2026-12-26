@@ -240,8 +240,8 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
               </tbody>
             </table>
           </div>
-          {typeof s.served_today === "number" && s.served_today > view.served.length ? (
-            <p className="border-t border-line px-3.5 py-2 text-caption text-ink-3">Showing the last {view.served.length} of {s.served_today} served.</p>
+          {view.served.length >= 50 ? (
+            <p className="border-t border-line px-3.5 py-2 text-caption text-ink-3">This list shows the last {view.served.length} served, not more.</p>
           ) : null}
         </section>
       </div>

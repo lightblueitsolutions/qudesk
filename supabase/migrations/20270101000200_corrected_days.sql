@@ -65,6 +65,37 @@ $$;
 create trigger providers_target_days after update of target_minutes on public.providers for each row
   when (old.target_minutes is distinct from new.target_minutes) execute function private.queue_target_days();
 
+/* A shift of a past day that is taken away or put in: whom that day expected changes with it. */
+create function private.queue_shift_day() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.business_date < private.business_date(new.location_id) then
+    insert into private.report_queue (location_id, business_date) values (new.location_id, new.business_date);
+  end if;
+  return null;
+end;
+$$;
+create trigger shifts_added_past_day after insert on public.shifts for each row when (new.business_date <= current_date) execute function private.queue_shift_day();
+create trigger shifts_past_day after update of status, provider_id, starts_at, ends_at on public.shifts for each row
+  when (new.business_date <= current_date and (old.status, old.provider_id, old.starts_at, old.ends_at) is distinct from (new.status, new.provider_id, new.starts_at, new.ends_at))
+  execute function private.queue_shift_day();
+
+/* Another clock, or another hour at which the day begins, moves every hour of every day: all of them are counted again. */
+create function private.queue_clock_days() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_table_name = 'locations' then
+    insert into private.report_queue (location_id, business_date) select r.location_id, r.business_date from private.report_days r where r.location_id = new.id order by 2 desc;
+  else
+    insert into private.report_queue (location_id, business_date)
+    select r.location_id, r.business_date from private.report_days r join public.locations l on l.id = r.location_id where l.entity_id = new.id and l.time_zone is null order by 2 desc;
+  end if;
+  return null;
+end;
+$$;
+create trigger locations_clock_days after update of time_zone, day_start_hour on public.locations for each row
+  when ((old.time_zone, old.day_start_hour) is distinct from (new.time_zone, new.day_start_hour)) execute function private.queue_clock_days();
+create trigger entities_clock_days after update of default_time_zone on public.entities for each row
+  when (old.default_time_zone is distinct from new.default_time_zone) execute function private.queue_clock_days();
+
 /* An action that began in the last moment of the day can still be on its way. Its day is counted from its events until this is true. */
 create function private.day_settled(p_location uuid, p_date date) returns boolean language sql stable security definer set search_path = '' as $$
   select now() > private.day_start_at(p_location, p_date + 1) + interval '5 minutes'
@@ -156,4 +187,4 @@ begin
   end if;
 end $$;
 
-revoke all on function private.queue_report_days(), private.queue_target_days(), private.day_settled(uuid, date), private.days_updating(jsonb) from public, anon, authenticated;
+revoke all on function private.queue_report_days(), private.queue_target_days(), private.queue_shift_day(), private.queue_clock_days(), private.day_settled(uuid, date), private.days_updating(jsonb) from public, anon, authenticated;

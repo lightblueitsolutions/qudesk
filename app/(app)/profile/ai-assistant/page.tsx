@@ -87,12 +87,12 @@ export default async function MyAiAssistantPage({ searchParams }: PageProps<"/pr
                 </li>
               ))}
             </ul>
-          ) : <p className="text-table text-ink-3">No AI app is connected.</p>}
+          ) : s ? <p className="text-table text-ink-3">No AI app is connected.</p> : <p className="text-table text-bad" role="alert">Your connections could not be read. Load the page again.</p>}
         </Panel>
 
         <div id="activity" className="narrow:col-span-12">
           <Panel title="My AI Activity" meta="Everything done through your AI connections, newest first" bodyClassName="">
-            <AiActivityTable rows={acts} clock={ctx.clock} filters={filters} apps={apps} />
+            <AiActivityTable rows={acts} failed={!activity.ok} clock={ctx.clock} filters={filters} apps={apps} />
           </Panel>
         </div>
 

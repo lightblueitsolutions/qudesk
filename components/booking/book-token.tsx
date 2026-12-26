@@ -118,6 +118,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   const [dates, setDates] = useState<string[]>([p.today]);
   const [day, setDay] = useState(p.today);
   const [wrongDate, setWrongDate] = useState(false);
+  const [presses, setPresses] = useState(0); // a day button takes the place of whatever stands in the box
   const [shifts, setShifts] = useState<DayShift[] | null>(null);
   const [shiftId, setShiftId] = useState<string | null>(null);
 
@@ -316,12 +317,12 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap gap-1.5">
                   {dates.map((d) => (
-                    <button key={d} type="button" className="qd-opt" aria-pressed={d === day} onClick={() => chooseDay(d)}>
+                    <button key={d} type="button" className="qd-opt" aria-pressed={d === day} onClick={() => { chooseDay(d); setPresses((n) => n + 1); }}>
                       <span>{d === p.today ? "Today" : formatBusinessDate(d, dateStyle)}</span>
                     </button>
                   ))}
                   <Suspense fallback={<span className="w-48" />}>
-                    <DateBox min={p.today} value={day} onValue={(d) => d && chooseDay(d)} onProblem={setWrongDate} aria-label="Pick date" />
+                    <DateBox key={presses} min={p.today} value={day} onValue={(d) => d && chooseDay(d)} onProblem={setWrongDate} aria-label="Pick date" />
                   </Suspense>
                 </div>
                 {shifts === null ? <span className="text-caption text-ink-3">Loading…</span> : shifts.length === 0 ? noShifts : (

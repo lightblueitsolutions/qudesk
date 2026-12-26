@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDb } from "./helpers";
-import { call, one, openBranch, rows, type OpenBranch } from "./open-branch";
+import { auditLines, call, one, openBranch, rows, type OpenBranch } from "./open-branch";
 import { reportDay } from "./report-day";
 
 let b: OpenBranch;
@@ -51,7 +51,15 @@ describe("a list that is cut", () => {
     await rows(`update public.bookings set bracket_start = bracket_start + interval '4 hours' where id = $1`, [last.id]);
     const got = await call<{ id: string }[]>(b.org.adminId, "search_bookings", [b.org.locationId, last.reference, null]);
     expect(got).toHaveLength(51);
-    expect(got.map((x) => x.id)).toContain(last.id);
+    expect(got[0]!.id).toBe(last.id);
+  });
+
+  it("AI Activity: lines of one moment keep one order, so that reading on neither skips nor repeats one", async () => {
+    await auditLines(b.org.entityId, "ai.disconnected", "ai_connection", "c", "2026-12-01T10:00:00Z", 60);
+    const part = (at: number) => call<{ id: number }[]>(b.org.adminId, "ai_activity", [true, null, null, null, null, null, null, 20, at]).then((r) => r.map((x) => x.id));
+    const all = [...await part(0), ...await part(20), ...await part(40)];
+    expect(all).toEqual([...new Set(all)].sort((x, y) => y - x));
+    expect(all).toHaveLength(60);
   });
 
   it("check-ins made offline: 101 of many, and none that waits for a look is left out for one already seen", async () => {
