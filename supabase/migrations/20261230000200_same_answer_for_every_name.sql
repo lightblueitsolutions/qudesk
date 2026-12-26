@@ -219,6 +219,8 @@ begin
   select u.entity_id into v_entity from public.users u where u.id = p_user_id;
   if p_success then
     update public.users set last_sign_in_at = now() where id = p_user_id;
+    -- The count below, kept for an earlier version of the website, starts again.
+    delete from private.sign_in_tries where subject = 'account:' || p_user_id and ip = left(coalesce(p_ip, ''), 64);
     perform private.audit(v_entity, 'auth.signed_in', 'user', p_user_id::text, '{}'::jsonb, null, null, p_user_id);
     return jsonb_build_object('ok', true);
   end if;
@@ -272,6 +274,9 @@ as $$
 declare v_ok boolean;
 begin
   perform private.check_server_secret(p_secret);
+  -- One at a time per account, so that many at once give no extra guesses.
+  perform pg_advisory_xact_lock(hashtextextended('second_step:' || p_user_id, 0));
+  if private.locked_until(p_user_id) is not null then return false; end if;
   if p_step is not null then
     update private.user_totp set last_step = p_step where user_id = p_user_id and last_step < p_step returning true into v_ok;
   end if;
@@ -289,6 +294,7 @@ as $$
 declare v_id uuid;
 begin
   perform private.check_server_secret(p_secret);
+  perform pg_advisory_xact_lock(hashtextextended('second_step:' || p_user_id, 0));
   if private.locked_until(p_user_id) is not null then return false; end if;
   if coalesce((private.two_factor_state(p_user_id) ->> 'backup_codes')::boolean, false) then
     update private.backup_codes set used_at = now(), updated_at = now()
@@ -330,7 +336,7 @@ begin
   v_known := a.user_id is not null and a.status not in ('suspended', 'deactivated') and a.entity_status = 'active';
   if v_known then
     perform pg_advisory_xact_lock(hashtextextended('otp:' || a.user_id, 0));
-    select count(*) into v_recent from private.otp_requests o where o.user_id = a.user_id and o.created_at > now() - interval '5 minutes';
+    select count(*) into v_recent from private.otp_requests o where o.user_id = a.user_id and o.purpose = p_purpose and o.created_at > now() - interval '5 minutes';
   end if;
 
   if v_subject is null then
@@ -346,9 +352,10 @@ begin
     v_known := v_known and v_recent < 3; -- asked for under another name too: nothing more is sent
   end if;
 
-  -- A new code replaces any earlier one.
+  -- A new code replaces the earlier one of the same step. At the first step that is the same name
+  -- typed again: ending the one asked for under another name would tell that both are one person.
   update private.otp_requests set consumed_at = now(), updated_at = now()
-    where consumed_at is null and ((v_known and user_id = a.user_id) or subject = v_subject);
+    where consumed_at is null and purpose = p_purpose and case when v_subject is null then user_id = a.user_id else subject = v_subject end;
   insert into private.otp_requests (user_id, purpose, subject) values (case when v_known then a.user_id end, p_purpose, v_subject) returning request into v_request;
   -- Names nobody has fill no list: they go as new ones come.
   delete from private.otp_requests where id in (select o.id from private.otp_requests o where o.user_id is null and o.created_at < now() - interval '1 day' limit 20);
@@ -368,7 +375,8 @@ begin
   perform private.check_server_secret(p_secret);
   return exists (select 1 from private.otp_requests o
     where case when p_request is null then o.user_id = p_user_id else o.request = p_request and o.user_id is not distinct from p_user_id end
-      and o.consumed_at is null and o.wrong_tries < 3 and o.created_at > now() - interval '10 minutes');
+      and o.consumed_at is null and o.wrong_tries < 3 and o.created_at > now() - interval '10 minutes'
+      and (o.purpose = 'sign_in' or private.locked_until(p_user_id) is null));
 end;
 $$;
 revoke all on function public.auth_otp_can_try(text, uuid, uuid) from public, authenticated;
@@ -389,6 +397,10 @@ begin
       and x.consumed_at is null order by x.created_at desc limit 1 for update;
   if o.id is null then return jsonb_build_object('ok', false); end if;
   if p_success and p_user_id is null then return jsonb_build_object('ok', false); end if;
+  if o.purpose <> 'sign_in' then
+    perform pg_advisory_xact_lock(hashtextextended('second_step:' || p_user_id, 0));
+    if private.locked_until(p_user_id) is not null then return jsonb_build_object('ok', false); end if;
+  end if;
   select u.entity_id into v_entity from public.users u where u.id = p_user_id;
   if p_success then
     update private.otp_requests set consumed_at = now(), updated_at = now() where id = o.id;
@@ -401,7 +413,7 @@ begin
     consumed_at = case when wrong_tries + 1 >= 3 then now() end
     where id = o.id returning wrong_tries into v_tries;
   if p_user_id is not null then
-    if o.purpose = 'second_factor' then
+    if o.purpose <> 'sign_in' then
       perform private.second_step_wrong(p_user_id, p_ip, 'code');
     else
       insert into private.login_attempts (user_id, ip, success) values (p_user_id, left(p_ip, 64), false);

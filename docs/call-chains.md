@@ -37,7 +37,7 @@ v6.1 §13.4 (D-0207). Each main screen lists, in order, what one page load does 
 | `/print/token/[visitId]`, `/print/slip/[orderId]` | The shell, then one read of the print | |
 | `/b/[slug]/[code]` (booking link) | `link_meta`, then `link_*` steps as the visitor goes | Anonymous: server secret plus wrong-code limit (D-0196). |
 | `/q/[code]` | `qr_open` | Redirects. Limited per IP (D-0196). |
-| `/sign-in` | None on load; `auth_resolve_identifier` and `find_account` on submit | |
+| `/sign-in` | None on load. Password: `auth_login_lookup`, then `auth_try_done` or `auth_login_result`, then `auth_session_complete`. Emailed code: `auth_otp_request`; then `auth_otp_can_try`, `auth_two_factor_state`, `auth_otp_result` | Every "no" takes at least one second (D-0283). |
 
 ## How to measure
 

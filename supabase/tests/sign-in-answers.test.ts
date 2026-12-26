@@ -125,6 +125,28 @@ describe("an emailed code", () => {
     expect(other.user_id ?? null).toBeNull(); // nothing to send
   });
 
+  it("asked for under a second name does not end the first: that would tell the two names are one person", async () => {
+    const p = await person();
+    const seen = async (one: string, two: string) => {
+      const first = await request(one);
+      const second = await request(two);
+      return [await canTry(first.user_id, first.request), await wrongCode(first.user_id, first.request), await canTry(second.user_id, second.request)];
+    };
+    expect(await seen(p.username, p.email)).toEqual(await seen("nobody.one", "nobody@two.example"));
+  });
+
+  it("asked for by a stranger takes nothing from the person who is past the password", async () => {
+    const p = await person();
+    const second = () => anon(`select public.auth_otp_request($1, $2, 'second_factor', $3) r`, [SERVER_SECRET, p.email, address()]);
+    const mine = await second();
+    for (let i = 0; i < 3; i++) await request(p.username);
+    expect(await canTry(p.id, mine.request)).toBe(true);
+    expect(await second()).toMatchObject({ ok: true });
+    expect(await canTry(p.id, mine.request)).toBe(false); // their own new one replaces it
+    await second();
+    expect(await second()).toEqual({ ok: false, reason: "too_many_codes" });
+  });
+
   it("is still the way in while wrong passwords have closed the name", async () => {
     const [p, ip] = [await person(), address()];
     for (let i = 0; i < 5; i++) await wrong(p.username, ip);
@@ -142,6 +164,43 @@ describe("the second step", () => {
     expect(await anon(`select public.auth_totp_get($1, $2) r`, [SERVER_SECRET, p.id])).toEqual({ ok: false, reason: "locked" });
     expect(await anon(`select public.auth_otp_request($1, $2, 'second_factor', $3) r`, [SERVER_SECRET, p.email, address()])).toEqual({ ok: false, reason: "locked" });
     expect(await start(p.username, address())).toMatchObject({ ok: true });
+  });
+});
+
+describe("a closed second step", () => {
+  const close = async (id: string) => { for (let i = 0; i < 5; i++) await anon(`select public.auth_totp_result($1, $2, null, $3) r`, [SERVER_SECRET, id, address()]); };
+  const code = (p: { email: string }, purpose: string) => anon(`select public.auth_otp_request($1, $2, $3, $4) r`, [SERVER_SECRET, p.email, purpose, address()]);
+  const result = (id: string, right: boolean, req: unknown) => anon(`select public.auth_otp_result($1, $2, $3, '198.51.100.250', $4) r`, [SERVER_SECRET, id, right, req]);
+
+  it("takes no right code either, also one that was on its way when it closed", async () => {
+    const p = await person();
+    await sql(`insert into private.user_totp (user_id, secret_enc, confirmed_at, last_step) values ($1, repeat('x', 60), now(), 1)`, [p.id]);
+    const mailed = await code(p, "second_factor");
+    await close(p.id);
+    expect(await anon(`select public.auth_totp_result($1, $2, 99, $3) r`, [SERVER_SECRET, p.id, address()])).toBe(false);
+    expect((await sql(`select last_step::int s from private.user_totp where user_id = $1`, [p.id]))[0].s).toBe(1);
+    expect(await anon(`select public.auth_otp_can_try($1, $2, $3) r`, [SERVER_SECRET, p.id, mailed.request])).toBe(false);
+    expect(await result(p.id, true, mailed.request)).toMatchObject({ ok: false });
+    // The emailed code as the way in without a password is a first step and stays open.
+    const first = await code(p, "sign_in");
+    expect(await result(p.id, true, first.request)).toEqual({ ok: true });
+  });
+
+  it("closes on wrong emailed codes of a signed-in person's fresh check too", async () => {
+    const p = await person();
+    for (let i = 0; i < 2; i++) { const c = await code(p, "step_up"); for (let j = 0; j < 3; j++) await result(p.id, false, c.request); }
+    expect(await code(p, "step_up")).toEqual({ ok: false, reason: "locked" });
+  });
+});
+
+describe("the website from before this change", () => {
+  it("starts the count again after a right password", async () => {
+    const [p, ip] = [await person(), address()];
+    const old = (right: boolean) => anon(`select public.auth_login_result($1, $2, $3, $4) r`, [SERVER_SECRET, p.id, right, ip]);
+    for (let i = 0; i < 4; i++) await old(false);
+    await old(true);
+    expect(await old(false)).toEqual({ ok: true, locked_until: null });
+    expect((await anon(`select public.auth_login_lookup($1, $2, $3) r`, [SERVER_SECRET, p.username, ip])).ok).toBe(true);
   });
 });
 

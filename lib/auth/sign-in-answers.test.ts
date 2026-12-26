@@ -10,6 +10,9 @@ const world = vi.hoisted(() => ({
   locked: false,
   codes: 0,
   tries: 0,
+  session: null as { access_token: string; refresh_token: string } | null,
+  usedUp: false,
+  ended: 0,
 }));
 const KNOWN = { user_id: "0b3c1e0e-1d2f-4a51-9a52-6c7f8e9d0a1b", email: "asha.a.rather.long.name.indeed@front-office.example.test" };
 
@@ -30,8 +33,8 @@ vi.mock("@/lib/supabase/server", () => {
     auth: {
       signInWithPassword: async (args: Record<string, unknown>) => { world.auth.push({ name: "password", args }); return { data: { session: null }, error: world.authError ?? { code: "invalid_credentials" } }; },
       signInWithOtp: async (args: Record<string, unknown>) => { world.auth.push({ name: "send", args }); return { error: null }; },
-      verifyOtp: async (args: Record<string, unknown>) => { world.auth.push({ name: "verify", args }); return { data: { session: null }, error: { code: "otp_expired" } }; },
-      signOut: async () => ({}),
+      verifyOtp: async (args: Record<string, unknown>) => { world.auth.push({ name: "verify", args }); return { data: { session: world.session }, error: world.session ? null : { code: "otp_expired" } }; },
+      signOut: async () => { world.ended++; return {}; },
     },
     rpc: async (name: string, args: Record<string, unknown> = {}) => {
       world.calls.push({ name, args });
@@ -39,7 +42,7 @@ vi.mock("@/lib/supabase/server", () => {
       const data = name === "auth_login_lookup" ? (world.locked ? { ok: false, reason: "locked" } : known ? { ok: true, ...KNOWN, two_factor: null, try: 7 } : { ok: false, reason: "unknown", try: 8 })
         : name === "auth_otp_request" ? (++world.codes > 3 ? { ok: false, reason: "too_many_codes" } : { ok: true, request: "5a5a5a5a-1111-4222-8333-444444444444", ...(known ? KNOWN : {}) })
         : name === "auth_otp_can_try" ? world.tries < 3
-        : name === "auth_otp_result" ? { ok: false, tries_left: 3 - ++world.tries }
+        : name === "auth_otp_result" ? (world.usedUp ? { ok: false } : world.session ? { ok: true } : { ok: false, tries_left: 3 - ++world.tries })
         : null;
       return { data, error: null };
     },
@@ -51,7 +54,7 @@ import { requestCode, signInWithPassword, verifyCode } from "@/lib/auth/actions"
 
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const called = (name: string) => world.calls.filter((c) => c.name === name).map((c) => c.args);
-const reset = () => { world.jar.clear(); Object.assign(world, { calls: [], auth: [], later: [], authError: null, locked: false, codes: 0, tries: 0 }); };
+const reset = () => { world.jar.clear(); Object.assign(world, { calls: [], auth: [], later: [], authError: null, locked: false, codes: 0, tries: 0, session: null, usedUp: false, ended: 0 }); };
 beforeEach(() => { vi.useRealTimers(); reset(); });
 
 /** Runs the same steps for both names and gives what the browser gets for each. */
@@ -69,13 +72,31 @@ describe("an emailed code", () => {
       out.push(world.jar.get("qd_pending")?.length);
     }
     for (let i = 0; i < 4; i++) out.push(await verifyCode({ step: "code" }, form({ code: "123456" })));
-    return { out, auth: world.auth.map((a) => a.name) };
+    return { out, auth: world.auth.map((a) => a.name), calls: world.calls.map((c) => c.name) };
   };
 
   it("is asked for and tried with the same words, the same cookie size and the same calls", async () => {
     const [known, unknown] = await both(steps);
     expect(unknown).toEqual(known);
     expect(JSON.stringify(known.out)).not.toMatch(/example|•/); // no part of the address either
+  }, 20_000); // eight answers of a second each
+
+  it("that is wrong is not refused sooner for a name nobody has", async () => {
+    for (const identifier of ["asha", "nobody"]) {
+      reset();
+      await requestCode({ step: "request_code" }, form({ identifier }));
+      const from = Date.now();
+      await verifyCode({ step: "code" }, form({ code: "123456" }));
+      expect([identifier, Date.now() - from >= 950]).toEqual([identifier, true]);
+    }
+  });
+
+  it("that is right but came after the last try lets nobody in", async () => {
+    await requestCode({ step: "request_code" }, form({ identifier: "asha" }));
+    Object.assign(world, { session: { access_token: "a", refresh_token: "r" }, usedUp: true });
+    expect(await verifyCode({ step: "code" }, form({ code: "123456" }))).toEqual({ step: "request_code", error: expect.stringContaining("expired") });
+    expect(called("auth_session_complete")).toEqual([]);
+    expect(world.ended).toBe(1);
   });
 
   it("is sent after the answer, so the time says nothing; only to an account that exists", async () => {
