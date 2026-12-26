@@ -4,16 +4,18 @@ Every promise made for QuDesk, one row each: where it came from, its true state,
 
 Checked against the code at commit `2167a75` on 26 December 2026, starting from the full audit of the same commit. All four checks passed on that commit: [test run](https://github.com/lightblueitsolutions/qudesk/actions/runs/49138513292).
 
+The counts below are those of `release/m3`, with rows 241 to 243 and 261 to 263 added by the finish plan.
+
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 110 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| BUILT | 113 | Works from start to end in the tests and the code. Every one is walked again in M15. |
 | HALF BUILT | 39 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 5 | Built inside, but people cannot use it yet. |
-| NOT BUILT | 36 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
-| SAFETY | 45 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
+| NOT BUILT | 34 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
+| SAFETY | 50 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **240** | |
+| **Total** | **246** | |
 
 **How to read it**
 
