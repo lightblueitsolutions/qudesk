@@ -12,6 +12,8 @@ describe("isPublicPath", () => {
     expect(isPublicPath("/api/reports/export")).toBe(false);
     expect(isPublicPath("/api/privacy/export")).toBe(false);
     expect(isPublicPath("/api/tvx")).toBe(false);
+    expect(isPublicPath("/api/replies/a.b")).toBe(true);
+    expect(isPublicPath("/api/repliesx")).toBe(false);
   });
 });
 

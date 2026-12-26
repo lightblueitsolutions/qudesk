@@ -173,6 +173,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `mark_returning` | signed in | permission `returning.create`; location in scope; idempotent (client event id); at the counter it comes from, or running the queue it joins (D-0285) | calling |
 | `merge_persons` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event; only a visitor known at one's own locations (D-0285) | bookings screen and register |
 | `message_operators` | signed in | `require_caller`, and the `provider.can_message_operators` setting; idempotent (client event id); event; an operator only in their own waiting areas (D-0285) | calling |
+| `messaging_inbound` | anon + signed in | server RPC secret; returns the sealed keys of one connection to check where a reply came from | messaging |
+| `messaging_reply` | anon + signed in | server RPC secret; called after the app proved the sender; writes a withdrawn consent for a known number of that organisation, audited by id; the words of the reply are not stored (D-0443) | messaging |
 | `messaging_keys` | anon + signed in | server RPC secret | messaging |
 | `messaging_test_result` | anon + signed in | server RPC secret; audited | messaging |
 | `move_back_and_call_next` | signed in | `require_caller` (as above); idempotent (client event id); an operator only in their own waiting areas (D-0285) | calling |

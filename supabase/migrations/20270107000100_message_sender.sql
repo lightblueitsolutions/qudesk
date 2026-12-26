@@ -100,6 +100,21 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.message_still_true(public.outbox) from public;
 
+-- When the visitor replied STOP, if that is still their last word.
+create function private.stopped_at(p_entity uuid, p_contact uuid) returns timestamptz
+language sql stable security definer set search_path = '' as $$
+  select case when not x.given and x.source = 'reply' then x.at end from (
+    select c.given, c.source, coalesce(c.confirmed_at, c.created_at) as at from public.consents c
+    where c.entity_id = p_entity and c.contact_id = p_contact and private.consent_confirmed(c)
+    order by coalesce(c.confirmed_at, c.created_at) desc, c.created_at desc limit 1) x
+$$;
+-- Why this visitor gets no message: null when they agreed. "stopped" is their own reply, and staff see it as that.
+create function private.message_refused(p_entity uuid, p_contact uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case when private.has_consent(p_entity, p_contact) then null when private.stopped_at(p_entity, p_contact) is not null then 'stopped' else 'no_consent' end
+$$;
+revoke all on function private.message_refused(uuid, uuid), private.stopped_at(uuid, uuid) from public;
+
 create or replace function public.outbox_take(p_secret text, p_limit integer default 25)
  returns jsonb
  language plpgsql
@@ -124,7 +139,7 @@ begin
       v_phone := coalesce((select phone_e164 from public.contacts where id = o.contact_id), (select phone from public.users where id = o.user_id), o.payload ->> 'phone');
       v_why := case
         when not private.channel_active(o.entity_id, o.channel) then 'no_connection'
-        when o.contact_id is not null and o.kind <> 'link_code' and not private.has_consent(o.entity_id, o.contact_id) then 'no_consent'
+        when o.contact_id is not null and o.kind <> 'link_code' and private.message_refused(o.entity_id, o.contact_id) is not null then private.message_refused(o.entity_id, o.contact_id)
         when v_phone is null then 'no_mobile'
         when not private.message_still_true(o) then 'no_longer_true' end;
       if v_why is null then v_message := private.outbox_message(o, v_phone); end if;

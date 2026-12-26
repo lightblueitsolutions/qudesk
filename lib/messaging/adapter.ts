@@ -25,9 +25,11 @@ export interface MessagingAdapter {
   send(message: OutgoingMessage): Promise<SendResult>;
 }
 
-export const PROVIDER_FIELDS: Record<ProviderKey, { key: string; secret: boolean }[]> = {
+export const PROVIDER_FIELDS: Record<ProviderKey, { key: string; secret: boolean; optional?: boolean }[]> = {
   msg91: [{ key: "authkey", secret: true }],
-  whatsapp_cloud: [{ key: "access_token", secret: true }, { key: "phone_number_id", secret: false }],
+  whatsapp_cloud: [{ key: "access_token", secret: true }, { key: "phone_number_id", secret: false },
+    // Meta signs the replies it hands on with this one. Without it no reply is believed (D-0443).
+    { key: "app_secret", secret: true, optional: true }],
   test: [{ key: "token", secret: true }],
 };
 

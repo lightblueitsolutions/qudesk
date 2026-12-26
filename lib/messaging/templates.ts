@@ -120,3 +120,9 @@ export function isNewKind(kind: MessageKind, now: Date): boolean {
   const added = Date.parse(`${MESSAGE_KIND_ADDED[kind]}T00:00:00Z`);
   return now.getTime() - added < 30 * 86_400_000;
 }
+
+/** The languages a WhatsApp template is approved in here. "en" and "en_US" are two different ones to Meta (D-0442). */
+export const APPROVED_LANGUAGES = ["en", "en_US", "en_GB", "en_IN", "ml"] as const;
+export const ENGLISH_LANGUAGES: { id: (typeof APPROVED_LANGUAGES)[number]; label: string }[] = [
+  { id: "en", label: "English" }, { id: "en_US", label: "English (US)" }, { id: "en_GB", label: "English (UK)" }, { id: "en_IN", label: "English (IND)" },
+];

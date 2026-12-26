@@ -3,7 +3,7 @@
 import { PhoneInput } from "@/components/ui/phone-input";
 import { useActionState, useState } from "react";
 import type { Labels } from "@/lib/labels/format";
-import { ALLOWED_FIELDS, fillTemplate, SAMPLE_VALUES, smsLength, unknownFields, type MessageKind } from "@/lib/messaging/templates";
+import { ALLOWED_FIELDS, ENGLISH_LANGUAGES, fillTemplate, SAMPLE_VALUES, smsLength, unknownFields, type MessageKind } from "@/lib/messaging/templates";
 import type { ActionState } from "@/lib/admin/actions";
 import {
   deleteConnectionAction, saveChannelsAction, saveChecklistAction, saveConnectionAction, saveTemplateAction,
@@ -23,7 +23,7 @@ function useCid() {
 /** Paste keys, a number to test with, and Save and test. */
 export function ConnectionForm({ channel, providers, sender, connected, countryCode }: {
   countryCode: string;
-  channel: "sms" | "whatsapp"; providers: { id: string; label: string; fields: { key: string; label: string; secret: boolean }[] }[];
+  channel: "sms" | "whatsapp"; providers: { id: string; label: string; fields: { key: string; label: string; secret: boolean; optional?: boolean }[] }[];
   sender: boolean; connected: boolean;
 }) {
   const [state, save, saving] = useActionState(saveConnectionAction, {} as ActionState);
@@ -46,8 +46,8 @@ export function ConnectionForm({ channel, providers, sender, connected, countryC
         ) : <input type="hidden" name="provider" value={provider} />}
         {fields.map((fl) => (
           <label key={fl.key} className="flex flex-col gap-1 text-table">
-            <span className="font-semibold">{fl.label}</span>
-            <input name={fl.key} type={fl.secret ? "password" : "text"} autoComplete="off" className="qd-input font-mono" required maxLength={1000} />
+            <span className="font-semibold">{fl.label}{fl.optional ? <span className="font-normal text-ink-3"> (optional)</span> : null}</span>
+            <input name={fl.key} type={fl.secret ? "password" : "text"} autoComplete="off" className="qd-input font-mono" required={!fl.optional} maxLength={1000} />
           </label>
         ))}
         {sender ? (
@@ -65,6 +65,13 @@ export function ConnectionForm({ channel, providers, sender, connected, countryC
           <span className="font-semibold">{channel === "sms" ? "Test flow ID" : "Test template name"}</span>
           <input name="test_template" className="qd-input font-mono" maxLength={120} placeholder={channel === "whatsapp" ? "hello_world" : ""} />
         </label>
+        {channel === "whatsapp" ? (
+          <label className="flex flex-col gap-1 text-table">
+            <span className="font-semibold">Language of the test template</span>
+            <LanguageSelect name="test_language" />
+            <span className="text-caption text-ink-3">Not needed for hello_world.</span>
+          </label>
+        ) : null}
         <div className="flex items-center gap-3 desktop:col-span-2">
           <button type="submit" className="qd-btn qd-btn--primary" disabled={saving}>{saving ? "Testing…" : "Save and test"}</button>
           <Note state={state} okText="Connected. The test message was accepted." />
@@ -79,6 +86,15 @@ export function ConnectionForm({ channel, providers, sender, connected, countryC
         </form>
       ) : null}
     </div>
+  );
+}
+
+/** Meta refuses a template in any other language than the approved one, so "English" alone is not enough. */
+function LanguageSelect({ name, value, ...rest }: { name: string; value?: string } & Pick<React.ComponentProps<"select">, "disabled" | "className" | "aria-label">) {
+  return (
+    <select name={name} defaultValue={value || "en"} {...rest} className={`qd-select ${rest.className ?? ""}`}>
+      {ENGLISH_LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+    </select>
   );
 }
 
@@ -138,8 +154,10 @@ export function ChannelsForm({ kinds, value, active, canEdit }: {
  * One message text and its provider template ID, per language (v6.1 §11.4): the fields it may
  * use, a live preview with made-up values, its SMS length and parts, and a reset to the provided text.
  */
-export function TemplateForm({ kind, language, body, provided, providedRaw, labels, templateId, canEdit }: {
-  kind: MessageKind; language: string; body: string; provided: string; providedRaw: string; labels: Labels; templateId: string; canEdit: boolean;
+export function TemplateForm({ kind, language, body, provided, providedRaw, labels, templateId, approvedIn, canEdit }: {
+  kind: MessageKind; language: string; body: string; provided: string; providedRaw: string; labels: Labels; templateId: string;
+  /** The language the WhatsApp template was approved in. Undefined: no WhatsApp account, nothing to choose. */
+  approvedIn?: string; canEdit: boolean;
 }) {
   const [state, save, saving] = useActionState(saveTemplateAction, {} as ActionState);
   const [cid, nextCid] = useCid();
@@ -173,6 +191,7 @@ export function TemplateForm({ kind, language, body, provided, providedRaw, labe
       <div className="flex flex-wrap items-center gap-2">
         <input name="provider_template_id" defaultValue={templateId} maxLength={120} disabled={!canEdit} placeholder="Template ID"
           className="qd-input w-56 font-mono" aria-label="Template ID" />
+        {approvedIn !== undefined && language === "en" ? <LanguageSelect name="provider_language" value={approvedIn} disabled={!canEdit} className="w-40" aria-label="Approved language on WhatsApp" /> : null}
         {canEdit ? <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={saving || unknown.length > 0}>Save</button> : null}
         {canEdit && body ? (
           <button type="submit" name="reset" value="1" className="qd-btn qd-btn--ghost qd-btn--sm" disabled={saving}

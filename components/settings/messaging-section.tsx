@@ -2,10 +2,16 @@ import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { PROVIDER_FIELDS, testProviderAllowed, type ProviderKey } from "@/lib/messaging/adapter";
 import { isNewKind, MESSAGE_KINDS, type MessageKind } from "@/lib/messaging/templates";
-import { listConnections } from "@/lib/messaging/data";
+import { listConnections, type ConnectionRow } from "@/lib/messaging/data";
+import { messagingKey } from "@/lib/messaging/crypto";
+import { problemText } from "@/lib/messaging/problems";
+import { inboundAddress, inboundSecret } from "@/lib/messaging/replies";
+import { siteUrl } from "@/lib/server/site-url";
+import { formatWhen } from "@/lib/time/clock";
 import { storedSettings } from "@/lib/admin/data";
 import { SETTINGS } from "@/lib/settings/registry";
 import { Badge } from "@/components/ui/panel";
+import { CopyButton } from "./copy-button";
 import { OptionalCard, SectionTabs, SettingsCard, SettingsPage } from "./layout";
 import { ChannelsForm, ChecklistForm, ConnectionForm } from "./messaging-forms";
 import { SettingRow } from "./setting-row";
@@ -18,7 +24,7 @@ import { SettingRow } from "./setting-row";
  */
 
 const FIELD_LABELS: Record<string, string> = {
-  authkey: "MSG91 auth key", access_token: "Access token (permanent)", phone_number_id: "Phone number ID", token: "Test token", // words-ok: API key names
+  authkey: "MSG91 auth key", access_token: "Access token (permanent)", phone_number_id: "Phone number ID", app_secret: "App secret, for replies", token: "Test token", // words-ok: API key names
 };
 const PROVIDER_LABELS: Record<ProviderKey, string> = { msg91: "MSG91", whatsapp_cloud: "WhatsApp Cloud API (Meta)", test: "Test (sends nothing)" };
 
@@ -27,12 +33,14 @@ const CHECKLIST: Record<"sms" | "whatsapp", { id: string; label: string }[]> = {
     { id: "dlt_entity", label: "Business registered on a DLT portal" },
     { id: "dlt_header", label: "Sender ID (header) approved on DLT" },
     { id: "dlt_templates", label: "Every message text approved on DLT" },
-    { id: "msg91_flows", label: "A MSG91 flow made for each approved text, IDs entered below" },
+    { id: "msg91_flows", label: "A MSG91 flow made for each approved text, IDs entered in Template Master" },
+    { id: "sms_replies", label: "A number that can receive replies (optional: a sender name like ABCDEF cannot)" },
   ],
   whatsapp: [
     { id: "meta_verified", label: "Meta business verification done" },
     { id: "wa_number", label: "Phone number added to the WhatsApp Business account" },
-    { id: "wa_templates", label: "Every message approved as a template, names entered below" },
+    { id: "wa_templates", label: "Every message approved as a template, names entered in Template Master" },
+    { id: "wa_replies", label: "Replies passed on to QuDesk (optional: the address is below)" },
   ],
 };
 
@@ -63,6 +71,7 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
   const channelsRaw = stored1("messages.channels", "organisation", null)?.value;
   const channels = channelsRaw && typeof channelsRaw === "object" && !Array.isArray(channelsRaw) ? (channelsRaw as Record<string, string>) : {};
   const kinds = kindLabels(t);
+  const anyActive = active.sms || active.whatsapp;
   const loc = ctx.currentLocation;
   const byChannel = view === "channel";
 
@@ -76,6 +85,11 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
         source={own ? (level === "location" ? t("This {location}") : t.word("organisation")) : "Default"} canEdit={can(def.permission)} />
     );
   };
+  // A switch whose message has no channel would do nothing, so its place says what to do first.
+  const chosen = (k: MessageKind) => !manage || (channels[k] !== undefined && channels[k] !== "off");
+  const choose = (k: MessageKind) => (
+    <p className="border-b border-line px-4 py-3 text-table text-ink-2 last:border-0">{`${kinds[k]}: choose its channel above first.`}</p>
+  );
   const providersFor = (ch: "sms" | "whatsapp") =>
     ([ch === "sms" ? "msg91" : "whatsapp_cloud", ...(testProviderAllowed() ? ["test"] : [])] as ProviderKey[])
       .map((p) => ({ id: p, label: PROVIDER_LABELS[p], fields: PROVIDER_FIELDS[p].map((f) => ({ ...f, label: FIELD_LABELS[f.key] ?? f.key })) }));
@@ -94,6 +108,10 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
           return (
             <OptionalCard key={ch} title={name} description="Not connected. Connect only if you want automatic messages on this channel.">
               <div className="flex flex-col gap-4">
+                <div data-testid={`needed-${ch}`}>
+                  <p className="mb-1 text-table font-semibold">What you need first</p>
+                  <ul className="list-disc pl-5 text-table text-ink-2">{CHECKLIST[ch].map((i) => <li key={i.id}>{i.label}</li>)}</ul>
+                </div>
                 <p className="text-table text-ink-2">{intro}</p>
                 {form}
               </div>
@@ -105,11 +123,12 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
             description={`${PROVIDER_LABELS[c.provider as ProviderKey] ?? c.provider} · key ${c.key_hint}${c.sender_id ? ` · sender ${c.sender_id}` : ""}`}
             actions={<Badge tone={tone(c.status)}>{c.status === "active" ? "Connected" : c.status === "failed" ? "Test failed" : "Not tested"}</Badge>}>
             <div className="flex flex-col gap-4">
-              {c.last_error ? <p className="text-table text-bad">Last test: {c.last_error}</p> : null}
+              {c.last_error ? <p className="text-table text-bad">Last test: {t(problemText(c.last_error))}</p> : null}
               <div>
                 <p className="mb-2 text-caption font-semibold uppercase tracking-wide text-ink-3">{ch === "sms" ? "DLT checklist" : "Meta checklist"}</p>
                 <ChecklistForm channel={ch} items={CHECKLIST[ch]} checked={c.checklist ?? {}} />
               </div>
+              <Replies c={c} t={t} clock={ctx.clock} />
               <details className="group border-t border-line pt-3">
                 <summary className="cursor-pointer list-none text-small font-semibold text-brand-text [&::-webkit-details-marker]:hidden">Replace the keys or send another test</summary>
                 <div className="mt-3 flex flex-col gap-3">
@@ -122,7 +141,15 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
         );
       }) : null}
 
-      {manage ? (
+      {manage && !anyActive ? (
+        <SettingsCard title="Automatic messages" description="Switched off: there is no connected account yet.">
+          <p className="text-table text-ink-2" data-testid="nothing-connected">
+            {t("Connect SMS or WhatsApp above first. Then you choose here which message goes by which channel. Until then your team sends each message with one tap in WhatsApp, or prints the {token}.")}
+          </p>
+        </SettingsCard>
+      ) : null}
+
+      {manage && anyActive ? (
         <SettingsCard title="Channels" description={t("Which channel each automatic message uses. A channel shows once it is connected.")} flush>
           {/* v6.1 §11.5: the same choices seen by message or by channel. */}
           <div className="px-4 pt-3">
@@ -137,13 +164,45 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
         </SettingsCard>
       ) : null}
 
-      <SettingsCard title="Automatic messages" description={t("Quiet hours 9 PM to 8 AM {location} time; codes ignore them")} flush>
-        {loc ? setting("messages.places_away_enabled", "location", loc.id) : null}
-        {loc ? setting("messages.places_away_count", "location", loc.id) : null}
-        {setting("booking_links.require_code", "organisation", null)}
-      </SettingsCard>
-
+      {anyActive || !manage ? <SettingsCard title="Automatic messages" description={t("Quiet hours 9 PM to 8 AM {location} time; codes ignore them")} flush>
+        {chosen("places_away") ? (loc ? <>{setting("messages.places_away_enabled", "location", loc.id)}{setting("messages.places_away_count", "location", loc.id)}</> : null) : choose("places_away")}
+        {chosen("link_code") ? setting("booking_links.require_code", "organisation", null) : choose("link_code")}
+      </SettingsCard> : null}
     </SettingsPage>
+  );
+}
+
+/**
+ * Where the SMS or WhatsApp company hands on replies, so that STOP works (D-0443). The desk and the booking
+ * page promise STOP only once a reply has really come in on every connected channel.
+ */
+async function Replies({ c, t, clock }: { c: ConnectionRow; t: ReturnType<typeof createT>; clock: ShellContext["clock"] }) {
+  let key: Buffer;
+  try { key = messagingKey(); } catch { return null; }
+  const rows = [
+    { label: "Reply address", value: `${await siteUrl()}/api/replies/${inboundAddress(c.id, key)}` },
+    ...(c.provider === "whatsapp_cloud" ? [{ label: "Verify token", value: inboundSecret(c.id, key) }] : []), // words-ok: the name Meta uses
+  ];
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-3" data-testid={`replies-${c.channel}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-table font-semibold">Replies and STOP</p>
+        {c.inbound_at ? <Badge tone="ok">{`Last reply ${formatWhen(c.inbound_at, clock)}`}</Badge> : <Badge tone="warn">No reply received yet</Badge>}
+      </div>
+      <p className="text-table text-ink-2">
+        {t(c.provider === "whatsapp_cloud"
+          ? "In your Meta app, under WhatsApp, Configuration, enter this address and token and subscribe to messages. Save the app secret here too, or no reply is believed. Then send STOP from your own mobile to test it." // words-ok: the name Meta uses
+          : "Give this address to your SMS company as the place where it sends replies. Then answer one of your messages with STOP from your own mobile to test it.")}
+        {t(" Whoever replies STOP gets no automatic messages from then on. Only then does the consent text offer it to a {person}.")}
+      </p>
+      {rows.map((r) => (
+        <div key={r.label} className="flex flex-wrap items-center gap-2 text-table">
+          <span className="w-28 text-ink-3">{r.label}</span>
+          <code className="min-w-0 flex-1 break-all rounded-sm bg-sunken px-2 py-1 font-mono text-caption">{r.value}</code>
+          <CopyButton value={r.value} label={`Copy the ${r.label.toLowerCase()}`} />
+        </div>
+      ))}
+    </div>
   );
 }
 

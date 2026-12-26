@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createT, resolveLabels } from "@/lib/labels/format";
-import { CONSENT_LINE } from "./consent-line";
+import { CONSENT_LINE, withStop } from "./consent-line";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const sources = (dir: string): string[] => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
@@ -16,9 +16,14 @@ describe("the consent line", () => {
       /^Your name and mobile are kept by Demo for bookings and visit updates, shared across its locations\. To have them removed, ask at the front desk\.$/i);
   });
 
-  it("no text a visitor sees offers a reply that nobody reads (D-0255)", () => {
+  it("offers STOP only when replies arrive (D-0443)", () => {
+    expect(withStop(CONSENT_LINE, false)).toBe(CONSENT_LINE);
+    expect(withStop(CONSENT_LINE, true)).toMatch(/reply STOP to one of them\.$/);
+  });
+
+  it("no other text offers a reply that nobody reads (D-0255, D-0443)", () => {
     const offers = ["app", "components", "lib", "supabase/seed"].flatMap(sources)
       .filter((f) => /\breply\s+["'“]?stop\b|\btext\s+stop\b/i.test(fs.readFileSync(path.join(ROOT, f), "utf8")));
-    expect(offers).toEqual([]);
+    expect(offers).toEqual([path.join("lib", "booking", "consent-line.ts")]);
   });
 });

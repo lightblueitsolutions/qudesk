@@ -7,7 +7,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
  * server-side, never sent to the browser"). The 32-byte key lives only in the host's
  * environment as MESSAGING_KEYS_SECRET (base64); the database never sees it.
  */
-function key(): Buffer {
+export function messagingKey(): Buffer {
   const raw = process.env.MESSAGING_KEYS_SECRET;
   const k = raw ? Buffer.from(raw, "base64") : null;
   if (!k || k.length !== 32) throw new Error("messaging_key_missing");
@@ -16,7 +16,7 @@ function key(): Buffer {
 
 export function hasMessagingKey(): boolean {
   try {
-    key();
+    messagingKey();
     return true;
   } catch {
     return false;
@@ -24,14 +24,14 @@ export function hasMessagingKey(): boolean {
 }
 
 /** v1.<iv>.<tag>.<ciphertext>, each base64url. */
-export function sealKeys(value: Record<string, string>, k: Buffer = key()): string {
+export function sealKeys(value: Record<string, string>, k: Buffer = messagingKey()): string {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", k, iv);
   const body = Buffer.concat([c.update(JSON.stringify(value), "utf8"), c.final()]);
   return ["v1", iv.toString("base64url"), c.getAuthTag().toString("base64url"), body.toString("base64url")].join(".");
 }
 
-export function openKeys(sealed: string, k: Buffer = key()): Record<string, string> {
+export function openKeys(sealed: string, k: Buffer = messagingKey()): Record<string, string> {
   const [v, iv, tag, body] = sealed.split(".");
   if (v !== "v1" || !iv || !tag || !body) throw new Error("messaging_key_format");
   const d = createDecipheriv("aes-256-gcm", k, Buffer.from(iv, "base64url"));

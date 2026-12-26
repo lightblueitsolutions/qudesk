@@ -449,7 +449,7 @@ function WalkInDialog(p: Props & {
                 [t("{Provider}"), shift.provider_name, false],
                 ["People", String(headcount), true],
               ]} />
-              <ConsentTick t={t} organisationName={p.organisationName} consent={consent} />
+              <ConsentTick t={t} organisationName={p.organisationName} consent={consent} messages={m.messages} timeZone={p.timeZone} />
             </>
           ) : null}
           {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}

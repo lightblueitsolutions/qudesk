@@ -4,6 +4,7 @@ import { PhoneBox } from "@/components/ui/phone-input";
 import { useMemo, useRef, useState } from "react";
 import { linkConfirmAction, linkDayAction, linkRequestCodeAction, linkVerifyCodeAction, type Confirmed } from "@/lib/booking-link/actions";
 import { BAND_CLASS } from "@/components/booking/band-class";
+import { withStop } from "@/lib/booking/consent-line";
 import { quieterShift, type PublicShift } from "@/lib/booking-link/view";
 import type { Band } from "@/lib/derivations/bracket-fill";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
@@ -23,7 +24,7 @@ const offline = () => ({ ok: false as const, code: "offline", error: "No connect
 
 export function LinkFlow(p: {
   slug: string; code: string; nonce?: string; siteKey: string; organisation: string; location: string; phone: string | null; logo: string | null; timeZone: string; timeFormat: TimeFormat;
-  provider: { id: string; name: string } | null; requireCode: boolean; countryCode: string; dates: string[];
+  provider: { id: string; name: string } | null; requireCode: boolean; stopWorks: boolean; countryCode: string; dates: string[];
   labels: { organisation: LabelOverrides | null; location: LabelOverrides | null };
 }) {
   const labels = useMemo(() => resolveLabels(p.labels.organisation, p.labels.location), [p.labels]);
@@ -237,7 +238,7 @@ export function LinkFlow(p: {
         <section className="flex flex-col gap-3">
           <label className="flex items-start gap-2 text-table">
             <input type="checkbox" className="qd-check mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            <span>{t("Send me messages about this {booking} and my {token} by SMS or WhatsApp.")}</span>
+            <span>{t(withStop("Send me messages about this {booking} and my {token} by SMS or WhatsApp.", p.stopWorks))}</span>
           </label>
           <RobotCheck key={round} siteKey={p.siteKey} nonce={p.nonce} phone={p.phone} onToken={setHuman} />
           <button type="button" className="qd-btn qd-btn--primary qd-btn--lg" disabled={busy || !human} onClick={confirm} data-testid="link-confirm">

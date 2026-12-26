@@ -24,6 +24,15 @@ test.afterAll(async () => {
   await query(`delete from public.settings where entity_id = ${DEMO} and key = 'messages.channels'`);
 });
 
+test("without a connected account the page says what is needed and has no switch that does nothing", async ({ page }) => {
+  await openAsOwner(page, "/settings/messaging");
+  await expect(page.getByTestId("nothing-connected")).toBeVisible();
+  await expect(page.getByRole("switch")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save channels" })).toHaveCount(0);
+  await page.locator("summary", { hasText: "SMS" }).first().click();
+  await expect(page.getByTestId("needed-sms")).toContainText("DLT portal");
+});
+
 test("a company connects the pretend provider and its test message is accepted", async ({ page }) => {
   await openAsOwner(page, "/settings/messaging");
   const card = page.locator("details", { has: page.getByText("SMS", { exact: true }) });
@@ -50,4 +59,26 @@ test("a message due now is sent within a minute by the database's own clock, onc
   // The next minute passes, and nothing is sent again.
   await new Promise((r) => setTimeout(r, 62_000));
   expect(await row()).toEqual(first);
+});
+
+test("a visitor replies STOP: the next message is not sent and staff see why", async ({ page, request }) => {
+  const phone = `+9197${String(Date.now()).slice(-8)}`;
+  const [m] = await query<{ id: string }>(
+    `with c as (insert into public.contacts (entity_id, phone_e164) values (${DEMO}, $1) returning id, entity_id),
+          k as (insert into public.consents (entity_id, contact_id, given, source, confirmed_at) select entity_id, id, true, 'desk', now() from c)
+     insert into public.outbox (entity_id, kind, channel, contact_id, payload, next_attempt_at)
+     select entity_id, 'token_issued', 'sms', id, '{"position": 3}', now() + interval '1 hour' from c returning id`, [phone]);
+  await openAsOwner(page, "/settings/messaging");
+  const replies = page.getByTestId("replies-sms");
+  await expect(replies).toContainText("No reply received yet");
+  const address = new URL((await replies.locator("code").first().textContent())!).pathname;
+
+  expect((await request.post(`${E2E.appUrl}${address}x`, { form: { sender: phone.slice(1), message: "STOP" } })).status()).toBe(404);
+  expect((await request.post(`${E2E.appUrl}${address}`, { form: { sender: phone.slice(1), message: "Stop" } })).status()).toBe(200);
+  expect(await query(`select status, error, payload from public.outbox where id = $1`, [m!.id])).toEqual([{ status: "dropped", error: "stopped", payload: {} }]);
+
+  await page.reload();
+  await expect(replies).toContainText("Last reply");
+  await page.goto("/settings/templates?tab=log");
+  await expect(page.getByText("replied STOP").first()).toBeVisible();
 });
