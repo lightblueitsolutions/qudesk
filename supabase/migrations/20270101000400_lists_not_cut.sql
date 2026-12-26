@@ -95,7 +95,7 @@ begin
   if char_length(v_q) < 2 then return '[]'::jsonb; end if;
   v_phone := case when v_q ~ '^\+?[0-9 ]{7,16}$' then '+' || regexp_replace(v_q, '[^0-9]', '', 'g') end;
   return coalesce((
-    select jsonb_agg(row order by (row ->> 'business_date'), (row ->> 'bracket_start'))
+    select jsonb_agg(row order by upper(row ->> 'reference') = upper(v_q) desc, (row ->> 'business_date'), (row ->> 'bracket_start'))
     from (
       select jsonb_build_object('id', b.id, 'reference', b.reference, 'business_date', b.business_date, 'bracket_start', b.bracket_start,
         'provider_name', pv.name, 'person_name', case when private.allowed_at('contacts.view', p_location_id) then pr.name end, 'phone', private.phone_for_viewer(c.phone_e164, p_location_id), 'no_mobile', b.no_mobile,
@@ -163,3 +163,36 @@ begin
     ) r), '[]'::jsonb);
 end;
 $function$;
+
+-- Two lines of one moment keep one order, so that the export neither skips nor repeats one where it reads on.
+create or replace function public.ai_activity(p_all boolean default false, p_user uuid default null, p_role uuid default null,
+  p_ai_app text default null, p_from timestamptz default null, p_to timestamptz default null, p_kind text default null,
+  p_limit integer default 100, p_offset integer default 0)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_entity uuid := private.require_entity();
+  v_uid uuid := (select auth.uid());
+begin
+  if (select auth.jwt()) ->> 'client_id' is not null then perform private.fail('not_through_ai'); end if;
+  if p_all and not private.has_permission('ai_assistant.view') then perform private.fail('forbidden', 'ai_assistant.view'); end if;
+  return coalesce((select jsonb_agg(x order by x ->> 'at' desc, (x ->> 'id')::bigint desc) from (
+    select jsonb_build_object('id', a.id, 'at', a.created_at, 'user_id', a.actor_user_id, 'user_name', a.actor_display_name,
+      'role_name', r.name, 'ai_app', a.diff ->> 'ai_app', 'kind', a.action, 'tool', a.diff ->> 'tool',
+      'action', a.diff ->> 'action', 'changed', coalesce((a.diff ->> 'changed')::boolean, false),
+      'result', coalesce(a.diff ->> 'result', case a.action when 'ai.refused' then 'refused' else 'done' end),
+      'reason', a.diff ->> 'reason', 'record_type', a.diff ->> 'record_type', 'record_id', a.diff ->> 'record_id',
+      'link', a.diff ->> 'link') x
+    from public.audit_logs a
+    left join public.users u on u.id = a.actor_user_id
+    left join public.roles r on r.id = u.role_id
+    where a.entity_id = v_entity and a.action in ('ai.tool_called', 'ai.connected', 'ai.disconnected', 'ai.refused')
+      and (case when p_all then (p_user is null or a.actor_user_id = p_user or (a.diff ->> 'user')::text = p_user::text)
+                else (a.actor_user_id = v_uid or a.diff ->> 'user' = v_uid::text) end)
+      and (p_role is null or u.role_id = p_role)
+      and (p_ai_app is null or a.diff ->> 'ai_app' = p_ai_app)
+      and (p_from is null or a.created_at >= p_from) and (p_to is null or a.created_at <= p_to)
+      and (p_kind is null or (p_kind = 'changed') = coalesce((a.diff ->> 'changed')::boolean, false))
+    order by a.created_at desc, a.id desc
+    limit least(greatest(coalesce(p_limit, 100), 1), 500) offset greatest(coalesce(p_offset, 0), 0)) t), '[]'::jsonb);
+end;
+$$;

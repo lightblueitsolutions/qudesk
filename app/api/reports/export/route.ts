@@ -33,7 +33,8 @@ export async function GET(req: NextRequest) {
   if (!logged.ok) return new NextResponse(logged.code, { status: logged.code === "forbidden" ? 403 : 400 });
   const t = createT(ctx.labels);
   const csv = toCsv(cols.map((c) => t(c.label)), cols, rows.map((r) => (r.total ? { ...r, provider: t(String(r.provider)) } : r)));
-  const name = `${def.id}-${res.data.from}-${res.data.to}.csv`;
+  // A file can't say "Updating" as the page does, but its name can: some of its days are being counted again (D-0324).
+  const name = `${def.id}-${res.data.from}-${res.data.to}${res.data.updating ? "-updating" : ""}.csv`;
   return new NextResponse(`﻿${csv}`, {
     headers: {
       "content-type": "text/csv; charset=utf-8",

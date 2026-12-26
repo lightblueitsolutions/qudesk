@@ -43,6 +43,12 @@ test("a date is shown and typed in the style of the location", async ({ page }) 
     await expect(dialog.getByTestId("confirm-booking")).toBeDisabled();
     await page.keyboard.press("Tab");
     await expect(dialog.getByRole("alert")).toHaveText("Write the date like 31/12/2026.");
+    // The day button takes the place of what was typed; an emptied box is no date either.
+    await dialog.getByRole("button", { name: /^\w{3}, \d\d\/\d\d$/, pressed: true }).click();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await expect(dialog.getByTestId("confirm-booking")).toBeEnabled();
+    await dialog.getByRole("textbox", { name: "Pick date", exact: true }).fill("");
+    await expect(dialog.getByTestId("confirm-booking")).toBeDisabled();
     await page.keyboard.press("Escape");
 
     // A box is called by its own name, and an address that holds no date is an empty box, not a fault.

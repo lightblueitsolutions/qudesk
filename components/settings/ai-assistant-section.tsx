@@ -67,13 +67,13 @@ export async function AiAssistantSection({ ctx, filters }: { ctx: ShellContext; 
             ))}
           </Table>
         ) : (
-          <div className="p-4"><EmptyNote>No AI app is connected.</EmptyNote></div>
+          <div className="p-4">{conns.ok ? <EmptyNote>No AI app is connected.</EmptyNote> : <p className="text-table text-bad" role="alert">The connections could not be read. Load the page again.</p>}</div>
         )}
       </SettingsCard>
 
       <div id="ai-activity">
       <SettingsCard title="AI Activity" description={t("Everything done through any AI connection, by every {user}, newest first.")} flush>
-        <AiActivityTable rows={acts} clock={ctx.clock} filters={filters} apps={apps}
+        <AiActivityTable rows={acts} failed={!activity.ok} clock={ctx.clock} filters={filters} apps={apps}
           people={people.map((p) => ({ id: p.id, name: p.full_name }))}
           roles={(roles ?? []) as { id: string; name: string }[]} personLabel={t("{User}")}
           exportHref={can("audit.export") ? `/api/ai-activity/export${qs ? `?${qs}` : ""}` : undefined} />

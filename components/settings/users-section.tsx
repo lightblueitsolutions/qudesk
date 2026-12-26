@@ -110,6 +110,7 @@ export async function UsersSection({ ctx, page, q, role, status, at, twoFactor }
         </nav>
         <form className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3" role="search">
           {statusFilter ? <input type="hidden" name="status" value={statusFilter} /> : null}
+          {missing ? <input type="hidden" name="two_factor" value="missing" /> : null}
           <div className="min-w-48 flex-1 tablet:max-w-72"><input name="q" defaultValue={q} placeholder="Search by name or username" className="qd-input" aria-label="Search" /></div>
           <div className="w-48 shrink-0">
             <select name="role" defaultValue={roleFilter} className="qd-select" aria-label="Role">

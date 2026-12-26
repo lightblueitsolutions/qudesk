@@ -252,5 +252,6 @@ Built on `release/m5`; it goes live after milestone 4.
 - Dates and date boxes follow the date style of the branch on every page (D-0330).
 
 - After three fresh reviews: a visit is lost once, a silent leaver has no made-up waiting time, expected arrivals follow a changed shift, a dead screen keeps its offline time, and the report job works in short steps (D-0331).
+- After a second review: the central dashboard reads on however short a page is, expected arrivals follow every change of a shift, and another clock counts the stored days again (D-0332, D-0333).
 
 Checks: `counted-day` in `supabase/tests` is a made-up day of 60 visits whose numbers were worked out by hand; all 16 reports, their downloads, Today, Live view and the central dashboard are compared with them, and reports 1, 6, 10 and 16 once more with a separate count of the raw event log. `true-reports`, `true-numbers`, `corrected-days` and `central-dashboard` hold one test for each fault that was found.

@@ -79,6 +79,35 @@ describe("a visit of 40 days ago is corrected", () => {
   });
 });
 
+it("another clock of the branch, or a past shift that is taken away, puts the days in line that it changes", async () => {
+  const b = await openBranch("newclock");
+  const days = [await back(b, 30), await back(b, 20)];
+  for (const d of days) await rows(`select private.build_report_day($1, $2)`, [b.org.locationId, d]);
+  const clear = () => rows(`delete from private.report_queue where location_id = $1`, [b.org.locationId]);
+  await clear();
+  await rows(`update public.locations set name = name || '!' where id = $1`, [b.org.locationId]);
+  expect(await waiting(b)).toEqual([]);
+  await rows(`update public.locations set day_start_hour = 5 where id = $1`, [b.org.locationId]);
+  expect(await waiting(b)).toEqual(days);
+  await clear();
+  await rows(`update public.locations set time_zone = 'Asia/Dubai' where id = $1`, [b.org.locationId]);
+  expect(await waiting(b)).toEqual(days);
+  await clear();
+  // The clock of the organisation counts where the branch has none of its own.
+  await rows(`update public.entities set default_time_zone = 'Europe/London' where id = $1`, [b.org.entityId]);
+  expect(await waiting(b)).toEqual([]);
+  await rows(`update public.locations set time_zone = null where id = $1`, [b.org.locationId]);
+  await clear();
+  await rows(`update public.entities set default_time_zone = 'Asia/Dubai' where id = $1`, [b.org.entityId]);
+  expect(await waiting(b)).toEqual(days);
+
+  await clear();
+  const s = await reportDay(b, days[1]!).shift(b.c1, b.leena, "09:00", "13:00");
+  await clear();
+  await call(b.org.adminId, "cancel_shift", [cid(), s, "Never took place"]);
+  expect(await waiting(b)).toEqual([days[1]]);
+});
+
 it("yesterday is stored a few minutes after it ended, so that the last press of the day is in it", async () => {
   const b = await openBranch("settled");
   const stored = async (minutesPast: number) => {

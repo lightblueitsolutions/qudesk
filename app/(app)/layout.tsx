@@ -24,7 +24,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const [ws, links] = ctx.currentLocation
-    ? await Promise.all([rpc<WorkspaceRow[]>("my_workspaces", { p_location_id: ctx.currentLocation.id }), deskHallLinks()])
+    ? await Promise.all([rpc<WorkspaceRow[]>("my_workspaces", { p_location_id: ctx.currentLocation.id }), deskHallLinks().catch(() => [])])
     : [null, []];
   // A waiting area run from a front desk the user works opens as a tab on that desk (D-0139), not as its own entry.
   const rows = ws?.ok ? ws.data ?? [] : [];

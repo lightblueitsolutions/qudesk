@@ -33,7 +33,8 @@ export function DateBox({ name, value, defaultValue: given = "", onValue, onProb
   const [start, setStart] = useState(outside);
   if (start !== outside) { setStart(outside); setOwn(defaultValue); setDraft(null); }
   const date = value ?? own;
-  const problem = draft === null ? null : dateProblem(draft, { format, min, max });
+  // Where the page holds the date itself, an emptied box is no date either: the page would go on with the one from before.
+  const problem = draft === null ? null : value !== undefined && !draft.trim() ? dateProblem("-", { format }) : dateProblem(draft, { format, min, max });
   const wrong = problem !== null;
 
   useEffect(() => { text.current?.setCustomValidity(problem ?? ""); }, [problem]);

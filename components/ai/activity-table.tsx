@@ -10,8 +10,8 @@ import { DateBox } from "@/components/ui/date-box";
  * it touched with a link, and done or refused. `people` adds the person and role columns and
  * filters (the organisation-wide list); without it, it is the user's own list.
  */
-export function AiActivityTable({ rows: all, clock, filters, apps, people, roles, personLabel, exportHref }: {
-  rows: AiActivityRow[]; clock: ClockSettings; filters: ActivityFilterValues; apps: string[];
+export function AiActivityTable({ rows: all, failed, clock, filters, apps, people, roles, personLabel, exportHref }: {
+  rows: AiActivityRow[]; failed: boolean; clock: ClockSettings; filters: ActivityFilterValues; apps: string[];
   people?: { id: string; name: string }[]; roles?: { id: string; name: string }[]; personLabel?: string; exportHref?: string;
 }) {
   const { rows, more } = firstOf(all, 200);
@@ -57,7 +57,8 @@ export function AiActivityTable({ rows: all, clock, filters, apps, people, roles
           {exportHref ? <a href={exportHref} className="qd-btn qd-btn--ghost">Export</a> : null}
         </div>
       </form>
-      <Table head={head} empty={rows.length ? undefined : "No AI Activity matches these filters."}>
+      {failed ? <p className="p-4 text-table text-bad" role="alert">AI Activity could not be read. Load the page again.</p> : null}
+      <Table head={head} empty={rows.length || failed ? undefined : "No AI Activity matches these filters."}>
         {rows.map((r) => (
           <tr key={r.id} className="align-top" data-testid="ai-activity-row">
             <Td mono nowrap>{formatWhen(r.at, clock)}</Td>

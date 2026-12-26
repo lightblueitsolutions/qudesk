@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GENERIC_LABELS, formatText } from "@/lib/labels/format";
-import { cellText, columnMedians, columnsFor, formatCell, REPORTS, reportById, rowsFor, toCsv, type ReportData } from "./catalogue";
+import { cellText, columnMedians, columnsFor, formatCell, REPORTS, reportById, rowNameKeys, rowsFor, toCsv, type ReportData } from "./catalogue";
 
 const data = (report: string, rows: Record<string, unknown>[], extra: Record<string, unknown> = {}): ReportData =>
   ({ report, from: "2026-12-12", to: "2026-12-12", rows, ...extra });
@@ -76,4 +76,12 @@ describe("report catalogue", () => {
     const csv = toCsv(["Staff member", "N"], cols, [{ user: "=HYPERLINK(1)", n: 2 }, { user: 'A "quoted", name', n: null }]);
     expect(csv).toBe(`Staff member,N\r\n'=HYPERLINK(1),2\r\n"A ""quoted"", name",\r\n`);
   });
+});
+
+it("a bar is named after everything that makes its row", () => {
+  const names = (id: string, label: string, grouped = false) => rowNameKeys(columnsFor(reportById(id)!, { rows: [] } as unknown as ReportData, { grouped, split: "none" }), label, grouped);
+  const of = (label: string) => REPORTS.filter((r) => r.chart.kind === "bars" && r.chart.label === label).map((r) => r.id);
+  for (const id of of("hour")) expect(names(id, "hour")).toEqual(["provider", "hour"]);
+  for (const id of of("source")) expect(names(id, "source")).toEqual(["source", "user"]);
+  for (const id of of("provider")) expect(names(id, "provider", true)).toEqual(["location", "provider"]);
 });

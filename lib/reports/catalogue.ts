@@ -329,6 +329,15 @@ export function columnsFor(def: ReportDef, data: ReportData, opts: { grouped: bo
   return cols;
 }
 
+/** The columns that name a bar: everything that makes its row, so that no two bars have one name. */
+export function rowNameKeys(cols: Column[], label: string, grouped: boolean): string[] {
+  const has = (k: string) => cols.some((c) => c.key === k);
+  // An hour or a source is read after whose it is, or before who made it.
+  const before = [grouped ? "location" : "", label === "hour" ? "provider" : ""];
+  const after = ["user", "split", "date"].filter((k) => k !== label);
+  return [...before, label, ...after].filter((k) => k && has(k));
+}
+
 export function rowsFor(def: ReportDef, data: ReportData): Row[] {
   return def.rows ? def.rows(data) : data.rows;
 }

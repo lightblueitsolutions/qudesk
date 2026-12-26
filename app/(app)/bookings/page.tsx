@@ -9,6 +9,7 @@ import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { bookingsScreen } from "@/lib/booking/data";
 import { businessDate, formatBusinessDate } from "@/lib/time/clock";
+import { realDate } from "@/lib/time/days";
 import { placeSuffix } from "@/lib/context/types";
 import { DateBox } from "@/components/ui/date-box";
 
@@ -30,7 +31,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
   }
   const today = businessDate(new Date(), loc.timeZone, loc.dayStartHour);
   const asked = one((await searchParams).date);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
+  const date = realDate(asked) ?? today;
   const data = await bookingsScreen(loc.id, date);
   const chips = [today, ...data.nextDates.filter((d) => d !== today)].slice(0, 6);
   if (!chips.includes(date)) chips.push(date);

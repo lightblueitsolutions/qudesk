@@ -337,7 +337,7 @@ begin
   select 'prompt', null, p.counter_id, p.user_id, null, p.prompt, p.taken, extract(hour from p.at at time zone v_tz)::smallint, null, '{}'::jsonb
   from private.prompts_between(p_location, v_day_start, v_day_end) p
   union all
-  -- screens: offline seconds inside the day, recorded gaps plus a gap still open; a screen counts from its first pairing until it is removed
+  -- screens: offline seconds inside the day, recorded gaps plus a gap still open; a screen counts on the days on which it was paired
   select 'display_offline', null, null, null, d.id, null, null, null,
     coalesce((select sum(extract(epoch from least(o.ended_at, v_day_end) - greatest(o.started_at, v_day_start)))
               from public.display_outages o where o.display_id = d.id and o.ended_at > v_day_start and o.started_at < v_day_end), 0)
@@ -345,13 +345,15 @@ begin
            then greatest(0, extract(epoch from t.until - greatest(coalesce(d.last_heartbeat_at, d.paired_at), v_day_start))) else 0 end,
     '{}'::jsonb
   from public.displays d
-  cross join lateral (select
-    coalesce((select min(a.created_at) from public.audit_logs a where a.entity_id = v_entity and a.resource_type = 'display' and a.resource_id = d.id::text and a.action = 'displays.paired'),
-      d.paired_at) as since,
-    coalesce(d.deleted_at, case when d.paired_at is null then (select max(a.created_at) from public.audit_logs a
-      where a.entity_id = v_entity and a.resource_type = 'display' and a.resource_id = d.id::text and a.action = 'displays.unpaired') end, 'infinity') as gone) s
-  cross join lateral (select least(now(), v_day_end, s.gone) as until) t
-  where d.location_id = p_location and ((s.since < v_day_end and s.gone > v_day_start)
+  -- What the log says of its pairing until the end of the day: paired on the day itself, or paired before and not unpaired since.
+  cross join lateral (select coalesce(bool_or(a.action = 'displays.paired' and a.created_at >= v_day_start), false)
+      or coalesce((array_agg(a.action order by a.created_at desc) filter (where a.created_at < v_day_start))[1] = 'displays.paired', false)
+      -- A screen without such a line, from before the log had them.
+      or (d.paired_at < v_day_end and not coalesce(bool_or(a.action = 'displays.paired'), false)) as paired
+    from public.audit_logs a where a.entity_id = v_entity and a.resource_type = 'display' and a.resource_id = d.id::text
+      and a.action in ('displays.paired', 'displays.unpaired') and a.created_at < v_day_end) s
+  cross join lateral (select least(now(), v_day_end, coalesce(d.deleted_at, 'infinity')) as until) t
+  where d.location_id = p_location and ((s.paired and coalesce(d.deleted_at, 'infinity') > v_day_start)
     or exists (select 1 from public.display_outages o where o.display_id = d.id and o.ended_at > v_day_start and o.started_at < v_day_end))
   union all
   -- expected against actual check-ins, once an hour is over
@@ -402,7 +404,7 @@ begin
            or exists (select 1 from public.bookings b where b.location_id = l and b.business_date = d)
            or exists (select 1 from public.display_outages o where o.location_id = l and o.started_at::date <= d + 1 and o.ended_at::date >= d - 1)
            or exists (select 1 from public.arrival_forecasts a where a.location_id = l and a.business_date = d)
-           or exists (select 1 from public.displays s where s.location_id = l and s.paired_at < private.day_start_at(l, d + 1))
+           or exists (select 1 from public.displays s where s.location_id = l and s.created_at < private.day_start_at(l, d + 1))
            or exists (select 1 from public.events e where e.entity_id = p_entity and e.location_id = l
                         and e.occurred_at >= private.day_start_at(l, d) and e.occurred_at < private.day_start_at(l, d + 1)) then
           return query select f.* from private.facts_for_day(l, d) f where f.fact = any (p_facts);
@@ -448,10 +450,11 @@ create function private.waiting_now(p_location uuid) returns integer language sq
   where q.location_id = p_location and q.closed_at is null and private.effective_state(q.state, q.last_called_at) in ('waiting', 'moved_back')
 $$;
 
+/* What is expected for the hours of a shift that are not over: an hour that has passed was never expected. */
 create function private.write_arrivals(p_shift uuid) returns void language sql security definer set search_path = '' as $$
   insert into public.arrival_forecasts (entity_id, location_id, shift_id, provider_id, business_date, hour_start, booked, walk_ins)
   select s.entity_id, s.location_id, s.id, s.provider_id, s.business_date, a.hour_start, a.booked, a.walk_ins
-  from public.shifts s cross join lateral private.expected_arrivals(s.id) a where s.id = p_shift
+  from public.shifts s cross join lateral private.expected_arrivals(s.id) a where s.id = p_shift and a.hour_start + interval '1 hour' > now()
   on conflict do nothing
 $$;
 
@@ -463,7 +466,7 @@ begin
   for s in
     select * from public.shifts sh
     where sh.status = 'active' and sh.starts_at between now() and now() + interval '60 minutes'
-      and (not exists (select 1 from public.bracket_forecasts f where f.shift_id = sh.id) or not exists (select 1 from public.arrival_forecasts a where a.shift_id = sh.id))
+      and (not exists (select 1 from public.bracket_forecasts f where f.shift_id = sh.id) or not exists (select 1 from public.arrival_forecasts a where a.shift_id = sh.id and a.hour_start + interval '1 hour' > sh.starts_at))
       and not private.job_item_resting('forecast_snapshot', sh.id::text, interval '1 hour')
   loop
     exit when private.job_must_end();
@@ -484,8 +487,9 @@ end;
 $$;
 
 /*
- * A changed shift is a new one in place of the old. Expected arrivals go with it: a shift that runs keeps what was written down
- * before it began, one that is about to begin is counted again, and a later one waits for the job (D-0325).
+ * A changed shift is a new one in place of the old. Expected arrivals go with it (D-0325). A shift that runs keeps what was written
+ * down before it began; when it is given to another provider, or begins later now, only for the hours that have begun, under the
+ * provider they were expected for. A shift that begins within the hour, or has begun, is counted here; a later one waits for the job.
  */
 create or replace function public.save_shift(p_client_event_id uuid, p_location_id uuid, p_shift_id uuid, p jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -507,15 +511,13 @@ begin
       perform private.fail('shift_has_bookings');
     end if;
     update public.bookings set shift_id = v_id where shift_id = v_old.id and status = 'booked';
-    select * into v_new from public.shifts where id = v_id;
-    if exists (select 1 from public.arrival_forecasts where shift_id = v_old.id) then
-      if v_new.starts_at > now() and v_new.starts_at <= now() + interval '60 minutes' then
-        perform private.write_arrivals(v_id);
-      elsif v_old.starts_at <= now() and v_new.starts_at <= now() and v_new.provider_id = v_old.provider_id and v_new.business_date = v_old.business_date then
-        update public.arrival_forecasts set shift_id = v_id where shift_id = v_old.id;
-      end if;
-    end if;
   end if;
+  select * into v_new from public.shifts where id = v_id;
+  if v_old.starts_at <= now() then
+    update public.arrival_forecasts set shift_id = v_id where shift_id = v_old.id
+      and (hour_start <= now() or (v_new.starts_at <= now() and v_new.provider_id = v_old.provider_id and v_new.business_date = v_old.business_date));
+  end if;
+  if v_new.starts_at <= now() + interval '60 minutes' then perform private.write_arrivals(v_id); end if;
   perform private.audit(v_entity, case when p_shift_id is null then 'shifts.created' else 'shifts.updated' end, 'shift', v_id::text,
     p || jsonb_build_object('replaces', p_shift_id), p_location_id);
   return private.receipt_put(v_entity, p_client_event_id, 'save_shift', jsonb_build_object('id', v_id));
