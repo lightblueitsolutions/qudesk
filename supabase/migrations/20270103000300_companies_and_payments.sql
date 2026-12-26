@@ -7,9 +7,11 @@
 -- One row for each term. The three new columns are empty on rows from before: nothing is rewritten.
 alter table public.subscriptions add column plan_name text check (char_length(plan_name) between 1 and 60),
   add column term_start date, add column term_end date,
+  add column ended_by uuid references public.subscriptions (id),
   add constraint subscriptions_term_check check (term_end >= term_start);
 alter table public.subscriptions drop constraint subscriptions_status_check;
 alter table public.subscriptions add constraint subscriptions_status_check check (status in ('active', 'suspended', 'cancelled', 'ended'));
+comment on column public.subscriptions.ended_by is 'A term without an end got one when this next term was added. Taking the next term back opens it again.';
 comment on column public.subscriptions.status is 'active or suspended: counts. ended: stopped early by another plan. cancelled: never took effect.';
 
 create table public.payments (
@@ -26,6 +28,7 @@ create table public.payments (
   updated_at timestamptz not null default now()
 );
 comment on table public.payments is 'Payments received for QuDesk, by payment reference only: never a card or bank account number.';
+create index subscriptions_ended_by_idx on public.subscriptions (ended_by) where ended_by is not null;
 create index payments_entity_idx on public.payments (entity_id, paid_on desc);
 create index payments_subscription_idx on public.payments (subscription_id);
 create unique index payments_reference_key on public.payments (entity_id, lower(btrim(reference))) where status = 'received';
@@ -70,17 +73,34 @@ begin
 end;
 $$;
 
--- A row of 13 to 19 digits that passes the check every card number passes.
+-- Anywhere in the text: 13 to 19 digits, whatever stands between them, that pass the check every card number passes.
 create function private.looks_like_card(p text)
 returns boolean
 language sql
 immutable
 set search_path = ''
 as $$
-  select d ~ '^[0-9]{13,19}$' and (
+  select coalesce(bool_or((
     select sum(case when i % 2 = 1 then v when v * 2 > 9 then v * 2 - 9 else v * 2 end) % 10 = 0
-    from (select i, substr(reverse(d), i, 1)::int v from generate_series(1, char_length(d)) i) x)
-  from (select regexp_replace(p, '[\s-]', '', 'g') d) y
+    from (select i, substr(reverse(d), i, 1)::int v from generate_series(1, char_length(d)) i) x)), false)
+  from (
+    select regexp_replace(m[1], '[^0-9]', '', 'g') d from regexp_matches(p, '([0-9](?:[^0-9A-Za-z]*[0-9])*)', 'g') m
+    union select m[1] from regexp_matches(p, '([0-9]+)', 'g') m) y
+  where char_length(d) between 13 and 19
+$$;
+-- Why something was done: at least 5 characters, and no card number (§24.6).
+create function private.reason_of(p_reason text)
+returns text
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare v text := btrim(coalesce(p_reason, ''));
+begin
+  if char_length(v) not between 5 and 300 then perform private.fail('reason_required'); end if;
+  if private.looks_like_card(v) then perform private.fail('payment_card'); end if;
+  return v;
+end;
 $$;
 
 create or replace function private.plan_allows_ai(p_entity uuid)
@@ -111,7 +131,10 @@ begin
   return jsonb_build_object(
     'organisation_status', (select e.status from public.entities e where e.id = v_entity),
     'plan', case when s.plan is null then null else jsonb_build_object(
-      'name', s.plan, 'status', s.status, 'term_start', s.term_start, 'term_end', s.term_end,
+      'name', s.plan, 'status', s.status,
+      -- The website from before reads these two; they go in a later release.
+      'started_at', s.term_start, 'ends_at', s.term_end,
+      'term_start', s.term_start, 'term_end', s.term_end,
       'renewed_to', (select max(x.term_end) from public.subscriptions x where x.entity_id = v_entity and x.status in ('active', 'suspended') and x.term_start > s.term_end),
       'price_per_location_month', s.price, 'currency', s.currency,
       'included_users', s.included_users, 'included_counters', s.included_counters, 'included_displays', s.included_displays) end,
@@ -149,6 +172,27 @@ as $$ begin return false; end; $$;
 comment on function private.is_product_admin() is 'Always no since D-0363: a Product Admin has no session here. Kept for one release because older policies name it.';
 -- The pages of the old console read the plans themselves. The new one goes through its functions only.
 alter policy plans_read on public.plans using (false);
+-- A term that ended stays ended when an organisation is suspended by hand and taken back.
+create or replace function private.emergency_suspend(p_org_number text, p_suspend boolean, p_reason text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v public.entities; v_new text := case when p_suspend then 'suspended' else 'active' end;
+begin
+  if char_length(btrim(coalesce(p_reason, ''))) < 5 then perform private.fail('reason_required'); end if;
+  select * into v from public.entities where org_number::text = p_org_number for update;
+  if v.id is null or p_suspend is null then perform private.fail('not_found'); end if;
+  update public.entities set status = v_new, suspended_at = case when p_suspend then now() end where id = v.id;
+  update public.subscriptions set status = v_new where entity_id = v.id and status in ('active', 'suspended');
+  perform private.audit(null, 'organisations.status_changed', 'entity', v.id::text,
+    jsonb_build_object('before', v.status, 'after', v_new, 'reason', p_reason), null, 'system');
+  perform private.audit(v.id, 'organisations.status_changed', 'entity', v.id::text,
+    jsonb_build_object('before', v.status, 'after', v_new), null, 'system');
+  return v_new;
+end;
+$$;
 drop function public.platform_create_organisation(uuid, jsonb);
 drop function public.platform_organisations();
 drop function public.platform_set_organisation_status(uuid, uuid, text, text);
@@ -334,6 +378,9 @@ begin
   perform private.check_term(v_today, p_term_end);
   select * into c from private.current_subscription(b.entity);
   if c.plan_id = p_plan then perform private.fail('same_plan'); end if;
+  -- A term that would never count may not take a payment with it.
+  if exists (select 1 from public.subscriptions s join public.payments y on y.subscription_id = s.id and y.status = 'received'
+    where s.entity_id = b.entity and s.status in ('active', 'suspended') and coalesce(s.term_start, s.started_at::date) >= v_today) then perform private.fail('plan_change_paid'); end if;
   update public.subscriptions s set
       status = case when coalesce(s.term_start, s.started_at::date) < v_today then 'ended' else 'cancelled' end,
       plan_name = coalesce(s.plan_name, (select pl.name from public.plans pl where pl.id = s.plan_id)),
@@ -358,7 +405,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-declare b record; l public.subscriptions; v_new uuid;
+declare b record; l public.subscriptions; v_new uuid; v_open uuid;
 begin
   b := private.console_begin(p_secret, p_session_hash, p_client_event_id, 'console_add_term', p_org_number);
   if b.prior is not null then return; end if;
@@ -368,6 +415,7 @@ begin
     order by coalesce(s.term_start, s.started_at::date) desc, s.created_at desc limit 1;
   if l.id is null then perform private.fail('no_plan'); end if;
   if p_start <= coalesce(l.term_end, l.ends_at::date, l.term_start, l.started_at::date) then perform private.fail('term_overlaps'); end if;
+  if coalesce(l.term_end, l.ends_at::date) is null then v_open := l.id; end if;
   if l.term_end is null then
     update public.subscriptions s set plan_name = coalesce(s.plan_name, (select pl.name from public.plans pl where pl.id = s.plan_id)),
       term_start = coalesce(s.term_start, s.started_at::date), term_end = coalesce(s.ends_at::date, p_start - 1) where s.id = l.id;
@@ -375,6 +423,7 @@ begin
   insert into public.subscriptions (entity_id, plan_id, plan_name, term_start, term_end, status)
     select b.entity, pl.id, pl.name, p_start, p_end, case when e.status = 'suspended' then 'suspended' else 'active' end
     from public.plans pl, public.entities e where pl.id = l.plan_id and e.id = b.entity returning id into v_new;
+  update public.subscriptions set ended_by = v_new where id = v_open;
   perform private.console_log(b.admin, 'subscription.term_added', b.entity, jsonb_build_object('term_start', p_start, 'term_end', p_end));
   perform private.audit(b.entity, 'subscription.term_added', 'subscription', v_new::text, jsonb_build_object('term_start', p_start, 'term_end', p_end), null, 'product_admin', b.admin);
   perform private.receipt_put(null, p_client_event_id, 'console_add_term', null);
@@ -392,7 +441,7 @@ declare b record; l uuid;
 begin
   b := private.console_begin(p_secret, p_session_hash, p_client_event_id, 'console_cancel_term', p_org_number);
   if b.prior is not null then return; end if;
-  if char_length(btrim(coalesce(p_reason, ''))) < 5 then perform private.fail('reason_required'); end if;
+  p_reason := private.reason_of(p_reason);
   select s.id into l from public.subscriptions s where s.entity_id = b.entity and s.status in ('active', 'suspended')
     order by coalesce(s.term_start, s.started_at::date) desc, s.created_at desc limit 1;
   if l is distinct from p_term or (select count(*) from public.subscriptions s where s.entity_id = b.entity and s.status in ('active', 'suspended')) < 2 then
@@ -400,7 +449,8 @@ begin
   end if;
   if exists (select 1 from public.payments y where y.subscription_id = p_term and y.status = 'received') then perform private.fail('term_is_paid'); end if;
   update public.subscriptions set status = 'cancelled' where id = p_term;
-  perform private.console_log(b.admin, 'subscription.term_cancelled', b.entity, jsonb_build_object('reason', btrim(p_reason)));
+  update public.subscriptions set term_end = null, ended_by = null where ended_by = p_term and status in ('active', 'suspended');
+  perform private.console_log(b.admin, 'subscription.term_cancelled', b.entity, jsonb_build_object('reason', p_reason));
   perform private.audit(b.entity, 'subscription.term_cancelled', 'subscription', p_term::text, '{}'::jsonb, null, 'product_admin', b.admin);
   perform private.receipt_put(null, p_client_event_id, 'console_cancel_term', null);
 end;
@@ -444,10 +494,10 @@ declare b record;
 begin
   b := private.console_begin(p_secret, p_session_hash, p_client_event_id, 'console_reverse_payment', p_org_number);
   if b.prior is not null then return; end if;
-  if char_length(btrim(coalesce(p_reason, ''))) < 5 then perform private.fail('reason_required'); end if;
+  p_reason := private.reason_of(p_reason);
   update public.payments set status = 'reversed' where id = p_payment and entity_id = b.entity and status = 'received';
   if not found then perform private.fail('not_found'); end if;
-  perform private.console_log(b.admin, 'payment.reversed', b.entity, jsonb_build_object('payment', p_payment, 'reason', btrim(p_reason)));
+  perform private.console_log(b.admin, 'payment.reversed', b.entity, jsonb_build_object('payment', p_payment, 'reason', p_reason));
   perform private.audit(b.entity, 'payment.reversed', 'payment', p_payment::text, '{}'::jsonb, null, 'product_admin', b.admin);
   perform private.receipt_put(null, p_client_event_id, 'console_reverse_payment', null);
 end;
@@ -464,13 +514,13 @@ begin
   b := private.console_begin(p_secret, p_session_hash, p_client_event_id, 'console_set_status', p_org_number);
   if b.prior is not null then return; end if;
   if coalesce(p_status, '') not in ('active', 'suspended') then perform private.fail('invalid_status'); end if;
-  if char_length(btrim(coalesce(p_reason, ''))) < 5 then perform private.fail('reason_required'); end if;
+  p_reason := private.reason_of(p_reason);
   select e.status into v_old from public.entities e where e.id = b.entity;
   if v_old = p_status then return; end if;
   if v_old not in ('active', 'suspended') then perform private.fail('invalid_status'); end if;
   update public.entities set status = p_status, suspended_at = case when p_status = 'suspended' then now() end where id = b.entity;
   update public.subscriptions set status = p_status where entity_id = b.entity and status in ('active', 'suspended');
-  perform private.console_log(b.admin, 'organisation.' || case p_status when 'active' then 'reactivated' else 'suspended' end, b.entity, jsonb_build_object('reason', btrim(p_reason)));
+  perform private.console_log(b.admin, 'organisation.' || case p_status when 'active' then 'reactivated' else 'suspended' end, b.entity, jsonb_build_object('reason', p_reason));
   perform private.audit(b.entity, 'organisations.status_changed', 'entity', b.entity::text, jsonb_build_object('before', v_old, 'after', p_status), null, 'product_admin', b.admin);
   perform private.receipt_put(null, p_client_event_id, 'console_set_status', null);
 end;
@@ -520,9 +570,9 @@ declare b record;
 begin
   b := private.console_begin(p_secret, p_session_hash, p_client_event_id, 'console_rescue_super_admin', p_org_number);
   if b.prior is not null then return; end if;
-  if char_length(btrim(coalesce(p_reason, ''))) < 5 then perform private.fail('reason_required'); end if;
+  p_reason := private.reason_of(p_reason);
   perform private.rescue_super_admin(p_org_number, p_username, b.admin);
-  perform private.console_log(b.admin, 'super_admin.rescued', b.entity, jsonb_build_object('reason', btrim(p_reason)));
+  perform private.console_log(b.admin, 'super_admin.rescued', b.entity, jsonb_build_object('reason', p_reason));
   perform private.receipt_put(null, p_client_event_id, 'console_rescue_super_admin', null);
 end;
 $$;
@@ -534,19 +584,21 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-declare b record; v_reason text := btrim(coalesce(p_reason, ''));
+declare b record; v_reason text; v_again boolean;
 begin
   b := private.console_begin(p_secret, p_session_hash, p_client_event_id, 'console_support_view', p_org_number);
+  v_reason := private.reason_of(p_reason);
   if b.prior is not null then
     if b.prior ->> 'org_number' is distinct from p_org_number then perform private.fail('client_event_id_reused'); end if;
     select e.id into b.entity from public.entities e where e.org_number = p_org_number;
   end if;
-  if char_length(v_reason) < 5 then perform private.fail('reason_required'); end if;
-  if b.prior is null then
+  -- The same press again, such as a reload, is one view for 5 minutes. After that it is a new one.
+  v_again := (b.prior ->> 'at')::timestamptz > now() - interval '5 minutes';
+  if v_again is not true then
     insert into public.platform_support_sessions (entity_id, admin_user_id, reason) values (b.entity, b.admin, v_reason);
     perform private.console_log(b.admin, 'support.accessed', b.entity, jsonb_build_object('reason', v_reason));
     perform private.audit(b.entity, 'support.accessed', 'entity', b.entity::text, jsonb_build_object('reason', v_reason), null, 'product_admin', b.admin);
-    perform private.receipt_put(null, p_client_event_id, 'console_support_view', jsonb_build_object('org_number', p_org_number));
+    perform private.receipt_put(null, p_client_event_id, 'console_support_view', jsonb_build_object('org_number', p_org_number, 'at', now()));
   end if;
   return jsonb_build_object(
     'locations', coalesce((select jsonb_agg(jsonb_build_object('code', l.location_code, 'name', l.name, 'time_zone', l.time_zone,
@@ -629,7 +681,7 @@ do $$
 declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where (n.nspname = 'private' and p.proname in ('today_of', 'current_subscription', 'check_term', 'looks_like_card', 'create_organisation', 'console_begin', 'rescue_super_admin'))
+    where (n.nspname = 'private' and p.proname in ('today_of', 'current_subscription', 'check_term', 'looks_like_card', 'reason_of', 'create_organisation', 'console_begin', 'rescue_super_admin'))
        or (n.nspname = 'public' and p.proname in ('console_organisations', 'console_organisation', 'console_change_plan', 'console_add_term', 'console_cancel_term', 'console_record_payment',
          'console_reverse_payment', 'console_set_status', 'console_rescue_super_admin', 'console_support_view', 'console_plans', 'console_save_plan', 'console_create_organisation'))
   loop

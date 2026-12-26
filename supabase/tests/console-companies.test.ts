@@ -120,11 +120,48 @@ describe("terms and payments", () => {
     expect((await b.open(`/?q=${number}`)).text).toContain("Next term to");
     expect((await act("take-back", { take_back_reason: "Typed wrongly" })).text).toContain("The term is taken back");
     expect(b.last!.html).not.toContain(`action="/o/${number}/take-back"`);
+    // Both logs keep the days themselves.
+    const kept = await sql(`select detail d from private.platform_audit where action = 'subscription.term_added' union all select diff from public.audit_logs where action = 'subscription.term_added' and entity_id = $1`, [org.entityId]);
+    expect(kept).toEqual(Array(2).fill({ d: { term_start: next, term_end: termEnd(next, 1) } }));
+  });
+
+  it("a term from before without an end is open again when the next one is taken back", async () => {
+    const old = await makeOrg("companies-open");
+    const no = old.orgNumber;
+    await sql(`update public.subscriptions set plan_name = null, term_start = null, term_end = null, started_at = now() - interval '20 days', ends_at = null where entity_id = $1`, [old.entityId]);
+    await b.open(`/o/${no}`);
+    const start = addDays(today, 5);
+    await b.submit(`/o/${no}/term`, { start, end: termEnd(start, 12) });
+    expect(b.last!.text).toContain("12 months");
+    const first = () => sql(`select term_end::text z from public.subscriptions where entity_id = $1 order by created_at limit 1`, [old.entityId]);
+    expect(await first()).toEqual([{ z: addDays(start, -1) }]);
+    await b.submit(`/o/${no}/take-back`, { take_back_reason: "Typed wrongly" });
+    expect(await first()).toEqual([{ z: null }]);
+  });
+
+  it("does not drop a term that is paid when the plan changes, and ended terms stay ended", async () => {
+    const paid = await makeOrg("companies-paid");
+    const no = paid.orgNumber;
+    await sql(`update public.subscriptions set term_start = term_start - 10 where entity_id = $1`, [paid.entityId]);
+    await b.open(`/o/${no}`);
+    const plan = new RegExp(`value="([0-9a-f-]{36})"[^>]*>${planA}`).exec(b.last!.html)![1]!;
+    const start = addDays(termEnd(addDays(today, 0), 1), 1);
+    await b.submit(`/o/${no}/term`, { start, end: termEnd(start, 12) });
+    const next = new RegExp(`<option value="([0-9a-f-]{36})">[^<]*${start.slice(0, 4)}`).exec(b.last!.html.split('name="for"')[1]!)![1]!;
+    await b.submit(`/o/${no}/payment`, { amount: "32400", reference: `UTR next ${tag}`, for: next });
+    expect(b.last!.text).toContain("The payment is recorded");
+    expect((await b.submit(`/o/${no}/plan`, { plan })).text).toContain("begins today or later is paid");
+    await b.submit(`/o/${no}/reverse`, { reverse_reason: "Moves to the new plan" });
+    expect((await b.submit(`/o/${no}/plan`, { plan })).text).toContain("The new plan counts from today");
+    await sql(`select private.emergency_suspend($1, true, 'A test of it'), private.emergency_suspend($1, false, 'A test of it')`, [no]);
+    expect((await sql(`select status from public.subscriptions where entity_id = $1 order by status`, [paid.entityId])).map((x) => x.status)).toEqual(["active", "cancelled", "ended"]);
   });
 
   it("records a payment of 2,700 that only its own Super Admin sees", async () => {
     const form = { paid_on: today, amount: "2,700", reference: `UTR ${tag}` };
     expect((await act("payment", { ...form, reference: "4111 1111 1111 1111" })).text).toContain("looks like a card number");
+    for (const reference of ["Card 4111 1111 1111 1111", "4111.1111.1111.1111", "no 4111/1111/1111/1111 ok"]) expect([reference, (await act("payment", { ...form, reference })).text.includes("looks like a card number")]).toEqual([reference, true]);
+    expect((await act("status", { status_reason: "Paid with 4111-1111-1111-1111" })).text).toContain("looks like a card number");
     expect((await act("payment", { ...form, paid_on: addDays(today, 1) })).text).toContain("can't be in the future");
     expect((await act("payment", { ...form, amount: "0" })).text).toContain("amount above 0");
     const cid = /action="\/o\/\d+\/payment"><input type="hidden" name="cid" value="([^"]+)"/.exec(b.last!.html)![1]!;
@@ -136,6 +173,8 @@ describe("terms and payments", () => {
     expect(b.last!.html).toContain(`href="/o/${number}#payments"`);
 
     const mine = await asUser(org.adminId, async (c) => (await c.query(`select public.my_subscription() s`)).rows[0].s);
+    // The website from before reads the two old names.
+    expect(mine.plan).toMatchObject({ started_at: today, ends_at: termEnd(today, 1), term_start: today });
     expect(mine.payments).toEqual([expect.objectContaining({ amount: 2700, currency: "INR", paid_on: today, plan: planA })]);
     const theirs = await asUser(other.adminId, async (c) => (await c.query(`select public.my_subscription() s`)).rows[0].s);
     expect(theirs.payments).toEqual([]);
@@ -179,7 +218,17 @@ describe("access", () => {
     await act("support", { support_reason: "A screen shows the wrong time" });
     expect(b.last!.text).toContain("Read only");
     for (const n of await sql(`select full_name, username, email from public.users where entity_id = $1`, [org.entityId])) for (const v of [n.full_name, n.username, n.email]) expect(b.last!.html).not.toContain(v);
-    expect(await sql(`select diff ->> 'reason' r from public.audit_logs where entity_id = $1 and action = 'support.accessed'`, [org.entityId])).toEqual([{ r: "A screen shows the wrong time" }]);
+    // The same page again within 5 minutes is one view; later it is a new one.
+    const views = async () => (await sql(`select count(*)::int n from private.platform_audit where action = 'support.accessed' and org_number = $1`, [number]))[0].n;
+    await b.open(`/o/${number}`);
+    const cid = /support"><input type="hidden" name="cid" value="([^"]+)"/.exec(b.last!.html)![1]!;
+    const again = () => b.send("POST", `/o/${number}/support`, { cid, support_reason: "A screen shows the wrong time" });
+    await again(); await again();
+    expect(await views()).toBe(2);
+    await sql(`update private.action_receipts set result = result || jsonb_build_object('at', now() - interval '6 minutes') where client_event_id = $1`, [cid]);
+    await again();
+    expect(await views()).toBe(3);
+    expect(await sql(`select distinct diff ->> 'reason' r from public.audit_logs where entity_id = $1 and action = 'support.accessed'`, [org.entityId])).toEqual([{ r: "A screen shows the wrong time" }]);
   });
 });
 

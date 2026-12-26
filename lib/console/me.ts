@@ -24,13 +24,13 @@ ${password("current", "Current password", "current-password")}${password("passwo
 ${codeField("code", "Code from your authenticator app", "Or one of your backup codes.")}<button>Change password</button></form>
 <h2>Authenticator app</h2><p><a href="/me/app">Change to another phone or app</a></p>
 <h2>Backup codes</h2><p${me.backup_codes_left < 4 ? html` class="bad"` : ""}>${me.backup_codes_left} of 10 left.</p>
-<form method="post" action="/me/codes">${freshStep(c)}<button>Make 10 new codes</button></form>
+<form method="post" action="/me/codes">${freshStep(c, "codes-code")}<button>Make 10 new codes</button></form>
 <h2>Product Admins</h2><div class="box"><table><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Sign-in</th></tr></thead><tbody>
 ${admins.map((a) => html`<tr><td>${a.full_name}${a.me && " (you)"}</td><td>${a.email}</td><td>${a.set_up ? "Set up" : "Not set up yet"}</td></tr>`)}</tbody></table></div>
 <p class="hint">They are added and removed only in the database, by the owner.</p>
 ${admins.filter((a) => !a.me).map((a) => html`<details><summary>${a.full_name} lost their phone and backup codes</summary>
 <form method="post" action="/me/reset"><input type="hidden" name="admin" value="${a.id}"><p>Their sign-in ends at once. You get a set-up code to give to them yourself.</p>
-<label for="reason-${a.id}">Reason</label><input id="reason-${a.id}" name="reason" required minlength="5" maxlength="300">${freshStep(c)}<button>End their sign-in</button></form></details>`)}`, { status: wrong ? 400 : 200 });
+<label for="reason-${a.id}">Reason</label><input id="reason-${a.id}" name="reason" required minlength="5" maxlength="300">${freshStep(c, `reset-code-${a.id}`)}<button>End their sign-in</button></form></details>`)}`, { status: wrong ? 400 : 200 });
 }
 
 export async function changePassword(c: Ctx): Promise<Response> {

@@ -127,6 +127,27 @@ as $$
     a.org_number, a.detail, a.ip, a.device, to_char(a.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'))::text, 'sha256'), 'hex')
 $$;
 
+-- A plain day such as 2027-01-31 is no phone number, so both logs may keep it (D-0367).
+create or replace function private.audit_scrub(p jsonb)
+ RETURNS jsonb
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO ''
+AS $$
+  select case jsonb_typeof(p)
+    when 'object' then coalesce((
+      select jsonb_object_agg(k, case
+          when k in ('full_name', 'person_name', 'contact_name', 'phone', 'mobile', 'email', 'password', 'secret', 'token_hash')
+            then to_jsonb('[removed]'::text)
+          else private.audit_scrub(v) end)
+      from jsonb_each(p) as e(k, v)), '{}'::jsonb)
+    when 'array' then coalesce((select jsonb_agg(private.audit_scrub(v)) from jsonb_array_elements(p) as a(v)), '[]'::jsonb)
+    when 'string' then case
+      when p #>> '{}' ~ '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' then p
+      when p #>> '{}' ~ '^\+?[0-9][0-9 -]{7,16}$' then to_jsonb('[removed]'::text) else p end
+    else p end
+$$;
+
 create function private.console_log(p_admin uuid, p_action text, p_entity uuid default null, p_detail jsonb default '{}'::jsonb)
 returns void
 language plpgsql
@@ -231,14 +252,16 @@ create table private.console_notices (
 create index console_notices_waiting_idx on private.console_notices (id) where emailed_at is null;
 alter table private.console_notices enable row level security;
 
-create function private.console_notice(p_kind text, p_detail jsonb default '{}'::jsonb)
+-- Says who it was about, so each of them knows whether it was them.
+create function private.console_notice(p_kind text, p_admin uuid, p_detail jsonb default '{}'::jsonb)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
   insert into private.console_notices (kind, detail)
-  select p_kind, coalesce(p_detail, '{}'::jsonb) || jsonb_build_object('ip', f.ip, 'device', f.device) from private.console_from() f
+  select p_kind, coalesce(p_detail, '{}'::jsonb) || jsonb_build_object('ip', f.ip, 'device', f.device,
+    'who', (select pa.full_name from public.platform_admins pa where pa.user_id = p_admin)) from private.console_from() f
 $$;
 
 -- Every lock is emailed. The first at once; those within the next 30 minutes together in one
@@ -260,7 +283,8 @@ begin
 end;
 $$;
 
-create function public.console_mails_sent(p_secret text, p_ids bigint[])
+-- One address that refuses mail stops nothing: the others have it, and an alarm tells about the one.
+create function public.console_mails_sent(p_secret text, p_ids bigint[], p_refused int default 0)
 returns void
 language plpgsql
 security definer
@@ -269,6 +293,7 @@ as $$
 begin
   perform private.check_server_secret(p_secret);
   update private.console_notices set emailed_at = now() where id = any (p_ids) and emailed_at is null;
+  if p_refused > 0 then perform private.raise_alarm('console_mail', 'refused', jsonb_build_object('count', p_refused)); else perform private.clear_alarm('console_mail', 'refused'); end if;
 end;
 $$;
 
@@ -323,7 +348,12 @@ set search_path = ''
 as $$
 declare t private.console_tries; v_key text; v_n int; v_locked text[] := '{}';
 begin
+  -- Always in this order: the tries, the sign-ins and sessions, the log. Two at once then wait for each other and never stop each other.
   perform pg_advisory_xact_lock(hashtextextended('qd_console_try', 0));
+  if p_admin is not null then
+    perform 1 from private.console_sign_ins where admin_id = p_admin for update;
+    perform 1 from private.console_sessions where admin_id = p_admin and ended_at is null order by token_hash for update;
+  end if;
   update private.console_tries set judged = true where id = p_try and not judged returning * into t;
   if t.id is null then return; end if;
   perform private.console_log(p_admin, case when t.step = 'confirm' then 'confirm.failed' when t.step = 'set_up' then 'set_up.failed' else 'sign_in.failed' end,
@@ -345,7 +375,7 @@ begin
       end if;
     end if;
     perform private.console_log(p_admin, 'sign_in.locked', null, jsonb_build_object('locked', to_jsonb(v_locked), 'minutes', 30));
-    perform private.console_notice('lock', jsonb_build_object('locked', to_jsonb(v_locked)));
+    perform private.console_notice('lock', p_admin, jsonb_build_object('locked', to_jsonb(v_locked), 'step', t.step));
   end if;
 end;
 $$;
@@ -376,6 +406,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare o record;
 begin
   perform private.check_server_secret(p_secret);
   if p_token_hash is null or p_admin is null then
@@ -383,10 +414,13 @@ begin
     perform private.console_try_wrong(p_try, p_admin);
     return;
   end if;
+  perform pg_advisory_xact_lock(hashtextextended('qd_console_try', 0));
   if not exists (select 1 from private.console_tries t where t.id = p_try and not t.judged) then perform private.fail('forbidden'); end if;
   perform private.console_try_right(p_try);
-  delete from private.console_sign_ins where admin_id = p_admin;
-  insert into private.console_sign_ins (token_hash, admin_id, step) values (p_token_hash, p_admin, 'app');
+  -- A code emailed a moment ago stays good after starting again: only so many are sent in 5 minutes.
+  delete from private.console_sign_ins where admin_id = p_admin returning code_hash, code_expires_at, code_tries into o;
+  insert into private.console_sign_ins (token_hash, admin_id, step, code_hash, code_expires_at, code_tries)
+    values (p_token_hash, p_admin, 'app', o.code_hash, o.code_expires_at, coalesce(o.code_tries, 0));
 end;
 $$;
 
@@ -396,6 +430,7 @@ language sql
 security definer
 set search_path = ''
 as $$
+  select pg_advisory_xact_lock(hashtextextended('qd_console_try', 0));
   select s from private.console_sign_ins s join public.platform_admins pa on pa.user_id = s.admin_id
   where s.token_hash = p_token_hash and s.step = p_step and s.expires_at > now() and pa.active for update of s
 $$;
@@ -441,7 +476,7 @@ begin
   if not found then return false; end if;
   perform private.console_log(p_admin, 'backup_code.used', null,
     jsonb_build_object('left', (select count(*) from private.console_backup_codes b where b.admin_id = p_admin and b.used_at is null)));
-  perform private.console_notice('backup_code_used');
+  perform private.console_notice('backup_code_used', p_admin);
   return true;
 end;
 $$;
@@ -480,7 +515,9 @@ begin
   perform private.check_server_secret(p_secret);
   s := private.console_sign_in(p_token_hash, 'email');
   if s.admin_id is null then return jsonb_build_object('gone', true); end if;
-  if not private.rate_hit('console_code:' || s.admin_id, 3, interval '5 minutes') then return jsonb_build_object('wait', true); end if;
+  if not private.rate_hit('console_code:' || s.admin_id, 3, interval '5 minutes') then
+    return jsonb_build_object('wait', true, 'has_code', s.code_hash is not null and s.code_expires_at > now());
+  end if;
   update private.console_sign_ins set code_hash = p_code_hash, code_expires_at = now() + interval '10 minutes', code_tries = 0,
     expires_at = now() + interval '15 minutes' where token_hash = p_token_hash;
   return jsonb_build_object('to', private.console_email_of(s.admin_id));
@@ -648,7 +685,7 @@ declare v_admin uuid := private.console_writer(p_secret, p_session_hash);
 begin
   perform private.console_set_backup_codes(v_admin, p_hashes);
   perform private.console_log(v_admin, 'backup_codes.replaced');
-  perform private.console_notice('codes_replaced');
+  perform private.console_notice('codes_replaced', v_admin);
 end;
 $$;
 
@@ -662,7 +699,7 @@ declare v_admin uuid := private.console_writer(p_secret, p_session_hash);
 begin
   update private.console_logins set totp_enc = p_totp_enc, totp_last_step = p_step where admin_id = v_admin;
   perform private.console_log(v_admin, 'authenticator.replaced');
-  perform private.console_notice('app_replaced');
+  perform private.console_notice('app_replaced', v_admin);
 end;
 $$;
 
@@ -679,7 +716,7 @@ begin
   update private.console_sessions set ended_at = now(), ended_reason = 'password' where admin_id = v_admin and ended_at is null and token_hash <> p_session_hash;
   delete from private.console_sign_ins where admin_id = v_admin;
   perform private.console_log(v_admin, 'password.changed');
-  perform private.console_notice('password_changed');
+  perform private.console_notice('password_changed', v_admin);
 end;
 $$;
 
@@ -727,17 +764,21 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-declare v_email text := lower(btrim(p_email)); v_admin uuid; v_known boolean;
+declare v_email text := lower(btrim(p_email)); v_admin uuid; v_known boolean; v_code text;
 begin
   if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then perform private.fail('invalid_email'); end if;
   if char_length(btrim(coalesce(p_full_name, ''))) not between 1 and 120 then perform private.fail('invalid_name'); end if;
   if exists (select 1 from public.users u where lower(u.email) = v_email) then perform private.fail('email_taken'); end if;
-  v_known := exists (select 1 from public.platform_admins pa where pa.email = v_email and pa.active);
-  insert into public.platform_admins (user_id, full_name, email) values (gen_random_uuid(), btrim(p_full_name), v_email)
-    on conflict (email) do update set full_name = excluded.full_name, active = true returning user_id into v_admin;
+  select pa.user_id, pa.active into v_admin, v_known from public.platform_admins pa where lower(pa.email) = v_email order by pa.active desc, pa.created_at limit 1 for update;
+  if v_admin is null then
+    insert into public.platform_admins (user_id, full_name, email) values (gen_random_uuid(), btrim(p_full_name), v_email) returning user_id into v_admin;
+  else
+    update public.platform_admins set full_name = btrim(p_full_name), email = v_email, active = true where user_id = v_admin;
+  end if;
+  v_code := private.console_new_setup_code(v_admin);
   perform private.console_log(v_admin, case when v_known then 'admin.reset' else 'admin.added' end);
-  perform private.console_notice(case when v_known then 'admin_reset' else 'admin_added' end);
-  return private.console_new_setup_code(v_admin);
+  perform private.console_notice(case when v_known then 'admin_reset' else 'admin_added' end, v_admin);
+  return v_code;
 end;
 $$;
 create function private.console_remove_admin(p_email text)
@@ -753,7 +794,7 @@ begin
   perform private.console_new_setup_code(v_admin);
   update private.console_logins set setup_hash = null where admin_id = v_admin;
   perform private.console_log(v_admin, 'admin.removed');
-  perform private.console_notice('admin_removed');
+  perform private.console_notice('admin_removed', v_admin);
   return 'ok';
 end;
 $$;
@@ -764,14 +805,15 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-declare v_me uuid := private.console_writer(p_secret, p_session_hash);
+declare v_me uuid := private.console_writer(p_secret, p_session_hash); v_code text;
 begin
   if char_length(btrim(coalesce(p_reason, ''))) < 5 then perform private.fail('reason_required'); end if;
   if p_admin = v_me then perform private.fail('two_factor_not_own'); end if;
   if not exists (select 1 from public.platform_admins pa where pa.user_id = p_admin and pa.active) then perform private.fail('not_found'); end if;
+  v_code := private.console_new_setup_code(p_admin);
   perform private.console_log(v_me, 'admin.reset', null, jsonb_build_object('admin', p_admin, 'reason', btrim(p_reason)));
-  perform private.console_notice('admin_reset');
-  return private.console_new_setup_code(p_admin);
+  perform private.console_notice('admin_reset', p_admin);
+  return v_code;
 end;
 $$;
 

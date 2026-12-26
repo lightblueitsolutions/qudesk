@@ -110,7 +110,7 @@ describe("signing in", () => {
     await call("console_app_done", [t, app.try, ++admin.step, null, sha("1")], ip);
     const answers = [];
     for (let i = 0; i < 4; i++) answers.push(await call("console_email_again", [t, sha("1")], ip));
-    expect(answers).toContainEqual({ wait: true });
+    expect(answers).toContainEqual({ wait: true, has_code: true });
     expect(answers.filter((a) => (a as { to?: string }).to).length).toBeLessThanOrEqual(3); // the clock's 5 minutes may turn during the test
   });
 
@@ -139,10 +139,53 @@ describe("signing in", () => {
   });
 });
 
+describe("starting again and stepping on each other", () => {
+  const toEmail = async (ip = newIp(), code = sha("654321")) => {
+    const first = await call<{ try: number; admin: string }>("console_details_try", [admin.email], ip);
+    const t = token();
+    await call("console_details_done", [first.try, first.admin, t], ip);
+    const app = await call<{ try: number }>("console_app_try", [t], ip);
+    return { t, ip, done: await call<Record<string, unknown>>("console_app_done", [t, app.try, ++admin.step, null, code], ip) };
+  };
+  it("the last emailed code still works when no new one may be sent", async () => {
+    await forget();
+    await sql(`delete from private.rate_limits where bucket = $1`, [`console_code:${admin.id}`]);
+    for (let i = 0; i < 3; i++) expect((await toEmail(newIp(), sha(`00000${i}`))).done).toEqual({ to: admin.email });
+    const fourth = await toEmail();
+    expect(fourth.done).toEqual({ wait: true, has_code: true });
+    expect(await call("console_email_done", [fourth.t, sha("000002"), token()], fourth.ip)).toEqual({ ok: true });
+    // That code is used up: the next start says to wait, not to use it.
+    expect((await toEmail()).done).toEqual({ wait: true, has_code: false });
+  });
+
+  it("two at once wait for each other: the lock is never lost", async () => {
+    await forget();
+    const ip = newIp();
+    const { t } = await (async () => { await sql(`delete from private.rate_limits where bucket = $1`, [`console_code:${admin.id}`]); return toEmail(ip); })();
+    for (let i = 0; i < 4; i++) expect(await wrong(admin.email, newIp())).toBe("wrong");
+    const two = new Client({ connectionString: process.env.QD_TEST_DATABASE_URL ?? "postgres://postgres@localhost:54329/qudesk_test" });
+    await two.connect();
+    try {
+      const fifth = await call<{ try: number; admin: string }>("console_details_try", [admin.email], newIp());
+      const [a, b] = await Promise.allSettled([call("console_details_done", [fifth.try, fifth.admin, null]), call("console_email_done", [t, sha("999999"), token()], ip, two)]);
+      expect([a.status, b.status]).toEqual(["fulfilled", "fulfilled"]);
+    } finally { await two.end(); }
+    expect(await sql(`select count(*)::int n from private.console_locks where key like 'subject:%'`)).toEqual([{ n: 1 }]);
+    await forget();
+  });
+
+  it("an address with capitals is the same Product Admin", async () => {
+    await sql(`insert into public.platform_admins (user_id, full_name, email) values (gen_random_uuid(), 'Capital', 'Cap@Example.test')`);
+    await sql(`select private.console_add_admin('cap@example.test', 'Capital Two')`);
+    expect(await sql(`select full_name, email, active from public.platform_admins where lower(email) = 'cap@example.test'`)).toEqual([{ full_name: "Capital Two", email: "cap@example.test", active: true }]);
+    await sql(`select private.console_remove_admin('cap@example.test')`);
+  });
+});
+
 describe("five wrong tries", () => {
   it("lock the account for 30 minutes from every address, and email every Product Admin", async () => {
     await forget();
-    await sql(`update private.console_notices set emailed_at = now() - interval '1 hour' where emailed_at is null`);
+    await sql(`update private.console_notices set emailed_at = now() - interval '1 hour' where emailed_at is null or emailed_at > now() - interval '1 hour'`);
     for (let i = 0; i < 5; i++) expect(await wrong(other.email, newIp())).toBe("wrong");
     expect(await wrong(other.email, newIp())).toBe("locked");
     // Right details do not help either, and nobody else is locked.

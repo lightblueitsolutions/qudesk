@@ -218,6 +218,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   term_too_long: "A term is at most 5 years.",
   same_plan: "They are on this plan already. Add a term instead.",
   no_plan: "Choose a term that this {organisation} has.",
+  plan_change_paid: "A term that begins today or later is paid. Mark that payment as wrong, change the plan, then record the payment again for the new term.",
   term_overlaps: "The new term must start after the last one ends.",
   term_stays: "Only the last term can be taken back, and one must stay.",
   term_is_paid: "This term has a payment. Take the payment back first.",

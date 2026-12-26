@@ -107,7 +107,11 @@ export async function answer(request: Request, path: string, deps: Deps): Promis
   try {
     if (session) c.me = await c.rpc<Me | null>("console_session", { p_session_hash: sha256(session) });
     if (!open && !c.me) return go(c, session ? "/sign-in?done=ended" : "/sign-in", session ? [sessionCookie(null)] : []);
-    if (method === "POST") c.form = await request.formData();
+    if (method === "POST") {
+      const form = await request.formData().catch(() => null);
+      if (!form) return plain(400, "This form could not be read");
+      c.form = form;
+    }
     const response = await (open ?? inside)!.run(c);
     if (method === "POST") deps.later(() => sendNotices(deps));
     return response;
@@ -117,6 +121,6 @@ export async function answer(request: Request, path: string, deps: Deps): Promis
     const headers = headersFor(c.nonce);
     headers.set("Content-Type", "text/html; charset=utf-8");
     headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
-    return new Response(barePage({ title: TROUBLE_TITLE, text: "Nothing was changed. Go back and try again in a moment." }), { status: 503, headers });
+    return new Response(barePage({ title: TROUBLE_TITLE, text: method === "POST" ? "Your change may or may not be saved. Go back and look before you try again." : "Nothing was changed. Try again in a moment." }), { status: 503, headers });
   }
 }

@@ -46,7 +46,7 @@ export async function organisationPage(c: Ctx, wrong: { what: string; text: stri
 ${o.terms.map((x) => html`<tr><td>${x.plan}</td><td>${day(x.start)}</td><td>${day(x.end)}</td><td>${x.end ? termLength(x.start, x.end) : "-"}</td><td>${state(x)}</td></tr>`)}</tbody></table></div>
 ${part("Add the next term", wrong?.what === "term", html`${bad("term")}${form(c, o, "term", html`
 ${input("start", "First day", { type: "date", value: v("term", "start", next) })}${input("end", "Last day", { type: "date", value: v("term", "end", termEnd(next, 1)) })}`, "Add term")}`)}
-${part("Change the plan", wrong?.what === "plan", html`${bad("plan")}${o.plans.some((p) => p.id !== now?.plan_id) ? form(c, o, "plan", html`<p>The new plan counts from today. The running term ends yesterday.</p>
+${part("Change the plan", wrong?.what === "plan", html`${bad("plan")}${o.plans.some((p) => p.id !== now?.plan_id) ? form(c, o, "plan", html`<p>The new plan counts from today. The running term ends yesterday, and terms to come no longer count.</p>
 <label for="plan">New plan</label><select id="plan" name="plan">${o.plans.filter((p) => p.id !== now?.plan_id).map((p) => html`<option value="${p.id}"${v("plan", "plan", "") === p.id && " selected"}>${p.name}</option>`)}</select>
 ${input("plan_end", "Last day of the term", { type: "date", value: v("plan", "plan_end", termEnd(o.today, 1)) })}`, "Change plan") : html`<p>There is no other plan. <a href="/plans">Add a plan</a></p>`}`)}
 ${live.length > 1 && part("Take back the last term", wrong?.what === "take-back", html`${bad("take-back")}${form(c, o, "take-back", html`<p>For a term that was typed wrongly: ${day(live[0]!.start)} to ${day(live[0]!.end)}.</p><input type="hidden" name="term" value="${live[0]!.id}">

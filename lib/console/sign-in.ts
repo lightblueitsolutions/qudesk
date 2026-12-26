@@ -65,14 +65,14 @@ export async function appCode(c: Ctx): Promise<Response> {
   if (asked.gone) return restart(c);
   if (asked.locked) return no(c, since, () => app(c, CLOSED));
   const code = newEmailCode();
-  const done = await c.rpc<{ to?: string; wait?: boolean } | null>("console_app_done", { p_token_hash: sha256(c.step), p_try: asked.try, ...readStep(c, field(c, "code"), asked), p_code_hash: sha256(code) });
+  const done = await c.rpc<{ to?: string; wait?: boolean; has_code?: boolean } | null>("console_app_done", { p_token_hash: sha256(c.step), p_try: asked.try, ...readStep(c, field(c, "code"), asked), p_code_hash: sha256(code) });
   if (!done) return no(c, since, () => app(c, WRONG));
   return mail(c, done, code);
 }
 
-async function mail(c: Ctx, done: { to?: string; wait?: boolean }, code: string): Promise<Response> {
+async function mail(c: Ctx, done: { to?: string; wait?: boolean; has_code?: boolean }, code: string): Promise<Response> {
   if (done.to && (await c.deps.sendEmail(codeEmail(done.to, code)))) return go(c, "/sign-in/email");
-  return email(c, done.wait ? "You asked for 3 codes in 5 minutes. Use the last one, or wait 5 minutes and ask for a new one." : "The code could not be sent. Wait a moment and press Send a new code.");
+  return email(c, done.wait ? `3 codes were sent in 5 minutes. ${done.has_code ? "Use the last one, or wait" : "Wait"} 5 minutes and press Send a new code.` : "The code could not be sent. Wait a moment and press Send a new code.");
 }
 
 export const emailPage = async (c: Ctx) => (c.step ? email(c) : go(c, "/sign-in"));
@@ -80,7 +80,7 @@ export const emailPage = async (c: Ctx) => (c.step ? email(c) : go(c, "/sign-in"
 export async function emailAgain(c: Ctx): Promise<Response> {
   if (!c.step) return restart(c);
   const code = newEmailCode();
-  const done = await c.rpc<{ gone?: boolean; to?: string; wait?: boolean }>("console_email_again", { p_token_hash: sha256(c.step), p_code_hash: sha256(code) });
+  const done = await c.rpc<{ gone?: boolean; to?: string; wait?: boolean; has_code?: boolean }>("console_email_again", { p_token_hash: sha256(c.step), p_code_hash: sha256(code) });
   return done.gone ? restart(c) : mail(c, done, code);
 }
 
