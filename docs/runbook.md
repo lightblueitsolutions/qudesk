@@ -67,7 +67,7 @@ The owner's lawyer confirms these duties and the notice wording before the first
 ## Scheduled jobs and alarms (D-0163, D-0258, D-0259)
 
 - One every-minute database job, `qudesk-minute` (`private.job_minute()`), runs day end, display health, the outbox kick and (every fifth minute) idle checkout, each only when work is due.
-- The other database jobs keep their own schedules: forecast snapshot (15 min), report facts and link codes (hourly), shifts, retention, usernames, old sign-ins, the audit trail check and the log clean-up (nightly).
+- The other database jobs keep their own schedules: forecast snapshot (15 min), report facts and short-lived data (`qudesk-link-codes`: one-time codes and copies of answers, hourly), shifts, retention, usernames, old sign-ins, the audit trail check and the log clean-up (nightly).
 - One every-minute call of the app, `/api/jobs/minute` (Vercel Cron): new sign-ins, the look at the sign-in page, and the alarm emails. An action that adds a user also asks for the sign-in at once.
 - `qudesk-again` (every 5 minutes) goes on with a nightly or hourly job that ran out of time.
 - A job that hangs and holds up staff: find it with `select pid, query_start, left(query, 60) from pg_stat_activity where query like 'select private.job_%';` and end it with `select pg_terminate_backend(<pid>);`. Nothing is half done afterwards; it runs again at its next turn.
@@ -91,6 +91,10 @@ Only after the owner's typed yes for this one organisation. Supabase dashboard, 
 2. **Rescue an organisation with no Super Admin.** It refuses while one exists. First make sure who is asking, as in the next section, step 2. The person must already be a user there, with an email address they can open.
    `select private.emergency_rescue('<organisation number>', '<username>');`
    They sign in with "Sign in another way", an emailed code, and choose a new password.
+3. **Remove a visitor of a suspended organisation** (D-0340). An organisation that can sign in does this itself, in Settings, Audit Trail, Privacy requests. Cannot be undone.
+   With a mobile: `select private.emergency_remove_identity('<organisation number>', '{"phone": "<+91...>"}', '<reason>');`
+   Without one, by booking reference: `'{"reference": "<reference>"}'`, or by token: `'{"location_id": "<id>", "date": "<YYYY-MM-DD>", "token": "<number>"}'`.
+   The reason must not name the visitor. The answer is `removed`. Clear the query from the SQL editor's history afterwards.
 
 ## A Super Admin who cannot get in (D-0257)
 

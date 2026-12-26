@@ -18,7 +18,7 @@ export async function reserveTokensAction(locationId: string, deviceKey: string)
 const replay = z.object({
   device_key: uuid, token_number: z.number().int().positive(), business_date: z.iso.date(), occurred_at: z.iso.datetime({ offset: true }),
   shift_id: uuid, name: z.string().trim().min(1).max(80), phone: z.string().regex(/^\+[1-9][0-9]{6,14}$/).nullable(), no_mobile: z.boolean(),
-  headcount: z.number().int().min(1).max(50), consent: z.boolean(), source_counter_id: uuid.nullable(),
+  headcount: z.number().int().min(1).max(50), consent_agreed: z.boolean().default(false), source_counter_id: uuid.nullable(),
 });
 
 export async function offlineCheckInAction(cid: string, locationId: string, p: unknown): Promise<R<{ visit_id: string; token_number: number; review: string[] }>> {

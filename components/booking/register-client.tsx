@@ -132,7 +132,7 @@ function ContactSheet({ t, contactId, typed, canManage: mayManage, onClose }: { 
               {data.consents.length === 0 ? <p className="text-ink-3">None recorded.</p> : (
                 <ul className="text-body">
                   {data.consents.map((c) => (
-                    <li key={c.created_at} className="figures">{c.created_at.slice(0, 10)} · {c.given ? "given" : "withdrawn"} · {c.source}</li>
+                    <li key={c.created_at} className="figures">{c.created_at.slice(0, 10)} · {!c.given ? "withdrawn" : c.confirmed ? "given" : "not confirmed, so no automatic messages"} · {c.source}{c.by ? ` · ${c.by}` : ""}</li>
                   ))}
                 </ul>
               )}

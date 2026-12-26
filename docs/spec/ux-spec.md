@@ -775,7 +775,7 @@ For the last-visit guard (5 s, `05` #40) and booking without mobile (10 s, #6):
 
 ### 6.26 Read-back block
 
-Inside Book token before Confirm: a 2-column definition list (labels 13 px `--ink-3`, values 13 px 500), with the mobile in mono, then the consent line (12 px `--ink-3`, from `07` privacy). The footer helper text reads "Read the details back before you confirm."
+Inside Book token before Confirm: a 2-column definition list (labels 13 px `--ink-3`, values 13 px 500), with the mobile in mono, then the consent line (12 px `--ink-3`, from `07` privacy) and under it the tick "Read out and agreed", empty at first (D-0341). The footer helper text reads "Read the details back before you confirm."
 
 ### 6.27 Progress and fill bars
 

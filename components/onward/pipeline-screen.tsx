@@ -184,7 +184,7 @@ function Entry({ t, view, time, busy, onSend, onOtc }: {
 
 function OtcDialog({ t, countryCode, onClose, onIssue }: {
   t: ReturnType<typeof createT>; countryCode: string; onClose: () => void;
-  onIssue: (p: { phone?: string; name?: string; consent: boolean }) => Promise<string | null>;
+  onIssue: (p: { phone?: string; name?: string; consentAgreed: boolean }) => Promise<string | null>;
 }) {
   const [cc, setCc] = useState(countryCode);
   const [num, setNum] = useState("");
@@ -200,7 +200,7 @@ function OtcDialog({ t, countryCode, onClose, onIssue }: {
         <button type="button" className="qd-btn qd-btn--secondary" onClick={onClose}>Cancel</button>
         <button type="button" className="qd-btn qd-btn--primary" disabled={pending || !phone || !name.trim()} onClick={async () => {
           setPending(true);
-          setErr(await onIssue({ phone, name: name.trim(), consent }));
+          setErr(await onIssue({ phone, name: name.trim(), consentAgreed: consent }));
           setPending(false);
         }}>Issue P-{t("{token}")}</button>
       </>}>

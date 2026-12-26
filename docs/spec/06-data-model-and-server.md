@@ -57,7 +57,7 @@ One shared Postgres database (Supabase). Every tenant table carries `entity_id`,
 | --- | --- | --- |
 | `contacts` | entity_id, phone_e164 (unique per entity, nullable for anonymous), identity_removed_at | Shared across branches |
 | `persons` | entity_id, contact_id, name, is_anonymous, identity_removed_at | Many per contact. Name only. |
-| `consents` | entity_id, contact_id, given (bool), channel, source, recorded_by, created_at | Append-only history |
+| `consents` | entity_id, contact_id, given (bool), channel, source, recorded_by, confirmed_at, created_at | Append-only history. A desk consent counts only with `confirmed_at` (D-0341) |
 | `bookings` | entity_id, location_id, person_id, shift_id, bracket_start, reference, source_kind (counter/link), source_counter_id, source_user_id, booking_link_id, no_mobile, status, outcome, moved_to_booking_id |  |
 | `visits` | entity_id, location_id, business_date, person_id (nullable), booking_id, token_series (main/D/P), token_number, headcount, outcome, checked_in_at, checked_out_at, checkout_kind, last_activity_at | Unique (location_id, business_date, token_series, token_number) |
 | `visit_tags` | entity_id, visit_id, tag_id |  |
@@ -161,7 +161,8 @@ Screens never write tables. Each staff action is one database function call that
 | Outbox sender | Every minute (host cron calling a protected route with a secret) | Sends due messages |
 | Shift generation | Nightly | Keeps shifts generated from patterns 12 weeks ahead |
 | Token reservations | At each branch's day start | Clears yesterday's reservations |
-| Retention | Nightly | Removes identity per the privacy rules |
+| Retention | Nightly | Removes identity per the privacy rules, for every visitor and every organisation (D-0340) |
+| Short-lived data | Hourly (`qudesk-link-codes`) | Deletes one-time codes after a day and the copies of answers after 48 hours (D-0342) |
 | Audit chain check | Nightly | Verifies the hash chain and alerts the platform on a break |
 | Daily aggregates | Nightly | Identity-free daily totals per provider, counter, bracket and hour |
 | Notification expiry | Nightly | Deletes notifications older than 90 days; outbox rows older than 90 days |

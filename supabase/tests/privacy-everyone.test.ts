@@ -1,0 +1,264 @@
+/**
+ * Privacy reaches everybody (07 §5, D-0340 to D-0343): a visitor without a mobile, a suspended
+ * organisation, the technical copies of answers, a merge, and consent that a person ticked.
+ * "Gone" is checked by looking for the name and the number in every table of the database.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { asCommit, cid, closeDb, errorOf, makeOrg, type Org } from "./helpers";
+import { call, openBranch, rows as q } from "./open-branch";
+
+let org: Org;
+let desk: string;
+let manager: string;
+let counter: string;
+let shift: string;
+let today: string;
+let n = 0;
+
+const mobile = () => `+9198222${String(++n).padStart(5, "0")}`;
+const someone = () => `Fixture Q${++n}x`;
+
+/** Every table that holds this text anywhere in a row. */
+async function traces(text: string): Promise<string[]> {
+  const tables = await q<{ t: string }>(`select format('%I.%I', n.nspname, c.relname) t from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where c.relkind in ('r', 'p') and n.nspname in ('public', 'private')`);
+  const found: string[] = [];
+  for (const { t } of tables) {
+    if ((await q(`select 1 from ${t} x where position($1 in x::text) > 0 limit 1`, [text])).length) found.push(t);
+  }
+  return found;
+}
+
+interface Token { visit_id: string; token_number: number; person_name: string }
+const walkIn = (p: Record<string, unknown>) => call<Token>(desk, "walk_in", [cid(), { shift_id: shift, source_counter_id: counter, override_reason: "Test", ...p }]);
+const finish = (visit: string) => call(desk, "checkout", [cid(), visit, counter]);
+const personOf = async (visit: string) => (await q<{ person_id: string }>(`select person_id from public.visits where id = $1`, [visit]))[0]!.person_id;
+/** Moves everything about one visitor into the past, as if they had come then. */
+async function longAgo(visit: string, age: string) {
+  const person = await personOf(visit);
+  await q(`update public.visits set checked_in_at = now() - $2::interval, checked_out_at = now() - $2::interval, created_at = now() - $2::interval,
+    business_date = (now() - $2::interval)::date where id = $1`, [visit, age]);
+  await q(`update public.persons set created_at = now() - $2::interval where id = $1`, [person, age]);
+  await q(`update private.action_receipts set created_at = now() - $2::interval where result ->> 'visit_id' = $1`, [visit, age]);
+  return person;
+}
+const suspend = (o: Org, on: boolean) => q(`select private.emergency_suspend($1, $2, 'Test of the storage period')`, [o.orgNumber, on]);
+
+beforeAll(async () => {
+  const b = await openBranch("everyone");
+  ({ org, desk, manager, front: counter, today } = b);
+  shift = await b.shift(b.c1, b.leena, -60, 240);
+});
+afterAll(closeDb);
+
+describe("a visitor without a mobile", () => {
+  it("loses the name everywhere once the storage period has passed", async () => {
+    const [old, fresh] = [someone(), someone()];
+    const a = await walkIn({ no_mobile: true, name: old });
+    await finish(a.visit_id);
+    await longAgo(a.visit_id, "4 years");
+    const b = await walkIn({ no_mobile: true, name: fresh });
+    await finish(b.visit_id);
+    expect(await traces(old)).toContain("public.persons");
+    await q(`select private.job_retention()`);
+    expect(await traces(old)).toEqual([]);
+    expect(await traces(fresh)).toContain("public.persons");
+    // The visit stays for the reports.
+    expect((await q(`select status from public.visits where id = $1`, [a.visit_id]))[0]).toEqual({ status: "closed" });
+  });
+
+  it("is found for a request by the number of the token and the day, and removed everywhere", async () => {
+    const name = someone();
+    const v = await walkIn({ no_mobile: true, name });
+    const ask = { kind: "removal", location_id: org.locationId, date: today, token: String(v.token_number) };
+    const r = await call<{ id: string; found: boolean }>(org.adminId, "data_request_open_for", [cid(), ask]);
+    expect(r.found).toBe(true);
+    expect(await errorOf(call(org.adminId, "data_request_remove", [cid(), r.id]))).toBe("open_visit");
+    await finish(v.visit_id);
+    expect((await traces(name)).sort()).toEqual(["private.action_receipts", "public.persons"]);
+    await call(org.adminId, "data_request_remove", [cid(), r.id]);
+    expect(await traces(name)).toEqual([]);
+    const list = await call<{ rows: Record<string, unknown>[] }>(org.adminId, "data_requests_list", [0]);
+    expect(list.rows.find((x) => x.id === r.id)).toMatchObject({ mobile: null, token: String(v.token_number), date: today, result: "removed", removed: true });
+  });
+
+  it("is found by the booking reference, gets a file, and can have the name corrected", async () => {
+    const name = someone();
+    const b = await call<{ booking_id: string; reference: string; business_date: string }>(desk, "book", [cid(), {
+      no_mobile: true, name, shift_id: shift, bracket_start: (await q<{ s: string }>(`select (starts_at + interval '180 minutes')::text s from public.shifts where id = $1`, [shift]))[0]!.s }]);
+    const r = await call<{ id: string; found: boolean; person_id: string }>(org.adminId, "data_request_open_for", [cid(), { kind: "access", reference: b.reference.toLowerCase(), date: today }]);
+    expect(r.found).toBe(true);
+    const file = await call<Record<string, unknown[]>>(org.adminId, "data_request_access", [r.id]);
+    expect(file).toMatchObject({ mobile: null, names: [{ name }] });
+    expect(file.bookings).toHaveLength(1);
+    const fix = await call<{ id: string }>(org.adminId, "data_request_open_for", [cid(), { kind: "correction", reference: b.reference, date: today }]);
+    const list = await call<{ rows: { id: string; person_id: string }[] }>(org.adminId, "data_requests_list", [0]);
+    const person = list.rows.find((x) => x.id === fix.id)!.person_id;
+    const right = someone();
+    await call(org.adminId, "rename_person", [cid(), person, right]);
+    expect(await traces(name)).toEqual([]);
+    expect(await traces(right)).toEqual(["public.persons"]);
+  });
+
+  it("a wrong token or reference is logged as no record; the page of another branch and a missing right are refused", async () => {
+    const ask = (user: string, p: Record<string, unknown>) => call<{ found: boolean }>(user, "data_request_open_for", [cid(), { kind: "removal", ...p }]);
+    expect((await ask(org.adminId, { location_id: org.locationId, date: today, token: "9999" })).found).toBe(false);
+    expect((await ask(org.adminId, { reference: "BK-0000-999", date: today })).found).toBe(false);
+    expect(await errorOf(ask(manager, { reference: "BK-0000-999", date: today }))).toBe("forbidden");
+    expect(await errorOf(ask(org.adminId, { location_id: org.locationId, date: today }))).toBe("invalid_value");
+    const other = await makeOrg("everyoneelse");
+    expect(await errorOf(ask(other.adminId, { location_id: org.locationId, date: today, token: "1" }))).toBe("location_forbidden");
+  });
+
+  it("a token of somebody with a mobile leads to that mobile", async () => {
+    const [name, phone] = [someone(), mobile()];
+    const v = await walkIn({ phone, name });
+    await finish(v.visit_id);
+    const r = await call<{ id: string }>(org.adminId, "data_request_open_for", [cid(), { kind: "removal", location_id: org.locationId, date: today, token: `${v.token_number}` }]);
+    await call(org.adminId, "data_request_remove", [cid(), r.id]);
+    expect(await traces(name)).toEqual([]);
+    expect(await traces(phone.slice(3))).toEqual([]);
+  });
+});
+
+describe("a visitor with a mobile", () => {
+  it("leaves no number in the answers kept, the code counters and the unsent codes", async () => {
+    const [name, phone] = [someone(), mobile()];
+    const v = await walkIn({ phone, name });
+    await finish(v.visit_id);
+    await q(`insert into private.rate_limits (bucket, window_start, hits) values ($1, now(), 1)`, [`link_code:${org.entityId}:${phone}`]);
+    await q(`insert into public.outbox (entity_id, location_id, kind, channel, status, payload) values ($1, $2, 'link_code', 'sms', 'dropped', $3)`,
+      [org.entityId, org.locationId, { phone, code: "123456" }]);
+    const r = await call<{ id: string }>(org.adminId, "data_request_open", [cid(), phone, "removal"]);
+    await call(org.adminId, "data_request_remove", [cid(), r.id]);
+    expect(await traces(name)).toEqual([]);
+    expect(await traces(phone.slice(1))).toEqual([]);
+  });
+});
+
+describe("a suspended organisation", () => {
+  it("the storage period runs on, also for a visit nobody closed", async () => {
+    const [closed, left, phone] = [someone(), someone(), mobile()];
+    const a = await walkIn({ phone, name: closed });
+    await finish(a.visit_id);
+    await longAgo(a.visit_id, "4 years");
+    await q(`update public.contacts set created_at = now() - interval '4 years' where phone_e164 = $1`, [phone]);
+    const b = await walkIn({ no_mobile: true, name: left });
+    await longAgo(b.visit_id, "4 years");
+    await suspend(org, true);
+    try {
+      await q(`select private.job_retention()`);
+    } finally { await suspend(org, false); }
+    expect(await traces(closed)).toEqual([]);
+    expect(await traces(phone.slice(1))).toEqual([]);
+    expect(await traces(left)).toEqual([]);
+  });
+
+  it("a removal is done by hand from the runbook, and only there", async () => {
+    const [name, phone, second] = [someone(), mobile(), someone()];
+    const a = await walkIn({ phone, name });
+    await finish(a.visit_id);
+    const b = await walkIn({ no_mobile: true, name: second });
+    await finish(b.visit_id);
+    const remove = (find: Record<string, unknown>, reason = "Asked in writing") =>
+      q<{ r: string }>(`select private.emergency_remove_identity($1, $2, $3) r`, [org.orgNumber, find, reason]);
+    await suspend(org, true);
+    try {
+      expect(await errorOf(remove({ phone }, " "))).toBe("reason_required");
+      expect(await errorOf(remove({ phone: "+919822299999" }))).toBe("not_found");
+      expect((await remove({ phone }))[0]!.r).toBe("removed");
+      expect((await remove({ location_id: org.locationId, date: today, token: String(b.token_number) }))[0]!.r).toBe("removed");
+    } finally { await suspend(org, false); }
+    expect(await traces(name)).toEqual([]);
+    expect(await traces(phone.slice(1))).toEqual([]);
+    expect(await traces(second)).toEqual([]);
+    const log = await q<{ d: string }>(`select diff::text d from public.audit_logs where chain_key = $1 and action = 'privacy.identity_removed' order by seq desc limit 2`, [org.entityId]);
+    expect(log.every((x) => /"reason": "emergency"/.test(x.d))).toBe(true);
+    expect(await errorOf(asCommit(org.adminId, (c) => c.query(`select private.emergency_remove_identity($1, '{}', 'x')`, [org.orgNumber])))).toMatch(/permission denied/);
+  });
+});
+
+describe("the copies of answers", () => {
+  const receipts = async (id: string) => (await q(`select 1 from private.action_receipts where client_event_id = $1`, [id])).length;
+  const add = async (age: string) => {
+    const id = cid();
+    await q(`insert into private.action_receipts (entity_id, client_event_id, action, result, created_at) values ($1, $2, 'test', '{}', now() - $3::interval)`, [org.entityId, id, age]);
+    return id;
+  };
+
+  it("go after 48 hours; those from before this rule wait for the owner", async () => {
+    await q(`update private.app_config set value = (now() - interval '10 days')::text where key = 'receipts_kept_from'`);
+    const [before, old, fresh] = [await add("11 days"), await add("49 hours"), await add("47 hours")];
+    await q(`select private.job_link_codes_cleanup()`);
+    expect([await receipts(before), await receipts(old), await receipts(fresh)]).toEqual([1, 0, 1]);
+    // The owner's yes moves the mark, nothing else.
+    await q(`update private.app_config set value = '2000-01-01' where key = 'receipts_kept_from'`);
+    await q(`select private.job_link_codes_cleanup()`);
+    expect(await receipts(before)).toBe(0);
+  });
+
+  it("the numbers of booking-page codes go after a day", async () => {
+    const phone = mobile();
+    await q(`insert into private.rate_limits (bucket, window_start, hits) values ($1, now() - interval '25 hours', 1)`, [`link_code:${org.entityId}:${phone}`]);
+    await q(`insert into public.outbox (entity_id, location_id, kind, channel, status, payload, created_at) values ($1, $2, 'link_code', 'sms', 'dropped', $3, now() - interval '25 hours')`,
+      [org.entityId, org.locationId, { phone, code: "123456" }]);
+    await q(`select private.job_link_codes_cleanup()`);
+    expect(await traces(phone.slice(1))).toEqual([]);
+  });
+});
+
+describe("consent is what a person ticked", () => {
+  const rows = (phone: string) => q<{ given: boolean; confirmed_at: Date | null; recorded_by: string | null }>(
+    `select s.given, s.confirmed_at, s.recorded_by from public.consents s join public.contacts c on c.id = s.contact_id where c.phone_e164 = $1`, [phone]);
+  const counts = async (phone: string) => (await q<{ r: boolean }>(`select private.has_consent(entity_id, id) r from public.contacts where phone_e164 = $1`, [phone]))[0]!.r;
+
+  it("an empty tick records nothing, also when an older page still says yes by itself", async () => {
+    const [a, b] = [mobile(), mobile()];
+    await walkIn({ phone: a, name: someone(), consent_agreed: false });
+    await walkIn({ phone: b, name: someone(), consent: true });
+    expect(await rows(a)).toEqual([]);
+    expect(await rows(b)).toEqual([]);
+    expect(await counts(a)).toBe(false);
+  });
+
+  it("a tick keeps who and when", async () => {
+    const phone = mobile();
+    await walkIn({ phone, name: someone(), consent_agreed: true });
+    const [row] = await rows(phone);
+    expect(row).toMatchObject({ given: true, recorded_by: desk });
+    expect(Math.abs(row!.confirmed_at!.getTime() - Date.now())).toBeLessThan(60_000);
+    expect(await counts(phone)).toBe(true);
+  });
+
+  it("a consent noted without a tick counts for nothing and is shown as not confirmed", async () => {
+    const phone = mobile();
+    await walkIn({ phone, name: someone() });
+    const [ct] = await q<{ id: string }>(`select id from public.contacts where phone_e164 = $1`, [phone]);
+    await q(`insert into public.consents (entity_id, contact_id, location_id, given, source) values ($1, $2, $3, true, 'desk')`, [org.entityId, ct!.id, org.locationId]);
+    expect(await counts(phone)).toBe(false);
+    const card = await call<{ consents: { confirmed: boolean }[] }>(org.adminId, "register_contact", [ct!.id]);
+    expect(card.consents).toMatchObject([{ given: true, confirmed: false, by: null }]);
+    // A real tick after it counts, and one before it is not lost to it.
+    await walkIn({ phone, name: someone(), consent_agreed: true });
+    await q(`insert into public.consents (entity_id, contact_id, location_id, given, source, created_at) values ($1, $2, $3, true, 'desk', now() + interval '1 second')`, [org.entityId, ct!.id, org.locationId]);
+    expect(await counts(phone)).toBe(true);
+    const again = await call<{ consents: { confirmed: boolean; by: string | null }[] }>(org.adminId, "register_contact", [ct!.id]);
+    expect(again.consents.map((x) => [x.confirmed, x.by])).toEqual([[false, null], [true, "Test User"], [false, null]]);
+    // The tick on the booking page is the visitor's own.
+    await q(`insert into public.consents (entity_id, contact_id, given, source, created_at) values ($1, $2, true, 'link', now() + interval '2 seconds')`, [org.entityId, ct!.id]);
+    expect((await call<{ consents: { confirmed: boolean }[] }>(org.adminId, "register_contact", [ct!.id])).consents[0]!.confirmed).toBe(true);
+  });
+});
+
+describe("a merge of two names under one mobile", () => {
+  it("keeps the name on the old visits too", async () => {
+    const [phone, keepName, dropName] = [mobile(), someone(), someone()];
+    const a = await walkIn({ phone, name: keepName });
+    const b = await walkIn({ phone, name: dropName });
+    const [keep, drop] = [await personOf(a.visit_id), await personOf(b.visit_id)];
+    await call(org.adminId, "merge_persons", [cid(), keep, drop]);
+    expect(await personOf(b.visit_id)).toBe(keep);
+    expect((await call<Token>(desk, "token_view", [b.visit_id])).person_name).toBe(keepName);
+    expect(await traces(dropName)).not.toContain("public.persons");
+  });
+});

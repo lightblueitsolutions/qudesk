@@ -65,7 +65,7 @@ export async function createOrderAction(cid: string, pipelineId: string, visitId
 
 const otcInput = z.object({
   cid: uuid, pipelineId: uuid, counterId: uuid, personId: uuid.optional(),
-  phone: z.string().regex(/^\+[1-9][0-9]{6,14}$/).optional(), name: z.string().trim().max(80).optional(), consent: z.boolean().default(false),
+  phone: z.string().regex(/^\+[1-9][0-9]{6,14}$/).optional(), name: z.string().trim().max(80).optional(), consentAgreed: z.boolean().default(false),
 });
 export async function otcTokenAction(input: z.input<typeof otcInput>): Promise<Result<{ visit_id: string; token: string; order_id: string; event_id: string | null }>> {
   const v = otcInput.safeParse(input);
@@ -73,7 +73,7 @@ export async function otcTokenAction(input: z.input<typeof otcInput>): Promise<R
   const i = v.data;
   return call("issue_otc_token", {
     p_client_event_id: i.cid, p_pipeline_id: i.pipelineId, p_counter_id: i.counterId,
-    p: { person_id: i.personId ?? null, phone: i.phone ?? null, name: i.name || null, consent: i.consent },
+    p: { person_id: i.personId ?? null, phone: i.phone ?? null, name: i.name || null, consent_agreed: i.consentAgreed },
   });
 }
 
