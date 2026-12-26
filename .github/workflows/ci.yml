@@ -106,6 +106,10 @@ jobs:
             echo "QD_MESSAGING_TEST_PROVIDER=1"
             echo "NEXT_PUBLIC_APP_URL=http://localhost:3100"
             echo "E2E_DB_URL=$DB_URL"
+            echo "CONSOLE_HOST=product.admin.console.localhost"
+            echo "RESEND_BASE_URL=http://127.0.0.1:3199"
+            echo "RESEND_API_KEY=e2e-not-a-key"
+            echo "EMAIL_FROM=QuDesk <console@example.test>"
             echo "E2E_MAILPIT_URL=$MAILPIT_URL"
           } >> "$GITHUB_ENV"
       - name: Build
@@ -161,6 +165,7 @@ jobs:
       - name: Lock, open, restore, compare, and a release that fails
         run: |
           eval "$(supabase status -o env)"
+          export S3_URL="$STORAGE_S3_URL" S3_KEY_ID="$S3_PROTOCOL_ACCESS_KEY_ID" S3_SECRET="$S3_PROTOCOL_ACCESS_KEY_SECRET" S3_REGION="$S3_PROTOCOL_REGION"
           SUPABASE_SECRET_KEY="$SECRET_KEY" npm run test:backup
 
   secret-scan:

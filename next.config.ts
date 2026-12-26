@@ -13,6 +13,13 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_COMMIT_SHA: commitSha,
   },
+  async headers() {
+    return [
+      // Answers that Next gives by itself on the console's address (D-0363). Its pages set their own.
+      { source: "/:path*", has: [{ type: "host", value: "product\\.admin\\.console\\..+" }],
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }, { key: "Cache-Control", value: "no-store" }, { key: "Referrer-Policy", value: "no-referrer" }] },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

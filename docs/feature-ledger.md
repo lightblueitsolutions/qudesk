@@ -4,18 +4,18 @@ Every promise made for QuDesk, one row each: where it came from, its true state,
 
 Checked against the code at commit `2167a75` on 26 December 2026, starting from the full audit of the same commit. All four checks passed on that commit: [test run](https://github.com/lightblueitsolutions/qudesk/actions/runs/49138513292).
 
-The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 281 to 287 and 361 on added by the finish plan.
+The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 281 to 287, 321 to 326 and 361 on added by the finish plan.
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 146 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 19 | In the product, and a milestone still completes or changes it. |
+| BUILT | 154 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 16 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 4 | Built inside, but people cannot use it yet. |
-| NOT BUILT | 32 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
-| SAFETY | 50 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
+| NOT BUILT | 28 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
+| SAFETY | 55 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **256** | |
+| **Total** | **262** | |
 
 **How to read it**
 
@@ -49,7 +49,7 @@ The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 2
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | New company set-up (organisation, first branch, Super Admin, plan) | Spec 07, D-0096 | HALF BUILT | db: `users-roles`, `app/platform/onboarding/page.tsx` | M7 | Function and page exist; M7 adds the first plan. |
+| 1 | New company set-up (organisation, first branch, Super Admin, plan) | Spec 07, D-0096 | BUILT | db: `console-companies`, browser: `console` | M7 | The first plan is made on the way (D-0370). |
 | 2 | First sign-in set-up wizard, 3 steps | D-0148 | BUILT | db: `setup-wizard` | M11 | M11 adds an off switch. |
 | 3 | Branch record: name, short name, local name, ID, address, phone, email, head | Spec 07, D-0126, D-0291 | BUILT | db: `v41-profile`, db: `location-inactive` | M15 |  |
 | 4 | Branch logo for TV and prints | D-0102, D-0126 | BUILT | db: `displays`, `components/settings/location-logo.tsx` | M15 |  |
@@ -276,8 +276,8 @@ The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 2
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 138 | Demo company with made-up visitors | Spec 09, D-0026, D-0132 | HALF BUILT | db: `demo-seed` | M7 | Its last made-up day is 12 December. M7 adds a refresh action. |
-| 139 | Daily refresh of the demo | Chat 8 Dec, offered | NOT BUILT | Not proven | M7 | Becomes the "Refresh the demo" action. No daily job (D-0245). |
+| 138 | Demo company with made-up visitors | Spec 09, D-0026, D-0132 | BUILT | db: `demo-seed`, db: `organisation-deletion` | M7 | "Refresh the demo" fills it again (D-0374). |
+| 139 | Daily refresh of the demo | Chat 8 Dec, offered | BUILT | db: `organisation-deletion` | M7 | A button, no daily job (D-0245, D-0374). |
 
 ### Settings
 
@@ -334,10 +334,10 @@ The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 2
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 165 | Subscription page for the client | Chat 10 Dec | BUILT | db: `v41-activity` | M15 | View only. |
-| 166 | Plan limits applied | Spec 10 | NOT BUILT | Not proven | M7 | M7 builds it. |
-| 167 | Product admin pages | Spec 07 | HALF BUILT | db: `users-roles`, `app/platform/organisations/page.tsx` | M7 | M7 replaces it with the separate console. |
-| 168 | Separate Product Admin Console | v8.1 §24 | NOT BUILT | Not proven | M7 | M7 builds it. |
-| 169 | Record payments and plan dates | v8.1 §24.7 | NOT BUILT | Not proven | M7 | Records payments received. QuDesk never collects money. |
+| 166 | Plan limits applied | Spec 10 | BUILT | db: `plan-limits` | M7 | D-0372. |
+| 167 | Product admin pages | Spec 07 | BUILT | db: `console-companies`, browser: `console` | M7 | Replaced by the console; the old pages are gone (D-0370). |
+| 168 | Separate Product Admin Console | v8.1 §24 | SAFETY | Private list | M7 |  |
+| 169 | Record payments and plan dates | v8.1 §24.7 | BUILT | db: `console-companies`, browser: `console` | M7 | Written down, never collected (D-0369). |
 
 ### Running the product
 
@@ -447,6 +447,12 @@ The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 2
 | 285 | A list that shows only a part says so; lists of choices are complete | Plan M5 (R4), D-0328 | BUILT | db: `lists-not-cut`, unit: `supabase/all-rows`, unit: `admin/list-users`, unit: `ai/data`, unit: `format/shown` | M5 |  |
 | 286 | A company with one branch starts on Today | Plan M5 (R7), D-0329 | BUILT | unit: `nav/landing`, db: `users-roles`, browser: `start-page` | M5 |  |
 | 287 | One date style everywhere, date boxes included | Plan M5 (R6), D-0330 | BUILT | unit: `time/clock`, browser: `date-style` | M5 |  |
+| 321 | Organisation ID, User ID and Product ID never change and are never given twice | v8.1 §24.2, D-0360, D-0361 | SAFETY | Private list | M7 |  |
+| 322 | Lock after five wrong tries, with an email to every Product Admin | v8.1 §24.4, D-0366 | SAFETY | Private list | M7 |  |
+| 323 | Console activity: every sign-in, failure, lock and change | v8.1 §24.8, D-0367 | SAFETY | Private list | M7 |  |
+| 324 | One row for each term; plan change, next term, taking a term back | v8.1 §24.7, D-0368 | BUILT | db: `console-companies` | M7 |  |
+| 325 | A support view that shows no person | Plan M7, D-0371 | SAFETY | Private list | M7 |  |
+| 326 | A note on Users, Counters and Displays when the plan is used up | D-0372 | BUILT | db: `plan-limits` | M7 |  |
 | 361 | A TV keeps the voice and speaks when the internet or the file store fails, also after a restart | Plan M12, D-0401 | BUILT | browser: `tv-screen`, unit: `tv/built-in-voice` | M12 |  |
 | 362 | A new version of the TV app goes over the old one and the TV stays paired | Plan M12, D-0403 | HALF BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | Proven on an Android device in the test run. Waits for the permanent key and a real TV. |
 | 363 | The TV app opens by itself after a power cut, also on Android 10 and later | Spec 03 §12, D-0404 | HALF BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | Not proven on a real TV. |

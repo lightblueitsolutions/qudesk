@@ -48,7 +48,7 @@ Anything not marked is Decided.
 | TV hardware | The web display page in any browser, plus a thin Android TV wrapper APK | One display code base |
 | Voice | Neural text-to-speech clips generated once and checked by a native speaker; uploadable replacements | Numbers from clips are reliable; live speech is not |
 | Pricing | Plans are data: a price per branch per month with included users, counters and displays. Visitor messages are paid by the tenant directly to their provider. No prices hard-coded | Owner had not fixed numbers |
-| Billing tenants | Out of scope: the platform console shows each organisation's plan and usage (branches, users, counters, displays) for invoicing outside QuDesk | Keeps the build on the product |
+| Billing tenants | QuDesk never takes money. The Product Admin Console shows each organisation's plan, terms and use, and payments received are written down there (D-0368, D-0369) | Keeps the build on the product |
 | Tenant sign-up | Platform-run onboarding, no public self sign-up | Matches the platform standards |
 | Pressure alert threshold | A provider holding more than 50% of a red or black hall's waiting tokens | Not in the customisation list, so fixed |
 | Quiet hours | 9 PM to 8 AM, fixed | Not in the customisation list, so fixed |

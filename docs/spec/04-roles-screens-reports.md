@@ -17,7 +17,7 @@ Organisations copy a template and rename or adjust its permissions. Tier 1 canno
 | Pipeline entry (`pipeline_entry`) | 2 | Find a token, create an order, issue a P-series token | Pipeline entry counter |
 | Pipeline stage (`pipeline_stage`) | 2 | Advance stages (Start, Ready), Collected, reprint the pickup slip | Pipeline stage counter |
 | Viewer (`viewer`) | 2 | Reports and live view, read-only, no names or phones | None |
-| Platform super-admin | 0 | Onboarding, suspension, plans, support access (audited) | Platform console |
+| Product Admin | 0 | Onboarding, suspension, plans, terms, payments, support view (audited) | Product Admin Console, on its own address (D-0363) |
 
 ## 2. Permission catalogue (static in code)
 
@@ -94,7 +94,7 @@ CI tests prove each template role can call exactly the actions in its row (`07-p
 | Reports | Manager, owner, viewer | Section 5 | Export |
 | Settings | Manager, owner | Location, halls, counters, pipelines, users, roles, providers, shifts, displays, words, booking links, messaging, prints, tags, privacy, audit | Save |
 | Booking link (public) | Visitor | Booking flow | Confirm |
-| Platform console | Tier 0 | Organisations, onboarding, suspension, plans, usage | None |
+| Product Admin Console | Tier 0 | Organisations, one organisation, add, plans, console activity, my sign-in (D-0363 to D-0374) | None |
 
 **Every screen:**
 

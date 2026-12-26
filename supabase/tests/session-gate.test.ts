@@ -123,20 +123,18 @@ describe("a session QuDesk did not open", () => {
 });
 
 describe("product admins", () => {
-  it("are held to the same rule, with their sessions recorded and signed out when idle", async () => {
+  it("have no way in here, not even with a session that QuDesk recorded (D-0363)", async () => {
     const pa = await ensureProductAdmin();
     const s = await rawSession(pa);
     const claims = { sub: pa, session_id: s };
-    const orgs = (c: Client) => c.query(`select public.platform_organisations() r`);
-    expect(await errorOf(asClaims(claims, orgs))).toBe("forbidden");
-    expect(await check(s, pa)).toBe("revoked");
     expect(await everyFunction(claims)).toEqual(NO_DATA);
-    expect(await complete(s, pa)).toBe(true);
-    expect(await check(s, pa)).toBe("ok");
-    expect((await asClaims(claims, orgs)).rows[0].r).toBeTruthy();
-    await sql(`update private.app_sessions set last_seen_at = now() - interval '9 hours' where id = $1`, [s]);
-    expect(await check(s, pa)).toBe("idle");
-    expect(await errorOf(asClaims(claims, orgs))).toBe("forbidden");
+    await complete(s, pa);
+    expect(await everyFunction(claims)).toEqual(NO_DATA);
+    expect(Object.entries(await rowsRead(claims)).filter(([, n]) => n > 0)).toEqual([]);
+    const [{ email, username }] = await sql(`select email, username from public.platform_admins where user_id = $1`, [pa]);
+    for (const name of [email, username]) expect(await sql(`select * from private.find_account($1)`, [name])).toEqual([]);
+    const gone = await sql(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'platform\\_%'`);
+    expect(gone).toEqual([]);
   });
 
   it("nobody else's session is recorded", async () => {
