@@ -453,3 +453,18 @@ test("a site in trouble, or too slow: the offline page opens once, people are ch
     door.close();
   }
 });
+
+test("sign-out also works on the page that opens without internet", async ({ page, context }) => {
+  await openDesk(page);
+  const desk = page.url();
+  // Opened for the first time without internet, so nothing but what the computer keeps is there.
+  await context.setOffline(true);
+  await page.goto(desk);
+  await expect(page.getByRole("heading", { name: "No internet" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByTestId("signed-out-here")).toBeVisible({ timeout: 20_000 });
+  await context.setOffline(false);
+  await page.waitForURL(/\/sign-in/, { timeout: 25_000 });
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/sign-in/);
+});

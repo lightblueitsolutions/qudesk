@@ -3,8 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { OfflineDesk } from "@/components/arrival/offline-desk";
 import { SignOutForm } from "@/components/offline/sign-out-form";
+import * as leaving from "@/lib/offline/leaving";
 import { isSignedOut, loadDesk, type DeskProfile } from "@/lib/offline/store";
 import { deskOpens, finishLeaving, lineState } from "@/lib/offline/sync";
+
+const here = async () => leaving;
 
 /** The front desk without internet: everything it shows was kept on this computer. Back online, it returns to the real one. */
 export function OfflinePage() {
@@ -43,7 +46,7 @@ export function OfflinePage() {
     <main className="mx-auto flex min-h-dvh w-full max-w-180 flex-col gap-4 bg-page p-6">
       <div className="flex items-center gap-3">
         <h1 className="flex-1 font-display text-h1 text-ink">No internet</h1>
-        {desk && !out ? <SignOutForm><button type="submit" className="qd-btn qd-btn--ghost qd-btn--sm">Sign out</button></SignOutForm> : null}
+        {desk && !out ? <SignOutForm load={here}><button type="submit" className="qd-btn qd-btn--ghost qd-btn--sm">Sign out</button></SignOutForm> : null}
       </div>
       {desk ? (
         <>

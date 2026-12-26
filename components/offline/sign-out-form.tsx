@@ -3,27 +3,29 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Modal } from "@/components/ui/modal";
 import { signOutAction } from "@/lib/auth/actions";
-import { closeDesk, hasLeft, loadDesk, unsentCount } from "@/lib/offline/store";
-import { endSession } from "@/lib/offline/sync";
+import { offlineAtHand } from "@/lib/offline/at-hand";
 
 /**
  * Sign out (07 §3.4, D-0347): the names a front desk kept on this computer go first. With
  * check-ins still waiting to be sent it warns, and the person decides. Without internet the
- * computer is locked at once and the sign-in ends as soon as QuDesk answers.
+ * computer is locked at once and the sign-in ends as soon as QuDesk answers. The offline page brings `load` with it: it can
+ * open without internet, when nothing more can be loaded.
  */
-export function SignOutForm({ children, className }: { children: ReactNode; className?: string }) {
+export function SignOutForm({ children, className, load = offlineAtHand }: { children: ReactNode; className?: string; load?: typeof offlineAtHand }) {
   const form = useRef<HTMLFormElement>(null);
   const ready = useRef(false);
   const [waiting, setWaiting] = useState(0);
   const submit = () => { ready.current = true; form.current?.requestSubmit(); };
   const leave = async () => {
     setWaiting(0);
-    const desk = await loadDesk().catch(() => null);
-    if (!desk) return submit();
+    // `FinishLeaving` has loaded it with the page already, so this works without internet too.
+    const o = await load().catch(() => null);
+    const desk = await o?.loadDesk().catch(() => null);
+    if (!o || !desk) return submit();
     // Marked first: whoever closes the window now is still signed out as soon as QuDesk answers.
-    await closeDesk(true).catch(() => undefined);
-    if (await endSession()) {
-      await hasLeft().catch(() => undefined);
+    await o.closeDesk(true).catch(() => undefined);
+    if (await o.endSession()) {
+      await o.hasLeft().catch(() => undefined);
       window.location.replace("/sign-in");
     } else window.location.replace("/offline-desk");
   };
@@ -32,7 +34,7 @@ export function SignOutForm({ children, className }: { children: ReactNode; clas
       <form ref={form} action={signOutAction} className={className} onSubmit={(e) => {
         if (ready.current) return;
         e.preventDefault();
-        void unsentCount().catch(() => 0).then((n) => (n ? setWaiting(n) : leave()));
+        void load().then((o) => o.unsentCount()).catch(() => 0).then((n) => (n ? setWaiting(n) : leave()));
       }}>
         {children}
       </form>

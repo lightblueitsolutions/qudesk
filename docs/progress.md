@@ -251,4 +251,4 @@ Built on `release/m6`; it goes live after the owner's yes, and after milestone 5
 - Every check-in goes into the day it happened, none is refused silently, and one made while others are sent is kept (D-0345).
 - Names kept on the computer are locked and go at sign-out, which asks first when something waits (D-0347).
 
-Checks: `privacy-everyone`, `privacy`, `messaging`, `offline`, `offline-long` and `error-messages` in `supabase/tests`, `lib/offline/queue.test.ts`, and the browser tests `privacy` and `offline-desk` (11 of them, one with a site in trouble). Two reviews of the offline half: 25 points, all repaired.
+Checks: `privacy-everyone`, `privacy`, `messaging`, `offline`, `offline-long` and `error-messages` in `supabase/tests`, `lib/offline/queue.test.ts`, and the browser tests `privacy` and `offline-desk` (12 of them, one with a site in trouble). Two reviews of the offline half: 25 points, all repaired.
