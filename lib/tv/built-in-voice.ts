@@ -18,8 +18,10 @@ const keptName = (path: string) => `/kept-voice/${path}`;
 /** A clip that is wanted now is given up after 5 seconds, so that the calls behind it are not held back. */
 const SOON_MS = 5_000;
 /** A whole voice is about 9 MB; a download that takes longer than this hangs. */
-const FILE_MS = 5 * 60_000;
-/** After a file came but could not be kept: 1 minute, 10 minutes, 1 hour, then once a day. */
+const FILE_MS = 20 * 60_000;
+/** One round for all languages and recordings. */
+const KEEP_MS = 2 * 60 * 60_000;
+/** After a file came whole but broken, or could not be kept: 1 minute, 10 minutes, 1 hour, then once a day. One that broke off on its way: at most 1 hour. */
 const REST_MS = [60_000, 600_000, 3_600_000, 86_400_000];
 
 interface Options {
@@ -30,13 +32,16 @@ interface Wish { languages: string[]; own: string[] }
 
 export class BuiltInVoice {
   private readonly packs = new Map<string, Promise<Pack>>();
+  /** Kept voices that were found whole since this start. */
+  private readonly whole = new Set<string>();
   private readonly rests = new Map<string, { times: number; until: number }>();
+  private readonly opened = new WeakSet<Promise<Pack>>();
   private wish: Wish | null = null;
   private keeping: Promise<boolean> | null = null;
   constructor(private readonly o: Options) {}
 
   /** The answer's bytes; null when the server did not give the file. Throws when a file that was on its way broke off. */
-  private async whole(url: string): Promise<ArrayBuffer | null> {
+  private async download(url: string): Promise<ArrayBuffer | null> {
     const limit = timeLimit(this.o.fileMs ?? FILE_MS);
     try {
       // Past the browser's own cache: a broken copy there would come back each time.
@@ -60,7 +65,7 @@ export class BuiltInVoice {
   private async keepNewest(): Promise<boolean> {
     for (;;) {
       const wish = this.wish!;
-      const all = await this.keepOnce(wish).catch(() => false);
+      const all = await within(KEEP_MS, this.keepOnce(wish)).catch(() => false);
       if (wish === this.wish) return all;
     }
   }
@@ -76,9 +81,11 @@ export class BuiltInVoice {
       if (!file) continue;
       const name = keptName(file.path);
       wanted.add(name);
-      if (await store.match(name)) continue;
-      if (await this.fetchInto(store, name, appFileUrl(this.o.base, file.path), file.sha256)) this.packs.delete(language);
-      else {
+      if (await this.isWhole(store, name, file.bytes)) continue;
+      if (await this.fetchInto(store, name, appFileUrl(this.o.base, file.path), file.sha256)) {
+        this.whole.add(name);
+        this.packs.delete(language);
+      } else {
         all = false;
         for (const k of await store.keys()) if (isVoiceOf(k.url, language)) wanted.add(new URL(k.url).pathname);
       }
@@ -93,21 +100,37 @@ export class BuiltInVoice {
     return all;
   }
 
+  /** A TV that lost its power while it wrote can hold a voice that breaks off. Such a one is dropped and fetched again. */
+  private async isWhole(store: Cache, name: string, bytes: number): Promise<boolean> {
+    const kept = await store.match(name);
+    if (!kept) return false;
+    if (this.whole.has(name)) return true;
+    const size = await kept.blob().then((b) => b.size, () => -1);
+    if (size !== bytes) {
+      await store.delete(name);
+      return false;
+    }
+    this.whole.add(name);
+    return true;
+  }
+
   /** A TV without room, or a file that comes broken, must not fetch it again every minute. */
   private async fetchInto(store: Cache, name: string, url: string, sum?: string): Promise<boolean> {
     const now = this.o.now ?? Date.now;
     const rest = this.rests.get(name);
     if (rest && now() < rest.until) return false;
+    let longest = REST_MS.length - 1;
     try {
-      const bytes = await this.whole(url);
+      const bytes = await this.download(url);
       if (!bytes) return false;
+      longest = REST_MS.length;
       if (sum && (await sha256(bytes)) !== sum) throw new Error("broken");
       await store.put(name, new Response(bytes));
       this.rests.delete(name);
       return true;
     } catch {
       const times = (rest?.times ?? 0) + 1;
-      this.rests.set(name, { times, until: now() + REST_MS[Math.min(times, REST_MS.length) - 1]! });
+      this.rests.set(name, { times, until: now() + REST_MS[Math.min(times, longest) - 1]! });
       return false;
     }
   }
@@ -137,6 +160,8 @@ export class BuiltInVoice {
         return sound;
       }));
     } finally {
+      // A voice that did not open in this time is opened anew for the next call.
+      for (const [language, p] of this.packs) if (!this.opened.has(p)) this.packs.delete(language);
       limit.clear();
     }
   }
@@ -157,20 +182,19 @@ export class BuiltInVoice {
   private pack(language: string, signal: AbortSignal): Promise<Pack> {
     let p = this.packs.get(language);
     if (!p) {
-      p = this.open(language, signal);
-      this.packs.set(language, p);
-      p.catch(() => this.packs.delete(language));
+      const opening = this.open(language, signal);
+      p = opening;
+      this.packs.set(language, opening);
+      opening.then(() => this.opened.add(opening), () => { if (this.packs.get(language) === opening) this.packs.delete(language); });
     }
     return p;
   }
 
   private async open(language: string, signal: AbortSignal): Promise<Pack> {
     const file = this.o.files[language];
-    const blob = await this.kept(async (s) => (file && (await s.match(keptName(file.path)))) || this.older(s, language));
-    if (blob) {
-      const head = new DataView(await blob.slice(4, 8).arrayBuffer()).getUint32(0, true);
-      return { ...readList(new Uint8Array(await blob.slice(0, 8 + head).arrayBuffer())), read: async (a, b) => blob.slice(a, b, MP3) };
-    }
+    const mine = file && (await this.kept((s) => s.match(keptName(file.path))));
+    const here = (mine && (await fromBlob(mine))) || (await fromBlob(await this.kept((s) => this.older(s, language))));
+    if (here) return here;
     if (!file) throw new Error("no voice");
     const read: Pack["read"] = async (from, to, stop) => {
       const res = await (this.o.fetch ?? fetch)(appFileUrl(this.o.base, file.path), { headers: { Range: `bytes=${from}-${to - 1}` }, signal: stop });
@@ -189,6 +213,29 @@ export class BuiltInVoice {
 }
 
 const isVoiceOf = (url: string, language: string) => new URL(url).pathname.startsWith(keptName(`voice/${language}-`));
+
+/** A kept voice, opened; null when there is none or it breaks off. */
+async function fromBlob(blob: Blob | null): Promise<Pack | null> {
+  if (!blob) return null;
+  try {
+    const head = new DataView(await blob.slice(4, 8).arrayBuffer()).getUint32(0, true);
+    const opened = readList(new Uint8Array(await blob.slice(0, 8 + head).arrayBuffer()));
+    const end = Math.max(...Object.values(opened.list.clips).map(([at, length]) => at + length));
+    return blob.size === opened.soundAt + end ? { ...opened, read: async (a, b) => blob.slice(a, b, MP3) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Work on the browser's store that never ends must not stop the next try. */
+async function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  const limit = timeLimit(ms);
+  try {
+    return await Promise.race([work, limit.over.then(() => { throw new Error("too long"); })]);
+  } finally {
+    limit.clear();
+  }
+}
 
 /** A signal that stops a request after this time, and an answer for work that no signal can stop. */
 function timeLimit(ms: number) {

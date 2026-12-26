@@ -8,8 +8,8 @@ The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 2
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 147 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 18 | In the product, and a milestone still completes or changes it. |
+| BUILT | 146 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 19 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 4 | Built inside, but people cannot use it yet. |
 | NOT BUILT | 32 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
@@ -449,4 +449,4 @@ The counts below are those of `release/m12`, with rows 241 to 243, 261 to 263, 2
 | 287 | One date style everywhere, date boxes included | Plan M5 (R6), D-0330 | BUILT | unit: `time/clock`, browser: `date-style` | M5 |  |
 | 361 | A TV keeps the voice and speaks when the internet or the file store fails, also after a restart | Plan M12, D-0401 | BUILT | browser: `tv-screen`, unit: `tv/built-in-voice` | M12 |  |
 | 362 | A new version of the TV app goes over the old one and the TV stays paired | Plan M12, D-0403 | HALF BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | Proven on an Android device in the test run. Waits for the permanent key and a real TV. |
-| 363 | The TV app opens by itself after a power cut, also on Android 10 and later | Spec 03 §12, D-0404 | BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | Not proven on a real TV. |
+| 363 | The TV app opens by itself after a power cut, also on Android 10 and later | Spec 03 §12, D-0404 | HALF BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | Not proven on a real TV. |

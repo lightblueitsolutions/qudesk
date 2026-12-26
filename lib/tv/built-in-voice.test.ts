@@ -153,4 +153,60 @@ describe("the built-in voice", () => {
     const call: ClipRef[] = [{ language: "en", key: "n/1" }, { language: "en", key: "counter/x", own: "https://s.test/own.mp3" }, { language: "en", key: "n/2" }];
     expect(await Promise.all((await tv.sounds(call)).map((b) => b?.text() ?? null))).toEqual(["one", null, "two"]);
   });
+
+  it.each([
+    ["breaks off", (kept: ArrayBuffer) => new Response(kept.slice(0, kept.byteLength - 2))],
+    ["breaks off in its list", (kept: ArrayBuffer) => new Response(kept.slice(0, 12))],
+    ["can't be read", () => ({ blob: async () => { throw new Error("damaged"); } }) as unknown as Response],
+  ])("a kept voice that %s after a power cut is spoken from the internet and fetched again", async (_, damaged) => {
+    const { store, held } = fakeStore();
+    const web = fakeWeb({ [at(enFile)]: en });
+    const make = () => new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store, fetch: web.fetch });
+    await make().keep(["en"], []);
+    const cache = await store.open();
+    const { match } = cache;
+    const kept = [...held.values()][0]!;
+    cache.match = async () => damaged(kept);
+    const tv = make();
+    expect(await heard(tv, { language: "en", key: "n/2" })).toBe("two");
+    const { put } = cache;
+    cache.put = async (...a) => { cache.match = match; await put(...a); };
+    expect(await tv.keep(["en"], [])).toBe(true);
+    web.up = false;
+    expect(await heard(tv, { language: "en", key: "n/2" })).toBe("two");
+  });
+
+  it("a kept voice that the browser threw away is fetched again without a restart", async () => {
+    const { store, held } = fakeStore();
+    const web = fakeWeb({ [at(enFile)]: en });
+    const tv = new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store, fetch: web.fetch });
+    await tv.keep(["en"], []);
+    held.clear();
+    expect(await tv.keep(["en"], [])).toBe(true);
+    expect(held.size).toBe(1);
+  });
+
+  it("a store that hangs once silences one call, not the next ones", async () => {
+    const { store } = fakeStore();
+    const web = fakeWeb({ [at(enFile)]: en });
+    let hangs = true;
+    const slow = { open: () => (hangs ? new Promise<Cache>(() => {}) : store.open()) };
+    const tv = new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store: slow, fetch: web.fetch, soonMs: 20 });
+    expect(await heard(tv, { language: "en", key: "n/1" })).toBeNull();
+    hangs = false;
+    expect(await heard(tv, { language: "en", key: "n/1" })).toBe("one");
+  });
+
+  it("a line that breaks off again and again is tried once an hour, not once a day", async () => {
+    const { store } = fakeStore();
+    let now = 0;
+    let asked = 0;
+    const breaks = (async () => {
+      asked++;
+      return new Response(new ReadableStream({ start(c) { c.enqueue(en.slice(0, 5)); c.error(new TypeError("line down")); } }));
+    }) as typeof fetch;
+    const tv = new BuiltInVoice({ base: "https://s.test", files: { en: enFile }, store, fetch: breaks, now: () => now });
+    for (let minute = 0; minute < 24 * 60; minute++) { now = minute * 60_000; expect(await tv.keep(["en"], [])).toBe(false); }
+    expect(asked).toBe(2 + 1 + 23); // at once, after 1 minute, 10 minutes, then every hour
+  });
 });

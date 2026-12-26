@@ -27,7 +27,7 @@ opened() { # how many times the page was opened so far must grow; prints the TV'
     [ "$(wc -l < "$seen")" -gt "$before" ] && { tail -1 "$seen"; return; }
     sleep 2
   done
-  adb logcat -d | tail -40 >&2
+  { adb shell appops get com.qudesk.tv SYSTEM_ALERT_WINDOW; adb logcat -d | grep -iE 'qudesk|background activity|chromium' | tail -40; } >&2 || true
   echo "The app did not open its page" >&2; return 1
 }
 start() { adb shell am start -W -n com.qudesk.tv/.MainActivity > /dev/null; }
@@ -57,7 +57,8 @@ echo "A build with another key was refused, as Android does."
 
 # What a person allows on the page that the app opens on its first start (TV set-up guide).
 adb shell appops set com.qudesk.tv SYSTEM_ALERT_WINDOW allow
-sleep 8
+# Android writes such a choice to its disk after 10 seconds.
+sleep 25
 n=$(wc -l < "$seen")
 boot=$(adb shell cat /proc/sys/kernel/random/boot_id)
 adb reboot

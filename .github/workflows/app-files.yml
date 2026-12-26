@@ -52,7 +52,7 @@ jobs:
       - name: Is there a permanent key
         id: key
         run: |
-          if grep -Eqx '[0-9a-f]{64}' apps/tv-android/signing-certificate.txt; then echo "made=yes" >> "$GITHUB_OUTPUT"
+          if tr -d '[:space:]' < apps/tv-android/signing-certificate.txt | grep -Eqx '[0-9a-f]{64}'; then echo "made=yes" >> "$GITHUB_OUTPUT"
           else echo "::notice::The TV app has no permanent signing key yet, so no TV app is offered."; fi
       - if: steps.key.outputs.made == 'yes'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
