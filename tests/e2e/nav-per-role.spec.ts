@@ -54,8 +54,8 @@ for (const role of ROLES) {
       const res = await page.goto(href, { waitUntil: "domcontentloaded" }).catch(() => page.goto(href, { waitUntil: "domcontentloaded" }));
       await page.waitForLoadState("load").catch(() => {});
       const status = res?.status() ?? 0;
-      const notFound = status === 404 || (await page.getByText("This page could not be found").count()) > 0;
-      const failed = status >= 500 || (await page.getByText(/This page couldn.t load/).count()) > 0;
+      const notFound = status === 404 || (await page.getByTestId("not-found").count()) > 0;
+      const failed = status >= 500 || (await page.getByText(/^(This page couldn.t load|Something went wrong|QuDesk cannot be reached)/).count()) > 0;
       if (notFound || failed) broken.push(`${href} (${status})`);
     }
     expect(broken).toEqual([]);

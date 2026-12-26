@@ -214,3 +214,28 @@ Built on `release/m2`; it goes live after the owner's yes.
 - The live site is watched from outside too; the error robot sees where the code broke; one approval, one version (D-0264 to D-0267).
 - Company walls proven on real Supabase, files included; build tools pinned (D-0268, D-0269).
 - An emergency script to suspend an organisation or to rescue one without a Super Admin (D-0261).
+
+## Milestone 3 of the finish plan: accounts, permissions and company walls (2026-12-26)
+
+Built on `release/m3`; it goes live after milestones 1 and 2 and after the owner's yes.
+
+- Only sessions that QuDesk opened count, a forced password change comes before everything, passwords are scrambled on the server, and an AI app's pass works only at QuDesk's AI address (D-0280, D-0281).
+- Every name gets the same answer at sign-in, and wrong tries are counted by name and address together (D-0282, D-0283).
+- Nobody acts on a person who holds a right they lack, and the last active Super Admin stays (D-0284).
+- The walls of company, branch, counter and waiting area stand in the database, for reading too (D-0285, D-0286).
+- Two-step sign-in starts with days of grace and is not weakened quietly (D-0287).
+- One clear page when the database has trouble; codes from a secure source (D-0288, D-0289).
+- An 8-digit User ID, a Location ID of 1 to 15 characters, and names that stay on old records (D-0290 to D-0292).
+
+Checks: `managing-people`, `session-gate`, `sign-in-answers`, `walls`, `two-step-safeguards`, `secure-codes` and `user-and-location-ids` in `supabase/tests`, `lib/auth/trouble*.test.ts`, and the browser tests `two-factor` and `sessions`.
+
+## Milestone 4 of the finish plan: calling, queue and day end (2026-12-26)
+
+Built on `release/m4`; it goes live after the owner's yes, and after milestone 3.
+
+- The button says Finish; a visitor at the counter at checkout or at the nightly close was served (D-0300).
+- The running shift keeps its counter until it ends or nobody waits; the button calls the visitor it showed (D-0301).
+- An extra stop is credited from the call (D-0302). One fixed locking order, one automatic retry (D-0304).
+- One typical service time from 30 days, "target" where it is the target; no overrun with nobody waiting; one count for a waiting area (D-0306 to D-0308).
+- The 11:59 pm close leaves a running shift alone; one business day everywhere; shifts may cross midnight (D-0309 to D-0311).
+- Readable pages for wrong addresses, faults and old printed codes; the logo opens each person's own start page (D-0312, D-0313).

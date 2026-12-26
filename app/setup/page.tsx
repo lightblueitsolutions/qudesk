@@ -67,7 +67,7 @@ export default async function SetupPage() {
         <section className="flex flex-col gap-4" data-testid="setup-organisation">
           <Step n={1} done={orgDone} title={t("{Organisation}, address and support desk")}
             note={t("Your name, what you call a {location}, regional defaults, registered address and who your team calls for help.")} />
-          <OrganisationForm labels={ctx.labels} org={org} hasLocations={locations.length > 0} canEdit />
+          <OrganisationForm labels={ctx.labels} org={org} canEdit />
         </section>
 
         <section className="flex flex-col gap-4" data-testid="setup-location">

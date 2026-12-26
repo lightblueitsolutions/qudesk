@@ -15,7 +15,7 @@ import { ERROR_MESSAGES } from "@/lib/server/errors";
 import { shiftBoard } from "@/lib/shifts/board-data";
 import { addDays, mondayOf } from "@/lib/shifts/board";
 import { sampleShiftSheet } from "@/lib/shifts/sheet";
-import { zonedParts } from "@/lib/time/clock";
+import { businessDate } from "@/lib/time/clock";
 import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -40,8 +40,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
     return <PageFrame ctx={ctx} crumb="" title={t("{Shift_plural}")}><Forbidden ctx={ctx} /></PageFrame>;
   }
   const canEdit = can("shifts.manage");
-  const p = zonedParts(new Date(), loc.timeZone);
-  const today = `${p.year}-${p.month}-${p.day}`;
+  const today = businessDate(new Date(), loc.timeZone, loc.dayStartHour);
   const sp = await searchParams;
   const view = one(sp.view) === "day" ? "day" : one(sp.view) === "list" ? "list" : "week";
   const asked = one(sp.date);
@@ -50,7 +49,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
   const days = view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const step = view === "day" ? 1 : 7;
   const first = days[0]!;
-  const data = await shiftBoard(loc.id, loc.timeZone, first, days[days.length - 1]!);
+  const data = await shiftBoard(loc.id, loc.timeZone, loc.dayStartHour, first, days[days.length - 1]!);
   const messages = Object.fromEntries(Object.entries(ERROR_MESSAGES).map(([k, v]) => [k, formatText(v, ctx.labels)]));
   const href = (v: string, d: string) => `/shifts?view=${v}&date=${d}`; // words-ok: route path, not interface text
   const range = view === "day"

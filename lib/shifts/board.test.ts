@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FALLBACK_SLOTS, boardSlots, initials, mondayOf, overlaps, pickCounter, usualCounters } from "./board";
+import { FALLBACK_SLOTS, boardSlots, initials, mondayOf, overlaps, pickCounter, usualCounters, slotMinutes, nextDayNote } from "./board";
 
 describe("boardSlots", () => {
   it("uses the times a location already works, distinct and earliest first, when none are saved", () => {
@@ -66,5 +66,29 @@ describe("initials", () => {
     expect(initials("Arjun")).toBe("AR");
     expect(initials("Dr.")).toBe("DR");
     expect(initials("")).toBe("");
+  });
+});
+
+describe("nights (D-0309)", () => {
+  const night = { start: "20:00", end: "02:00" };
+  it("a time that ends on the next day has its row, after the ones of the day", () => {
+    expect(boardSlots([], [{ start: "01:00", end: "04:00" }, night, { start: "09:00", end: "13:00" }], [], [], 4)).toEqual([
+      { start: "09:00", end: "13:00" }, night, { start: "01:00", end: "04:00" },
+    ]);
+  });
+  it("two times that meet after midnight overlap", () => {
+    expect(overlaps(night, { start: "01:00", end: "04:00" }, 4)).toBe(true);
+    expect(overlaps(night, { start: "02:00", end: "04:00" }, 4)).toBe(false);
+    expect(overlaps(night, { start: "09:00", end: "20:00" }, 4)).toBe(false);
+    expect(overlaps({ start: "18:00", end: "00:00" }, { start: "23:00", end: "23:30" }, 0)).toBe(true);
+  });
+  it("says when a time lies on the next day", () => {
+    expect([night, { start: "01:00", end: "04:00" }, { start: "09:00", end: "13:00" }].map((x) => nextDayNote(x, 4))).toEqual([" (ends next day)", " (next day)", ""]);
+  });
+  it("a long day until midnight has its row; 17 hours over midnight have none", () => {
+    expect(boardSlots([], [{ start: "07:00", end: "00:00" }, { start: "08:00", end: "01:00" }], [], [], 4)).toEqual([{ start: "07:00", end: "00:00" }]);
+  });
+  it("counts the hours over midnight", () => {
+    expect([slotMinutes(night), slotMinutes({ start: "09:00", end: "13:30" }), slotMinutes({ start: "18:00", end: "00:00" })]).toEqual([360, 270, 360]);
   });
 });

@@ -4,16 +4,18 @@ Every promise made for QuDesk, one row each: where it came from, its true state,
 
 Checked against the code at commit `2167a75` on 26 December 2026, starting from the full audit of the same commit. All four checks passed on that commit: [test run](https://github.com/lightblueitsolutions/qudesk/actions/runs/49138513292).
 
+The counts below are those of `release/m3`, with rows 241 to 243 and 261 to 263 added by the finish plan.
+
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 110 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 39 | In the product, and a milestone still completes or changes it. |
+| BUILT | 125 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 28 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 5 | Built inside, but people cannot use it yet. |
-| NOT BUILT | 36 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
-| SAFETY | 45 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
+| NOT BUILT | 33 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
+| SAFETY | 50 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **240** | |
+| **Total** | **246** | |
 
 **How to read it**
 
@@ -49,7 +51,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | New company set-up (organisation, first branch, Super Admin, plan) | Spec 07, D-0096 | HALF BUILT | db: `users-roles`, `app/platform/onboarding/page.tsx` | M7 | Function and page exist; M7 adds the first plan. |
 | 2 | First sign-in set-up wizard, 3 steps | D-0148 | BUILT | db: `setup-wizard` | M11 | M11 adds an off switch. |
-| 3 | Branch record: name, short name, local name, ID, address, phone, email, head | Spec 07, D-0126, D-0127 | BUILT | db: `v41-profile`, db: `location-inactive` | M15 |  |
+| 3 | Branch record: name, short name, local name, ID, address, phone, email, head | Spec 07, D-0126, D-0291 | BUILT | db: `v41-profile`, db: `location-inactive` | M15 |  |
 | 4 | Branch logo for TV and prints | D-0102, D-0126 | BUILT | db: `displays`, `components/settings/location-logo.tsx` | M15 |  |
 | 5 | Different time zone, currency and formats per branch | Spec 02, D-0014 | BUILT | db: `v41-profile`, db: `organisation-settings`, unit: `time/clock` | M8 | M8 removes a second Country box that does nothing. |
 | 6 | Choose the word for "location" | Spec 07, D-0205 | BUILT | db: `organisation-settings`, unit: `settings/location-words` | M15 |  |
@@ -65,7 +67,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 12 | Waiting areas with names and seats | Spec 05 #7, #15 | BUILT | db: `branch-structure` | M15 |  |
 | 13 | "Multiple waiting areas" switch | Spec 05 #9 | SCREEN ONLY | `lib/settings/registry.ts` | M8 | The switch does nothing. M8 removes it. |
-| 14 | How full a waiting area is, with fixed colours | Spec 05 #18, #19 | HALF BUILT | `components/calling/seat-map.tsx` | M4 | M4 makes one formula for every screen. |
+| 14 | How full a waiting area is, with fixed colours | Spec 05 #18, #19 | BUILT | db: `typical-time`, `components/calling/seat-map.tsx` | M15 | One count on every screen (D-0308). |
 | 15 | Show occupancy to providers | Spec 05 #16 | BUILT | `lib/calling/data.ts` | M15 |  |
 | 16 | Warning when one provider fills a crowded area | Spec 10 | BUILT | `components/calling/provider-screen.tsx`, unit: `derivations/calling` | M15 |  |
 | 17 | Queue operator desk, named after the waiting area | D-0111 | BUILT | db: `calling`, browser: `nav-per-role` | M15 |  |
@@ -89,31 +91,31 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 27 | One queue per service counter, ordered by arrival | Spec 02 | BUILT | db: `calling`, db: `branch-structure` | M15 |  |
-| 28 | Call next, call again, 3-minute grace | Spec 03 §6 | HALF BUILT | db: `calling`, browser: `walk-in-and-call` | M4 | M4 adds a Finish button. |
+| 28 | Call next, call again, 3-minute grace | Spec 03 §6 | BUILT | db: `finish-and-credit`, db: `busy-branch`, browser: `walk-in-and-call` | M15 | Finish, one locking order, and a button that knows whom it showed (D-0300, D-0303, D-0304). |
 | 29 | Move back, then missed, with adjustable counts | Spec 05 #28 to #30 | BUILT | db: `calling`, unit: `derivations/calling` | M15 |  |
 | 30 | Returning visitor placed near the front | Spec 05 #35 | BUILT | db: `calling` | M15 |  |
 | 31 | Call out of order, by permission | Spec 05 #58 | BUILT | db: `calling` | M15 |  |
 | 32 | Transfer to another provider | Spec 03 §7 | BUILT | db: `calling` | M15 |  |
 | 33 | Prompt when waits are uneven | Spec 05 #36 | BUILT | db: `calling`, unit: `derivations/calling` | M15 |  |
-| 34 | Prompt when a provider will overrun | Spec 05 #37, #38 | HALF BUILT | db: `arrival`, unit: `derivations/calling` | M4 | M4 corrects the typical time it uses. |
+| 34 | Prompt when a provider will overrun | Spec 05 #37, #38 | BUILT | db: `typical-time`, db: `arrival`, unit: `derivations/calling` | M15 | Uses the one typical time (D-0306); no false overruns (D-0307). |
 | 35 | Warning when changing a visitor's usual provider | Spec 05 #39 to #41 | BUILT | db: `calling` | M15 |  |
 | 36 | Provider sends a message to operators | Spec 05 #21 | BUILT | db: `calling` | M15 |  |
 | 37 | Undo within 60 seconds | Spec 03 | BUILT | db: `calling`, db: `arrival`, db: `onward` | M15 |  |
-| 38 | Served, or walked out, recorded correctly | Spec 02, 03 | HALF BUILT | db: `calling`, db: `reports` | M4 | M4 corrects the last visitor of the day. |
+| 38 | Served, or walked out, recorded correctly | Spec 02, 03 | BUILT | db: `finish-and-credit`, db: `day-end`, db: `reports` | M4 | Finish, checkout and the nightly close follow one rule (D-0300, D-0309). |
 
 ### Providers and shifts
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 39 | Provider list with prefix, target and typical time | Spec 04 | HALF BUILT | db: `demo-seed`, `components/settings/setup-sections.tsx` | M4 | M4 uses 30 days of real services. |
+| 39 | Provider list with prefix, target and typical time | Spec 04 | BUILT | db: `typical-time`, `components/settings/setup-sections.tsx`, `app/(app)/live/page.tsx` | M15 | Prefix and target stand in Settings; the typical time stands on the live view, Today, the counter and the hall desk, from 30 real services, and says when it is the target (D-0306). |
 | 40 | Shift board, day and week, drag to move | D-0122, D-0133 | BUILT | browser: `shift-board`, unit: `shifts/board` | M15 |  |
 | 41 | Named shift times per branch | D-0123 | BUILT | db: `shifts` | M15 |  |
 | 42 | Weekly patterns that create shifts ahead | Spec 05 | BUILT | db: `shifts` | M15 |  |
 | 43 | Copy last week | D-0033 | BUILT | db: `shifts` | M15 |  |
 | 44 | Upload shifts from a sheet | Spec 05 #2 | BUILT | db: `shifts`, unit: `shifts/sheet` | M15 |  |
 | 45 | Pre-book, walk-in and online limits, soft or hard | Spec 05 #12 to #14 | BUILT | db: `booking`, db: `arrival`, db: `shifts` | M15 |  |
-| 46 | Shift handover between providers at one counter | Spec 02 | HALF BUILT | db: `shifts` | M4 | M4 lets the running shift keep its counter to its end. |
-| 47 | Shifts past midnight | Spec 02 day-start | NOT BUILT | Not proven | M4 | M4 builds it. |
+| 46 | Shift handover between providers at one counter | Spec 02 | BUILT | db: `shift-handover`, db: `after-handover` | M15 | The running shift keeps its counter; each shift has its own line (D-0301). |
+| 47 | Shifts past midnight | Spec 02 day-start | BUILT | db: `day-end`, unit: `shifts/board`, unit: `time/clock` | M4 | Up to the start of the next business day (D-0311). |
 
 ### Registration and booking
 
@@ -147,7 +149,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 66 | Provider screen on computer, tablet and phone | Spec 04 | BUILT | browser: `walk-in-and-call`, browser: `phone-and-a11y` | M4 | M4 corrects one button label. |
+| 66 | Provider screen on computer, tablet and phone | Spec 04 | BUILT | browser: `walk-in-and-call`, browser: `phone-and-a11y` | M15 | The button says Finish while someone is being served. |
 | 67 | Hall desk for operators | Spec 04 | BUILT | db: `calling`, `components/calling/hall-desk.tsx` | M15 |  |
 | 68 | Live updates within 5 seconds | D-0164 | BUILT | browser: `speed-gate` | M2 | M2 makes the test run at every hour. |
 | 69 | Current and next tokens on the hall TV | Spec 05 #22 | BUILT | db: `displays` | M15 |  |
@@ -158,7 +160,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 70 | Log a stop by tapping a token | Spec 03 §9 | BUILT | db: `onward` | M15 |  |
 | 71 | Touchpoint books a future visit | Spec 05 #32 | BUILT | `components/onward/touchpoint-screen.tsx` | M15 |  |
-| 72 | Credit to the provider who sent the visitor | Spec 04 | HALF BUILT | db: `onward` | M4 | M4 counts a stop from the moment of the call. |
+| 72 | Credit to the provider who sent the visitor | Spec 04 | BUILT | db: `finish-and-credit`, db: `onward` | M15 | A stop counts from the moment of the call (D-0302). |
 | 73 | Pipelines of 2 to 5 stages | Spec 02 | BUILT | db: `onward`, db: `branch-structure` | M15 |  |
 | 74 | Send to pipeline, start, ready, collected | Spec 03 §10 | BUILT | db: `onward` | M15 |  |
 | 75 | Stage capacity notice | Spec 03 | BUILT | `components/onward/pipeline-screen.tsx` | M15 |  |
@@ -169,16 +171,16 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 78 | Check out at the desk | Spec 03 §12 | HALF BUILT | db: `onward` | M4 | M4 corrects how a visit is marked complete. |
-| 79 | Automatic checkout after idle hours | Spec 05 #49 | HALF BUILT | db: `onward` | M4 | M4 marks a visit complete only if someone served the visitor. |
-| 80 | Clear everyone at 11:59 pm, switch per branch | D-0141, D-0240 | HALF BUILT | db: `onward` | M4 | M4 leaves out a branch that is still open. |
+| 78 | Check out at the desk | Spec 03 §12 | BUILT | db: `finish-and-credit`, db: `onward` | M15 | Called more than 3 minutes earlier counts as served (D-0300). |
+| 79 | Automatic checkout after idle hours | Spec 05 #49 | BUILT | db: `finish-and-credit`, db: `onward` | M15 | Complete only if someone served the visitor (D-0058). |
+| 80 | Clear everyone at 11:59 pm, switch per branch | D-0141, D-0240 | BUILT | db: `day-end`, db: `onward`, db: `job-faults` | M4 | A shift still running then is left alone; its visitors close 2 hours after its end (D-0309). |
 | 81 | Choose the closing time yourself | Chat 12 Dec | DROPPED | Decision | Dropped | The owner kept 11:59 pm. |
 
 ### Front desk
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 82 | One screen: arrivals, waiting areas, search, checkout | Spec 04, D-0048 | BUILT | db: `workspace-view`, browser: `walk-in-and-call` | M4 | M4 moves a search icon that covers the text. |
+| 82 | One screen: arrivals, waiting areas, search, checkout | Spec 04, D-0048 | BUILT | db: `workspace-view`, browser: `walk-in-and-call`, browser: `small-faults` | M4 | The search icon no longer covers the text (D-0313). |
 | 83 | Check in, Walk-in and Book buttons on every page | D-0120, D-0231 | BUILT | browser: `check-in` | M13 | M13 gives page titles their space back. |
 | 84 | Tags on visits | Spec 05 #53 | BUILT | db: `onward` | M15 |  |
 | 85 | Keyboard shortcuts | Spec 04 | BUILT | `components/calling/provider-screen.tsx` | M11 | M11 adds a way to switch off two keys. |
@@ -231,8 +233,8 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 110 | Today dashboard | Spec 04 | BUILT | db: `reports` | M4, M13 | M4 corrects the overrun mark. M13 removes repeated rows. |
-| 111 | Live view | Spec 04 | BUILT | db: `reports` | M4, M13 | As #110. |
+| 110 | Today dashboard | Spec 04 | BUILT | db: `typical-time`, db: `reports` | M13 | M13 removes repeated rows. |
+| 111 | Live view | Spec 04 | BUILT | db: `typical-time`, db: `reports` | M13 | As #110. |
 | 112 | Central dashboard comparing branches | D-0230 | BUILT | db: `central-dashboard`, unit: `derivations/central` | M5 | M5 lifts the limit of 50 branches. |
 | 113 | Report 1 Onward visits | Spec 04 §5 | HALF BUILT | db: `reports` | M5 | M5 corrects it, once M4 records the right times. |
 | 114 | Report 2 Data discipline (who cuts corners) | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
@@ -296,7 +298,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 147 | Role editor grid, copy a role, New badges | D-0151, D-0161 | SAFETY | Private list | M1 to M3 |  |
 | 148 | Switch off modules per user and per branch | D-0150 | SAFETY | Private list | M1 to M3 |  |
 | 149 | Nobody gives rights they do not have | Spec 07 | SAFETY | Private list | M1 to M3 |  |
-| 150 | Own start page per user | D-0011, D-0110 | BUILT | db: `users-roles`, unit: `nav/landing` | M4 | M4 makes the logo open it too. |
+| 150 | Own start page per user | D-0011, D-0110 | BUILT | db: `users-roles`, unit: `nav/landing`, browser: `small-faults` | M4 | The logo opens it too (D-0313). |
 | 151 | Staff, Manager and Owner-view roles for the first client | Chat 8 Dec | NOT BUILT | Not proven | M16 | Created on that client's start date. |
 | 152 | Invite link, and handing over Super Admin | Chat 10 Dec | SAFETY | Private list | M1 to M3 |  |
 | 153 | Employee ID unique | D-0194 | SAFETY | Private list | M1 to M3 |  |
@@ -370,7 +372,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 186 | Visit trail: the whole day of one token | Spec 03 §15 | BUILT | db: `onward`, `components/onward/trail.tsx` | M15 |  |
 | 187 | Estimated wait shown and printed as a range | Spec 03 §5.4, spec 05 #60 | BUILT | db: `arrival`, unit: `derivations/estimate` | M15 |  |
 | 188 | Direct token at a service counter (D-series) | Spec 03 §5.5 | BUILT | db: `calling` | M15 |  |
-| 189 | Doubtful services kept out of the averages | Spec 03 §6 | HALF BUILT | db: `reports` | M4 | Works in reports. M4 applies the same rule to the live typical time and adds the missing test. |
+| 189 | Doubtful services kept out of the averages | Spec 03 §6 | BUILT | db: `typical-time`, db: `reports` | M15 | The same rule live and in the reports (D-0306). |
 | 190 | Show other providers' waiting counts to a provider | Spec 05 #17 | BUILT | `components/calling/provider-screen.tsx`, `lib/settings/registry.ts` | M15 | No test of its own yet; M15 adds one. |
 | 191 | TV health shown at each counter | Spec 03 §12 | BUILT | `components/tv/health-chip.tsx`, unit: `derivations/display` | M15 |  |
 | 192 | Calls missed while a TV was offline are not replayed | Spec 03 §12 | BUILT | db: `displays` | M15 |  |
@@ -399,8 +401,8 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 210 | Nightly backup kept outside the database company | Plan M2, spec 07 §8 | SAFETY | Private list | M1 to M3 |  |
 | 211 | Restore drill, repeated every 3 months | Spec 07 §8 | SAFETY | Private list | M1 to M3 |  |
 | 212 | An email to the owner when a job fails or is late | v8.1 §23 | SAFETY | Private list | M1 to M3 |  |
-| 213 | An 8-digit User ID for every person | v8.1 | NOT BUILT | Not proven | M3 |  |
-| 214 | Location ID of 1 to 15 characters with "-" and "." | v8.1 §3.6 | NOT BUILT | Not proven | M3 | 2 to 10 letters and digits today (D-0127). |
+| 213 | An 8-digit User ID for every person | v8.1 §7.3, D-0290 | BUILT | db: `user-and-location-ids` | M3 | People from before get theirs after a separate yes. |
+| 214 | Location ID of 1 to 15 characters with "-" and "." | v8.1 §3.6, D-0291 | BUILT | db: `user-and-location-ids` | M3 |  |
 | 215 | Security emails: password changed, new device, two-step sign-in changed | v8.1 §11.3 | SAFETY | Private list | M9 |  |
 | 216 | Holidays for one or many branches | v8.1 §8.11 | HALF BUILT | db: `shifts` | M11 | One date and one branch at a time today. |
 | 217 | Reason Master | v8.1 §8.13 | NOT BUILT | Not proven | M11 |  |
@@ -428,12 +430,13 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 234 | Request limits per visitor address | Spec 07 §3.11 | SAFETY | Private list | M1 to M3 |  |
 | 235 | Password rules: forced change, lock after 5 wrong tries, stolen-password check | Spec 07 §3.2, §8 | SAFETY | Private list | M1 to M3 |  |
 | 236 | Restore to any minute (point-in-time recovery) | Spec 07 §8 | SAFETY | Private list | M16 |  |
-| 237 | A booked visitor who never came becomes a no-show at the nightly close | Spec 03 §11 | BUILT | `supabase/migrations/20261212500200_day_end_inherited_zone.sql` | M4 | No test of its own yet; M4 adds one while it changes the nightly close. |
+| 237 | A booked visitor who never came becomes a no-show at the nightly close | Spec 03 §11 | BUILT | db: `day-end` | M4 | Once, and never while the shift of the booking still runs. |
 | 238 | Automatic booking, token and ready messages, held back in quiet hours | Spec 03 §14 | BACKEND ONLY | db: `messaging` | M9 | Depends on #99 or #100. |
 | 239 | Which languages visitors get (English, Malayalam) | Spec 05 §2 | BUILT | unit: `settings/controls`, db: `displays` | M15 |  |
-| 240 | Front desk lists: booked, waiting, in service, incomplete, checked out, missed, last seen at | Spec 03 §15 | BUILT | `components/arrival/front-desk.tsx`, db: `onward` | M15 | M4 re-checks who lands in Incomplete. |
+| 240 | Front desk lists: booked, waiting, in service, incomplete, checked out, missed, last seen at | Spec 03 §15 | BUILT | `components/arrival/front-desk.tsx`, db: `day-end`, db: `onward` | M15 | Incomplete holds only visitors whom nobody served (D-0300, D-0309). |
 | 241 | Suspend an organisation, or give one without a Super Admin a new one, by a tested script | Plan M2 (A1) | SAFETY | Private list | M1 to M3 |  |
 | 242 | A reminder before a key or token ends | Plan M2 (P9) | SAFETY | Private list | M1 to M3 |  |
 | 243 | A release in a safe order; a failed database change stops the website | Plan M2 (P6) | SAFETY | Private list | M1 to M3 |  |
 | 261 | A clear page that tries again when the database has trouble | Plan M3 (S17, S18), D-0288 | SAFETY | Private list | M1 to M3 |  |
 | 262 | Codes from a secure source, and failed tries counted | Plan M3 (S19), D-0289 | SAFETY | Private list | M1 to M3 |  |
+| 263 | Old records keep the names of staff who left, moved or changed role | Plan rule 4, D-0292 | BUILT | db: `user-and-location-ids` | M3 |  |

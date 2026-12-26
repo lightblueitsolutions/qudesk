@@ -72,6 +72,10 @@
 .qd-input.w-48, .qd-select.w-48 { width: calc(var(--spacing) * 48); }
 .qd-input.w-56, .qd-select.w-56 { width: calc(var(--spacing) * 56); }
 .qd-input.w-64, .qd-select.w-64 { width: calc(var(--spacing) * 64); }
+/* The same for room on the left: without these the search icon sat on the first digits (D-0313). */
+.qd-input.pl-8 { padding-left: calc(var(--spacing) * 8); }
+.qd-input.qd-token-search { height: 64px; padding-left: 52px; font: 600 32px/40px var(--font-mono); }
+.qd-input.qd-token-search::placeholder { font: 400 16px/24px var(--font-sans); }
 
 /*
  * Title of a bordered settings group. A floated legend is not drawn on the fieldset's border,

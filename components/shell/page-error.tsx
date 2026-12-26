@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect } from "react";
 import { BareCard } from "@/components/auth/bare-card";
 import { RETRY_SECONDS, TROUBLE_TEXT, TROUBLE_TITLE, UNREACHABLE } from "@/lib/server/trouble";
@@ -26,9 +27,12 @@ export function PageError({ error }: { error: unknown }) {
         <h1 className="font-display text-h1 text-ink">{unreachable ? TROUBLE_TITLE : "Something went wrong"}</h1>
         <p className="mt-2 text-body text-ink-2">{unreachable ? TROUBLE_TEXT : "This page could not load. Nothing you saved is lost."}</p>
         {!unreachable && digest ? <p className="mt-2 text-small text-ink-2">Reference {digest}</p> : null}
-        <button type="button" className="qd-btn qd-btn--secondary mt-4" onClick={() => window.location.reload()}>
-          {unreachable ? "Try now" : "Reload"}
-        </button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" className="qd-btn qd-btn--secondary" onClick={() => window.location.reload()}>
+            {unreachable ? "Try now" : "Reload"}
+          </button>
+          {!unreachable ? <Link href="/" className="qd-btn qd-btn--ghost">Go to your start page</Link> : null}
+        </div>
       </div>
     </BareCard>
   );
