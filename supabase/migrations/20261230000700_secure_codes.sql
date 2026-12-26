@@ -135,7 +135,10 @@ declare
 begin
   perform private.check_server_secret(p_secret);
   bl := private.open_link_checked(p_slug, p_code, p_ip);
-  if bl.id is null then perform private.fail('link_closed'); end if;
+  if bl.id is null then -- an answer, not an error, so that a wrong link code stays counted (D-0196)
+    perform set_config('response.status', '400', true);
+    return jsonb_build_object('refused', 'link_closed', 'message', 'QD:link_closed');
+  end if;
   begin v_cid := (p ->> 'client_event_id')::uuid; exception when others then perform private.fail('client_event_id_required'); end;
   v_prior := private.receipt_get(bl.entity_id, v_cid, 'link_confirm');
   if v_prior is not null then return v_prior; end if;
@@ -208,7 +211,7 @@ begin
   where b.id = v_id;
   return private.receipt_put(bl.entity_id, v_cid, 'link_confirm', v_result);
 exception when sqlstate 'P0001' then
-  if sqlerrm !~ '^QD:[a-z_]+$' or sqlerrm in ('QD:forbidden', 'QD:rate_limited', 'QD:link_closed', 'QD:client_event_id_required') then raise; end if;
+  if sqlerrm !~ '^QD:[a-z_]+$' or sqlerrm in ('QD:forbidden', 'QD:rate_limited', 'QD:client_event_id_required') then raise; end if;
   perform private.rate_hit('link_refused:' || coalesce(p_ip, '?'), 20, interval '1 hour');
   perform set_config('response.status', '400', true);
   return jsonb_build_object('refused', substr(sqlerrm, 4), 'message', sqlerrm);

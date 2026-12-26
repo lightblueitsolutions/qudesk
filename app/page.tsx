@@ -1,9 +1,8 @@
 import { redirect } from "next/navigation";
-import { loadShell } from "@/lib/context/shell";
+import { openShell } from "@/lib/context/shell";
 import { landingAllowed, landingNeed } from "@/lib/nav/landing";
 import { chosenCounter, myCounters } from "@/lib/calling/data";
 import { rpc } from "@/lib/server/rpc";
-import { Unreachable } from "@/lib/server/trouble";
 
 /**
  * Landing after sign-in (ux-spec §5.2, D-0011, D-0110): the user's own landing page when one
@@ -12,8 +11,7 @@ import { Unreachable } from "@/lib/server/trouble";
  * workspace (the counter picker when they have several); else Today.
  */
 export default async function Home() {
-  const shell = await loadShell();
-  if (shell.kind === "unavailable") throw new Unreachable();
+  const shell = await openShell();
   if (shell.kind === "signed_out") redirect("/sign-in");
   if (shell.kind === "no_access") redirect("/suspended");
   if (shell.kind === "set_password") redirect("/set-password");

@@ -135,10 +135,16 @@ function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
   };
 }
 
-/** For pages inside the signed-in layout, which has already redirected every other case. */
-export async function getShellContext(): Promise<ShellContext> {
+/** For a page or layout: like loadShell, but no answer from the database shows the page that says so and tries again (D-0288). */
+export async function openShell(): Promise<Exclude<ShellResult, { kind: "unavailable" }>> {
   const r = await loadShell();
   if (r.kind === "unavailable") throw new Unreachable();
+  return r;
+}
+
+/** For pages inside the signed-in layout, which has already redirected every other case. */
+export async function getShellContext(): Promise<ShellContext> {
+  const r = await openShell();
   if (r.kind !== "tenant") throw new Error("getShellContext called outside the tenant shell");
   return r.ctx;
 }

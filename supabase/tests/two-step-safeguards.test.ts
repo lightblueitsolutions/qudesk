@@ -347,6 +347,25 @@ describe("the ways around it", () => {
     }
   });
 
+  it("nor on a remembered computer, or in a sign-in from before this rule", async () => {
+    const role = await optional();
+    for (const step of ["remembered", "earlier"]) {
+      const u = await inRole(role);
+      await enrol(u);
+      await sql(`update public.users set two_factor_on = true where id = $1`, [u]);
+      const s = await rawSession(u);
+      expect(await anon(`select public.auth_session_complete($1, $2, $3, p_method => 'code', p_second_step => $4) r`, [SERVER_SECRET, s, u, step])).toBe(true);
+      const off = () => errorOf(inSession(u, s, `select public.set_my_two_factor($1, false) r`, [cid()], true));
+      expect(await errorOf(done(s, u, "email"))).toBe("password_first");
+      expect(await off()).toBe("second_step_needed");
+      expect(await done(s, u, "app")).toBe(true);
+      // An emailed code after the app takes nothing away from what the app proved.
+      expect(await done(s, u, "email")).toBe(true);
+      expect(await done(s, u, "email")).toBe(true);
+      expect(await off()).toBe("no error");
+    }
+  });
+
   it("a person whose address gets no mail uses the app, whatever the role says", async () => {
     const role = await ownRole();
     await setRole(role, { mode: "mandatory", methods: ["email"], grace_days: 0 });

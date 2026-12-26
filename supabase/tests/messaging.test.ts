@@ -310,6 +310,13 @@ describe("short codes expire and have a wrong-attempt limit (D-0196)", () => {
     expect((await server<{ ok: boolean }>("link_meta", [slug, linkCode, "198.51.100.10"])).ok).toBe(true);
   });
 
+  it("a wrong link code tried through the confirmation counts as well (D-0289)", async () => {
+    const addr = "198.51.100.19";
+    const go = (code: string) => errorOf(server("link_confirm", [slug, code, { client_event_id: cid(), phone: phone(), name: "Guess" }, addr]));
+    for (let i = 0; i < 10; i++) expect(await go(`yy${i}x9`)).toBe("link_closed");
+    expect((await server<{ reason: string }>("link_meta", [slug, linkCode, addr])).reason).toBe("rate_limited");
+  });
+
   it("every link has an expiry; an expired link reads closed", async () => {
     const c = await db();
     const row = (await c.query(`select id, expires_at > now() + interval '360 days' far from public.booking_links where code = $1`, [linkCode])).rows[0];

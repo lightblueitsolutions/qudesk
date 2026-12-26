@@ -162,11 +162,11 @@ begin
 end;
 $function$;
 
--- Signed in with an emailed code and nothing else so far: the mailbox is used up as a factor, so another
+-- Signed in with an emailed code and no app or backup code so far, on a remembered computer too: the mailbox is used up as a factor, so another
 -- emailed code or a first app, set up by whoever reads that mailbox, is no second step (D-0198).
 create or replace function private.mailbox_only(p_session uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from private.app_sessions s where s.id = p_session and s.method = 'code' and s.second_step_at is null)
+  select exists (select 1 from private.app_sessions s where s.id = p_session and s.method = 'code' and coalesce(s.second_step_by, '') not in ('app', 'backup'))
 $$;
 revoke all on function private.mailbox_only(uuid) from public, anon, authenticated;
 
@@ -422,7 +422,8 @@ begin
   perform private.check_server_secret(p_secret);
   if p_by is null or p_by not in ('app', 'email', 'backup') then perform private.fail('invalid_setting'); end if;
   if p_by = 'email' and private.mailbox_only(p_session) then perform private.fail('password_first'); end if;
-  update private.app_sessions set second_step_at = now(), second_step_by = p_by, updated_at = now()
+  -- After an emailed code as the first step, the app or backup code stays on record as what proved the second.
+  update private.app_sessions set second_step_at = now(), second_step_by = case when p_by = 'email' and method = 'code' then second_step_by else p_by end, updated_at = now()
     where id = p_session and user_id = p_user and revoked_at is null;
   v_done := found;
   if v_done then
