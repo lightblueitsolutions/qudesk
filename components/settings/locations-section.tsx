@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, ChevronRight, Lock, MapPin, Phone } from "lucide-react";
 import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT } from "@/lib/labels/format";
-import { getOrganisation, listLocations, listUserNames, storedSettings, type LocationRow } from "@/lib/admin/data";
+import { getOrganisation, linkedPeople, listLocations, listUserNames, storedSettings, type LocationRow } from "@/lib/admin/data";
 import { subdivisionName } from "@/lib/regions/subdivisions";
 import { listCounters } from "@/lib/setup/data";
 import { logoUrl } from "@/lib/tv/brand";
@@ -39,7 +39,14 @@ export async function LocationsSection({ ctx, id, tab, q }: { ctx: ShellContext;
   };
   const idLabel = t("{Location} ID");
   const open = id ? locations.find((l) => l.id === id) : undefined;
-  if (open) return <LocationPage ctx={ctx} loc={open} org={org} regional={regional} users={users} tab={(LOCATION_TABS as readonly string[]).includes(tab) ? (tab as LocationTab) : "details"} idLabel={idLabel} />;
+  if (open) {
+    // The head keeps their name and place when the list no longer shows them (D-0292).
+    const headId = open.head_user_id;
+    const people = headId && !users.some((u) => u.id === headId)
+      ? [{ id: headId, full_name: (await linkedPeople()).find((x) => x.id === headId)?.name ?? t("Someone you cannot see") }, ...users]
+      : users;
+    return <LocationPage ctx={ctx} loc={open} org={org} regional={regional} users={people} tab={(LOCATION_TABS as readonly string[]).includes(tab) ? (tab as LocationTab) : "details"} idLabel={idLabel} />;
+  }
 
   const needle = q.trim().toLowerCase();
   const rows = needle

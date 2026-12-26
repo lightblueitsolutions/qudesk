@@ -142,7 +142,7 @@ const label = (key: string, singular: string, plural: string) => ({ key, singula
 function demoOrgPayload(plan: string) {
   return {
     name: "QuDesk Demo", slug: "demo", plan_id: plan, location_word: "Centre", location_word_plural: "Centres",
-    location_id_format: "numeric", location_id_width: 2, country: "IN", country_code: "+91", time_zone: "Asia/Kolkata",
+    country: "IN", country_code: "+91", time_zone: "Asia/Kolkata",
     location: { name: "Central Service Centre", location_code: "01" },
     admin: { username: "demo", full_name: "Owner", email: "demo-owner@example.invalid" },
     labels: [label("provider", "Advisor", "Advisors"), label("person", "Customer", "Customers"), label("hall", "Lounge", "Lounges"),
@@ -153,7 +153,7 @@ function demoOrgPayload(plan: string) {
 function bankOrgPayload(plan: string) {
   return {
     name: "Demo Branch Bank", slug: "demo-bank", plan_id: plan, location_word: "Branch", location_word_plural: "Branches",
-    location_id_format: "letters", location_id_width: 3, country: "IN", country_code: "+91", time_zone: "Asia/Kolkata",
+    country: "IN", country_code: "+91", time_zone: "Asia/Kolkata",
     location: { name: "Main Branch", location_code: "MBR" },
     admin: { username: "demo-bank", full_name: "Bank Admin", email: "demo-bank-admin@example.invalid" },
     labels: [label("provider", "Teller", "Tellers"), label("person", "Customer", "Customers"), label("token", "Ticket", "Tickets"),

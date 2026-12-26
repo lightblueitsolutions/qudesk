@@ -49,7 +49,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | New company set-up (organisation, first branch, Super Admin, plan) | Spec 07, D-0096 | HALF BUILT | db: `users-roles`, `app/platform/onboarding/page.tsx` | M7 | Function and page exist; M7 adds the first plan. |
 | 2 | First sign-in set-up wizard, 3 steps | D-0148 | BUILT | db: `setup-wizard` | M11 | M11 adds an off switch. |
-| 3 | Branch record: name, short name, local name, ID, address, phone, email, head | Spec 07, D-0126, D-0127 | BUILT | db: `v41-profile`, db: `location-inactive` | M15 |  |
+| 3 | Branch record: name, short name, local name, ID, address, phone, email, head | Spec 07, D-0126, D-0291 | BUILT | db: `v41-profile`, db: `location-inactive` | M15 |  |
 | 4 | Branch logo for TV and prints | D-0102, D-0126 | BUILT | db: `displays`, `components/settings/location-logo.tsx` | M15 |  |
 | 5 | Different time zone, currency and formats per branch | Spec 02, D-0014 | BUILT | db: `v41-profile`, db: `organisation-settings`, unit: `time/clock` | M8 | M8 removes a second Country box that does nothing. |
 | 6 | Choose the word for "location" | Spec 07, D-0205 | BUILT | db: `organisation-settings`, unit: `settings/location-words` | M15 |  |
@@ -399,8 +399,8 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 210 | Nightly backup kept outside the database company | Plan M2, spec 07 §8 | SAFETY | Private list | M1 to M3 |  |
 | 211 | Restore drill, repeated every 3 months | Spec 07 §8 | SAFETY | Private list | M1 to M3 |  |
 | 212 | An email to the owner when a job fails or is late | v8.1 §23 | SAFETY | Private list | M1 to M3 |  |
-| 213 | An 8-digit User ID for every person | v8.1 | NOT BUILT | Not proven | M3 |  |
-| 214 | Location ID of 1 to 15 characters with "-" and "." | v8.1 §3.6 | NOT BUILT | Not proven | M3 | 2 to 10 letters and digits today (D-0127). |
+| 213 | An 8-digit User ID for every person | v8.1 §7.3, D-0290 | BUILT | db: `user-and-location-ids` | M3 | People from before get theirs after a separate yes. |
+| 214 | Location ID of 1 to 15 characters with "-" and "." | v8.1 §3.6, D-0291 | BUILT | db: `user-and-location-ids` | M3 |  |
 | 215 | Security emails: password changed, new device, two-step sign-in changed | v8.1 §11.3 | SAFETY | Private list | M9 |  |
 | 216 | Holidays for one or many branches | v8.1 §8.11 | HALF BUILT | db: `shifts` | M11 | One date and one branch at a time today. |
 | 217 | Reason Master | v8.1 §8.13 | NOT BUILT | Not proven | M11 |  |
@@ -437,3 +437,4 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 243 | A release in a safe order; a failed database change stops the website | Plan M2 (P6) | SAFETY | Private list | M1 to M3 |  |
 | 261 | A clear page that tries again when the database has trouble | Plan M3 (S17, S18), D-0288 | SAFETY | Private list | M1 to M3 |  |
 | 262 | Codes from a secure source, and failed tries counted | Plan M3 (S19), D-0289 | SAFETY | Private list | M1 to M3 |  |
+| 263 | Old records keep the names of staff who left, moved or changed role | Plan rule 4, D-0292 | BUILT | db: `user-and-location-ids` | M3 |  |

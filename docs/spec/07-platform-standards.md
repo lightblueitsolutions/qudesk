@@ -36,8 +36,10 @@ Do not add other services without a decision-log row. Every extra service is ano
 ### 3.1 Organisation identity
 
 - Every organisation gets a platform-generated 10-digit Organisation ID, chosen at random (cryptographic source) from 1000000001 to 9999999999 and unique (retry on collision). It is stored as text, never changes, and is shown in Settings, Organisation, About and on platform pages.
+- Every person gets a User ID: 8 digits, random (cryptographic source), no eye-catching number, unique in the whole product. It is made once, never typed, never changed and never given to anyone else, also after the person is deleted (`users.user_number`, D-0290). It is for support only: small, with a copy button, in the person's own profile next to the Organisation ID and read-only in the details of a {user}. Never in lists, addresses, emails or prints; nobody signs in with it and it proves nothing about who someone is.
+- Records keep the names of staff, also after they left or moved. Limits on who can be seen are for the staff list, search and pickers (D-0292).
 - The internal concept is always `location`. Each organisation picks its own display word (Location by default; Branch, Store, Site, Centre, Unit or any typed word). Every screen, export, error and message uses that word, including role names ("Branch manager").
-- Each location has a short Location ID in an organisation-chosen format: numeric (2 to 6 digits, zero-padded), letters (2 to 8, upper case) or alphanumeric (2 to 10, upper case). The format and digits stay editable after locations exist: existing Location IDs move to the new format (numbers are re-padded) and the change is refused when one cannot fit or two would collide; each location's own ID is editable under the same checks (D-0127). Location IDs are unique within the organisation. Auto-generation within the format is optional.
+- Each location has a short Location ID: 1 to 15 capital letters, digits, hyphens and dots, for example `01`, `MLP-01` or `KL.02`. Small letters become capitals. It is unique within the organisation, can always be edited (audited), and is suggested as the next number while the IDs in use are numbers. There is no format to choose (D-0291).
 - Public URLs use the organisation's slug, never an internal ID.
 
 ### 3.2 Sign-in

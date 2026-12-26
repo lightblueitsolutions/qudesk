@@ -178,6 +178,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `location_usage` | signed in | locations.delete and every {location} in scope | mark a {location} inactive (D-0195) |
 | `mark_location_inactive` | signed in | locations.delete and every {location} in scope; refuses the last active one, open visits, upcoming bookings; audited; idempotent | D-0195 |
 | `reactivate_location` | signed in | locations.delete and every {location} in scope; refuses a reused ID; audited; idempotent | D-0195 |
+| `linked_people` | signed in | providers.manage or locations.manage; own organisation, branches in scope; only the id and name of people a provider or a location already points to; read only | names on records (D-0292) |
 | `list_inactive_locations` | signed in | locations.delete; empty unless every {location} is in scope | D-0195 |
 | `setup_status` | signed in | Super Admin only; read only | setup wizard (D-0148) |
 | `complete_setup` | signed in | Super Admin only; refuses while details are missing; audited | setup wizard (D-0148) |
