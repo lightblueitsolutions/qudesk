@@ -126,7 +126,7 @@ jobs:
           retention-days: 7
 
   backup:
-    name: Backup, restore and release tests
+    name: Company walls on Supabase, backup, restore, release
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -141,6 +141,10 @@ jobs:
           version: 3.5.0
       - name: Start the local Supabase stack
         run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,mailpit
+      - name: Company walls, rights and sign-in on real Supabase
+        run: |
+          eval "$(supabase status -o env)"
+          DATABASE_URL="$DB_URL" npm run test:stack
       - name: Lock, open, restore, compare, and a release that fails
         run: |
           eval "$(supabase status -o env)"

@@ -24,7 +24,7 @@ export const tierCPaths = [
   // The checks and CI themselves
   /^\.github\//,
   /^scripts\//,
-  /^(playwright|vitest)(\.db)?\.config\./,
+  /^(playwright|vitest)(\.\w+)?\.config\./,
   /^eslint\.config\./,
   // Approvals themselves
   /^docs\/approvals\//,

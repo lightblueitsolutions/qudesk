@@ -1,11 +1,14 @@
 name: Configure Supabase Auth
 
 # Keeps the hosted Auth settings in code (07 §3.2, decision-log D-0020): sign-ups off,
-# 6-digit codes valid for 10 minutes, the code email's subject and body.
+# 6-digit codes valid for 10 minutes, the code email's subject and body. Every Monday it only
+# compares: a setting changed by hand fails the run, and GitHub sends the owner an email.
 on:
   push:
     branches: [main]
     paths: ["supabase/auth/**", ".github/workflows/configure-auth.yml"]
+  schedule:
+    - cron: "20 3 * * 1" # Monday 08:50 in India
   workflow_dispatch:
 
 permissions:
@@ -18,15 +21,17 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Patch Auth config
+      - name: Apply (not on Mondays), then compare every setting
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          METHOD: ${{ github.event_name == 'schedule' && 'GET' || 'PATCH' }}
         run: |
-          body=$(jq --rawfile tpl supabase/auth/magic-link.html '. + {mailer_templates_magic_link_content: $tpl}' supabase/auth/config.json)
-          status=$(curl -sS -o /tmp/out.json -w '%{http_code}' -X PATCH \
-            "https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF}/config/auth" \
-            -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" -H "Content-Type: application/json" --data "$body")
+          set -euo pipefail
+          jq --rawfile tpl supabase/auth/magic-link.html '. + {mailer_templates_magic_link_content: $tpl}' supabase/auth/config.json > want.json
+          send=(); [ "$METHOD" = GET ] || send=(-H "Content-Type: application/json" --data @want.json)
+          status=$(curl -sS -o have.json -w '%{http_code}' -X "$METHOD" "${send[@]}" \
+            -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" "https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF}/config/auth")
           echo "HTTP $status"
-          if [ "$status" -ge 300 ]; then jq -c '{message, error}' /tmp/out.json || true; exit 1; fi
-          jq -c '{disable_signup, mailer_otp_length, mailer_otp_exp, mailer_subjects_magic_link}' /tmp/out.json
+          if [ "$status" -ge 300 ]; then jq -c '{message, error}' have.json || true; exit 1; fi
+          bash scripts/ci/compare-settings.sh want.json have.json

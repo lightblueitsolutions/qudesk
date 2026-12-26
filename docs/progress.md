@@ -211,4 +211,6 @@ Built on `release/m2`; it goes live after the owner's yes.
 - The scheduler's log is cleaned every night (D-0260).
 - A locked copy of everything outside Supabase, restored and compared every night (D-0262).
 - A release goes in a safe order, and a failed database change stops the website (D-0263).
+- The live site is watched from outside too; the error robot sees where the code broke; one approval, one version (D-0264 to D-0267).
+- Company walls proven on real Supabase, files included; build tools pinned (D-0268, D-0269).
 - An emergency script to suspend an organisation or to rescue one without a Super Admin (D-0261).

@@ -76,6 +76,8 @@ The owner's lawyer confirms these duties and the notice wording before the first
 - A renewed token or key: `update private.deadlines set due_on = '<new date>' where name = '<name>';`. A new one: add a row. Only its name, never the key.
 - The audit trail alarm: someone changed or removed a recorded row. Keep the database as it is, compare with last night's backup, and follow "Breach response". Once it is explained, a decision-log row says so and the alarm is closed by hand: `select private.clear_alarm(kind, key) from private.alarms where id = <number>;`. The check runs at night, so a row that was added and removed between two checks leaves no trace here.
 
+**An email from GitHub** means one of these: "Outside watch" failed (the live sign-in page did not answer for 5 minutes), "Nightly backup" failed, "Release" failed (nothing went live), "Configure Supabase Auth" failed on a Monday (a sign-in setting was changed by hand), or an error draft was assigned to you. GitHub sends the emails for scheduled jobs to the person who last changed their schedule.
+
 ## Emergency script (D-0261)
 
 Only after the owner's typed yes for this one organisation. Supabase dashboard, SQL editor, one line, then read the answer. Both are recorded in the audit trail.

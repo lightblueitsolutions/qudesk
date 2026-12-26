@@ -16,6 +16,7 @@
     "check:migrations": "tsx scripts/ci/check-migrations.ts",
     "check:all": "npm run check:words && npm run check:style && npm run check:migrations",
     "gen:sql": "tsx scripts/gen-sql.ts",
+    "test:stack": "QD_TEST_ON_SUPABASE=1 vitest run --config vitest.stack.config.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
