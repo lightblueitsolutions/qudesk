@@ -435,3 +435,5 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 241 | Suspend an organisation, or give one without a Super Admin a new one, by a tested script | Plan M2 (A1) | SAFETY | Private list | M1 to M3 |  |
 | 242 | A reminder before a key or token ends | Plan M2 (P9) | SAFETY | Private list | M1 to M3 |  |
 | 243 | A release in a safe order; a failed database change stops the website | Plan M2 (P6) | SAFETY | Private list | M1 to M3 |  |
+| 261 | A clear page that tries again when the database has trouble | Plan M3 (S17, S18), D-0288 | SAFETY | Private list | M1 to M3 |  |
+| 262 | Codes from a secure source, and failed tries counted | Plan M3 (S19), D-0289 | SAFETY | Private list | M1 to M3 |  |

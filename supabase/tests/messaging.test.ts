@@ -261,6 +261,22 @@ describe("booking links", () => {
     }
   });
 
+  it("20 refused confirmations in an hour close the page for that address, and a refusal leaves nothing behind (D-0289)", async () => {
+    await call(org.adminId, "set_setting", [cid(), "organisation", null, "booking_links.require_code", true]);
+    try {
+      const addr = "192.0.2.99";
+      const m = phone();
+      const said = new Set<string>();
+      for (let i = 0; i < 20; i++) said.add(await errorOf(confirm({ phone: m, name: "Guess", token: `guess-${i}` }, addr)));
+      expect([...said]).toEqual(["code_required"]);
+      expect(await errorOf(confirm({ phone: m, name: "Guess", token: "guess-21" }, addr))).toBe("rate_limited");
+      expect(await errorOf(confirm({ phone: m, name: "Guess", token: "guess-22" }))).toBe("code_required");
+      expect((await (await db()).query(`select count(*)::int n from public.contacts where phone_e164 = $1`, [m])).rows[0].n).toBe(0);
+    } finally {
+      await call(org.adminId, "set_setting", [cid(), "organisation", null, "booking_links.require_code", false]);
+    }
+  });
+
   it("three wrong codes lock the code", async () => {
     await call(org.adminId, "set_setting", [cid(), "organisation", null, "booking_links.require_code", true]);
     try {

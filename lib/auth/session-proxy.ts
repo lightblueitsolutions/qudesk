@@ -1,8 +1,10 @@
+import { isAuthRetryableFetchError } from "@supabase/auth-js";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { connectNext, IDLE_COOKIE, IDLE_LIMIT_SECONDS, IDLE_REFRESH_SECONDS, isPublicPath, NEXT_COOKIE, NEXT_TTL_SECONDS, secureCookie } from "./cookies";
 import { askDatabase, cachedOk, forget, ipFromHeaders, mayUseCache, placeFromHeaders, rememberOk } from "./session-check";
 import { sign, unsign } from "./signed";
+import { RETRY_SECONDS, troublePage } from "@/lib/server/trouble";
 
 /**
  * The one session check per request (07 §3.2): refreshes the Supabase session cookie,
@@ -28,8 +30,16 @@ export async function checkSession(request: NextRequest, response: NextResponse)
     },
   });
 
-  const { data } = await supabase.auth.getClaims();
+  /** The database or the sign-in service does not answer: a clear page that tries again, never a sign-out (D-0288). */
+  const trouble = () => {
+    const to = new NextResponse(troublePage(), { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": String(RETRY_SECONDS) } });
+    for (const c of out.cookies.getAll()) to.cookies.set(c);
+    return to;
+  };
+
+  const { data, error } = await supabase.auth.getClaims();
   const signedIn = !!data?.claims?.sub;
+  if (!signedIn && isAuthRetryableFetchError(error)) return isPublicPath(path) ? out : trouble();
   const now = Math.floor(Date.now() / 1000);
 
   if (signedIn) {
@@ -50,6 +60,11 @@ export async function checkSession(request: NextRequest, response: NextResponse)
         else if (answer) {
           forget(sessionId);
           ended = true;
+        } else if (!isPublicPath(path)) {
+          // No answer. A device checked in the last minute may read on. A button press (server
+          // action) goes through to say so in place: the database refuses what it does not know.
+          const reading = request.method === "GET" || request.method === "HEAD";
+          if (reading ? !cachedOk(sessionId, nowMs) : !request.headers.has("next-action")) return trouble();
         }
       }
     }

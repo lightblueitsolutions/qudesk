@@ -115,8 +115,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `display_feed` | anon + signed in | server RPC secret; TV device secret | displays voice |
 | `display_health` | signed in | member; location in scope; read-only TV status | displays voice |
 | `display_heartbeat` | anon + signed in | server RPC secret; TV device secret | report facts |
-| `display_pair_confirm` | signed in | permission `displays.manage`; rate limited; idempotent (client event id); audited | branch structure |
-| `display_pair_start` | anon + signed in | server RPC secret; rate limited | branch structure |
+| `display_pair_confirm` | signed in | permission `displays.manage`; rate limited, wrong codes counted too (D-0289); idempotent (client event id); audited | branch structure |
+| `display_pair_start` | anon + signed in | server RPC secret; rate limited; code from the secure generator (D-0289) | branch structure |
 | `display_preview` | signed in | permission `displays.manage`; location in scope | displays voice |
 | `display_test_voice` | signed in | permission `displays.manage`; idempotent (client event id) | displays voice |
 | `display_unpair` | signed in | permission `displays.manage`; idempotent (client event id); audited | branch structure |
@@ -137,7 +137,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `job_provisioning_done` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check | auth support |
 | `job_provisioning_pending` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check; returns an admin-set bcrypt hash, cleared by `job_provisioning_done` | auth support, admin set password |
 | `job_watch` | service role (jobs) | granted to the service role only; returns open alarms without names, phones or record text | watch |
-| `link_confirm` | anon + signed in | server RPC secret; rate limited; idempotent (client event id); audited | booking links public |
+| `link_confirm` | anon + signed in | server RPC secret; rate limited, refused tries counted on their own (D-0289); idempotent (client event id); audited | booking links public |
 | `link_day` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `link_meta` | anon + signed in | server RPC secret; rate limited; links expire; 10 wrong link codes per IP per 15 min (all five link functions) | booking links public, D-0196 |
 | `auth_two_factor_state` | anon + signed in | server RPC secret; a user's two-factor state, no secrets; for a given session also whether only an emailed code opened it (D-0287) | two-factor sign-in, D-0197 |
@@ -154,7 +154,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `set_user_two_factor` | signed in | users.manage; user manageable by the caller; audited; nobody with more rights than the caller, refusals recorded (D-0284) | D-0197 |
 | `reset_user_two_factor` | signed in | permission `users.reset_2fa`; user manageable by the caller; never your own; only with the word that the person was recognised; removes authenticator and backup codes, signs out everywhere; audited; user notified; nobody with more rights than the caller, refusals recorded (D-0284, D-0287) | D-0200 |
 | `role_two_factor_setup` | signed in | permission `users.view`; own organisation's role; counts and names only people of the caller's locations | D-0287 |
-| `link_request_code` | anon + signed in | server RPC secret; rate limited | booking links public |
+| `link_request_code` | anon + signed in | server RPC secret; rate limited; code from the secure generator (D-0289) | booking links public |
 | `link_verify_code` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `live_view` | signed in | permission `live.view`; location in scope | reports |
 | `log_refusal` | signed in | permission `bookings.create`; location in scope; idempotent (client event id); event | report facts |
