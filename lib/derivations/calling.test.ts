@@ -68,6 +68,10 @@ describe("overrun", () => {
     expect(overrunMinutes({ ...leena, limitAt: ahead(90) }, now)).toBe(40);
     expect(overrunMinutes({ ...leena, limitAt: ahead(200) }, now)).toBe(0);
   });
+  it("is nothing once nobody waits, however long ago the shift ended", () => {
+    expect(overrunMinutes({ ...leena, waiting: 0, limitAt: ago(740) }, now)).toBe(0);
+    expect(overrunMinutes({ ...leena, waiting: 1, limitAt: ago(5) }, now)).toBe(18);
+  });
   it("offers what brings the sender within the limit, if another provider has room", () => {
     const p = overrunPrompt([{ ...leena, limitAt: ahead(90) }, { ...arjun, limitAt: ahead(240) }], now);
     expect(p).toMatchObject({ kind: "overrun", overBy: 40, offer: 4 });
@@ -85,15 +89,14 @@ describe("occupancy and pressure", () => {
   });
 });
 
-describe("stopwatch and projection median", () => {
+describe("stopwatch and typical time", () => {
   it("formats mm:ss and h:mm:ss", async () => {
     const { formatDuration } = await import("./calling");
     expect(formatDuration(65)).toBe("01:05");
     expect(formatDuration(3725)).toBe("1:02:05");
   });
-  it("uses today's median after 5 served", async () => {
-    const { medianForProjection } = await import("./calling");
-    expect(medianForProjection({ median_today: 8, served_today: 5, median_used: 12, target: 13 })).toBe(8);
-    expect(medianForProjection({ median_today: 8, served_today: 4, median_used: 12, target: 13 })).toBe(12);
+  it("says where the typical time comes from", async () => {
+    const { typicalNote } = await import("./calling");
+    expect([typicalNote("target"), typicalNote("today"), typicalNote("days30")]).toEqual(["target", "today", "30 days"]);
   });
 });

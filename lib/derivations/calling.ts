@@ -55,7 +55,7 @@ export interface ProviderLoad {
   id: string;
   name: string;
   waiting: number;
-  /** Median service minutes (today's after 5 served, else 30-day, else target). */
+  /** The typical service minutes the database gives (04 §5.1). */
   median: number;
   /** Shift end plus the overrun limit, as ISO; only for the overrun prompt. */
   limitAt?: string;
@@ -101,9 +101,9 @@ export function waitGapPrompt(providers: ProviderLoad[], gapMinutes: number): Pr
   return { kind: "wait_gap", from, to, fromMinutes: Math.round(projectedWait(from)), toMinutes: Math.round(projectedWait(to)), offer };
 }
 
-/** Minutes past the limit at which a provider finishes at the current pace (0 when within it). */
+/** Minutes past the limit at which a provider finishes at the current pace (0 when within it, or when nobody waits). */
 export function overrunMinutes(p: ProviderLoad, now: number): number {
-  if (!p.limitAt) return 0;
+  if (!p.limitAt || p.waiting === 0) return 0;
   const finish = now + projectedWait(p) * 60_000;
   return Math.max(0, Math.round((finish - new Date(p.limitAt).getTime()) / 60_000));
 }
@@ -171,8 +171,6 @@ export function formatDuration(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${String(m).padStart(2, "0")}:${ss}`;
 }
 
-/** The median a projection uses: today's once 5 are served, else the usual one (30-day or target). */
-export function medianForProjection(s: { median_today: number | null; served_today: number; median_used: number | null; target: number | null }): number {
-  if (s.served_today >= 5 && s.median_today != null) return s.median_today;
-  return s.median_used ?? s.target ?? 10;
-}
+/** Where the typical service time comes from (04 §5.1): today's median, the 30-day median, or the target. */
+export type TypicalSource = "today" | "days30" | "target";
+export const typicalNote = (source: TypicalSource): string => ({ today: "today", days30: "30 days", target: "target" })[source];

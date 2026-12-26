@@ -121,7 +121,7 @@ These come up in the flows; they are fixed and must not grow switches.
 | Pairing code | 6 digits, valid 15 minutes |
 | Offline reserved numbers per front desk device | 5 |
 | Shift patterns generate ahead | 12 weeks |
-| Service-time exclusions | Under 30 s; over 4x the 30-day median; low-confidence; incomplete; missed |
+| Service-time exclusions | Under 30 s; over 4x the usual time (30-day median from 30 services on, the target until then); low-confidence; incomplete; missed |
 
 ## 4. The settings registry
 

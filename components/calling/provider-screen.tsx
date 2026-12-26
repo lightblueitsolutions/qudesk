@@ -11,7 +11,7 @@ import { UndoBar, type UndoItem } from "@/components/arrival/undo-bar";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";
 import {
-  bigAction, effectiveState, formatDuration, GRACE_MINUTES, medianForProjection, overrunMinutes, pressureAlert, statColour,
+  bigAction, effectiveState, formatDuration, GRACE_MINUTES, overrunMinutes, pressureAlert, statColour,
 } from "@/lib/derivations/calling";
 import { createT, type Labels } from "@/lib/labels/format";
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
@@ -95,7 +95,7 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
   }, []);
 
   // Banners: overrun at the current pace, and the pressure alert (logged so it re-shows only after 15 min).
-  const median = medianForProjection(view.stats);
+  const median = Number(view.stats.typical_minutes ?? 10);
   const limitAt = view.shift ? new Date(new Date(view.shift.ends_at).getTime() + (view.shift.overrun_minutes ?? 15) * 60_000).toISOString() : undefined;
   const overBy = view.shift ? overrunMinutes({ id: "", name: "", waiting: view.waiting.length, median, limitAt }, now) : 0;
   const pressure = !!view.hall && pressureAlert({ occupied: view.hall.occupied, seats: view.hall.seats, hallWaiting: view.hall.waiting, mine: view.hall.mine, lastShownAt: view.last_pressure_at }, now);
@@ -128,7 +128,7 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
         ) : overBy > 0 && view.shift ? (
           <div className="qd-banner qd-banner--warn" role="status">
             <span className="qd-banner__body">
-              At your current pace you finish about <b>{overBy} min after</b> {t("your {shift} ends")} ({time(view.shift.ends_at)} + {view.shift.overrun_minutes ?? 15} min limit).
+              {s.typical_source === "target" ? <>At the target of {s.typical_minutes} min each</> : "At your current pace"} you finish about <b>{overBy} min after</b> {t("your {shift} ends")} ({time(view.shift.ends_at)} + {view.shift.overrun_minutes ?? 15} min limit).
             </span>
             {view.can_message ? <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setMessage(true)}><MessageSquare size={14} aria-hidden /> Message operators</button> : null}
           </div>

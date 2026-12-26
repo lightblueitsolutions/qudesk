@@ -10,7 +10,7 @@ import { UndoBar, type UndoItem } from "@/components/arrival/undo-bar";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
 import { Badge } from "@/components/ui/panel";
 import {
-  backOfQueue, mayShowAgain, occupancy, overrunPrompt, projectedWait, waitGapPrompt, type Prompt, type ProviderLoad,
+  backOfQueue, mayShowAgain, occupancy, overrunPrompt, projectedWait, typicalNote, waitGapPrompt, type Prompt, type ProviderLoad,
 } from "@/lib/derivations/calling";
 import { createT, type Labels } from "@/lib/labels/format";
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
@@ -202,7 +202,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                 <header className="flex items-start justify-between gap-2 border-b border-line px-4 py-3">
                   <div className="min-w-0">
                     <h2 className="truncate text-counter font-semibold">{c.provider_name}</h2>
-                    <p className="figures text-small text-ink-3">{c.counter_name} · {rows.length} waiting · ~{Math.round(projectedWait({ waiting: rows.length, median: Number(c.median_minutes) || 10 }))} min</p>
+                    <p className="figures text-small text-ink-3">{c.counter_name} · {rows.length} waiting · ~{Math.round(projectedWait({ waiting: rows.length, median: Number(c.median_minutes) || 10 }))} min · {Math.round(Number(c.median_minutes))} min each ({typicalNote(c.typical_source)})</p>
                   </div>
                   {c.call_by !== "provider" && c.calls_now ? (
                     <div className="flex flex-wrap justify-end gap-2">

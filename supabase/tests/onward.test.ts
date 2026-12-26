@@ -296,9 +296,16 @@ describe("front desk views and tags", () => {
     await call(tpUser, "tap", [cid(), tp, t.visit_id]);
     const trail = await call<{ steps: { kind: string; counter_name: string | null }[] }>(desk, "visit_trail", [t.visit_id]);
     expect(trail.steps.map((s) => s.kind)).toEqual(expect.arrayContaining(["visit.walk_in", "queue.called", "queue.served", "touch.tapped"]));
-    const lists = await call<{ last_seen: { counter_name: string; visits: { visit_id: string }[] }[]; live: { median_minutes: number | null; mean_minutes: number | null } }>(desk, "front_desk_lists", [org.locationId]);
-    expect(lists.live.median_minutes).not.toBeNull();
-    expect(lists.live.mean_minutes).not.toBeNull();
+    type Lists = { last_seen: { counter_name: string; visits: { visit_id: string }[] }[]; live: { median_minutes: number | null; mean_minutes: number | null } };
+    // Every service of this test lasts a moment, and one under 30 seconds never counts (04 §5.1, D-0306).
+    expect((await call<Lists>(desk, "front_desk_lists", [org.locationId])).live).toMatchObject({ median_minutes: null, mean_minutes: null });
+    const five = await walkIn();
+    await (await db()).query(`create or replace function qd_test.age_calls() returns trigger language plpgsql as $$ begin new.last_called_at := new.last_called_at - interval '5 minutes'; return new; end $$`);
+    await (await db()).query(`create trigger age_calls before update on public.queue_entries for each row when (new.state = 'called' and old.state <> 'called') execute function qd_test.age_calls()`);
+    try { await serve(five); } finally { await (await db()).query(`drop trigger age_calls on public.queue_entries`); }
+    const lists = await call<Lists>(desk, "front_desk_lists", [org.locationId]);
+    expect(Math.round(Number(lists.live.median_minutes))).toBe(5);
+    expect(Math.round(Number(lists.live.mean_minutes))).toBe(5);
     expect(lists.last_seen.find((x) => x.counter_name === "Document check")?.visits.map((v) => v.visit_id)).toContain(t.visit_id);
   });
 

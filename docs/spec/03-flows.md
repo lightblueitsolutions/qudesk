@@ -151,7 +151,7 @@ When the projected finish for the chosen provider is later than their shift end 
 
 > Leena would finish at 1:28 PM, 13 min past the limit. Arjun can serve this visitor by about 1:00 PM.
 
-- Projected finish = now + (waiting tokens + 1) × the provider's median, using today's median once 5 have been served.
+- Projected finish = now + (waiting tokens + 1) × the provider's typical time (`04` §5.1).
 - Only providers in the same hall who can finish within their own limit are offered.
 - If none can, the desk gets a one-tap booking for the provider's next shift.
 - The offer and the visitor's answer are logged.
@@ -162,7 +162,7 @@ It appears full screen right after check-in or walk-in and shows:
 
 - the token number, large, with the provider, counter and hall;
 - a headcount stepper (default 1). A visitor with two companions is headcount 3. Headcount feeds hall occupancy, not the queue;
-- the estimated wait, shown as a range. The calculation is people ahead × the provider's 30-day median (target time with no history). For Leena at 13 min with two ahead that is 26 min, shown as "about 20 to 30 min". The range is the estimate rounded down and up to the nearest 10 minutes (0 ahead shows "about 0 to 10 min");
+- the estimated wait, shown as a range. The calculation is people ahead × the provider's typical time (`04` §5.1; the target with no history). For Leena at 13 min with two ahead that is 26 min, shown as "about 20 to 30 min". The range is the estimate rounded down and up to the nearest 10 minutes (0 ahead shows "about 0 to 10 min");
 - the token prints automatically if the organisation turned that on;
 - the Send on WhatsApp (wa.me) button with the token template, as secondary.
 
@@ -207,7 +207,7 @@ Waiting ──Call Next──> Called ──(3 min, no recall)──> In service
 
 **Side panel.** This counter's waiting list with labels (returning, transferred, direct), internal tags and wait so far. Tapping a token to call it out of order is a per-user permission (#58, Default off), and the out-of-order call is logged.
 
-**Stats strip.** Today's median, the 30-day median, and the organisation-set target for this provider (#52). Each is coloured against the target: green at or under target, amber up to 25% over, red beyond.
+**Stats strip.** Today's median, the 30-day median (once 30 services count), and the organisation-set target for this provider (#52). Each is coloured against the target: green at or under target, amber up to 25% over, red beyond.
 
 **Message the operators** (#21). Preset messages plus free text. The presets are:
 
@@ -217,7 +217,7 @@ Waiting ──Call Next──> Called ──(3 min, no recall)──> In service
 
 A message reaches every operator of this provider's hall as a banner showing who sent it and when. This replaces any provider-side hard block (#20: providers cannot block walk-ins themselves).
 
-**Overrun banner.** When the projection says the provider will finish past their limit: "At your current pace you finish about 40 min after shift end."
+**Overrun banner.** When the projection says the provider will finish past their limit: "At your current pace you finish about 40 min after shift end." When the typical time is still the target, it says "At the target of 13 min each". With nobody waiting there is no overrun, also after the shift has ended.
 
 ---
 
@@ -239,16 +239,15 @@ A visitor goes back to a provider after a touchpoint or pipeline (for example ba
 
 The operator sees a prompt when one provider's projected wait is X minutes longer than another on-shift provider's in the same hall (Default X = 30).
 
-- Projected wait = visitors waiting × that provider's median service time, or target time for the first 30 days.
+- Projected wait = visitors waiting × that provider's typical time (`04` §5.1).
 - The prompt says how many to offer and starts from the back of the queue, because those visitors save the most time. Example: "Leena 130 min, Arjun 10 min. Offer up to 5 from the back of Leena's queue." (10 waiting × 13 = 130 min; 1 waiting × 10 = 10 min; moving 5 gives 65 vs 60, moving 6 would give 52 vs 70.)
 - "Up to" is the largest number that keeps the receiving provider's wait at or below the sending provider's.
 - It shows once, then again only if the gap is still there 15 minutes later.
 
 ### 7.3 Overrun prompt during the shift (#37, #38)
 
-- It fires when projected finish = now + (waiting × median) is later than shift end + the shift's overrun limit (Default 15 min), and another provider in the same hall can take visitors within their own limit.
+- It fires when somebody waits and projected finish = now + (waiting × typical time) is later than shift end + the shift's overrun limit (Default 15 min), and another provider in the same hall can take visitors within their own limit.
 - The operator sees "Arjun will overrun by about 40 min" with the same back-of-queue offer.
-- It uses today's median once 5 have been served.
 
 ### 7.4 Doing the transfer
 
@@ -276,7 +275,7 @@ The pop-up names both providers and dates. Overriding it is allowed and logged, 
 
 Occupancy = total headcount of tokens waiting in a hall ÷ its seats. It is the one number that tells a remote owner the waiting area is overflowing. Example: 60 tokens with 95 people in a 100-seat hall is 95%.
 
-- **What counts.** A token's headcount counts while its entry is Waiting or Called. It leaves the hall when the token goes In service, and comes back if the visitor returns to a queue. (Builder's call: companions usually go to the counter with the visitor.) Touchpoint and pipeline visitors do not count.
+- **What counts.** A token's headcount counts while its entry is Waiting or Called. It leaves the hall when the token goes In service, and comes back if the visitor returns to a queue. (Builder's call: companions usually go to the counter with the visitor.) Touchpoint and pipeline visitors do not count. Every screen uses this one count (`private.hall_occupied`, D-0308).
 - **Colours** are fixed: green under 10%, blue 10 to 40%, amber 40 to 70%, red 70 to 99%, black at 100% and above (#18, #19).
 - **Shown as** a top-view seat map with filled seats plus the percentage.
 - **Who sees it.** Queue operators and admins always. Providers only if the organisation turns it on (#16). A provider sees other providers' waiting counts in a shared hall only if turned on for that provider (#17).

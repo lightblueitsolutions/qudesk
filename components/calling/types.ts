@@ -1,5 +1,5 @@
 /** Shapes returned by counter_view and hall_desk_view (supabase/migrations/…_calling.sql). */
-import type { EntryState } from "@/lib/derivations/calling";
+import type { EntryState, TypicalSource } from "@/lib/derivations/calling";
 
 export interface QueueRow {
   id: string; visit_id: string; token_number: number; token_series: "main" | "D" | "P"; token: string;
@@ -24,7 +24,7 @@ export interface CounterView {
   waiting: QueueRow[];
   missed: QueueRow[];
   served: ServedRow[];
-  stats: { median_today: number | null; median_30: number | null; median_used: number | null; target: number | null; served_today: number };
+  stats: { median_today: number | null; median_30: number | null; typical_minutes: number | null; typical_source: TypicalSource | null; target: number | null; served_today: number };
   hall: { seats: number | null; occupied: number; waiting: number; mine: number } | null;
   last_pressure_at: string | null;
   can_out_of_order: boolean;
@@ -35,7 +35,7 @@ export interface CounterView {
 
 export interface HallColumn {
   shift_id: string; queue_id: string; provider_id: string; provider_name: string; counter_id: string; counter_name: string; call_by: "provider" | "operator" | "both";
-  starts_at: string; ends_at: string; overrun_minutes: number | null; median_minutes: number;
+  starts_at: string; ends_at: string; overrun_minutes: number | null; median_minutes: number; typical_source: TypicalSource;
   /** Two shifts may follow each other at one counter; only one of them has it now. */
   calls_now: boolean;
   current: QueueRow | null; waiting: QueueRow[]; missed: QueueRow[];

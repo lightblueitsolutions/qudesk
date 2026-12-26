@@ -6,8 +6,8 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 115 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 34 | In the product, and a milestone still completes or changes it. |
+| BUILT | 119 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 30 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 5 | Built inside, but people cannot use it yet. |
 | NOT BUILT | 36 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
@@ -65,7 +65,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 12 | Waiting areas with names and seats | Spec 05 #7, #15 | BUILT | db: `branch-structure` | M15 |  |
 | 13 | "Multiple waiting areas" switch | Spec 05 #9 | SCREEN ONLY | `lib/settings/registry.ts` | M8 | The switch does nothing. M8 removes it. |
-| 14 | How full a waiting area is, with fixed colours | Spec 05 #18, #19 | HALF BUILT | `components/calling/seat-map.tsx` | M4 | M4 makes one formula for every screen. |
+| 14 | How full a waiting area is, with fixed colours | Spec 05 #18, #19 | BUILT | db: `typical-time`, `components/calling/seat-map.tsx` | M15 | One count on every screen (D-0308). |
 | 15 | Show occupancy to providers | Spec 05 #16 | BUILT | `lib/calling/data.ts` | M15 |  |
 | 16 | Warning when one provider fills a crowded area | Spec 10 | BUILT | `components/calling/provider-screen.tsx`, unit: `derivations/calling` | M15 |  |
 | 17 | Queue operator desk, named after the waiting area | D-0111 | BUILT | db: `calling`, browser: `nav-per-role` | M15 |  |
@@ -95,7 +95,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 31 | Call out of order, by permission | Spec 05 #58 | BUILT | db: `calling` | M15 |  |
 | 32 | Transfer to another provider | Spec 03 §7 | BUILT | db: `calling` | M15 |  |
 | 33 | Prompt when waits are uneven | Spec 05 #36 | BUILT | db: `calling`, unit: `derivations/calling` | M15 |  |
-| 34 | Prompt when a provider will overrun | Spec 05 #37, #38 | HALF BUILT | db: `arrival`, unit: `derivations/calling` | M4 | M4 corrects the typical time it uses. |
+| 34 | Prompt when a provider will overrun | Spec 05 #37, #38 | BUILT | db: `typical-time`, db: `arrival`, unit: `derivations/calling` | M15 | Uses the one typical time (D-0306); no false overruns (D-0307). |
 | 35 | Warning when changing a visitor's usual provider | Spec 05 #39 to #41 | BUILT | db: `calling` | M15 |  |
 | 36 | Provider sends a message to operators | Spec 05 #21 | BUILT | db: `calling` | M15 |  |
 | 37 | Undo within 60 seconds | Spec 03 | BUILT | db: `calling`, db: `arrival`, db: `onward` | M15 |  |
@@ -105,7 +105,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 39 | Provider list with prefix, target and typical time | Spec 04 | HALF BUILT | db: `demo-seed`, `components/settings/setup-sections.tsx` | M4 | M4 uses 30 days of real services. |
+| 39 | Provider list with prefix, target and typical time | Spec 04 | BUILT | db: `typical-time`, db: `demo-seed` | M15 | The typical time comes from 30 real services and says when it is the target (D-0306). |
 | 40 | Shift board, day and week, drag to move | D-0122, D-0133 | BUILT | browser: `shift-board`, unit: `shifts/board` | M15 |  |
 | 41 | Named shift times per branch | D-0123 | BUILT | db: `shifts` | M15 |  |
 | 42 | Weekly patterns that create shifts ahead | Spec 05 | BUILT | db: `shifts` | M15 |  |
@@ -231,8 +231,8 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 110 | Today dashboard | Spec 04 | BUILT | db: `reports` | M4, M13 | M4 corrects the overrun mark. M13 removes repeated rows. |
-| 111 | Live view | Spec 04 | BUILT | db: `reports` | M4, M13 | As #110. |
+| 110 | Today dashboard | Spec 04 | BUILT | db: `typical-time`, db: `reports` | M13 | M13 removes repeated rows. |
+| 111 | Live view | Spec 04 | BUILT | db: `typical-time`, db: `reports` | M13 | As #110. |
 | 112 | Central dashboard comparing branches | D-0230 | BUILT | db: `central-dashboard`, unit: `derivations/central` | M5 | M5 lifts the limit of 50 branches. |
 | 113 | Report 1 Onward visits | Spec 04 §5 | HALF BUILT | db: `reports` | M5 | M5 corrects it, once M4 records the right times. |
 | 114 | Report 2 Data discipline (who cuts corners) | Spec 04 §5 | BUILT | db: `reports` | M15 |  |
@@ -370,7 +370,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 186 | Visit trail: the whole day of one token | Spec 03 §15 | BUILT | db: `onward`, `components/onward/trail.tsx` | M15 |  |
 | 187 | Estimated wait shown and printed as a range | Spec 03 §5.4, spec 05 #60 | BUILT | db: `arrival`, unit: `derivations/estimate` | M15 |  |
 | 188 | Direct token at a service counter (D-series) | Spec 03 §5.5 | BUILT | db: `calling` | M15 |  |
-| 189 | Doubtful services kept out of the averages | Spec 03 §6 | HALF BUILT | db: `reports` | M4 | Works in reports. M4 applies the same rule to the live typical time and adds the missing test. |
+| 189 | Doubtful services kept out of the averages | Spec 03 §6 | BUILT | db: `typical-time`, db: `reports` | M15 | The same rule live and in the reports (D-0306). |
 | 190 | Show other providers' waiting counts to a provider | Spec 05 #17 | BUILT | `components/calling/provider-screen.tsx`, `lib/settings/registry.ts` | M15 | No test of its own yet; M15 adds one. |
 | 191 | TV health shown at each counter | Spec 03 §12 | BUILT | `components/tv/health-chip.tsx`, unit: `derivations/display` | M15 |  |
 | 192 | Calls missed while a TV was offline are not replayed | Spec 03 §12 | BUILT | db: `displays` | M15 |  |

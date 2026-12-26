@@ -141,7 +141,8 @@ Every report is a query over the event log, filterable by branch, provider, coun
 
 - **Service time** = from the last call of a token to Finish, or to the next call on that counter. When a checkout or the nightly close ends the service, its length is a guess and low-confidence (D-0300). Low-confidence and undone services are excluded.
 - **Medians lead, means follow.** One forgotten click at lunch turns a 12-minute mean into 25 minutes; the median barely moves. Every time figure shows the median first.
-- **Exclusions from averages:** services under 30 seconds, services over 4 times the provider's 30-day median, low-confidence services, incomplete visits and Missed tokens.
+- **Exclusions from averages:** services under 30 seconds, services over 4 times the provider's usual time, low-confidence services, incomplete visits and Missed tokens. The usual time is the median of the 30 days before that day once they hold 30 services, and the target until then. Reports and live screens leave out the same services (D-0306).
+- **Typical time** is what every estimate, projected finish and prompt uses: today's median once 5 services count today, else the median of the last 30 days once 30 services count, else the target. A screen that shows it says which of the three it is.
 - **Wait** runs from check-in, return or transfer-in to the first call at that counter.
 - **Onward-visit credit.** A touchpoint tap or pipeline order counts toward the provider the visitor is with, counted from the moment of the call, or else the last one who served them before it, once per counter per visit (D-0302). Taps before any call are counted as "before service", not credited.
 - "Faster on a particular day" is the weekday split of report 6, not a separate report.
