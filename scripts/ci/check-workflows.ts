@@ -1,6 +1,6 @@
 /**
  * Workflow guard (D-0253): no workflow may put a change on `main` by itself. A person merges,
- * after the owner's yes (CLAUDE.md, "The only approval rule"). Pure; run by the unit tests.
+ * under one rule (CLAUDE.md, "The only approval rule"). Pure; run by the unit tests.
  */
 
 const PUBLISHES: [RegExp, string][] = [
@@ -34,7 +34,7 @@ const WRITES: Record<string, string[]> = {
 };
 
 /** Keys that reach the live database, its settings or its copies: for jobs that start from `main` only. */
-const LIVE_KEYS = /secrets\.(SUPABASE_\w+|BLOB_\w+|BACKUP_\w+)/;
+const LIVE_KEYS = /secrets\.(SUPABASE_\w+|R2_\w+|BACKUP_\w+)/;
 
 /** The only pushes allowed: the robot's own new branch, and a pull request's own branch. */
 const ROBOT_PUSH = 'git push -u origin "$BRANCH"';
