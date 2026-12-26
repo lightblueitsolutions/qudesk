@@ -526,6 +526,7 @@ begin
   if r.two_factor <> 'off' and ((r.two_factor = 'mandatory' and v_mode <> 'mandatory') or v_mode = 'off'
       or (v_mode = 'optional' and v_self and not r.two_factor_self_off)
       or ('app' = any (r.two_factor_methods) and not ('app' = any (v_methods)))
+      or ('email' = any (v_methods) and not ('email' = any (r.two_factor_methods)))
       or v_days > r.two_factor_remember_days) then
     perform private.require_fresh_second_step();
   end if;

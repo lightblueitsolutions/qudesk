@@ -9,7 +9,7 @@ export function TwoFactorBanner({ by, timeZone }: { by: string; timeZone: string
     <div className="px-3 pt-3 tablet:px-6">
       <div className="qd-banner qd-banner--warn flex-wrap" role="status" data-testid="two-factor-banner">
         <ShieldAlert size={18} aria-hidden />
-        <span className="qd-banner__body">Your organisation requires two-factor sign-in. Set it up by <b>{day}</b>.</span>
+        <span className="qd-banner__body">Two-factor sign-in is required for you soon. Set it up by <b>{day}</b>.</span>
         <Link href="/profile#two-factor" className="qd-btn qd-btn--primary qd-btn--sm">Set up now</Link>
       </div>
     </div>

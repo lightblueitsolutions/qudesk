@@ -208,6 +208,11 @@ describe("weakening the rule needs a fresh second step", () => {
     expect(await change(old, role, { mode: "optional", self_off: false, remember_days: 20 })).toBe("no error");
     expect(await change(old, role, { mode: "optional", self_off: true, remember_days: 20 })).toBe("second_step_needed");
     expect(await change(old, role, { mode: "off", remember_days: 20 })).toBe("second_step_needed");
+    // Only the app until now: an emailed code beside it is one more way in.
+    const strict = await ownRole();
+    await setRole(strict, { mode: "mandatory", methods: ["app"], remember_days: 7, grace_days: 0 });
+    expect(await change(old, strict, { methods: ["app"] })).toBe("no error");
+    expect(await change(old, strict, { methods: ["email", "app"] })).toBe("second_step_needed");
   });
 
   it("the doors beside it: replacing the app and making new backup codes need the fresh code as well", async () => {

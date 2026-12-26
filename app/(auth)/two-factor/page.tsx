@@ -18,7 +18,7 @@ export default async function TwoFactorPage() {
     <BareCard showProduct>
       <div className="flex flex-col gap-4">
         <h1 className="font-display text-h1 text-ink">{offer.setUp ? "Confirm it is you" : "Set up two-factor sign-in"}</h1>
-        <p className="text-table text-ink-2">Your organisation requires a second step after your password. You stay signed in and carry on where you were.</p>
+        <p className="text-table text-ink-2">Your role requires a second step after your password. You stay signed in and carry on where you were.</p>
         <SecondStepForm offer={offer} />
         <form action={signOutAction}>
           <button type="submit" className="qd-btn qd-btn--ghost qd-btn--sm">Sign out</button>

@@ -66,8 +66,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_otp_request` | anon + signed in | server RPC secret; rate limited; a request for a name nobody has is kept and answered like any other (D-0283) | auth support |
 | `auth_otp_result` | anon | server RPC secret; audited; a wrong second code counts towards the second-step lock (D-0283) | auth support |
 | `auth_resolve_identifier` | anon + signed in | server RPC secret; returns a username only to the server, never says whether a number exists; only an earlier version of the website asks for it (D-0283) | mobile-number sign-in (D-0154) |
-| `auth_session_check` | anon | server RPC secret; answers for a session the end of a sign-in recorded, and refuses any other (D-0280); applies revocation and the organisation auto sign-out (8 hours for a product admin); forced sign-outs audited | sessions (v6.1 §5.5, D-0201) |
-| `auth_session_complete` | anon | server RPC secret; called by the app at the end of every sign-in; records that Supabase session (only for its own user, staff or product admin) with how it was done. Without it the database gives the session nothing (D-0280) | sessions (v6.1 §5.7, D-0219) |
+| `auth_session_check` | anon | server RPC secret; answers for a session the end of a sign-in recorded, and refuses any other (D-0280); applies revocation and the organisation auto sign-out (8 hours for a product admin); forced sign-outs audited; says when the second step is still due, and then the database gives the session nothing (D-0287) | sessions (v6.1 §5.5, D-0201) |
+| `auth_session_complete` | anon | server RPC secret; called by the app at the end of every sign-in; records that Supabase session (only for its own user, staff or product admin) with how it was done. Without it the database gives the session nothing (D-0280); and whether and how the second step was passed, so later weakening knows how fresh it is (D-0287) | sessions (v6.1 §5.7, D-0219) |
 | `auth_signed_out` | signed in | only from a session QuDesk recorded; audited in the person's own organisation; marks only the caller's own current session signed out | auth support, sessions (D-0201) |
 | `auth_trust_device` | anon + signed in | server RPC secret | auth support |
 | `auth_try_done` | anon | server RPC secret; takes back a counted try when the password was right or could not be judged (D-0283) | auth support |
@@ -145,13 +145,15 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_totp_result` | anon + signed in | server RPC secret; a used time step is refused (no replay); a wrong code counts towards the second-step lock (D-0283) | D-0198 |
 | `auth_totp_enrol` | anon + signed in | server RPC secret; only when no authenticator is set up yet, after the password and one right code; audited | D-0198 |
 | `auth_backup_code_use` | anon + signed in | server RPC secret; Super Admins only; hash only; each code once; wrong counts towards the second-step lock (D-0283); audited | D-0199 |
-| `my_two_factor` | signed in | own state only | D-0197 |
-| `set_my_two_factor` | signed in | own; role Optional; off only when the role lets users and they are not locked in; audited | D-0197 |
-| `save_my_authenticator` | signed in | own; role allows the app; the app's server checked one code first; ends trusted devices; audited | D-0198 |
-| `new_my_backup_codes` | signed in | own; Super Admins only; 10 hashes; cancels the old set; audited | D-0199 |
-| `set_role_two_factor` | signed in | roles.manage; the role's keys and scope grantable; refused for the Super Admin role, where two-factor is always on (D-0257); audited with before and after | D-0197 |
+| `my_two_factor` | signed in | own state only; whether the second step is fresh, no secrets (D-0287) | D-0197 |
+| `set_my_two_factor` | signed in | own; role Optional; off only when the role lets users and they are not locked in; audited; turning it off needs a second step of the last 5 minutes (D-0287) | D-0197 |
+| `auth_authenticator_save` | anon | server RPC secret and that user's own recorded session; the app's server checked one code first; role allows the app; replacing one needs a second step of the last 5 minutes; ends trusted devices; audited | D-0198, D-0287 |
+| `auth_second_step_done` | anon | server RPC secret and that user's own recorded session; called after the app's server judged the code; notes the time and the way | D-0287 |
+| `new_my_backup_codes` | signed in | own; Super Admins only; 10 hashes; cancels the old set; audited; needs a second step of the last 5 minutes (D-0287) | D-0199 |
+| `set_role_two_factor` | signed in | roles.manage; the role's keys and scope grantable; refused for the Super Admin role, where two-factor is always on (D-0257); audited with before and after; weakening needs a second step of the last 5 minutes; tightening gives 0 to 14 days of grace; the people it reaches are notified (D-0287) | D-0197 |
 | `set_user_two_factor` | signed in | users.manage; user manageable by the caller; audited; nobody with more rights than the caller, refusals recorded (D-0284) | D-0197 |
-| `reset_user_two_factor` | signed in | Super Admin only; removes authenticator, backup codes, trusted devices; audited; user notified; refusals recorded (D-0284) | D-0200 |
+| `reset_user_two_factor` | signed in | permission `users.reset_2fa`; user manageable by the caller; never your own; only with the word that the person was recognised; removes authenticator and backup codes, signs out everywhere; audited; user notified; nobody with more rights than the caller, refusals recorded (D-0284, D-0287) | D-0200 |
+| `role_two_factor_setup` | signed in | permission `users.view`; own organisation's role; counts and names only people of the caller's locations | D-0287 |
 | `link_request_code` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `link_verify_code` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `live_view` | signed in | permission `live.view`; location in scope | reports |
