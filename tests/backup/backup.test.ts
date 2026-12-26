@@ -194,7 +194,7 @@ describe("the nightly copy", () => {
 
 describe("the nightly job", () => {
   const said: string[] = [];
-  const night = (o: { onlyIfOld?: boolean; now?: string } = {}) => nightly({ dbUrl, storageUrl, store: folderStore(path.join(root, "nights")), password, onlyIfOld: o.onlyIfOld, now: o.now ? new Date(o.now) : undefined, log: (l) => said.push(l) });
+  const night = (o: { onlyIfOld?: boolean; now?: string; store?: Store } = {}) => nightly({ dbUrl, storageUrl, store: o.store ?? folderStore(path.join(root, "nights")), password, onlyIfOld: o.onlyIfOld, now: o.now ? new Date(o.now) : undefined, log: (l) => said.push(l) });
   const rows = (sql: string) => live(async (c) => (await c.query(sql)).rows);
   const open_ = () => rows(`select key, detail ->> 'count' as count from private.alarms where kind = 'files_missing' and cleared_at is null order by id`);
   afterAll(() => live((c) => c.query(`delete from private.alarms where kind in ('files_missing', 'backup_test')`)));
@@ -206,6 +206,18 @@ describe("the nightly job", () => {
     said.length = 0;
     await night({ onlyIfOld: true });
     expect(said).toEqual(["The last checked backup is less than 18 hours old. Nothing to do."]);
+  });
+
+  it("fails when old copies stay too long, after the new one is made, proven and reported, and on the runs between too", async () => {
+    const asked: string[] = [];
+    const store: Store = { ...folderStore(path.join(root, "kept")), wrongEnd: async (folder, days) => { asked.push(`${folder} ${days}`); return folder === "monthly/" ? "Kept too long" : null; } };
+    await rows(`update private.heartbeats set at = now() - interval '19 hours' where name = 'backup'`);
+    await expect(night({ onlyIfOld: true, store })).rejects.toThrow("Kept too long");
+    expect(asked).toEqual(["daily/ 30", "proven/ 30", "monthly/ 366"]);
+    expect(await store.names("proven/")).toHaveLength(1);
+    expect(await rows(`select at > now() - interval '1 minute' as fresh from private.heartbeats where name = 'backup'`)).toEqual([{ fresh: true }]);
+    await expect(night({ onlyIfOld: true, store })).rejects.toThrow("Kept too long");
+    expect(await store.names("proven/")).toHaveLength(1);
   });
 
   it("tells of a lost file once, of another loss again, and closes the alarm when all is there", async () => {
@@ -258,7 +270,7 @@ describe("a release", () => {
     return dir;
   };
   const lines: string[] = [];
-  const go = (workdir: string) => release({ dbUrl, storageUrl, store: folderStore(path.join(root, "releases")), password, workdir, log: (l) => lines.push(l) });
+  const go = (workdir: string, wrongEnd?: Store["wrongEnd"]) => release({ dbUrl, storageUrl, store: { ...folderStore(path.join(root, "releases")), ...(wrongEnd && { wrongEnd }) }, password, workdir, log: (l) => lines.push(l) });
 
   it("stops at a database change that fails, before the live database is touched", async () => {
     const before = await live(countRows);
@@ -285,8 +297,10 @@ describe("a release", () => {
     lines.length = 0;
     const dir = version("good", "alter table private.backup_test add column extra int;");
     try {
-      await go(dir);
-      expect(lines.map((l) => l[0])).toEqual(["1", "2", "3", "4"]);
+      // Old copies that stay too long are told, and stop nothing.
+      await go(dir, async (folder) => (folder === "daily/" ? "Kept too long" : null));
+      expect(lines.map((l) => l[0])).toEqual(["1", "2", "3", "4", "N"]);
+      expect(lines.at(-1)).toBe("Not a fault of this release: Kept too long.");
       expect(await live(async (c) => (await c.query(`select extra from private.backup_test`)).rows)).toEqual([{ extra: null }]);
     } finally {
       await live((c) => c.query(`delete from supabase_migrations.schema_migrations where version = '29990101000100'`));
@@ -321,6 +335,8 @@ describe("the store outside, over a real S3 interface", () => {
     const back = path.join(root, "random-back");
     await s3().get(names[0]!, back);
     expect(fs.readFileSync(back).equals(fs.readFileSync(file))).toBe(true);
+    // The local stack has no rules that end a copy, and that is told.
+    expect(await s3().wrongEnd("daily/", 30)).toBe("The backup store names no last day for the copies in daily/");
   });
 
   it("is refused with a wrong key, and the error says no more than that", async () => {

@@ -10,11 +10,16 @@ export type Store = {
   put: (name: string, file: string, days: number) => Promise<void>;
   names: (prefix: string) => Promise<string[]>;
   get: (name: string, file: string) => Promise<void>;
+  /** What is wrong with the end of the copies in a folder, or null. Asked by the nightly job, never in the way of a copy or a release. */
+  wrongEnd: (folder: string, days: number) => Promise<string | null>;
 };
 
 const DAY = 86_400_000;
 /** The store removes a copy within about a day of its last day. Later than this, it is not doing it. */
 const LATE_DAYS = 3;
+
+/** An answer that no second try makes better. */
+class WrongAnswer extends Error {}
 
 async function sha256(file: string): Promise<string> {
   const h = createHash("sha256");
@@ -27,7 +32,7 @@ const value = (xml: string, tag: string) => new RegExp(`<${tag}>([^<]*)</${tag}>
 
 /**
  * The private bucket in Cloudflare R2 (D-0271), through the S3 interface. The bucket's own rules
- * remove a copy after its last day and keep anyone from removing one early (docs/runbook.md); this
+ * give every copy its last day by its folder and refuse to remove one early (docs/runbook.md); this
  * key cannot change those rules. An error names the step, the answer's number and
  * the store's one-word reason, never more of its text.
  */
@@ -37,15 +42,27 @@ export function bucketStore(o: { endpoint: string; bucket: string; keyId: string
   const root = `${o.endpoint.replace(/\/+$/, "").replace(new RegExp(`/${o.bucket}$`), "")}/${o.bucket}`;
   const now = o.now ?? Date.now;
 
-  /** A short fault is tried again. The store's own word for a refusal is one of a fixed list, such as AccessDenied. */
-  async function ask(what: string, url: string, init: RequestInit = {}): Promise<Response> {
+  /**
+   * One question and the reading of its answer. A short fault, also in the middle of an answer, is
+   * tried again. The store's own word for a refusal is one of a fixed list, such as AccessDenied.
+   */
+  async function ask<T>(what: string, url: string, init: RequestInit, read: (res: Response) => Promise<T>): Promise<T> {
     for (let i = 1; ; i++) {
-      const res = await client.fetch(url, { ...init, signal: AbortSignal.timeout(o.patience ?? 15 * 60_000) }).catch(() => null);
-      if (res?.ok) return res;
-      const word = /<Code>([A-Za-z]{1,40})<\/Code>/.exec((await res?.text().catch(() => "")) ?? "")?.[1];
-      // The first try arrived although its answer was lost: a copy cannot be written over.
-      if (i > 1 && init.method === "PUT" && word === "ObjectLockedByBucketPolicy") return new Response();
-      if (i === 3 || (res && res.status < 500 && res.status !== 429)) throw new Error(`The backup store did not ${what} (${[res?.status ?? "no answer", word].filter(Boolean).join(", ")})`);
+      let said: (string | number)[] = ["no answer"];
+      let again = true;
+      try {
+        const res = await client.fetch(url, { ...init, signal: AbortSignal.timeout(o.patience ?? 15 * 60_000) });
+        said = ["the answer broke off"];
+        if (res.ok) return await read(res);
+        const word = /<Code>([A-Za-z]{1,40})<\/Code>/.exec(await res.text())?.[1];
+        // The first try arrived although its answer was lost: a copy cannot be written over.
+        if (i > 1 && init.method === "PUT" && word === "ObjectLockedByBucketPolicy") return await read(res);
+        said = word ? [res.status, word] : [res.status];
+        again = res.status >= 500 || res.status === 429;
+      } catch (e) {
+        if (e instanceof WrongAnswer) throw e;
+      }
+      if (i === 3 || !again) throw new Error(`The backup store did not ${what} (${said.join(", ")})`);
       await new Promise((r) => setTimeout(r, i * (o.pause ?? 2_000)));
     }
   }
@@ -56,45 +73,49 @@ export function bucketStore(o: { endpoint: string; bucket: string; keyId: string
     do {
       const q = new URLSearchParams({ "list-type": "2", prefix });
       if (next) q.set("continuation-token", next);
-      const xml = await (await ask("list its copies", `${root}?${q}`)).text();
-      if (!xml.includes("<ListBucketResult")) throw new Error("The backup store did not list its copies (an unknown answer)");
+      const xml = await ask("list its copies", `${root}?${q}`, {}, (res) => res.text());
+      const more = value(xml, "IsTruncated");
+      next = more === "true" ? value(xml, "NextContinuationToken") : undefined;
+      // A list that may be cut off is no list: an older copy would pass for the newest.
+      if (!xml.includes("<ListBucketResult") || (more !== "false" && !next)) throw new WrongAnswer("The backup store did not list its copies (an unknown answer)");
       for (const [, one] of xml.matchAll(/<Contents>(.*?)<\/Contents>/gs)) {
         const name = value(one!, "Key");
         const at = Date.parse(value(one!, "LastModified") ?? "");
-        if (!name || Number.isNaN(at)) throw new Error("The backup store did not list its copies (an unknown answer)");
+        if (!name || Number.isNaN(at)) throw new WrongAnswer("The backup store did not list its copies (an unknown answer)");
         out.push({ name, at });
       }
-      next = value(xml, "IsTruncated") === "true" ? value(xml, "NextContinuationToken") : undefined;
     } while (next);
     return out.sort((a, b) => (a.name < b.name ? -1 : 1));
   }
 
   return {
-    async put(name, file, days) {
+    async put(name, file) {
       const body = await fs.openAsBlob(file);
-      const res = await ask("take the copy", `${root}/${name}`, {
-        method: "PUT",
-        body,
-        headers: { "content-type": "application/octet-stream", "x-amz-content-sha256": await sha256(file) },
-      });
-      await res.body?.cancel();
-      // The privacy text promises an end to every copy, so a store that gives none is a fault.
-      // It is checked twice: by the last day the store names, if it names one, and by the age of what it holds.
-      const said = (await ask("show the copy", `${root}/${name}`, { method: "HEAD" })).headers.get("x-amz-expiration");
-      if (said) {
-        const end = Date.parse(/expiry-date="([^"]+)"/.exec(said)?.[1] ?? "");
-        if (!(end <= now() + (days + LATE_DAYS) * DAY)) throw new Error("The backup store keeps the copy past its last day");
-      }
-      const folder = name.slice(0, name.indexOf("/") + 1);
-      if ((await held(folder)).some((c) => c.at < now() - (days + LATE_DAYS) * DAY)) throw new Error(`The backup store keeps copies in ${folder} past their last day`);
+      const headers = { "content-type": "application/octet-stream", "x-amz-content-sha256": await sha256(file) };
+      await ask("take the copy", `${root}/${name}`, { method: "PUT", body, headers }, (res) => res.arrayBuffer().catch(() => {}));
+      const size = await ask("show the copy", `${root}/${name}`, { method: "HEAD" }, async (res) => res.headers.get("content-length"));
+      if (Number(size) !== body.size) throw new Error("The backup store holds a copy of another size");
     },
     async names(prefix) {
       return (await held(prefix)).map((c) => c.name);
     },
     async get(name, file) {
-      const res = await ask("give the copy", `${root}/${name}`);
-      if (!res.body) throw new Error("The backup store did not give the copy (an empty answer)");
-      await pipeline(Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]), fs.createWriteStream(file));
+      await ask("give the copy", `${root}/${name}`, {}, async (res) => {
+        if (!res.body) throw new WrongAnswer("The backup store did not give the copy (an empty answer)");
+        await pipeline(Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]), fs.createWriteStream(file));
+      });
+    },
+    // The privacy text promises an end to every copy, so a store that gives none is a fault. Two ways
+    // to see it: the last day the store itself names for the newest copy, and the age of the oldest.
+    async wrongEnd(folder, days) {
+      const all = (await held(folder)).sort((a, b) => a.at - b.at);
+      if (!all.length) return null;
+      if (all[0]!.at < now() - (days + LATE_DAYS) * DAY) return `The backup store keeps copies in ${folder} past their last day`;
+      const newest = all.at(-1)!;
+      const said = await ask("show the copy", `${root}/${newest.name}`, { method: "HEAD" }, async (res) => res.headers.get("x-amz-expiration"));
+      if (!said) return `The backup store names no last day for the copies in ${folder}`;
+      const kept = (Date.parse(/expiry-date="([^"]+)"/.exec(said)?.[1] ?? "") - newest.at) / DAY;
+      return kept >= days - 1 && kept <= days + LATE_DAYS ? null : `The backup store gives the copies in ${folder} a wrong last day`;
     },
   };
 }
@@ -116,5 +137,7 @@ export function folderStore(root: string): Store {
     async get(name, file) {
       fs.copyFileSync(path.join(root, name), file);
     },
+    // A folder removes nothing by itself; whoever downloaded a copy removes it.
+    wrongEnd: async () => null,
   };
 }

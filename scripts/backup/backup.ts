@@ -10,6 +10,16 @@ import type { Store } from "./store";
 export const DAILY_DAYS = 30;
 export const MONTHLY_DAYS = 366;
 
+/** Every folder of the store has an end. Null when each is right, otherwise what is wrong. */
+export async function wrongEnds(store: Store): Promise<string | null> {
+  const found: string[] = [];
+  for (const [folder, days] of [["daily/", DAILY_DAYS], ["proven/", DAILY_DAYS], ["monthly/", MONTHLY_DAYS]] as const) {
+    const wrong = await store.wrongEnd(folder, days);
+    if (wrong) found.push(wrong);
+  }
+  return found.length ? found.join(". ") : null;
+}
+
 type SavedFile = { bucket: string; name: string; sha256: string };
 export type Manifest = { takenAt: string; rows: Counts; roles: string[]; files: SavedFile[]; missing: { bucket: string; name: string }[] };
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { takeProven } from "./backup";
+import { takeProven, wrongEnds } from "./backup";
 import { open, withTurn } from "./database";
 import type { Store } from "./store";
 
@@ -12,8 +12,15 @@ export const nightly = (o: { dbUrl: string; storageUrl: string; store: Store; pa
     const c = await open(o.dbUrl);
     return c.query(sql, values).finally(() => c.end());
   };
-  if (o.onlyIfOld && (await ask("select 1 from private.heartbeats where name = 'backup' and at > now() - interval '18 hours'")).rowCount)
-    return log("The last checked backup is less than 18 hours old. Nothing to do.");
+  // Last, and on the runs that make no copy too: the copy is good and reported, the fault is told all the same.
+  const ends = async () => {
+    const wrong = await wrongEnds(o.store);
+    if (wrong) throw new Error(wrong);
+  };
+  if (o.onlyIfOld && (await ask("select 1 from private.heartbeats where name = 'backup' and at > now() - interval '18 hours'")).rowCount) {
+    log("The last checked backup is less than 18 hours old. Nothing to do.");
+    return ends();
+  }
 
   let started = Date.now();
   const copy = await takeProven({ ...o, taken: () => { log("Backup taken, locked and stored."); started = Date.now(); } });
@@ -27,6 +34,7 @@ export const nightly = (o: { dbUrl: string; storageUrl: string; store: Store; pa
   const key = missing.length ? createHash("sha256").update(JSON.stringify(missing)).digest("hex").slice(0, 16) : "";
   await ask("select private.clear_alarm(kind, key) from private.alarms where kind = 'files_missing' and cleared_at is null and key <> $1", [key]);
   if (key) await ask("select private.raise_alarm('files_missing', $1, jsonb_build_object('count', $2::int), interval '3 days')", [key, missing.length]);
+  await ends();
 });
 
 /**

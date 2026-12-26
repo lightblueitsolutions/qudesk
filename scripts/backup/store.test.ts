@@ -9,7 +9,9 @@ import { bucketStore } from "./store";
 /** A small stand-in for the S3 interface: what it was asked, and answers a test can bend. */
 const held = new Map<string, { bytes: Buffer; at: number }>();
 let asked: { method: string; url: string; auth: string; sum: string }[] = [];
-let bend: (method: string, n: number) => { status: number; body?: string; headers?: Record<string, string>; keep?: boolean } | null = () => null;
+let bend: (method: string, n: number) => { status: number; body?: string; headers?: Record<string, string>; keep?: boolean; cut?: boolean } | null = () => null;
+/** The days the stand-in keeps a copy, as its answer names them. Null: it names none. */
+let ends: number | string | null = null;
 const NOW = Date.parse("2027-02-10T00:00:00Z");
 const DAY = 86_400_000;
 
@@ -20,11 +22,13 @@ const server = http.createServer(async (req, res) => {
   const name = u.pathname.replace(/^\/copies\/?/, "");
   const other = bend(req.method!, asked.filter((a) => a.method === req.method).length);
   if (req.method === "PUT" && (!other || other.keep)) held.set(name, { bytes, at: NOW });
+  if (other?.cut) return void res.writeHead(200, other.headers).write(other.body, () => res.destroy());
   if (other && (other.status !== 200 || other.body !== undefined)) return void res.writeHead(other.status, other.headers).end(other.body);
   if (req.method === "PUT") return void res.writeHead(200).end();
   if (name) {
     const one = held.get(name);
-    return void (one ? res.writeHead(200, { "content-length": one.bytes.length, ...other?.headers }).end(req.method === "HEAD" ? undefined : one.bytes) : res.writeHead(404).end("<Error><Code>NoSuchKey</Code></Error>"));
+    return void (one ? res.writeHead(200, { "content-length": one.bytes.length, ...other?.headers,
+      ...(ends === null ? {} : { "x-amz-expiration": typeof ends === "string" ? ends : `expiry-date="${new Date(one.at + ends * DAY).toUTCString()}", rule-id="x"` }) }).end(req.method === "HEAD" ? undefined : one.bytes) : res.writeHead(404).end("<Error><Code>NoSuchKey</Code></Error>"));
   }
   // Two names a page, so that a long list is read to its end.
   const all = [...held].filter(([k]) => k.startsWith(u.searchParams.get("prefix")!)).sort();
@@ -47,6 +51,7 @@ afterEach(() => {
   held.clear();
   asked = [];
   bend = () => null;
+  ends = null;
 });
 afterAll(() => {
   server.close();
@@ -72,22 +77,30 @@ describe("the private bucket", () => {
     expect(new Set(asked.filter((a) => a.method === "PUT").map((a) => a.url))).toEqual(new Set(["/copies/daily/1.gpg"]));
   });
 
-  it("is a fault when the store keeps copies past their last day", async () => {
+  it("tells when copies stay past their last day, and never stops a new copy for it", async () => {
+    ends = 30;
     held.set("daily/old.gpg", { bytes: Buffer.from("x"), at: NOW - 34 * DAY });
-    await expect(store().put("daily/new.gpg", file, 30)).rejects.toThrow("keeps copies in daily/ past their last day");
-    // Another folder has its own number of days.
+    await store().put("daily/new.gpg", file, 30);
+    expect(await store().wrongEnd("daily/", 30)).toBe("The backup store keeps copies in daily/ past their last day");
+    // Another folder has its own number of days, and an empty one has nothing to tell.
+    ends = 366;
     held.set("monthly/old.gpg", { bytes: Buffer.from("x"), at: NOW - 200 * DAY });
-    await store().put("monthly/new.gpg", file, 366);
+    expect(await store().wrongEnd("monthly/", 366)).toBeNull();
+    expect(await store().wrongEnd("proven/", 30)).toBeNull();
   });
 
-  it("is a fault when the last day the store names is too late, or no day at all", async () => {
-    const says = (v: string) => (bend = (m) => (m === "HEAD" ? { status: 200, headers: { "x-amz-expiration": v } } : null));
-    says(`expiry-date="${new Date(NOW + 31 * DAY).toUTCString()}", rule-id="daily"`);
+  it("tells when the store names no last day, a wrong one or an unreadable one", async () => {
     await store().put("daily/1.gpg", file, 30);
-    says(`expiry-date="${new Date(NOW + 90 * DAY).toUTCString()}", rule-id="daily"`);
-    await expect(store().put("daily/2.gpg", file, 30)).rejects.toThrow("keeps the copy past its last day");
-    says("something else");
-    await expect(store().put("daily/3.gpg", file, 30)).rejects.toThrow("keeps the copy past its last day");
+    const said = async (n: number | string | null) => { ends = n; return store().wrongEnd("daily/", 30); };
+    expect(await said(30)).toBeNull();
+    expect(await said(31)).toBeNull();
+    expect(await said(null)).toBe("The backup store names no last day for the copies in daily/");
+    for (const wrong of [1, 90, "something else"]) expect(await said(wrong), String(wrong)).toBe("The backup store gives the copies in daily/ a wrong last day");
+  });
+
+  it("does not take a copy of another size for the copy", async () => {
+    bend = (m) => (m === "HEAD" ? { status: 200, body: "", headers: { "content-length": "1" } } : null);
+    await expect(store().put("daily/1.gpg", file, 30)).rejects.toThrow("holds a copy of another size");
   });
 
   it("tries a short fault again, and a refusal only once", async () => {
@@ -108,6 +121,24 @@ describe("the private bucket", () => {
     asked = [];
     bend = (m) => (m === "PUT" ? { status: 409, body: "<Error><Code>ObjectLockedByBucketPolicy</Code></Error>" } : null);
     await expect(store().put("daily/1.gpg", file, 30)).rejects.toThrow("(409, ObjectLockedByBucketPolicy)");
+  });
+
+  it("reads again when an answer breaks off in the middle", async () => {
+    await store().put("daily/1.gpg", file, 30);
+    let cut = 1;
+    bend = (m) => (m === "GET" && cut-- > 0 ? { status: 200, body: "a lock", headers: { "content-length": "13" }, cut: true } : null);
+    const back = path.join(dir, "back-2");
+    await store().get("daily/1.gpg", back);
+    expect(fs.readFileSync(back, "utf8")).toBe("a locked copy");
+    cut = 3;
+    await expect(store().get("daily/1.gpg", back)).rejects.toThrow("The backup store did not give the copy (the answer broke off)");
+  });
+
+  it("does not take a list that is cut off for the whole list", async () => {
+    for (const end of ["<IsTruncated>true</IsTruncated>", ""]) {
+      bend = () => ({ status: 200, body: `<ListBucketResult>${end}</ListBucketResult>` });
+      await expect(store().names("daily/"), end).rejects.toThrow("an unknown answer");
+    }
   });
 
   it("does not take an unknown answer for an empty list, and says when there is no answer", async () => {
