@@ -6,14 +6,14 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 110 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 39 | In the product, and a milestone still completes or changes it. |
+| BUILT | 115 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 34 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 5 | Built inside, but people cannot use it yet. |
 | NOT BUILT | 36 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
-| SAFETY | 45 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
+| SAFETY | 48 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **240** | |
+| **Total** | **243** | |
 
 **How to read it**
 
@@ -89,7 +89,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 27 | One queue per service counter, ordered by arrival | Spec 02 | BUILT | db: `calling`, db: `branch-structure` | M15 |  |
-| 28 | Call next, call again, 3-minute grace | Spec 03 §6 | HALF BUILT | db: `calling`, browser: `walk-in-and-call` | M4 | M4 adds a Finish button. |
+| 28 | Call next, call again, 3-minute grace | Spec 03 §6 | BUILT | db: `finish-and-credit`, db: `busy-branch`, browser: `walk-in-and-call` | M15 | Finish, one locking order, and a button that knows whom it showed (D-0300, D-0303, D-0304). |
 | 29 | Move back, then missed, with adjustable counts | Spec 05 #28 to #30 | BUILT | db: `calling`, unit: `derivations/calling` | M15 |  |
 | 30 | Returning visitor placed near the front | Spec 05 #35 | BUILT | db: `calling` | M15 |  |
 | 31 | Call out of order, by permission | Spec 05 #58 | BUILT | db: `calling` | M15 |  |
@@ -99,7 +99,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 35 | Warning when changing a visitor's usual provider | Spec 05 #39 to #41 | BUILT | db: `calling` | M15 |  |
 | 36 | Provider sends a message to operators | Spec 05 #21 | BUILT | db: `calling` | M15 |  |
 | 37 | Undo within 60 seconds | Spec 03 | BUILT | db: `calling`, db: `arrival`, db: `onward` | M15 |  |
-| 38 | Served, or walked out, recorded correctly | Spec 02, 03 | HALF BUILT | db: `calling`, db: `reports` | M4 | M4 corrects the last visitor of the day. |
+| 38 | Served, or walked out, recorded correctly | Spec 02, 03 | HALF BUILT | db: `finish-and-credit`, db: `reports` | M4 | Done for Finish and checkout (D-0300). The nightly close follows in M4. |
 
 ### Providers and shifts
 
@@ -112,7 +112,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 43 | Copy last week | D-0033 | BUILT | db: `shifts` | M15 |  |
 | 44 | Upload shifts from a sheet | Spec 05 #2 | BUILT | db: `shifts`, unit: `shifts/sheet` | M15 |  |
 | 45 | Pre-book, walk-in and online limits, soft or hard | Spec 05 #12 to #14 | BUILT | db: `booking`, db: `arrival`, db: `shifts` | M15 |  |
-| 46 | Shift handover between providers at one counter | Spec 02 | HALF BUILT | db: `shifts` | M4 | M4 lets the running shift keep its counter to its end. |
+| 46 | Shift handover between providers at one counter | Spec 02 | BUILT | db: `shift-handover`, db: `after-handover` | M15 | The running shift keeps its counter; each shift has its own line (D-0301). |
 | 47 | Shifts past midnight | Spec 02 day-start | NOT BUILT | Not proven | M4 | M4 builds it. |
 
 ### Registration and booking
@@ -147,7 +147,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 66 | Provider screen on computer, tablet and phone | Spec 04 | BUILT | browser: `walk-in-and-call`, browser: `phone-and-a11y` | M4 | M4 corrects one button label. |
+| 66 | Provider screen on computer, tablet and phone | Spec 04 | BUILT | browser: `walk-in-and-call`, browser: `phone-and-a11y` | M15 | The button says Finish while someone is being served. |
 | 67 | Hall desk for operators | Spec 04 | BUILT | db: `calling`, `components/calling/hall-desk.tsx` | M15 |  |
 | 68 | Live updates within 5 seconds | D-0164 | BUILT | browser: `speed-gate` | M2 | M2 makes the test run at every hour. |
 | 69 | Current and next tokens on the hall TV | Spec 05 #22 | BUILT | db: `displays` | M15 |  |
@@ -158,7 +158,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 70 | Log a stop by tapping a token | Spec 03 §9 | BUILT | db: `onward` | M15 |  |
 | 71 | Touchpoint books a future visit | Spec 05 #32 | BUILT | `components/onward/touchpoint-screen.tsx` | M15 |  |
-| 72 | Credit to the provider who sent the visitor | Spec 04 | HALF BUILT | db: `onward` | M4 | M4 counts a stop from the moment of the call. |
+| 72 | Credit to the provider who sent the visitor | Spec 04 | BUILT | db: `finish-and-credit`, db: `onward` | M15 | A stop counts from the moment of the call (D-0302). |
 | 73 | Pipelines of 2 to 5 stages | Spec 02 | BUILT | db: `onward`, db: `branch-structure` | M15 |  |
 | 74 | Send to pipeline, start, ready, collected | Spec 03 §10 | BUILT | db: `onward` | M15 |  |
 | 75 | Stage capacity notice | Spec 03 | BUILT | `components/onward/pipeline-screen.tsx` | M15 |  |
@@ -169,8 +169,8 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 78 | Check out at the desk | Spec 03 §12 | HALF BUILT | db: `onward` | M4 | M4 corrects how a visit is marked complete. |
-| 79 | Automatic checkout after idle hours | Spec 05 #49 | HALF BUILT | db: `onward` | M4 | M4 marks a visit complete only if someone served the visitor. |
+| 78 | Check out at the desk | Spec 03 §12 | BUILT | db: `finish-and-credit`, db: `onward` | M15 | Called more than 3 minutes earlier counts as served (D-0300). |
+| 79 | Automatic checkout after idle hours | Spec 05 #49 | BUILT | db: `finish-and-credit`, db: `onward` | M15 | Complete only if someone served the visitor (D-0058). |
 | 80 | Clear everyone at 11:59 pm, switch per branch | D-0141, D-0240 | HALF BUILT | db: `onward` | M4 | M4 leaves out a branch that is still open. |
 | 81 | Choose the closing time yourself | Chat 12 Dec | DROPPED | Decision | Dropped | The owner kept 11:59 pm. |
 

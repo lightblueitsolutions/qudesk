@@ -34,7 +34,7 @@ export interface CounterView {
 }
 
 export interface HallColumn {
-  shift_id: string; provider_id: string; provider_name: string; counter_id: string; counter_name: string; call_by: "provider" | "operator" | "both";
+  shift_id: string; queue_id: string; provider_id: string; provider_name: string; counter_id: string; counter_name: string; call_by: "provider" | "operator" | "both";
   starts_at: string; ends_at: string; overrun_minutes: number | null; median_minutes: number;
   /** Two shifts may follow each other at one counter; only one of them has it now. */
   calls_now: boolean;

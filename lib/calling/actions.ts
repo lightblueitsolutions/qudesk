@@ -33,10 +33,10 @@ async function call<T>(fn: string, args: Record<string, unknown>, revalidate = t
 const uuid = z.uuid();
 const ids = (...v: unknown[]) => v.every((x) => uuid.safeParse(x).success);
 
-/** What the button was showing: who is at the counter and who is next (null: nobody). The database refuses the press if that changed. */
-export interface Seen { current: string | null; next: string | null }
+/** What the button was showing: who is at the counter and, where it matters, who is next (null: nobody). The database refuses the press if that changed. */
+export interface Seen { current: string | null; next?: string | null }
 const seenOf = (s: Seen | undefined) => {
-  const v = z.object({ current: uuid.nullable(), next: uuid.nullable() }).safeParse(s);
+  const v = z.object({ current: uuid.nullable(), next: uuid.nullable().optional() }).safeParse(s);
   return v.success ? v.data : null;
 };
 

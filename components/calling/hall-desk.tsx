@@ -52,7 +52,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
   const now = useNow();
   const time = (iso: string) => formatTimeOf(iso, timeZone, timeFormat);
   const day = (iso: string) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone }).format(new Date(iso));
-  useLive([`hall:${view.hall.id}`, ...view.columns.map((c) => `counter:${c.counter_id}`)], {
+  useLive([`hall:${view.hall.id}`, ...view.columns.flatMap((c) => [`counter:${c.counter_id}`, `queue:${c.queue_id}`])], {
     onMessage: (m) => { if (m.kind === "provider.messaged") tone(); },
   });
 
@@ -68,7 +68,8 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
   const [flash, setFlash] = useState<string | null>(null);
 
   // ---- prompts (03 §7.2, §7.3)
-  const loads: ProviderLoad[] = view.columns.map((c) => ({
+  // A move goes to another counter, so of two shifts at one counter only the one that has it now takes part.
+  const loads: ProviderLoad[] = view.columns.filter((c) => c.calls_now).map((c) => ({
     id: c.shift_id, name: c.provider_name, waiting: c.waiting.length, median: Number(c.median_minutes) || 10,
     limitAt: new Date(new Date(c.ends_at).getTime() + (c.overrun_minutes ?? 15) * 60_000).toISOString(),
   }));
@@ -115,10 +116,12 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
     router.refresh();
   }
   // Every press says whom the column was showing; if the queue has moved on, it is refused and the board reads again.
-  const seen = (c: HallColumn) => ({ current: c.current?.id ?? null, next: c.waiting[0]?.id ?? null });
+  // Only Call next depends on who is next in line.
+  const atCounter = (c: HallColumn) => ({ current: c.current?.id ?? null });
+  const seen = (c: HallColumn) => ({ ...atCounter(c), next: c.waiting[0]?.id ?? null });
   const callNext = (c: HallColumn) => act(`Called at ${c.counter_name}`, () => callNextAction(crypto.randomUUID(), c.counter_id, seen(c)));
-  const finish = (c: HallColumn) => act(t("{Token} {n} finished", { n: c.current?.token ?? "" }), () => finishAction(crypto.randomUUID(), c.counter_id, seen(c)));
-  const callRow = (c: HallColumn, r: QueueRow) => act(t("{Token} {n} called", { n: r.token }), () => callTokenAction(crypto.randomUUID(), c.counter_id, r.id, seen(c)));
+  const finish = (c: HallColumn) => act(t("{Token} {n} finished", { n: c.current?.token ?? "" }), () => finishAction(crypto.randomUUID(), c.counter_id, atCounter(c)));
+  const callRow = (c: HallColumn, r: QueueRow) => act(t("{Token} {n} called", { n: r.token }), () => callTokenAction(crypto.randomUUID(), c.counter_id, r.id, atCounter(c)));
   async function move(r: QueueRow, to: HallColumn) {
     if (busy) return;
     setBusy(true);
@@ -189,7 +192,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
         <div className="qd-board" onKeyDown={onBoardKey}>
           {view.columns.length === 0 ? <p className="rounded-panel border border-line bg-surface p-4 text-ink-3">{t("No {provider} is on {shift} in this {hall} now.")}</p> : null}
           {view.columns.map((c, ci) => {
-            const others = view.columns.filter((o) => o.shift_id !== c.shift_id);
+            const others = view.columns.filter((o) => o.counter_id !== c.counter_id);
             const rows = c.waiting;
             const back = fromCol?.shift_id === c.shift_id;
             const comingBack = view.returning_soon.filter((r) => r.provider_id === c.provider_id);
@@ -203,8 +206,8 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                   </div>
                   {c.call_by !== "provider" && c.calls_now ? (
                     <div className="flex flex-wrap justify-end gap-2">
-                      {c.current ? <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void finish(c)} disabled={busy}>Finish</button> : null}
-                      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callNext(c)} disabled={busy || !rows.length}>{c.current ? "Finish and call next" : "Call next"}</button>
+                      {c.current ? <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void finish(c)} disabled={busy} aria-label={`Finish ${c.current.token} at ${c.counter_name}`}>Finish</button> : null}
+                      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callNext(c)} disabled={busy || !rows.length} aria-label={`${c.current ? "Finish and call next" : "Call next"} at ${c.counter_name}`}>{c.current ? "Finish and call next" : "Call next"}</button>
                     </div>
                   ) : null}
                 </header>

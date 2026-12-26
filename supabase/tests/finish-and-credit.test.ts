@@ -1,7 +1,7 @@
 /** When a visitor counts as served, who gets the credit, and what a button may do once the queue moved on (D-0300 to D-0303). */
 import { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { cid, closeDb, errorOf, makeUser, signedIn } from "./helpers";
+import { as, cid, closeDb, errorOf, makeUser, signedIn } from "./helpers";
 import { call, one, openBranch, rows, type OpenBranch } from "./open-branch";
 
 let b: OpenBranch;
@@ -207,8 +207,110 @@ describe("a button that shows a token the queue has moved past", () => {
     expect(await call(b.manager, "call_next", [id, b.c1, { current: null, next: t.queue_entry_id }])).toEqual(first);
   });
 
-  it("the counter's own list says who was served", async () => {
-    const r = await one<{ n: number }>(`select count(*)::int n from public.events where kind = 'queue.served' and counter_id = $1`, [b.c1]);
-    expect(r.n).toBeGreaterThan(5);
+  it("Finish asks only about the visitor at the counter: a new arrival does not refuse it", async () => {
+    const t = await b.walkIn(shift);
+    await callNext();
+    await b.walkIn(shift);
+    expect((await call<{ served: string }>(b.manager, "finish_visitor", [cid(), b.c1, { current: t.queue_entry_id }])).served).toBe(t.queue_entry_id);
   });
+});
+
+describe("the counter's own list", () => {
+  type View = { stats: { served_today: number; median_today: number | null }; served: { id: string; low_confidence: boolean }[] };
+  it("counts everybody served, also when the length was a guess", async () => {
+    const t = await b.walkIn(shift);
+    await callNext();
+    await b.calledAgo(t.queue_entry_id, 10);
+    await call(b.desk, "checkout", [cid(), t.visit_id, null]);
+    const v = await call<View>(b.manager, "counter_view", [b.c1]);
+    expect(v.served.find((r) => r.id === t.queue_entry_id)?.low_confidence).toBe(true);
+    expect(v.stats.served_today).toBe(v.served.length);
+  });
+});
+
+describe("undo after a Finish", () => {
+  const finish = () => call<{ event_id: string }>(b.manager, "finish_visitor", [cid(), b.c1, null]);
+  const undo = (eventId: string) => errorOf(call(b.manager, "undo_event", [cid(), eventId]));
+  it("is refused once somebody else is at the counter", async () => {
+    const [t0, t1] = [await b.walkIn(shift), await b.walkIn(shift)];
+    await callNext();
+    const f = await finish();
+    await callNext();
+    expect(await undo(f.event_id)).toBe("cannot_undo");
+    expect([(await b.entry(t0.queue_entry_id)).state, (await b.entry(t1.queue_entry_id)).state]).toEqual(["served", "called"]);
+  });
+  it("is refused once the visit is closed, or the visitor waits again", async () => {
+    const t = await b.walkIn(shift);
+    await callNext();
+    const f = await finish();
+    await call(b.desk, "checkout", [cid(), t.visit_id, null]);
+    expect(await undo(f.event_id)).toBe("cannot_undo");
+    expect(await b.visit(t.visit_id)).toMatchObject({ status: "closed", outcome: "complete" });
+
+    const r = await b.walkIn(shift);
+    await callNext();
+    const g = await finish();
+    await call(b.org.adminId, "mark_returning", [cid(), r.visit_id, b.stop, null]);
+    expect(await undo(g.event_id)).toBe("cannot_undo");
+    expect((await rows(`select 1 from public.queue_entries where visit_id = $1 and closed_at is null`, [r.visit_id])).length).toBe(1);
+  });
+  it("a checkout cannot be corrected while another visitor is at that counter", async () => {
+    const t = await b.walkIn(shift);
+    await callNext();
+    await b.calledAgo(t.queue_entry_id, 10);
+    const c = await call<{ event_id: string }>(b.desk, "checkout", [cid(), t.visit_id, null]);
+    await b.walkIn(shift);
+    await callNext();
+    expect(await errorOf(call(b.manager, "correct_event", [cid(), c.event_id, "Still here"]))).toBe("cannot_undo");
+    expect((await b.visit(t.visit_id)).status).toBe("closed");
+  });
+});
+
+describe("a visitor who was called, moved back, and served later", () => {
+  it("a stop made while they waited belongs to no call: the tap and the report agree", async () => {
+    const credited = async () => (await rows(`select 1 from private.facts_for_day($1, $2) where fact = 'onward' and provider_id is not null`, [b.org.locationId, b.today])).length;
+    const before = await credited();
+    const t = await b.walkIn(shift);
+    await callNext();
+    for (let i = 0; i < 3; i++) await call(b.manager, "call_again", [cid(), b.c1, null]);
+    await call(b.manager, "move_back_and_call_next", [cid(), b.c1, null]);
+    const r = await call<{ credited_provider_name: string | null }>(b.org.adminId, "tap", [cid(), b.stop, t.visit_id]);
+    expect(r.credited_provider_name).toBeNull();
+    await callNext();
+    await call(b.manager, "finish_visitor", [cid(), b.c1, null]);
+    expect(await credited()).toBe(before);
+  });
+});
+
+it("a visit checked out days later still counts as served on its own day", async () => {
+  const c = await openBranch("lateclose");
+  const s = await c.shift(c.c1, c.leena, -60, 240);
+  const t = await c.walkIn(s);
+  await call(c.manager, "call_next", [cid(), c.c1, null]);
+  const day = (await one<{ d: string }>(`select ($1::date - 2)::text d`, [c.today])).d;
+  await rows(`alter table public.events disable trigger user`);
+  await rows(`update public.events set occurred_at = occurred_at - interval '2 days', data = jsonb_set(data, '{business_date}', to_jsonb($1::text)) where location_id = $2`, [day, c.org.locationId]);
+  await rows(`alter table public.events enable trigger user`);
+  await rows(`update public.visits set business_date = $1::date, checked_in_at = checked_in_at - interval '2 days' where id = $2`, [day, t.visit_id]);
+  await rows(`update public.queue_entries set entered_at = entered_at - interval '2 days', last_called_at = last_called_at - interval '2 days' where visit_id = $1`, [t.visit_id]);
+  await call(c.desk, "checkout", [cid(), t.visit_id, null]);
+  const n = async (d: string, fact: string) => (await rows(`select 1 from private.facts_for_day($1, $2) where fact = $3`, [c.org.locationId, d, fact])).length;
+  expect(await n(day, "served_visit")).toBe(1);
+  expect(await n(c.today, "served_visit")).toBe(0);
+});
+
+it("every open screen of a queue hears that a waiting visitor left", async () => {
+  const t = await b.walkIn(shift);
+  const q = await one<{ queue_id: string }>(`select queue_id from public.queue_entries where id = $1`, [t.queue_entry_id]);
+  const topics = await as(b.desk, async (c) => {
+    await c.query("reset role");
+    await c.query(`create temp table sent (topic text)`);
+    await c.query(`grant all on sent to public`);
+    await c.query(`create or replace function private.broadcast(p_topic text, p_kind text, p_ids jsonb default '{}') returns void language sql as $$ insert into pg_temp.sent values (p_topic) $$`);
+    await c.query("set local role authenticated");
+    await c.query(`select public.checkout($1, $2, null)`, [cid(), t.visit_id]);
+    await c.query("reset role");
+    return (await c.query(`select topic from pg_temp.sent`)).rows.map((r) => r.topic as string);
+  });
+  expect(topics).toContain(`queue:${q.queue_id}`);
 });

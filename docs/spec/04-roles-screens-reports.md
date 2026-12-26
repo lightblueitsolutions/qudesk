@@ -139,7 +139,7 @@ Every report is a query over the event log, filterable by branch, provider, coun
 
 ### 5.1 Metric rules
 
-- **Service time** = from the last call of a token to the next Call Next on that counter. If there is no next call within 60 minutes, the service runs to the provider's end of shift and is excluded as open-ended. Low-confidence and undone services are excluded.
+- **Service time** = from the last call of a token to Finish, or to the next call on that counter. When a checkout or the nightly close ends the service, its length is a guess and low-confidence (D-0300). Low-confidence and undone services are excluded.
 - **Medians lead, means follow.** One forgotten click at lunch turns a 12-minute mean into 25 minutes; the median barely moves. Every time figure shows the median first.
 - **Exclusions from averages:** services under 30 seconds, services over 4 times the provider's 30-day median, low-confidence services, incomplete visits and Missed tokens.
 - **Wait** runs from check-in, return or transfer-in to the first call at that counter.

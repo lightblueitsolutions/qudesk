@@ -40,51 +40,6 @@ $$;
 revoke execute on function private.lock_token(uuid) from public, anon;
 
 -- ---------------------------------------------------------------- 2. whose line is it
--- One counter has one queue, and two shifts may follow each other there. A token belongs to the line of its own shift;
--- once that shift has ended or was cancelled, whoever has the counter takes it over.
-create function private.in_line(p_token_shift uuid, p_shift uuid)
-returns boolean
-language sql
-stable security definer
-set search_path = ''
-as $$
-  select p_shift is null or p_token_shift is null or p_token_shift = p_shift
-    or not exists (select 1 from public.shifts x where x.id = p_token_shift and x.status = 'active' and x.ends_at > now())
-$$;
-revoke execute on function private.in_line(uuid, uuid) from public, anon;
-
--- How many wait: in a whole queue, in the line of one shift, or before one token of that shift.
-drop function private.waiting_ahead(uuid, numeric);
-create function private.waiting_ahead(p_queue uuid, p_sort_key numeric default null, p_shift uuid default null)
-returns integer
-language sql
-stable security definer
-set search_path = ''
-as $$
-  select count(*)::int from public.queue_entries q
-  where q.queue_id = p_queue and q.closed_at is null and q.state in ('waiting', 'moved_back')
-    and case
-      when p_shift is null then p_sort_key is null or q.sort_key < p_sort_key
-      when private.in_line(q.shift_id, p_shift) then p_sort_key is null or q.sort_key < p_sort_key
-      -- An earlier shift goes first, a later one after.
-      else p_sort_key is not null and (select x.starts_at from public.shifts x where x.id = q.shift_id) < (select y.starts_at from public.shifts y where y.id = p_shift)
-    end
-$$;
-revoke execute on function private.waiting_ahead(uuid, numeric, uuid) from public, anon;
-
-create function private.line_head(s public.shifts, p_exclude uuid default null)
-returns uuid
-language sql
-stable security definer
-set search_path = ''
-as $$
-  select q.id from public.queue_entries q
-  where q.queue_id = s.queue_id and q.closed_at is null and q.state in ('waiting', 'moved_back') and q.id is distinct from p_exclude
-    and private.in_line(q.shift_id, s.id)
-  order by q.sort_key limit 1
-$$;
-revoke execute on function private.line_head(public.shifts, uuid) from public, anon;
-
 -- The shift that has a counter now. The running shift keeps it to its end. The next one may start up to 30 minutes
 -- early, but only while the running one has nobody waiting or at the counter and the next one has. A shift past its end
 -- keeps the counter inside its overrun time until the next one begins, or until its line is empty.
@@ -108,11 +63,83 @@ begin
   if v_now.id is null then return v_next; end if;
   cur := private.counter_current(p_counter);
   if cur.id is not null then return case when cur.shift_id = v_next.id then v_next else v_now end; end if;
-  if private.waiting_ahead(v_now.queue_id, null, v_now.id) > 0 then return v_now; end if;
-  if now() < v_now.ends_at and private.waiting_ahead(v_next.queue_id, null, v_next.id) = 0 then return v_now; end if;
+  -- Somebody waits for the running shift, or was left over by an earlier one.
+  if exists (select 1 from public.queue_entries q join public.shifts x on x.id = q.shift_id
+             where q.queue_id = v_now.queue_id and q.closed_at is null and q.state in ('waiting', 'moved_back')
+               and (x.id = v_now.id or x.status <> 'active' or x.ends_at <= now())) then return v_now; end if;
+  if now() < v_now.ends_at and not exists (select 1 from public.queue_entries q
+             where q.queue_id = v_next.queue_id and q.closed_at is null and q.state in ('waiting', 'moved_back') and q.shift_id = v_next.id) then
+    return v_now;
+  end if;
   return v_next;
 end;
 $$;
+
+-- One counter has one queue, and two shifts may follow each other there. A token stands in the line of its own shift.
+-- Once that shift has ended or was cancelled, it stands in the line of the shift that has the counter.
+-- This gives the shifts whose tokens stand in the line of p_shift.
+create function private.line_of(p_shift uuid)
+returns uuid[]
+language plpgsql
+stable security definer
+set search_path = ''
+as $$
+declare s public.shifts; v_holder uuid;
+begin
+  select * into s from public.shifts where id = p_shift;
+  if s.id is null then return '{}'; end if;
+  v_holder := (private.counter_shift(s.counter_id)).id;
+  if v_holder = s.id then
+    return array[s.id] || array(select distinct q.shift_id from public.queue_entries q join public.shifts x on x.id = q.shift_id
+      where q.queue_id = s.queue_id and q.closed_at is null and x.id <> s.id and (x.status <> 'active' or x.ends_at <= now()));
+  end if;
+  return case when v_holder is not null and (s.status <> 'active' or s.ends_at <= now()) then '{}'::uuid[] else array[s.id] end;
+end;
+$$;
+revoke execute on function private.line_of(uuid) from public, anon;
+
+-- How many wait: in a whole queue, in the line of one shift, or before one token of that shift.
+drop function private.waiting_ahead(uuid, numeric);
+create function private.waiting_ahead(p_queue uuid, p_sort_key numeric default null, p_shift uuid default null)
+returns integer
+language plpgsql
+stable security definer
+set search_path = ''
+as $$
+declare s public.shifts; v_line uuid[];
+begin
+  if p_shift is null then
+    return (select count(*) from public.queue_entries q
+      where q.queue_id = p_queue and q.closed_at is null and q.state in ('waiting', 'moved_back') and (p_sort_key is null or q.sort_key < p_sort_key));
+  end if;
+  select * into s from public.shifts where id = p_shift;
+  if p_sort_key is not null and (s.status <> 'active' or s.ends_at <= now()) then
+    -- A token left over from this shift stands in the line of whoever has the counter.
+    select * into s from public.shifts where id = coalesce((private.counter_shift(s.counter_id)).id, s.id);
+  end if;
+  v_line := private.line_of(s.id);
+  return (select count(*) from public.queue_entries q
+    where q.queue_id = p_queue and q.closed_at is null and q.state in ('waiting', 'moved_back')
+      and case when q.shift_id = any (v_line) then p_sort_key is null or q.sort_key < p_sort_key
+        -- An earlier shift goes first, a later one after.
+        else p_sort_key is not null and (select x.starts_at from public.shifts x where x.id = q.shift_id) < s.starts_at end);
+end;
+$$;
+revoke execute on function private.waiting_ahead(uuid, numeric, uuid) from public, anon;
+
+create function private.line_head(s public.shifts, p_exclude uuid default null)
+returns uuid
+language sql
+stable security definer
+set search_path = ''
+as $$
+  select q.id from public.queue_entries q
+  where q.queue_id = s.queue_id and q.closed_at is null and q.state in ('waiting', 'moved_back') and q.id is distinct from p_exclude
+    and q.shift_id = any ((select private.line_of(s.id))::uuid[])
+  order by q.sort_key limit 1
+$$;
+revoke execute on function private.line_head(public.shifts, uuid) from public, anon;
+
 
 drop function private.key_after_waiting(uuid, integer, uuid);
 create or replace function private.key_after_waiting(p_queue uuid, p_n integer, p_exclude uuid default null, p_shift uuid default null)
@@ -125,19 +152,19 @@ declare a numeric; b numeric; v_head numeric;
 begin
   if p_n <= 0 then
     select min(sort_key) into v_head from public.queue_entries
-    where queue_id = p_queue and closed_at is null and state in ('waiting', 'moved_back') and id is distinct from p_exclude and private.in_line(shift_id, p_shift);
+    where queue_id = p_queue and closed_at is null and state in ('waiting', 'moved_back') and id is distinct from p_exclude and (p_shift is null or shift_id = any ((select private.line_of(p_shift))::uuid[]));
     return coalesce(v_head - 1, extract(epoch from now())::numeric);
   end if;
   select sort_key into a from public.queue_entries
-  where queue_id = p_queue and closed_at is null and state in ('waiting', 'moved_back') and id is distinct from p_exclude and private.in_line(shift_id, p_shift)
+  where queue_id = p_queue and closed_at is null and state in ('waiting', 'moved_back') and id is distinct from p_exclude and (p_shift is null or shift_id = any ((select private.line_of(p_shift))::uuid[]))
   order by sort_key offset p_n - 1 limit 1;
   if a is null then
     select max(sort_key) into a from public.queue_entries
-    where queue_id = p_queue and closed_at is null and state in ('waiting', 'moved_back') and id is distinct from p_exclude and private.in_line(shift_id, p_shift);
+    where queue_id = p_queue and closed_at is null and state in ('waiting', 'moved_back') and id is distinct from p_exclude and (p_shift is null or shift_id = any ((select private.line_of(p_shift))::uuid[]));
     return coalesce(a + 1, extract(epoch from now())::numeric);
   end if;
   select sort_key into b from public.queue_entries
-  where queue_id = p_queue and closed_at is null and state in ('waiting', 'moved_back') and id is distinct from p_exclude and private.in_line(shift_id, p_shift) and sort_key > a
+  where queue_id = p_queue and closed_at is null and state in ('waiting', 'moved_back') and id is distinct from p_exclude and (p_shift is null or shift_id = any ((select private.line_of(p_shift))::uuid[])) and sort_key > a
   order by sort_key limit 1;
   return case when b is null then a + 1 else (a + b) / 2 end;
 end;
@@ -290,6 +317,73 @@ $$;
 revoke execute on function public.call_next(uuid, uuid, jsonb) from public, anon;
 grant execute on function public.call_next(uuid, uuid, jsonb) to authenticated;
 
+-- May this person call at this counter for this shift?
+create function private.may_call(c public.counters, s public.shifts)
+returns boolean
+language plpgsql
+stable security definer
+set search_path = ''
+as $$
+declare v_uid uuid := (select auth.uid()); v_provider_user uuid; v_ok boolean := false;
+begin
+  select user_id into v_provider_user from public.providers where id = s.provider_id;
+  -- An operator calls in their own waiting areas, or at a counter they were put at.
+  if c.call_by in ('operator', 'both') and private.has_permission('calls.manage')
+     and (private.runs_hall(s.hall_id) or exists (select 1 from public.user_counters uc where uc.user_id = v_uid and uc.counter_id = c.id)) then v_ok := true; end if;
+  if not v_ok and c.call_by in ('provider', 'both') and private.has_permission('calls.create')
+     and (v_provider_user = v_uid or exists (select 1 from public.user_counters uc where uc.user_id = v_uid and uc.counter_id = c.id)) then
+    v_ok := true;
+  end if;
+  return v_ok;
+end;
+$$;
+revoke execute on function private.may_call(public.counters, public.shifts) from public, anon;
+
+create or replace function private.require_caller(p_counter uuid)
+ returns shifts
+ language plpgsql
+ security definer
+ set search_path = ''
+as $$
+declare c public.counters; s public.shifts;
+begin
+  select * into c from public.counters where id = p_counter and entity_id = private.require_entity() and deleted_at is null;
+  if c.id is null or c.type <> 'service' then perform private.fail('invalid_counter'); end if;
+  perform set_config('qd.checked_module', 'calling', true);
+  perform private.require_location(c.location_id);
+  s := private.counter_shift(p_counter);
+  if s.id is null then perform private.fail('no_shift_now'); end if;
+  if not private.may_call(c, s) then perform private.fail('forbidden', 'calls.create'); end if;
+  return s;
+end;
+$$;
+
+-- Who may finish the visitor at a counter: whoever may call there now, and the provider or operator of the shift that
+-- called this visitor, also after that shift has ended.
+create function private.require_finisher(p_counter uuid)
+returns public.shifts
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare c public.counters; s public.shifts; q public.queue_entries;
+begin
+  select * into c from public.counters where id = p_counter and entity_id = private.require_entity() and deleted_at is null;
+  if c.id is null or c.type <> 'service' then perform private.fail('invalid_counter'); end if;
+  perform set_config('qd.checked_module', 'calling', true);
+  perform private.require_location(c.location_id);
+  q := private.counter_current(p_counter);
+  if q.id is not null then
+    select x.* into s from public.shifts x where x.id = coalesce((select (e.data ->> 'serving_shift_id')::uuid from public.events e
+      where e.queue_entry_id = q.id and e.kind = 'queue.called' and not exists (select 1 from public.events r where r.reverses_event_id = e.id)
+      order by e.seq desc limit 1), q.shift_id);
+    if s.id is not null and private.may_call(c, s) then return s; end if;
+  end if;
+  return private.require_caller(p_counter);
+end;
+$$;
+revoke execute on function private.require_finisher(uuid) from public, anon;
+
 -- Finish: the visitor at the counter is done, and nobody is called.
 create function public.finish_visitor(p_client_event_id uuid, p_counter_id uuid, p_seen jsonb default null)
 returns jsonb
@@ -302,7 +396,7 @@ begin
   v_prior := private.receipt_get(v_entity, p_client_event_id, 'finish_visitor');
   if v_prior is not null then return v_prior; end if;
   perform private.lock_branch(private.counter_place(p_counter_id, v_entity));
-  s := private.require_caller(p_counter_id);
+  s := private.require_finisher(p_counter_id);
   perform 1 from public.queues where id = s.queue_id for update;
   cur := private.counter_current(p_counter_id);
   perform private.require_seen(p_seen, cur.id, private.line_head(s));
@@ -406,7 +500,7 @@ begin
   cur := private.counter_current(p_counter_id);
   perform private.require_seen(p_seen, cur.id, private.line_head(s));
   if exists (select 1 from public.queue_entries where id = p_entry_id and entity_id = v_entity) then q := private.lock_token(p_entry_id); end if;
-  if q.id is null or q.queue_id <> s.queue_id or not private.in_line(q.shift_id, s.id) then perform private.fail('not_in_this_queue'); end if;
+  if q.id is null or q.queue_id <> s.queue_id or q.shift_id <> all (private.line_of(s.id)) then perform private.fail('not_in_this_queue'); end if;
   if q.state = 'served' then perform private.fail('needs_returning'); end if;
   if q.closed_at is not null or q.state not in ('waiting', 'moved_back', 'missed') then perform private.fail('not_waiting'); end if;
   if q.state = 'missed' and not private.has_permission('calls.manage') then perform private.fail('forbidden', 'calls.manage'); end if;
@@ -493,6 +587,7 @@ begin
     if q.called_by_counter_id is not null then
       perform private.after_call(v.location_id, q.called_by_counter_id, q.queue_id, (select hall_id from public.shifts where id = q.shift_id), case when v_served then 'queue.served' else 'queue.left' end);
     end if;
+    if q.called_by_counter_id is null then perform private.broadcast('queue:' || q.queue_id, 'queue.left', jsonb_build_object('queue_entry_id', q.id)); end if;
     continue when v_served;
     v_before := private.qe_snap(q.id);
     update public.queue_entries set state = case when q.state in ('waiting', 'moved_back', 'called') then 'left' else q.state end, closed_at = now()
@@ -559,6 +654,10 @@ begin
   with ev as (
     select e.* from public.events e
     where e.entity_id = v_entity and e.location_id = p_location and e.occurred_at >= v_from and e.occurred_at < v_to
+    union all
+    -- A visit of this day that was closed or corrected later.
+    select e.* from public.visits v join public.events e on e.visit_id = v.id
+    where v.location_id = p_location and v.business_date = p_date and e.occurred_at >= v_to
   ),
   live as (select * from ev e where e.reverses_event_id is null and not exists (select 1 from ev r where r.reverses_event_id = e.id)),
   vis as (
@@ -587,11 +686,15 @@ begin
   entries as (
     select q.* from public.queue_entries q join vis v on v.id = q.visit_id where q.state <> 'undone'
   ),
+  -- The call that led to the service: the last one, not counting recalls.
+  last_call as (
+    select e.queue_entry_id, max(e.occurred_at) as at from live e where e.kind = 'queue.called' and e.queue_entry_id is not null group by e.queue_entry_id
+  ),
   -- Onward visits: taps and orders, credited to the last provider who had called the visitor by then, once served (D-0302).
   onward as (
     select distinct on (o.visit_id, o.target) o.visit_id, o.target, o.kind, o.counter_id, o.pipeline_id,
-      (select s2.prov from served s2 left join first_call fc on fc.queue_entry_id = s2.queue_entry_id
-        cross join lateral (select coalesce(fc.at, (s2.data -> 'before' ->> 'last_called_at')::timestamptz, s2.occurred_at) as called_at) c
+      (select s2.prov from served s2 left join last_call lc on lc.queue_entry_id = s2.queue_entry_id
+        cross join lateral (select coalesce(lc.at, (s2.data -> 'before' ->> 'last_called_at')::timestamptz, s2.occurred_at) as called_at) c
         where s2.visit_id = o.visit_id and c.called_at <= o.at order by c.called_at desc limit 1) as credited
     from (
       select e.visit_id, e.counter_id as target, 'touchpoint' as kind, e.counter_id, null::uuid as pipeline_id, e.occurred_at as at
@@ -873,7 +976,7 @@ begin
   if p_to_shift_id is not null then
     select * into s from public.shifts where id = p_to_shift_id and location_id = v.location_id;
   else
-    select * into s from public.shifts where provider_id = v_last.provider_id and location_id = v.location_id and status = 'active'
+    select * into s from public.shifts where provider_id = private.serving_provider(v_last) and location_id = v.location_id and status = 'active'
       and business_date = v.business_date order by (now() between starts_at and ends_at) desc, starts_at desc limit 1;
   end if;
   if s.id is null or not private.shift_open_now(s) then perform private.fail('provider_not_on_shift'); end if;
@@ -1457,96 +1560,29 @@ begin
 end;
 $$;
 
-create or replace function public.link_confirm(p_secret text, p_slug text, p_code text, p jsonb, p_ip text)
+create or replace function public.merge_persons(p_client_event_id uuid, p_keep_id uuid, p_drop_id uuid)
  returns jsonb
  language plpgsql
  security definer
  set search_path = ''
 as $$
-declare
-  bl public.booking_links;
-  v_cid uuid;
-  v_prior jsonb;
-  v_phone text;
-  v_name text := nullif(btrim(coalesce(p ->> 'name', '')), '');
-  v_person uuid := nullif(p ->> 'person_id', '')::uuid;
-  v_shift public.shifts;
-  v_contact uuid;
-  v_verified uuid;
-  v_today date;
-  v_id uuid;
-  v_result jsonb;
+declare v_entity uuid := private.require_permission('contacts.manage'); v_prior jsonb; v_keep public.persons; v_drop public.persons; v_n int;
 begin
-  perform private.check_server_secret(p_secret);
-  bl := private.open_link_checked(p_slug, p_code, p_ip);
-  if bl.id is null then perform private.fail('link_closed'); end if;
-  begin v_cid := (p ->> 'client_event_id')::uuid; exception when others then perform private.fail('client_event_id_required'); end;
-  v_prior := private.receipt_get(bl.entity_id, v_cid, 'link_confirm');
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'merge_persons');
   if v_prior is not null then return v_prior; end if;
-  perform private.lock_branch(bl.location_id);
-  if not private.rate_hit('link_confirm:' || coalesce(p_ip, '?'), 5, interval '1 hour') then perform private.fail('rate_limited'); end if;
-
-  v_phone := private.clean_phone(p ->> 'phone');
-  if v_phone is null then perform private.fail('invalid_phone'); end if;
-  select * into v_shift from public.shifts where id = nullif(p ->> 'shift_id', '')::uuid;
-  if v_shift.id is null or v_shift.location_id <> bl.location_id or (bl.provider_id is not null and v_shift.provider_id <> bl.provider_id) then
-    perform private.fail('invalid_shift');
-  end if;
-
-  -- The one-time code, when on: a verified, unused token for this number, at most 30 minutes old.
-  if private.link_requires_code(bl.entity_id) or v_person is not null then
-    select id into v_verified from private.link_codes
-      where entity_id = bl.entity_id and phone = v_phone and token_hash = encode(extensions.digest(coalesce(p ->> 'token', ''), 'sha256'), 'hex')
-        and verified_at > now() - interval '30 minutes' and used_at is null
-      for update;
-    if v_verified is null then perform private.fail('code_required'); end if;
-  end if;
-
-  -- At most 2 link bookings per mobile per day (05 §3), counted on the day they are made.
-  v_today := private.business_date(bl.location_id);
-  if (select count(*) from public.bookings b join public.persons pr on pr.id = b.person_id join public.contacts ct on ct.id = pr.contact_id
-      where b.entity_id = bl.entity_id and b.source_kind = 'link' and ct.phone_e164 = v_phone
-        and private.business_date(b.location_id, b.created_at) = v_today) >= 2 then
-    perform private.fail('link_daily_limit');
-  end if;
-
-  if v_person is not null then
-    if not exists (select 1 from public.persons pr join public.contacts ct on ct.id = pr.contact_id
-                   where pr.id = v_person and ct.entity_id = bl.entity_id and ct.phone_e164 = v_phone and pr.identity_removed_at is null) then
-      perform private.fail('invalid_person');
-    end if;
-  else
-    if v_name is null or char_length(v_name) > 80 then perform private.fail('invalid_name'); end if;
-    -- The same name under the same number is the same person; the desk matches the rest.
-    select pr.id into v_person from public.persons pr join public.contacts ct on ct.id = pr.contact_id
-      where ct.entity_id = bl.entity_id and ct.phone_e164 = v_phone and lower(pr.name) = lower(v_name) and pr.identity_removed_at is null
-      order by pr.created_at limit 1;
-    if v_person is null then
-      v_person := private.resolve_person(bl.entity_id, jsonb_build_object('phone', v_phone, 'name', v_name));
-    end if;
-  end if;
-
-  v_id := private.insert_booking(bl.entity_id, v_cid, v_person, v_shift.id,
-    jsonb_build_object('bracket_start', p ->> 'bracket_start'), 'link', bl.id);
-  if v_verified is not null then update private.link_codes set used_at = now() where id = v_verified; end if;
-
-  select contact_id into v_contact from public.persons where id = v_person;
-  if v_contact is not null and coalesce((p ->> 'consent')::boolean, false) then
-    insert into public.consents (entity_id, contact_id, location_id, given, channel, source)
-    values (bl.entity_id, v_contact, bl.location_id, true, 'messages', 'link');
-  end if;
-  perform private.audit(bl.entity_id, 'bookings.created', 'booking', v_id::text,
-    jsonb_build_object('source_kind', 'link', 'booking_link_id', bl.id), bl.location_id);
-
-  select jsonb_build_object('ok', true, 'reference', b.reference, 'business_date', b.business_date, 'bracket_start', b.bracket_start,
-      'provider_name', pv.name, 'location_name', l.name, 'organisation_name', e.name, 'name', pr.name,
-      'template', private.setting_value(bl.entity_id, 'messages.booking_reference_template', b.location_id),
-      'labels', private.public_labels(bl.entity_id, bl.location_id))
-  into v_result
-  from public.bookings b join public.providers pv on pv.id = b.provider_id join public.locations l on l.id = b.location_id
-  join public.entities e on e.id = b.entity_id join public.persons pr on pr.id = b.person_id
-  where b.id = v_id;
-  return private.receipt_put(bl.entity_id, v_cid, 'link_confirm', v_result);
+  perform private.lock_branch(variadic array(select distinct location_id from public.bookings where person_id = p_drop_id and entity_id = v_entity));
+  select * into v_keep from public.persons where id = p_keep_id and entity_id = v_entity and identity_removed_at is null for update;
+  select * into v_drop from public.persons where id = p_drop_id and entity_id = v_entity and identity_removed_at is null for update;
+  if v_keep.id is null or v_drop.id is null or v_keep.id = v_drop.id then perform private.fail('not_found'); end if;
+  if not private.known_here(v_keep.contact_id, v_keep.id) then perform private.fail('not_found'); end if;
+  if v_keep.contact_id is distinct from v_drop.contact_id then perform private.fail('merge_other_mobile'); end if;
+  update public.bookings set person_id = v_keep.id where person_id = v_drop.id;
+  get diagnostics v_n = row_count;
+  update public.persons set name = null, identity_removed_at = now() where id = v_drop.id;
+  perform private.write_event(v_entity, null, 'person.merged', p_client_event_id,
+    jsonb_build_object('kept_person_id', v_keep.id, 'merged_person_id', v_drop.id, 'bookings_moved', v_n));
+  perform private.audit(v_entity, 'contacts.persons_merged', 'person', v_keep.id::text, jsonb_build_object('merged', v_drop.id, 'bookings_moved', v_n));
+  return private.receipt_put(v_entity, p_client_event_id, 'merge_persons', jsonb_build_object('ok', true, 'bookings_moved', v_n));
 end;
 $$;
 
@@ -1633,6 +1669,18 @@ begin
     perform private.write_event(p_entity, ev.location_id, p_kind, private.sub_event_id(p_cid, ev.id::text), jsonb_build_object('reversed_kind', ev.kind),
       ev.booking_id, ev.visit_id, ev.counter_id, p_reason, ev.queue_entry_id, ev.pipeline_order_id, ev.id);
   end loop;
+  -- The queue has moved on: the visit is closed, the visitor stands in another line, or somebody else is at the counter.
+  if exists (
+    select 1 from public.queue_entries me join public.visits v on v.id = me.visit_id
+    where me.closed_at is null and me.id in (select g.queue_entry_id from public.events g where g.entity_id = p_entity
+        and (g.id = e.id or coalesce(g.data ->> 'group', g.client_event_id::text) = v_group) and g.queue_entry_id is not null)
+      and (v.status <> 'open'
+        or exists (select 1 from public.queue_entries o where o.visit_id = me.visit_id and o.id <> me.id and o.closed_at is null)
+        or (me.state in ('called', 'in_service') and exists (select 1 from public.queue_entries o where o.called_by_counter_id = me.called_by_counter_id
+              and o.id <> me.id and o.closed_at is null and o.state in ('called', 'in_service'))))
+  ) then
+    perform private.fail('cannot_undo');
+  end if;
   perform private.broadcast_location(e.location_id, p_kind, jsonb_build_object('visit_id', e.visit_id), v_queue);
   if e.counter_id is not null then perform private.broadcast('counter:' || e.counter_id, p_kind, '{}'); end if;
 end;
@@ -1652,7 +1700,7 @@ begin
   if coalesce(private.setting_value(new.entity_id, 'messages.places_away_enabled', new.location_id), 'false'::jsonb) <> 'true'::jsonb then return null; end if;
   v_x := coalesce((private.setting_value(new.entity_id, 'messages.places_away_count', new.location_id) #>> '{}')::int, 3);
   select * into q from public.queue_entries
-  where queue_id = new.queue_id and closed_at is null and state in ('waiting', 'moved_back') and private.in_line(shift_id, new.shift_id)
+  where queue_id = new.queue_id and closed_at is null and state in ('waiting', 'moved_back') and shift_id = any ((select private.line_of((private.counter_shift(new.called_by_counter_id)).id))::uuid[])
   order by sort_key offset v_x - 1 limit 1;
   if q.id is null then return null; end if;
   select p.contact_id into v_contact from public.visits v join public.persons p on p.id = v.person_id where v.id = q.visit_id and not v.no_mobile;
@@ -1774,7 +1822,8 @@ begin
         select private.tv_token(q.visit_id, q.provider_id, v_masked) || jsonb_build_object('counter_id', c.id, 'counter_name', c.name,
           'returning', q.label = 'returning') j, q.sort_key k
         from public.counters c join lateral (select * from private.counter_shift(c.id)) s on s.id is not null
-        join public.queue_entries q on q.queue_id = s.queue_id and q.closed_at is null and q.state in ('waiting', 'moved_back')
+        cross join lateral (select private.line_of(s.id) as line) n
+        join public.queue_entries q on q.queue_id = s.queue_id and q.closed_at is null and q.state in ('waiting', 'moved_back') and q.shift_id = any (n.line)
         where c.id = any (v_counters) and c.type = 'service'
         order by q.sort_key limit 40) x), '[]'::jsonb),
     -- One column per bound service counter, by counter number (layout "side by side": the TV shows two at a time).
@@ -1791,7 +1840,7 @@ begin
                     from private.counter_current(c.id) q where q.id is not null),
         'next', coalesce((select jsonb_agg(y.j order by y.k) from (
             select private.tv_token(q.visit_id, q.provider_id, v_masked) || jsonb_build_object('returning', q.label = 'returning') j, q.sort_key k
-            from private.counter_shift(c.id) s join public.queue_entries q on q.queue_id = s.queue_id and q.closed_at is null and private.in_line(q.shift_id, s.id)
+            from private.counter_shift(c.id) s join public.queue_entries q on q.queue_id = s.queue_id and q.closed_at is null and q.shift_id = any (private.line_of(s.id))
               and q.state in ('waiting', 'moved_back')
             where s.id is not null order by q.sort_key limit 5) y), '[]'::jsonb)) order by c.number)
       from public.counters c where c.id = any (v_counters) and c.type = 'service'), '[]'::jsonb),
@@ -1829,7 +1878,7 @@ create or replace function public.counter_view(p_counter_id uuid)
 as $$
 declare
   v_entity uuid := private.require_any_permission(array['calls.create', 'calls.manage', 'visits.view']); c public.counters; s public.shifts; cur public.queue_entries; v_names boolean;
-  r jsonb; v_date date; v_target int; v_hall_seats int; v_occ int; v_hall_waiting int; v_mine int; v_today_median numeric; v_served int;
+  r jsonb; v_date date; v_target int; v_hall_seats int; v_occ int; v_hall_waiting int; v_mine int; v_line uuid[]; v_today_median numeric; v_served int;
 begin
   select * into c from public.counters where id = p_counter_id and entity_id = v_entity and deleted_at is null;
   if c.id is null then perform private.fail('not_found'); end if;
@@ -1846,13 +1895,14 @@ begin
     v_occ := private.hall_occupied(s.hall_id);
     select count(*) into v_hall_waiting from public.queue_entries q join public.shifts x on x.id = q.shift_id
       where x.hall_id = s.hall_id and q.closed_at is null and q.state in ('waiting', 'moved_back');
+    v_line := private.line_of(s.id);
     v_mine := private.waiting_ahead(s.queue_id, null, s.id);
-    select percentile_cont(0.5) within group (order by (e.data ->> 'service_seconds')::numeric / 60), count(*)
+  end if;
+  -- Everybody served counts; a length that is only a guess stays out of the median.
+    select percentile_cont(0.5) within group (order by (e.data ->> 'service_seconds')::numeric / 60) filter (where not coalesce((e.data ->> 'low_confidence')::boolean, false)), count(*)
       into v_today_median, v_served
     from public.events e where e.kind = 'queue.served' and e.counter_id = p_counter_id and (e.data ->> 'business_date')::date = v_date
-      and not coalesce((e.data ->> 'low_confidence')::boolean, false)
       and not exists (select 1 from public.events x where x.reverses_event_id = e.id);
-  end if;
   return jsonb_build_object(
     'counter', jsonb_build_object('id', c.id, 'name', c.name, 'number', c.number, 'call_by', c.call_by, 'location_id', c.location_id),
     'rules', r,
@@ -1861,9 +1911,9 @@ begin
       'overrun_minutes', s.overrun_minutes, 'hall_id', s.hall_id, 'hall_name', (select name from public.halls where id = s.hall_id), 'queue_id', s.queue_id) end,
     'current', case when cur.id is null then null else private.queue_row(cur, v_names) end,
     'waiting', coalesce((select jsonb_agg(private.queue_row(q, v_names) order by q.sort_key) from public.queue_entries q
-      where q.queue_id = s.queue_id and private.in_line(q.shift_id, s.id) and q.closed_at is null and q.state in ('waiting', 'moved_back')), '[]'::jsonb),
+      where q.queue_id = s.queue_id and q.shift_id = any (v_line) and q.closed_at is null and q.state in ('waiting', 'moved_back')), '[]'::jsonb),
     'missed', coalesce((select jsonb_agg(private.queue_row(q, v_names) order by q.sort_key) from public.queue_entries q
-      where q.queue_id = s.queue_id and private.in_line(q.shift_id, s.id) and q.closed_at is null and q.state = 'missed'), '[]'::jsonb),
+      where q.queue_id = s.queue_id and q.shift_id = any (v_line) and q.closed_at is null and q.state = 'missed'), '[]'::jsonb),
     'served', coalesce((select jsonb_agg(y.x order by y.ts desc) from (
       select private.queue_row(q, v_names) || jsonb_build_object('served_at', e.occurred_at,
         'service_seconds', (e.data ->> 'service_seconds')::int, 'called_at', e.data -> 'before' ->> 'last_called_at',
@@ -1920,22 +1970,22 @@ begin
         'starts_at', s.starts_at, 'ends_at', s.ends_at, 'overrun_minutes', s.overrun_minutes,
         'median_minutes', private.provider_median(s.provider_id, s.location_id),
         -- Two shifts may follow each other at one counter: one of them has it now.
-        'calls_now', h2.id = s.id,
+        'calls_now', h2.id = s.id, 'queue_id', s.queue_id,
         'current', (select private.queue_row(q, v_names) from public.queue_entries q where h2.id = s.id and q.called_by_counter_id = c.id and q.closed_at is null
                     and q.state in ('called', 'in_service') order by q.last_called_at desc limit 1),
         'waiting', coalesce((select jsonb_agg(private.queue_row(q, v_names) order by q.sort_key) from public.queue_entries q
-                    where q.queue_id = s.queue_id and private.in_line(q.shift_id, s.id) and q.closed_at is null and q.state in ('waiting', 'moved_back')), '[]'::jsonb),
+                    where q.queue_id = s.queue_id and q.shift_id = any (h2.line) and q.closed_at is null and q.state in ('waiting', 'moved_back')), '[]'::jsonb),
         'missed', coalesce((select jsonb_agg(private.queue_row(q, v_names) order by q.sort_key) from public.queue_entries q
-                    where q.queue_id = s.queue_id and private.in_line(q.shift_id, s.id) and q.closed_at is null and q.state = 'missed'), '[]'::jsonb)) order by c.name)
+                    where q.queue_id = s.queue_id and q.shift_id = any (h2.line) and q.closed_at is null and q.state = 'missed'), '[]'::jsonb)) order by c.name)
       from public.shifts s join public.providers pv on pv.id = s.provider_id join public.counters c on c.id = s.counter_id
-        cross join lateral (select (private.counter_shift(c.id)).id) h2
+        cross join lateral (select (private.counter_shift(c.id)).id, private.line_of(s.id) as line) h2
       where s.hall_id = h.id and private.shift_open_now(s) and now() >= s.starts_at - interval '30 minutes'), '[]'::jsonb),
     -- Served today and not in any queue now: candidates for "Returning".
     'returning_soon', coalesce((select jsonb_agg(jsonb_build_object('visit_id', v.id,
         'token', case v.token_series when 'main' then v.token_number::text else v.token_series || '-' || v.token_number end,
         'person_name', case when v_names then pr.name end, 'provider_id', last.provider_id) order by last.closed_at desc)
       from public.visits v
-      join lateral (select q.provider_id, q.closed_at from public.queue_entries q join public.shifts s2 on s2.id = q.shift_id
+      join lateral (select private.serving_provider(q) as provider_id, q.closed_at from public.queue_entries q join public.shifts s2 on s2.id = q.shift_id
                     where q.visit_id = v.id and q.state = 'served' and s2.hall_id = h.id order by q.closed_at desc limit 1) last on true
       left join public.persons pr on pr.id = v.person_id
       where v.location_id = h.location_id and v.business_date = v_date and v.status = 'open'
@@ -2051,6 +2101,145 @@ begin
   return jsonb_build_object('over', true, 'finish_at', v_finish, 'limit_at', v_limit,
     'over_minutes', ceil(extract(epoch from v_finish - v_limit) / 60)::int, 'provider_name', (select name from public.providers where id = s.provider_id),
     'alternatives', v_alts, 'next_shift', v_next);
+end;
+$$;
+
+create or replace function public.live_view(p_location_id uuid)
+ returns jsonb
+ language plpgsql
+ stable security definer
+ set search_path = ''
+as $$
+declare v_entity uuid := private.require_permission('live.view'); v_today date; v_day_start timestamptz;
+begin
+  perform private.require_location(p_location_id);
+  v_today := private.business_date(p_location_id);
+  v_day_start := (v_today::timestamp + make_interval(hours => (select day_start_hour from public.locations where id = p_location_id)))
+    at time zone private.location_tz(p_location_id);
+  return (
+    with open_q as (
+      select q.*, private.effective_state(q.state, q.last_called_at) st from public.queue_entries q
+      where q.location_id = p_location_id and q.closed_at is null
+    ),
+    tv as (
+      select d.id, d.last_heartbeat_at, d.last_heartbeat_at > now() - interval '90 seconds' as online from public.displays d
+      where d.location_id = p_location_id and d.deleted_at is null and d.paired_at is not null
+    )
+    select jsonb_build_object(
+      'now', now(), 'date', v_today, 'time_zone', private.location_tz(p_location_id),
+      'checkins', (select count(*) from public.visits v where v.location_id = p_location_id and v.business_date = v_today and v.status <> 'undone'),
+      'waiting', (select count(*) from open_q where st in ('waiting', 'moved_back')),
+      'in_service', (select count(*) from open_q where st in ('called', 'in_service')),
+      'pipeline_open', (select count(*) from public.pipeline_orders o where o.location_id = p_location_id and o.status = 'open'),
+      'pipeline_ready', (select count(*) from public.pipeline_orders o where o.location_id = p_location_id and o.status = 'open' and o.ready_at is not null),
+      'tvs_online', (select count(*) from tv where online), 'tvs', (select count(*) from tv),
+      'last_heartbeat', (select max(last_heartbeat_at) from tv),
+      'prompts', (select count(*) from public.events e where e.location_id = p_location_id and e.kind = 'prompt.shown' and e.occurred_at >= v_day_start),
+      'halls', coalesce((select jsonb_agg(jsonb_build_object('hall_id', h.id, 'hall', h.name, 'seats', h.seats, 'occupied', private.hall_occupied(h.id))
+          order by h.name) from public.halls h where h.location_id = p_location_id and h.deleted_at is null), '[]'::jsonb),
+      'providers', coalesce((select jsonb_agg(x.j order by x.name, x.starts_at) from (
+          select pv.name, s.starts_at, jsonb_build_object('provider_id', pv.id, 'provider', pv.name, 'shift_id', s.id, 'counter', private.counter_name(s.counter_id),
+            'starts_at', s.starts_at, 'ends_at', s.ends_at, 'waiting', w.n, 'median_min', round(m.med, 1),
+            'projected_wait_min', round(w.n * coalesce(m.med, pv.target_minutes)),
+            'projected_finish', greatest(now(), s.starts_at) + make_interval(secs => (w.n * coalesce(m.med, pv.target_minutes) * 60)::int),
+            'over_minutes', greatest(0, round(extract(epoch from greatest(now(), s.starts_at)
+                + make_interval(secs => (w.n * coalesce(m.med, pv.target_minutes) * 60)::int) - s.ends_at) / 60)),
+            'tv', (select case when count(*) = 0 then null when bool_or(t.online) then 'online' else 'offline' end
+                   from public.display_counters dc join tv t on t.id = dc.display_id where dc.counter_id = s.counter_id)) j
+          from public.shifts s join public.providers pv on pv.id = s.provider_id
+          cross join lateral (select private.waiting_ahead(s.queue_id, null, s.id) n) w
+          cross join lateral (select private.provider_median(pv.id, p_location_id) med) m
+          where s.location_id = p_location_id and s.business_date = v_today and s.status = 'active') x), '[]'::jsonb),
+      'events', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'at', e.occurred_at, 'kind', e.kind,
+          'token', case when v.id is null then null when v.token_series = 'main' then v.token_number::text else v.token_series || '-' || v.token_number end,
+          'counter', private.counter_name(e.counter_id), 'by', private.user_name(e.actor_user_id),
+          'provider', private.provider_name(coalesce((e.data ->> 'provider_id')::uuid, null)), 'undone', e.reverses_event_id is not null)
+          order by e.occurred_at desc, e.seq desc)
+        from (select * from public.events e where e.location_id = p_location_id and e.occurred_at >= v_day_start and e.occurred_at <= now()
+              order by e.occurred_at desc, e.seq desc limit 50) e
+        left join public.visits v on v.id = e.visit_id), '[]'::jsonb)
+  ));
+end;
+$$;
+
+create or replace function public.today_summary(p_location_id uuid)
+ returns jsonb
+ language plpgsql
+ stable security definer
+ set search_path = ''
+as $$
+declare v_entity uuid := private.require_permission('reports.view'); v_today date; v_tz text; v_day_start timestamptz; v_capture_4w numeric;
+begin
+  perform private.require_location(p_location_id);
+  v_today := private.business_date(p_location_id);
+  v_tz := private.location_tz(p_location_id);
+  v_day_start := (v_today::timestamp + make_interval(hours => (select day_start_hour from public.locations where id = p_location_id))) at time zone v_tz;
+  select round(100.0 * count(*) filter (where fact = 'onward_any') / nullif(count(*) filter (where fact = 'served_visit'), 0), 1) into v_capture_4w
+  from private.report_facts_range(v_entity, array[p_location_id], v_today - 28, v_today - 1, array['served_visit', 'onward_any']);
+  return (
+    with f as (select * from private.facts_for_day(p_location_id, v_today)),
+    shifts as (
+      select s.*, pv.name as provider, pv.target_minutes,
+        private.waiting_ahead(s.queue_id, null, s.id) as waiting,
+        private.provider_median(pv.id, p_location_id) as med30
+      from public.shifts s join public.providers pv on pv.id = s.provider_id
+      where s.location_id = p_location_id and s.business_date = v_today and s.status = 'active'
+    ),
+    hh as (select generate_series(0, 47) as i)
+    select jsonb_build_object(
+      'date', v_today, 'now', now(), 'time_zone', v_tz,
+      'visits', (select count(*) from f where fact = 'visit'),
+      'visits_last_week', (select count(*) from public.visits v where v.location_id = p_location_id and v.business_date = v_today - 7
+                             and v.status <> 'undone' and v.checked_in_at < now() - interval '7 days'),
+      'served', (select count(*) from f where fact = 'served_visit'),
+      'waiting', (select coalesce(sum(waiting), 0) from shifts),
+      'most_waiting', (select jsonb_build_object('provider', provider, 'n', waiting) from shifts where waiting > 0 order by waiting desc limit 1),
+      'median_wait_min', (select private.r_min(percentile_cont(0.5) within group (order by seconds)) from f where fact = 'wait'),
+      'mean_wait_min', (select private.r_min(avg(seconds)) from f where fact = 'wait'),
+      'p90_wait_min', (select private.r_min(percentile_cont(0.9) within group (order by seconds)) from f where fact = 'wait'),
+      'capture_pct', (select round(100.0 * count(*) filter (where fact = 'onward_any') / nullif(count(*) filter (where fact = 'served_visit'), 0), 1) from f),
+      'capture_pct_4w', v_capture_4w,
+      'walked_out', (select count(*) from f where fact = 'lost' and tag = 'walked_out'),
+      'walked_out_longest_min', (select private.r_min(max(seconds)) from f where fact = 'lost' and tag = 'walked_out'),
+      'providers', coalesce((select jsonb_agg(jsonb_build_object('provider_id', s.provider_id, 'provider', s.provider, 'counter', private.counter_name(s.counter_id),
+          'served', (select count(*) from f where fact = 'served_visit' and f.provider_id = s.provider_id),
+          'waiting', s.waiting,
+          'median_min', (select private.r_min(percentile_cont(0.5) within group (order by seconds)) from f where fact = 'service' and flag and f.provider_id = s.provider_id),
+          'mean_min', (select private.r_min(avg(seconds)) from f where fact = 'service' and flag and f.provider_id = s.provider_id),
+          'median_30d_min', round(s.med30, 1), 'target_min', s.target_minutes, 'ends_at', s.ends_at,
+          'projected_finish', greatest(now(), s.starts_at) + make_interval(secs => (s.waiting * coalesce(s.med30, s.target_minutes) * 60)::int),
+          'over_minutes', greatest(0, round(extract(epoch from greatest(now(), s.starts_at)
+              + make_interval(secs => (s.waiting * coalesce(s.med30, s.target_minutes) * 60)::int) - s.ends_at) / 60)))
+          order by s.provider, s.starts_at) from shifts s), '[]'::jsonb),
+      'half_hours', coalesce((select jsonb_agg(jsonb_build_object('start', v_day_start + make_interval(mins => hh.i * 30),
+          'actual', (select count(*) from public.visits v where v.location_id = p_location_id and v.business_date = v_today and v.status <> 'undone'
+                       and v.checked_in_at >= v_day_start + make_interval(mins => hh.i * 30) and v.checked_in_at < v_day_start + make_interval(mins => hh.i * 30 + 30)),
+          'forecast', (select round(sum(bf.predicted_percent * bf.capacity / 100.0)) from public.bracket_forecasts bf
+                       where bf.location_id = p_location_id and bf.business_date = v_today and bf.bracket_start = v_day_start + make_interval(mins => hh.i * 30)))
+          order by hh.i) from hh
+        where exists (select 1 from shifts s where s.starts_at < v_day_start + make_interval(mins => hh.i * 30 + 30) and s.ends_at > v_day_start + make_interval(mins => hh.i * 30))),
+        '[]'::jsonb),
+      'halls', coalesce((select jsonb_agg(jsonb_build_object('hall_id', h.id, 'hall', h.name, 'seats', h.seats, 'now', private.hall_occupied(h.id),
+          'peak', private.hall_peak(h.id, v_today)) order by h.name)
+        from public.halls h where h.location_id = p_location_id and h.deleted_at is null), '[]'::jsonb),
+      'flags', coalesce((select jsonb_agg(jsonb_build_object('user_id', x.user_id, 'user', private.user_name(x.user_id), 'counter', private.counter_name(x.counter_id),
+          'n', x.n, 'kinds', x.kinds) order by x.n desc)
+        from (select user_id, max(counter_id::text)::uuid counter_id, sum(c)::int n, jsonb_object_agg(tag, c) kinds from (
+                select user_id, counter_id, tag, count(*) c from f where fact = 'discipline' group by 1, 2, 3) y
+              group by user_id order by sum(c) desc limit 3) x), '[]'::jsonb),
+      'prompts', coalesce((select jsonb_agg(jsonb_build_object('at', e.occurred_at, 'prompt', e.data ->> 'prompt') order by e.occurred_at desc)
+        from public.events e where e.location_id = p_location_id and e.kind = 'prompt.shown' and e.occurred_at >= v_day_start), '[]'::jsonb),
+      'onward', coalesce((select jsonb_agg(jsonb_build_object('provider_id', x.provider_id, 'provider', private.provider_name(x.provider_id), 'served', x.served,
+          'any', x.any_n, 'any_pct', round(100.0 * x.any_n / nullif(x.served, 0), 1),
+          'targets', coalesce((select jsonb_object_agg(o.ref_id, jsonb_build_object('n', o.n, 'pct', round(100.0 * o.n / nullif(x.served, 0), 1)))
+            from (select ref_id, count(*) n from f where fact = 'onward' and f.provider_id = x.provider_id group by 1) o), '{}'::jsonb))
+          order by private.provider_name(x.provider_id))
+        from (select provider_id, count(*) filter (where fact = 'served_visit') served, count(*) filter (where fact = 'onward_any') any_n
+              from f where fact in ('served_visit', 'onward_any') and provider_id is not null group by 1) x), '[]'::jsonb),
+      'targets', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'kind', t.kind) order by t.kind desc, t.name) from (
+          select c.id, c.name, 'touchpoint' kind from public.counters c where c.location_id = p_location_id and c.type = 'touchpoint' and c.deleted_at is null
+          union all select p.id, p.name, 'pipeline' from public.pipelines p where p.location_id = p_location_id and p.deleted_at is null) t), '[]'::jsonb))
+  );
 end;
 $$;
 

@@ -185,7 +185,7 @@ The provider sees one large centred button, and which button it is depends on wh
 4. After **N recalls** (Default 3, #28) the big button becomes **Move back and call next**. The token rejoins K places back (Default 3, #29) and the next token is called in one tap.
 5. After **M move-back cycles** (Default 2, #30) the token goes to the **Missed** list. A queue operator can still call it by typing its number.
 6. If the grace window ends with no recall, the visitor is assumed to have arrived at the counter. The big button is now **Finish and call next**, or **Finish** when nobody waits (D-0300). Finish alone is always beside it, so a provider can end a service without calling anybody.
-7. **Every press says whom the screen was showing** (D-0303). If the queue has moved on, because somebody else pressed first, the press is refused, the screen reads the queue again and says so. Two people at one counter can never call two visitors by accident.
+7. **Every press says whom the screen was showing** (D-0303): the visitor at the counter, and for a call also the next one. If the queue has moved on, because somebody else pressed first, the press is refused, the screen reads the queue again and says so. Two people at one counter can never call two visitors by accident.
 
 A token only reaches Missed after N recalls repeated over M move-back cycles. Every arrow is one event, and Undo reverses any of them within 60 seconds.
 
@@ -203,7 +203,7 @@ Waiting ──Call Next──> Called ──(3 min, no recall)──> In service
 
 **Low-confidence services.** Some services are phantoms: the visitor never came, nobody recalled, and the grace window quietly started a service. A service that began by grace straight after a recall is flagged low-confidence and kept out of the median.
 
-**Two shifts at one counter** (D-0301). The running shift keeps the counter until it ends. The next provider may start up to 30 minutes early, but only while the running shift has nobody at the counter and nobody waiting. A shift past its end keeps the counter, inside its overrun time, while its own visitors wait. Each shift calls its own visitors; those of a shift that has ended go to whoever has the counter.
+**Two shifts at one counter** (D-0301). The running shift keeps the counter until it ends. The next provider may start up to 30 minutes early, but only while the running shift has nobody at the counter and nobody waiting. A shift past its end keeps the counter inside its overrun time while its own visitors wait, but only until the next shift begins. Each shift calls its own visitors; those left over from a shift that has ended or was cancelled stand in the line of whoever has the counter. The provider who called a visitor can always finish that visitor, also after their shift has ended.
 
 **Side panel.** This counter's waiting list with labels (returning, transferred, direct), internal tags and wait so far. Tapping a token to call it out of order is a per-user permission (#58, Default off), and the out-of-order call is logged.
 
