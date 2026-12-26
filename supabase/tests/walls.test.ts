@@ -30,6 +30,7 @@ interface Branch {
   entry: string; stage: string; stage2: string; provider: string; provider2: string; shift: string; shift2: string; pipeline: string; pipeline2: string;
   visit: string; queueEntry: string; waiting: string; order: string; booking: string; contact: string; person: string; event: string;
   display: string; tag: string; link: string; provUser: string; provUser2: string; phone: string; name: string;
+  request: string; clip: string; pattern: string; shiftTime: string; callItem: string;
 }
 const UUIDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 let phoneN = Math.floor(Math.random() * 8000) * 1000;
@@ -77,8 +78,16 @@ async function buildBranch(org: Org, location: string, tag: string): Promise<Bra
   const booking = (await call<{ booking_id: string }>(a, "book", [cid(), { phone: newPhone(), name: `Booked of ${tag}`, shift_id: s1, bracket_start: bracket, source_counter_id: front }])).booking_id;
   const v = (await sql(`select p.id person, p.contact_id contact from public.visits v join public.persons p on p.id = v.person_id where v.id = $1`, [t1.visit_id]))[0]!;
   const event = (await sql(`select id from public.events where visit_id = $1 and kind = 'touch.tapped'`, [t1.visit_id]))[0]!.id as string;
+  const request = await make(a, "data_request_open", [cid(), phone, "access"]);
+  const clip = await make(a, "save_voice_clip", [cid(), "en", `counter/${service}`, `${org.entityId}/${randomUUID()}.mp3`]);
+  const pattern = await make(a, "save_shift_pattern", [cid(), location, null, { weekday: 1, start: "06:00", end: "06:30", counter_id: service, provider_id: provider }]);
+  const shiftTime = await make(a, "save_shift_time", [cid(), location, null, { name: "Early", start: "06:00", end: "06:30" }]);
+  const later = await make(a, "save_shift", [cid(), location, null, { date: (await sql(`select ($1::date + 2)::text d`, [today]))[0]!.d, start: "10:00", end: "11:00", counter_id: service, provider_id: provider }]);
+  await call(a, "book", [cid(), { phone: newPhone(), name: `To call of ${tag}`, shift_id: later, bracket_start: (await sql(`select starts_at::text t from public.shifts where id = $1`, [later]))[0]!.t }]);
+  await call(a, "cancel_shift", [cid(), later, "Test reason"]);
+  const callItem = (await sql(`select id from public.shift_call_list where shift_id = $1`, [later]))[0]!.id as string;
   return {
-    location, hall, hall2, front, service, service2, touch, touch2, entry, stage, stage2, provider, provider2, shift: s1, shift2: s2, pipeline, pipeline2,
+    request, clip, pattern, shiftTime, callItem, location, hall, hall2, front, service, service2, touch, touch2, entry, stage, stage2, provider, provider2, shift: s1, shift2: s2, pipeline, pipeline2,
     visit: t1.visit_id, queueEntry: t1.queue_entry_id, waiting: t3.queue_entry_id, order, booking, contact: v.contact as string, person: v.person as string, event,
     display, tag: tagId, link, provUser, provUser2, phone, name,
   };
@@ -145,7 +154,8 @@ function candidates(param: string, x: Branch, o: Org): string[] {
     location: [x.location], counter: [x.front, x.service, x.touch, x.entry, x.stage], from_counter: [x.touch, x.entry], hall: [x.hall], visit: [x.visit], entry: [x.waiting],
     booking: [x.booking], shift: [x.shift], to_shift: [x.shift2], pipeline: [x.pipeline], order: [x.order], contact: [x.contact], person: [x.person],
     keep: [x.person], drop: [x.person], event: [x.event], display: [x.display], tag: [x.tag], link: [x.link], provider: [x.provider],
-    user: [x.provUser, o.adminId], p_user: [x.provUser], entity: [o.entityId], default_hall: [x.hall], source_counter: [x.front], role: [], scope: [x.location, x.front, x.display, x.provUser],
+    user: [x.provUser, o.adminId], p_user: [x.provUser], entity: [o.entityId], default_hall: [x.hall], source_counter: [x.front], role: [], scope: [x.location, x.front, x.display, x.provUser, x.provider],
+    id: [x.location, x.hall, x.front, x.provider, x.tag, x.pipeline, x.provUser], request: [x.request], clip: [x.clip], pattern: [x.pattern], shift_time: [x.shiftTime], item: [x.callItem],
   };
   return by[p] ?? [];
 }
@@ -201,6 +211,12 @@ async function everyFunctionSwapped(user: string, theirs: Branch, theirOrg: Org)
     for (const f of fns) {
       const names = f.names ?? [];
       const filled = (k: string, v: string) => (/ids$/.test(k) ? [v] : v);
+      // The word for the kind of thing goes with the number of that kind.
+      const kindOf = (id: string) => (["hall", "front", "provider", "tag", "pipeline"] as const).find((k) => theirs[k] === id)?.replace("front", "counter");
+      const kindAt = names.indexOf("p_id") >= 0 ? names.indexOf("p_kind") : -1;
+      const levelAt = names.indexOf("p_level");
+      const levelOf: Record<string, [string, string]> = { [theirs.front]: ["counter", "counters.reprint_allowed"], [theirs.display]: ["display", "display.voice_repeat"],
+        [theirs.provUser]: ["user", "calls.provider_out_of_order"], [theirs.provider]: ["provider", "provider.show_other_waiting"] };
       const base = f.types.map((t, i) => {
         const n = names[i] ?? "";
         if (n === "p_client_event_id") return randomUUID();
@@ -228,11 +244,15 @@ async function everyFunctionSwapped(user: string, theirs: Branch, theirOrg: Org)
         if (t === "uuid" || t === "uuid[]") {
           for (const id of theirsOf(n)) {
             const put = (v: string) => (t === "uuid" ? v : [v]);
-            await trial(n, id, (v) => base.map((x, k) => (k === i ? put(v) : x)));
+            const level = levelAt >= 0 ? levelOf[id] : undefined;
+            await trial(kindAt >= 0 && kindOf(id) ? `${n} of ${kindOf(id)}` : n, id, (v) => base.map((x, k) => (k === i ? put(v) : k === kindAt ? kindOf(id) ?? x
+              : level && k === levelAt ? level[0] : level && names[k] === "p_key" ? level[1] : level && names[k] === "p_value" ? "true" : x)));
             // The same number, with every other one unset as a screen may leave it.
             const unset = (k: number) => f.types[k] === "uuid" && names[k] !== "p_client_event_id" && names[k] !== "p_location_id";
             await trial(`${n} alone`, id, (v) => base.map((x, k) => (k === i ? put(v) : unset(k) ? null : x)));
           }
+        } else if (n === "p_clip_key") {
+          await trial(n, theirs.service, (v) => base.map((x, k) => (k === i ? `counter/${v}` : names[k] === "p_storage_path" ? `${org.entityId}/${randomUUID()}.mp3` : x)));
         } else if (t === "jsonb") {
           for (const key of f.keys ?? []) {
             for (const id of theirsOf(key)) {
@@ -288,7 +308,7 @@ describe("other branches of the same company", () => {
   it("give a branch manager nothing by their numbers, and never turn up in an answer about the own branch", async () => {
     const r = await everyFunctionSwapped(manager, a2, org);
     // Tags are one list for the whole company, so a tag is nobody's branch.
-    expect(r.differs.filter((x) => !/^(delete|save|set)_tag\(p_tag_id/.test(x))).toEqual([]);
+    expect(r.differs.filter((x) => !/^(delete|save|set)_tag\(p_tag_id|\(p_id of tag\)/.test(x))).toEqual([]);
     expect(r.own.length).toBeGreaterThan(30);
     const theirs = Object.entries(a2).filter(([k]) => k !== "tag").map(([, v]) => v as string);
     const shows = (out: string) => / A2"|of A2/.test(out.replaceAll("Urgent A2", "")) || theirs.some((id) => out.includes(id));
@@ -512,5 +532,173 @@ describe("full mobile numbers and names", () => {
       await run(deskMasked, "desk_contact_lookup", [a1.location, a1.phone]),
     ]);
     for (const n of [a1.name, "Called Person", "Booked of A1"]) expect(out).not.toContain(n);
+  });
+});
+
+// ---------------------------------------------------------------- what must keep working, and doors beside the wall
+
+describe("people of more than one branch, people who left, and modules that are off", () => {
+  const err = (u: string, f: string, a: unknown[]) => errorOf(run(u, f, a));
+  const off = (user: string, location: string, module: string) =>
+    sql(`insert into public.user_location_module_exclusions (entity_id, user_id, location_id, module_key) values ($1, $2, $3, $4)`, [org.entityId, user, location, module]);
+
+  it("waiting areas given in one branch say nothing about another branch", async () => {
+    const u = await makeUser(org, "front_desk_queue", [a1.location, a2.location]);
+    await assign(u, a1.location, [], [a1.hall]);
+    expect(await err(u, "hall_desk_view", [a1.hall2])).toBe("not_your_hall");
+    expect(await err(u, "hall_desk_view", [a2.hall])).toBe("no error");
+    expect(await err(u, "call_next", [cid(), a2.service])).toBe("no error");
+    expect(await err(u, "counter_view", [a2.service])).toBe("no error");
+    expect((await run<{ id: string }[]>(u, "my_halls", [a2.location])).map((h) => h.id)).toEqual(expect.arrayContaining([a2.hall, a2.hall2]));
+    expect((await run<{ id: string }[]>(u, "my_halls", [a1.location])).map((h) => h.id)).toEqual([a1.hall]);
+    const places = (await run<{ id: string }[]>(u, "my_workspaces", [a2.location])).map((w) => w.id);
+    expect(places).toEqual(expect.arrayContaining([a2.hall, a2.hall2, a2.service]));
+  });
+
+  it("a counter whose only person left is open to the branch again", async () => {
+    const t = await make(org.adminId, "save_counter", [cid(), a1.location, null, { name: "Left stop", type: "touchpoint" }]);
+    const gone = await makeUser(org, "touchpoint", [a1.location]);
+    const other_ = await makeUser(org, "touchpoint", [a1.location]);
+    await assign(gone, a1.location, [t]);
+    expect(await err(other_, "touchpoint_view", [t])).toBe("not_your_counter");
+    await call(org.adminId, "set_user_status", [cid(), gone, "deactivated"]);
+    expect(await err(other_, "touchpoint_view", [t])).toBe("no error");
+    expect((await run<{ id: string }[]>(other_, "my_workspaces", [a1.location])).map((w) => w.id)).toContain(t);
+    // The same when the person moved to another branch, but not when their role reaches every branch.
+    await call(org.adminId, "set_user_status", [cid(), gone, "active"]);
+    await call(org.adminId, "update_user", [cid(), gone, { location_ids: [a2.location] }]);
+    expect(await err(other_, "touchpoint_view", [t])).toBe("no error");
+    await sql(`insert into public.user_counters (entity_id, user_id, counter_id) values ($1, $2, $3)`, [org.entityId, org.adminId, t]);
+    expect(await err(other_, "touchpoint_view", [t])).toBe("not_your_counter");
+  });
+
+  it("a module that is off at a branch is off for calling, names and numbers there", async () => {
+    const lead = await makeUser(org, "front_desk_queue", [a1.location, a2.location]);
+    await off(lead, a1.location, "calling");
+    await off(lead, a1.location, "register");
+    for (const [f, a] of [["call_next", [cid(), a1.service]], ["message_operators", [cid(), a1.service, "need_operator"]], ["call_token", [cid(), a1.service, a1.waiting]]] as [string, unknown[]][])
+      expect([f, await err(lead, f, a)]).toEqual([f, "module_excluded"]);
+    expect(await err(lead, "call_next", [cid(), a2.service])).toBe("no error");
+    const seen = async (x: Branch) => JSON.stringify([
+      await run(lead, "token_view", [x.visit]), await run(lead, "find_visits", [x.location, "1"]), await run(lead, "front_desk_view", [x.location, null]),
+      await run(lead, "front_desk_lists", [x.location]), await run(lead, "bookings_for_day", [x.location, (await sql(`select business_date::text d from public.shifts where id = $1`, [x.shift]))[0]!.d]),
+      await run(lead, "call_list", [x.location]), await run(lead, "search_bookings", [x.location, (await sql(`select reference r from public.bookings where id = $1`, [x.booking]))[0]!.r]),
+      await run(lead, "desk_contact_lookup", [x.location, x.phone]),
+    ]);
+    const [here, there] = [await seen(a1), await seen(a2)];
+    for (const w of [a1.name, a1.phone.slice(1), "Booked of A1"]) expect(here).not.toContain(w);
+    for (const w of [a2.name, a2.phone.slice(1), "Booked of A2"]) expect(there).toContain(w);
+    // One of several rights is enough: the module of the other one may be off.
+    const half = await makeUser(org, "front_desk_queue", [a1.location]);
+    await off(half, a1.location, "arrival");
+    await off(half, a1.location, "bookings");
+    expect(await err(half, "overrun_check", [a1.shift])).toBe("no error");
+    await off(half, a1.location, "calling");
+    expect(await err(half, "overrun_check", [a1.shift])).not.toBe("no error");
+  });
+
+  it("the names of the whole front desk are for those who work a desk", async () => {
+    for (const u of [a1.provUser, tpUser, stageUser]) {
+      expect(await err(u, "front_desk_view", [a1.location, null])).toBe("forbidden");
+      expect(await err(u, "front_desk_view", [a1.location, a1.front])).toBe("forbidden");
+      expect(await err(u, "front_desk_lists", [a1.location])).toBe("forbidden");
+      expect((await tableRows(u, `select id from public.my_counters($1)`, [a1.location])).map((r) => r.id)).not.toContain(a1.front);
+    }
+    for (const u of [desk, deskMasked, operator, manager]) expect(await err(u, "front_desk_view", [a1.location, null])).toBe("no error");
+  });
+
+  it("the slip carries a name only for someone who may see names", async () => {
+    const u = await person("Stage without names", ["orders.advance", "visits.view"], [a1.location]);
+    await assign(u, a1.location, [a1.stage]);
+    expect((await run<{ person_name: string | null }>(u, "print_slip", [a1.order])).person_name).toBeNull();
+    expect((await run<{ person_name: string | null }>(stageUser, "print_slip", [a1.order])).person_name).toBe(a1.name);
+  });
+
+  it("a booking made by link is not moved into another branch, and a desk that is gone stops nothing", async () => {
+    const tomorrow = (await sql(`select (private.business_date($1) + 1)::text d`, [a1.location]))[0]!.d;
+    const next = async (x: Branch) => {
+      const s = await make(org.adminId, "save_shift", [cid(), x.location, null, { date: tomorrow, start: "14:00", end: "16:00", counter_id: x.service2, provider_id: x.provider2 }]);
+      return { s, at: (await sql(`select starts_at::text t from public.shifts where id = $1`, [s]))[0]!.t };
+    };
+    const [here, there] = [await next(a1), await next(a2)];
+    const old = await make(org.adminId, "save_counter", [cid(), a1.location, null, { name: "Old desk", type: "front_desk" }]);
+    const made = await call<{ booking_id: string }>(org.adminId, "book", [cid(), { phone: newPhone(), name: "By link", shift_id: here.s, bracket_start: here.at, source_counter_id: old }]);
+    await sql(`update public.counters set deleted_at = now() where id = $1`, [old]);
+    const move = (to: { s: string; at: unknown }) => err(desk, "move_booking", [cid(), made.booking_id, { shift_id: to.s, bracket_start: to.at }]);
+    expect(await move(here)).toBe("no error");
+    await sql(`update public.bookings set source_kind = 'link', booking_link_id = $2 where id = $1`, [made.booking_id, a1.link]);
+    expect(await move(there)).toBe("location_forbidden");
+    // The browser still remembers the desk that was removed; so does one of another branch.
+    for (const c of [old, a2.front, b.front, randomUUID()]) {
+      const p = { phone: newPhone(), name: "Kept going", source_counter_id: c, override_reason: "Test" };
+      expect(await err(desk, "book", [cid(), { ...p, shift_id: here.s, bracket_start: here.at }])).toBe("no error");
+      expect(await err(desk, "walk_in", [cid(), { ...p, shift_id: a1.shift }])).toBe("no error");
+      expect(await err(desk, "log_refusal", [cid(), a1.location, "same_day_too_soon", c])).toBe("no error");
+    }
+  });
+
+  it("voice clips, single settings, provider links and inactive lists stop at the branch", async () => {
+    const path = `${org.entityId}/${randomUUID()}.mp3`;
+    expect(await err(manager, "save_voice_clip", [cid(), "en", `counter/${a2.service}`, path])).toBe("not_found");
+    expect(await err(manager, "save_voice_clip", [cid(), "en", `counter/${a1.service}`, path])).toBe("no error");
+    const set = (level: string, scope: string, key: string) => err(manager, "set_setting", [cid(), level, scope, key, true]);
+    const reset = (level: string, scope: string, key: string) => err(manager, "reset_setting", [cid(), level, scope, key]);
+    for (const f of [set, reset]) {
+      expect(await f("user", a1.provUser, "calls.provider_out_of_order")).toBe("no error");
+      expect(await f("user", a2.provUser, "calls.provider_out_of_order")).toBe("scope_forbidden");
+      expect(await f("user", org.adminId, "calls.provider_out_of_order")).toBe("scope_forbidden"); // more rights than the caller (D-0284)
+      expect(await f("provider", a1.provider, "provider.show_other_waiting")).toBe("no error");
+      expect(await f("provider", a2.provider, "provider.show_other_waiting")).toBe("scope_forbidden");
+    }
+    const far = await makeUser(org, "front_desk", [a2.location]);
+    const link = (user: string, id: string | null = null) => err(manager, "save_provider", [cid(), id, { name: "Meera", user_id: user, location_ids: [a1.location] }]);
+    expect(await link(far)).toBe("invalid_user");
+    expect(await link(await makeUser(org, "front_desk", [a1.location]))).toBe("no error");
+    // A provider of both branches keeps the login they have.
+    const shared = await make(org.adminId, "save_provider", [cid(), null, { name: "Shared", user_id: far, location_ids: [a1.location] }]);
+    expect(await link(far, shared)).toBe("no error");
+    const gone = await make(org.adminId, "save_provider", [cid(), null, { name: "Gone of A2", location_ids: [a2.location] }]);
+    await sql(`update public.providers set deleted_at = now() where id = $1`, [gone]);
+    const inactive = async (u: string) => JSON.stringify(await run(u, "list_inactive_masters", ["provider", null]));
+    expect(await inactive(manager)).not.toContain("Gone of A2");
+    expect(await inactive(manager2)).toContain("Gone of A2");
+    expect(await inactive(org.adminId)).toContain("Gone of A2");
+    await call(org.adminId, "set_setting", [cid(), "counter", a2.service, "counters.reprint_allowed", true]);
+    expect(await tableRows(manager, `select scope_id from public.settings where scope_id = $1`, [a2.service])).toEqual([]);
+  });
+
+  it("a privacy request about another branch's visitor opens only for whoever took it", async () => {
+    const keeper = await person("Privacy keeper", ["privacy.manage"], [a1.location]);
+    const theirs = (await call<{ id: string }>(org.adminId, "data_request_open", [cid(), a2.phone, "access"])).id;
+    const ours = (await call<{ id: string }>(org.adminId, "data_request_open", [cid(), a1.phone, "access"])).id;
+    const list = async () => (await run<{ rows: { id: string }[] }>(keeper, "data_requests_list", [0])).rows.map((r) => r.id);
+    expect(await list()).toContain(ours);
+    expect(await list()).not.toContain(theirs);
+    expect(await err(keeper, "data_request_access", [theirs])).toBe("not_found");
+    expect(await err(keeper, "data_request_access", [ours])).toBe("no error");
+    for (const [f, kind] of [["data_request_close", "correction"], ["data_request_remove", "removal"]] as const) {
+      const id = (await call<{ id: string }>(org.adminId, "data_request_open", [cid(), a2.phone, kind])).id;
+      expect([f, await err(keeper, f, [cid(), id])]).toEqual([f, "not_found"]);
+    }
+    const taken = (await call<{ id: string }>(keeper, "data_request_open", [cid(), a2.phone, "access"])).id;
+    expect(await list()).toContain(taken);
+    expect(await err(keeper, "data_request_access", [taken])).toBe("no error");
+  });
+
+  it("the present shift decides whose counter it is, and a start page never leads to a closed counter", async () => {
+    const c = await make(org.adminId, "save_counter", [cid(), a1.location, null, { name: "Shared desk", type: "service", default_hall_id: a1.hall2 }]);
+    const plain = await make(org.adminId, "save_provider", [cid(), null, { name: "No login", location_ids: [a1.location] }]);
+    const today = (await sql(`select private.business_date($1)::text d`, [a1.location]))[0]!.d;
+    const early = await makeUser(org, "provider", [a1.location]);
+    const signs = await make(org.adminId, "save_provider", [cid(), null, { name: "Morning", location_ids: [a1.location], user_id: early }]);
+    const shift = (p: string, s: number, e: number) => make(org.adminId, "save_shift", [cid(), a1.location, null, { date: today, start: local(s), end: local(e), counter_id: c, provider_id: p }]);
+    await shift(signs, -300, -120);
+    const u = await makeUser(org, "provider", [a1.location]);
+    await sql(`update public.users set landing_page = $2 where id = $1`, [u, `/w/${c}`]);
+    const start = async () => (await as(u, (x) => x.query(`select public.my_landing_page() p`))).rows[0].p;
+    expect(await start()).toBeNull(); // the morning provider's own counter, until somebody else has it
+    await shift(plain, -60, 60);
+    expect(await err(u, "counter_view", [c])).toBe("no error");
+    expect(await start()).toBe(`/w/${c}`);
   });
 });

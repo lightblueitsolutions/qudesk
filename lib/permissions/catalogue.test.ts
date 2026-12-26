@@ -42,8 +42,8 @@ describe("permission catalogue", () => {
     expect(t.provider!.has("visits.walk_in")).toBe(false); // only the front desk issues walk-ins (10 §2 #17)
     expect(t.touchpoint!.has("touches.create")).toBe(true);
     expect(t.touchpoint!.has("visits.walk_in")).toBe(false); // #33
-    expect(t.branch_manager!.has("direct_tokens.create")).toBe(false);
-    expect(t.branch_manager!.has("touches.create")).toBe(false);
+    // A branch manager holds every right of the branch's other roles, or could not manage those people (D-0286).
+    for (const r of ROLE_TEMPLATES) for (const p of r.permissions) expect(t.branch_manager!.has(p), `${r.key}: ${p}`).toBe(true);
     expect(t.viewer!.has("contacts.view")).toBe(false);
     for (const r of ROLE_TEMPLATES) if (r.key !== "branch_manager" && r.key !== "front_desk" && r.key !== "front_desk_queue") expect(r.permissions).not.toContain("contacts.phone_full");
   });

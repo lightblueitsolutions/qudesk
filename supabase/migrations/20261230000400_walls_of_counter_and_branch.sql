@@ -6,6 +6,55 @@
 -- 5. Tables that no screen reads directly give nothing directly; the others stop at the branch.
 
 -- ---------------------------------------------------------------- 1. at a counter, in charge of a waiting area
+-- "Given" is said per branch: areas given in one branch say nothing about another (05 #10).
+create function private.given_hall(p_hall uuid)
+returns boolean
+language sql
+stable security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.user_halls uh where uh.user_id = (select auth.uid()) and uh.hall_id = p_hall)
+    or not exists (select 1 from public.user_halls uh join public.halls h on h.id = uh.hall_id and h.deleted_at is null
+      where uh.user_id = (select auth.uid()) and h.location_id = (select x.location_id from public.halls x where x.id = p_hall))
+$$;
+revoke execute on function private.given_hall(uuid) from public, anon;
+
+-- Has somebody been put at this counter who can still work there? Who left, or moved to another branch, no longer holds it.
+create function private.counter_taken(p_counter uuid)
+returns boolean
+language sql
+stable security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.user_counters uc join public.counters c on c.id = uc.counter_id
+    join public.users u on u.id = uc.user_id and u.status in ('active', 'invited') join public.roles r on r.id = u.role_id
+    where uc.counter_id = p_counter and (r.tier = 1 or r.location_scope = 'all'
+      or exists (select 1 from public.user_locations ul where ul.user_id = u.id and ul.location_id = c.location_id)))
+$$;
+revoke execute on function private.counter_taken(uuid) from public, anon;
+
+-- A right that counts at this branch: held, and its module not switched off there.
+create function private.allowed_at(p_key text, p_location uuid)
+returns boolean
+language plpgsql
+stable security definer
+set search_path = ''
+as $$
+begin
+  return private.has_permission(p_key)
+    and (private.is_super_admin() or not private.module_excluded((select auth.uid()), p_location, private.permission_module(p_key)));
+end;
+$$;
+revoke execute on function private.allowed_at(text, uuid) from public, anon;
+
+create function private.phone_for_viewer(p text, p_location uuid)
+returns text
+language sql
+stable security definer
+set search_path = ''
+as $$ select case when private.allowed_at('contacts.phone_full', p_location) then p else private.mask_phone(p) end $$;
+revoke execute on function private.phone_for_viewer(text, uuid) from public, anon;
+
 create function private.runs_hall(p_hall uuid)
 returns boolean
 language plpgsql
@@ -16,14 +65,21 @@ declare v_me uuid := (select auth.uid());
 begin
   if not private.has_permission('calls.manage')
      or not exists (select 1 from public.halls h where h.id = p_hall and h.entity_id = (select private.current_entity_id())) then return false; end if;
-  if private.is_super_admin() or not exists (select 1 from public.user_halls uh where uh.user_id = v_me)
-     or exists (select 1 from public.user_halls uh where uh.user_id = v_me and uh.hall_id = p_hall) then return true; end if;
+  if private.is_super_admin() or private.given_hall(p_hall) then return true; end if;
   -- Whoever works a front desk runs the waiting areas of that desk (D-0139).
   return exists (select 1 from public.counter_halls ch join public.counters c on c.id = ch.counter_id
     where ch.hall_id = p_hall and c.type = 'front_desk' and private.at_counter(c.id));
 end;
 $$;
 revoke execute on function private.runs_hall(uuid) from public, anon;
+
+create function private.desk_work()
+returns boolean
+language sql
+stable security definer
+set search_path = ''
+as $$ select coalesce(private.my_permissions() && array['visits.create', 'visits.walk_in', 'calls.manage'], false) $$;
+revoke execute on function private.desk_work() from public, anon;
 
 -- The one rule for "may work at this counter": whoever runs the counters, whoever was put there, the
 -- provider of today's shift, and everyone in the branch when nobody was put there. A service counter
@@ -34,7 +90,7 @@ language plpgsql
 stable security definer
 set search_path = ''
 as $$
-declare v_me uuid := (select auth.uid()); c public.counters; v_hall uuid;
+declare v_me uuid := (select auth.uid()); c public.counters; v_shift public.shifts;
 begin
   select * into c from public.counters where id = p_counter and entity_id = (select private.current_entity_id()) and deleted_at is null;
   if c.id is null then return false; end if;
@@ -44,12 +100,18 @@ begin
       where s.counter_id = c.id and s.business_date = private.business_date(c.location_id) and s.status = 'active' and pv.user_id = v_me) then
     return true;
   end if;
-  if exists (select 1 from public.user_counters uc where uc.counter_id = c.id) then return false; end if;
+  if private.counter_taken(c.id) then return false; end if;
+  -- A free front desk is for those who do its work: everybody expected today is on it.
+  if c.type = 'front_desk' then return private.desk_work(); end if;
   if c.type <> 'service' then return true; end if;
-  select s.hall_id into v_hall from public.shifts s join public.providers pv on pv.id = s.provider_id join public.users u on u.id = pv.user_id
-    where s.counter_id = c.id and s.business_date = private.business_date(c.location_id) and s.status = 'active' and u.status = 'active'
-    order by s.starts_at limit 1;
-  return not found or private.runs_hall(v_hall);
+  -- The shift now; before or after it, the first of the day.
+  v_shift := private.counter_shift(c.id);
+  if v_shift.id is null then
+    select x.* into v_shift from public.shifts x where x.counter_id = c.id and x.business_date = private.business_date(c.location_id) and x.status = 'active'
+      order by x.starts_at limit 1;
+  end if;
+  return v_shift.id is null or private.runs_hall(v_shift.hall_id)
+    or not exists (select 1 from public.providers pv join public.users u on u.id = pv.user_id where pv.id = v_shift.provider_id and u.status = 'active');
 end;
 $$;
 revoke execute on function private.at_counter(uuid) from public, anon;
@@ -118,24 +180,55 @@ end;
 $$;
 revoke execute on function private.require_pipeline_counter(uuid, uuid, uuid) from public, anon;
 
--- One right out of several. The first one held decides which module is checked at the branch.
+-- One right out of several. The modules of all that are held are remembered; the branch check then
+-- asks for one of them to be on there.
 create function private.require_any_permission(p_keys text[])
 returns uuid
 language plpgsql
 security definer
 set search_path = ''
 as $$
-declare k text;
+declare v uuid := private.require_entity(); v_held text[];
 begin
-  perform private.require_entity();
-  foreach k in array p_keys loop
-    if private.has_permission(k) then return private.require_permission(k); end if;
-  end loop;
-  perform private.fail('forbidden', p_keys[1]);
-  return null;
+  select array_agg(k) into v_held from unnest(p_keys) k where private.has_permission(k);
+  if v_held is null then perform private.fail('forbidden', p_keys[1]); end if;
+  perform set_config('qd.checked_module', (select coalesce(string_agg(distinct private.permission_module(k), ','), '') from unnest(v_held) k), true);
+  return v;
 end;
 $$;
 revoke execute on function private.require_any_permission(text[]) from public, anon;
+
+create or replace function private.require_location(p_location uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v uuid := private.require_entity();
+  v_modules text[] := string_to_array(nullif(current_setting('qd.checked_module', true), ''), ',');
+begin
+  if p_location is null or not (p_location = any (private.my_location_ids())) then
+    perform private.fail('location_forbidden');
+  end if;
+  if v_modules is not null and not exists (select 1 from unnest(v_modules) m where not private.module_excluded((select auth.uid()), p_location, m)) then
+    perform private.fail('module_excluded', v_modules[1]);
+  end if;
+  return v;
+end;
+$$;
+
+create or replace function private.require_locations(p_locations uuid[])
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare l uuid;
+begin
+  foreach l in array coalesce(p_locations, '{}') loop perform private.require_location(l); end loop;
+end;
+$$;
 
 CREATE OR REPLACE FUNCTION private.require_caller(p_counter uuid)
  RETURNS shifts
@@ -147,6 +240,7 @@ declare c public.counters; s public.shifts; v_uid uuid := (select auth.uid()); v
 begin
   select * into c from public.counters where id = p_counter and entity_id = private.require_entity() and deleted_at is null;
   if c.id is null or c.type <> 'service' then perform private.fail('invalid_counter'); end if;
+  perform set_config('qd.checked_module', 'calling', true);
   perform private.require_location(c.location_id);
   s := private.counter_shift(p_counter);
   if s.id is null then perform private.fail('no_shift_now'); end if;
@@ -192,12 +286,13 @@ CREATE OR REPLACE FUNCTION public.counter_view(p_counter_id uuid)
  SET search_path TO ''
 AS $$
 declare
-  v_entity uuid := private.require_any_permission(array['calls.create', 'calls.manage', 'visits.view']); c public.counters; s public.shifts; cur public.queue_entries; v_names boolean := private.has_permission('contacts.view');
+  v_entity uuid := private.require_any_permission(array['calls.create', 'calls.manage', 'visits.view']); c public.counters; s public.shifts; cur public.queue_entries; v_names boolean;
   r jsonb; v_date date; v_target int; v_hall_seats int; v_occ int; v_hall_waiting int; v_mine int; v_today_median numeric; v_served int;
 begin
   select * into c from public.counters where id = p_counter_id and entity_id = v_entity and deleted_at is null;
   if c.id is null then perform private.fail('not_found'); end if;
   perform private.require_location(c.location_id);
+  v_names := private.allowed_at('contacts.view', c.location_id);
   v_date := private.business_date(c.location_id);
   s := private.counter_shift(p_counter_id);
   if not (private.at_counter(c.id) or private.runs_hall(coalesce(s.hall_id, c.default_hall_id))) then perform private.fail('not_your_counter'); end if;
@@ -278,7 +373,7 @@ begin
     'can_book', coalesce(private.setting_value(v_entity, 'touchpoint.can_book', c.location_id, 'counter', c.id), 'true'::jsonb) = 'true'::jsonb,
     'taps', coalesce((select jsonb_agg(jsonb_build_object('event_id', e.id, 'at', e.occurred_at, 'visit_id', v.id,
         'token', case v.token_series when 'main' then v.token_number::text else v.token_series || '-' || v.token_number end,
-        'person_name', case when private.has_permission('contacts.view') then pr.name end,
+        'person_name', case when private.allowed_at('contacts.view', c.location_id) then pr.name end,
         'credited_provider_name', (select name from public.providers where id = (e.data ->> 'credited_provider_id')::uuid)) order by e.seq desc)
       from public.events e join public.visits v on v.id = e.visit_id left join public.persons pr on pr.id = v.person_id
       where e.counter_id = c.id and e.kind = 'touch.tapped' and (e.data ->> 'business_date')::date = v_date
@@ -292,11 +387,12 @@ CREATE OR REPLACE FUNCTION public.pipeline_view(p_counter_id uuid)
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $$
-declare v_entity uuid := private.require_any_permission(array['orders.create', 'orders.advance', 'orders.otc_token', 'visits.view']); c public.counters; v_names boolean := private.has_permission('contacts.view'); v_date date;
+declare v_entity uuid := private.require_any_permission(array['orders.create', 'orders.advance', 'orders.otc_token', 'visits.view']); c public.counters; v_names boolean; v_date date;
 begin
   select * into c from public.counters where id = p_counter_id and entity_id = v_entity and deleted_at is null;
   if c.id is null then perform private.fail('not_found'); end if;
   perform private.require_location(c.location_id);
+  v_names := private.allowed_at('contacts.view', c.location_id);
   perform private.require_at_counter(c.id, c.location_id);
   v_date := private.business_date(c.location_id);
   return jsonb_build_object(
@@ -318,7 +414,7 @@ begin
             'next_name', (select name from public.pipeline_stages where pipeline_version_id = o.pipeline_version_id and position = o.stage_position + 1),
             'opened_at', o.opened_at, 'stage_entered_at', o.stage_entered_at, 'started_at', o.started_at, 'ready_at', o.ready_at,
             'token', case v.token_series when 'main' then v.token_number::text else v.token_series || '-' || v.token_number end,
-            'person_name', case when v_names then pr.name end, 'phone', case when v_names then private.phone_for_viewer(ct.phone_e164) end)
+            'person_name', case when v_names then pr.name end, 'phone', case when v_names then private.phone_for_viewer(ct.phone_e164, c.location_id) end)
             order by o.opened_at)
           from public.pipeline_orders o join public.visits v on v.id = o.visit_id
           left join public.persons pr on pr.id = v.person_id left join public.contacts ct on ct.id = pr.contact_id
@@ -336,11 +432,12 @@ CREATE OR REPLACE FUNCTION public.hall_desk_view(p_hall_id uuid)
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $$
-declare v_entity uuid := private.require_permission('calls.manage'); h public.halls; v_names boolean := private.has_permission('contacts.view'); v_date date;
+declare v_entity uuid := private.require_permission('calls.manage'); h public.halls; v_names boolean; v_date date;
 begin
   select * into h from public.halls where id = p_hall_id and entity_id = v_entity and deleted_at is null;
   if h.id is null then perform private.fail('not_found'); end if;
   perform private.require_location(h.location_id);
+  v_names := private.allowed_at('contacts.view', h.location_id);
   perform private.require_hall(h.id);
   v_date := private.business_date(h.location_id);
   return jsonb_build_object(
@@ -388,16 +485,17 @@ CREATE OR REPLACE FUNCTION public.front_desk_view(p_location_id uuid, p_counter_
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $$
-declare v_entity uuid := private.require_permission('visits.view'); v_date date; v_names boolean := private.has_permission('contacts.view');
+declare v_entity uuid := private.require_any_permission(array['visits.create', 'visits.walk_in', 'calls.manage']); v_date date; v_names boolean;
 begin
   perform private.require_location(p_location_id);
+  v_names := private.allowed_at('contacts.view', p_location_id);
   if p_counter_id is not null then perform private.require_at_counter(p_counter_id, p_location_id); end if;
   v_date := private.business_date(p_location_id);
   return jsonb_build_object(
     'business_date', v_date,
     'auto_print', coalesce(private.setting_value(v_entity, 'counters.auto_print', p_location_id, 'counter', p_counter_id), 'true'::jsonb),
     'booked', coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'reference', b.reference, 'person_name', case when v_names then pr.name end,
-        'phone', private.phone_for_viewer(c.phone_e164), 'provider_name', pv.name, 'provider_id', b.provider_id, 'shift_id', b.shift_id,
+        'phone', private.phone_for_viewer(c.phone_e164, p_location_id), 'provider_name', pv.name, 'provider_id', b.provider_id, 'shift_id', b.shift_id,
         'bracket_start', b.bracket_start, 'source_kind', b.source_kind, 'no_mobile', b.no_mobile,
         'provider_on_shift', private.shift_open_now(s)) order by b.bracket_start, b.reference)
       from public.bookings b join public.persons pr on pr.id = b.person_id left join public.contacts c on c.id = pr.contact_id
@@ -603,7 +701,7 @@ begin
   select * into v from public.visits where id = o.visit_id;
   return jsonb_build_object(
     'token', case v.token_series when 'main' then v.token_number::text else v.token_series || '-' || v.token_number end,
-    'person_name', (select name from public.persons where id = v.person_id),
+    'person_name', case when private.allowed_at('contacts.view', o.location_id) then (select name from public.persons where id = v.person_id) end,
     'pipeline_name', (select name from public.pipelines where id = o.pipeline_id),
     'opened_at', o.opened_at, 'started_at', o.started_at, 'ready_at', o.ready_at,
     'stage_seconds', case when o.ready_at is not null and o.started_at is not null then extract(epoch from o.ready_at - o.started_at)::int end,
@@ -973,7 +1071,8 @@ begin
   if not private.shift_open_now(s) then perform private.fail('provider_not_on_shift'); end if;
   if v_no_mobile and not private.has_permission('bookings.no_mobile') then perform private.fail('forbidden', 'bookings.no_mobile'); end if;
   -- Only the front desk issues walk-in tokens (#33, fixed).
-  if v_counter is not null and not exists (select 1 from public.counters where id = v_counter and location_id = s.location_id and type = 'front_desk' and deleted_at is null) then
+  if not exists (select 1 from public.counters where id = v_counter and location_id = s.location_id and deleted_at is null) then v_counter := null; end if;
+  if exists (select 1 from public.counters where id = v_counter and type <> 'front_desk') then
     perform private.fail('counter_cannot_walk_in');
   end if;
   if v_counter is not null and not private.at_counter(v_counter) then v_counter := null; end if;
@@ -1030,7 +1129,7 @@ declare
 begin
   select * into s from public.shifts where id = p_shift and entity_id = p_entity and status = 'active' for update;
   if s.id is null then perform private.fail('invalid_shift'); end if;
-  if p_source = 'counter' then perform private.require_location(s.location_id); end if;
+  if p_source = 'counter' or p_moved_from is not null then perform private.require_location(s.location_id); end if;
   begin v_bracket := (p ->> 'bracket_start')::timestamptz; exception when others then perform private.fail('invalid_bracket'); end;
   if v_bracket is null or v_bracket < s.starts_at or v_bracket >= s.ends_at then perform private.fail('invalid_bracket'); end if;
   v_offset_min := extract(epoch from v_bracket - s.starts_at) / 60;
@@ -1043,10 +1142,9 @@ begin
     if v_bracket < now() + make_interval(mins => v_buffer) then perform private.fail('same_day_too_soon', v_buffer::text); end if;
   end if;
 
+  -- A desk that is gone, or stands elsewhere, stops no booking: it is written down without one.
+  if not exists (select 1 from public.counters c where c.id = v_counter and c.location_id = s.location_id and c.deleted_at is null) then v_counter := null; end if;
   if v_counter is not null then
-    if not exists (select 1 from public.counters c where c.id = v_counter and c.location_id = s.location_id and c.deleted_at is null) then
-      perform private.fail('invalid_counter');
-    end if;
     if exists (select 1 from public.counters c where c.id = v_counter and c.type = 'touchpoint')
        and private.setting_value(p_entity, 'touchpoint.can_book', s.location_id, 'counter', v_counter) = 'false'::jsonb then
       perform private.fail('counter_cannot_book');
@@ -1103,12 +1201,9 @@ begin
   perform private.require_location(p_location_id);
   if p_code not in ('same_day_too_soon') then perform private.fail('invalid_value'); end if;
   if not private.has_permission('bookings.create') then perform private.fail('forbidden', 'bookings.create'); end if;
-  if p_counter_id is not null and not exists (select 1 from public.counters where id = p_counter_id and location_id = p_location_id) then
-    perform private.fail('invalid_counter');
-  end if;
   perform private.write_event(v_entity, p_location_id, 'booking.refused', p_client_event_id,
     jsonb_build_object('code', p_code, 'business_date', private.business_date(p_location_id)), null, null,
-    case when p_counter_id is not null and private.at_counter(p_counter_id) then p_counter_id end);
+    (select c.id from public.counters c where c.id = p_counter_id and c.location_id = p_location_id and private.at_counter(c.id)));
   return private.receipt_put(v_entity, p_client_event_id, 'log_refusal', jsonb_build_object('ok', true));
 end;
 $$;
@@ -1133,12 +1228,12 @@ begin
     'token', case v.token_series when 'main' then coalesce(pv.display_prefix || '-', '') || v.token_number else v.token_series || '-' || v.token_number end,
     'kind', v.kind, 'status', v.status, 'headcount', v.headcount, 'checked_in_at', v.checked_in_at, 'business_date', v.business_date,
     'provider_name', pv.name, 'counter_name', c.name, 'counter_number', c.number, 'hall_name', h.name,
-    'person_name', case when private.has_permission('contacts.view') then pr.name end,
+    'person_name', case when private.allowed_at('contacts.view', v.location_id) then pr.name end,
     'booking_reference', b.reference, 'ahead', v_ahead, 'median_minutes', v_median,
     'estimate', case when v_median is not null then private.estimate_range(v_ahead, v_median) end,
     'queue_entry_id', q.id, 'state', q.state, 'location_name', l.name,
     'event_id', (select a.id from public.events a where a.visit_id = v.id and a.kind in ('visit.checked_in', 'visit.walk_in', 'visit.direct', 'visit.otc') limit 1), 'organisation_name', e.name, 'location_id', v.location_id,
-    'wa_phone', case when ct.phone_e164 is not null and private.has_permission('visits.create') and private.has_permission('contacts.phone_full') then regexp_replace(ct.phone_e164, '[^0-9]', '', 'g') end,
+    'wa_phone', case when ct.phone_e164 is not null and private.has_permission('visits.create') and private.allowed_at('contacts.phone_full', v.location_id) then regexp_replace(ct.phone_e164, '[^0-9]', '', 'g') end,
     'template', private.setting_value(v.entity_id, 'messages.token_template', v.location_id))
   into v_result
   from public.locations l join public.entities e on e.id = l.entity_id
@@ -1160,13 +1255,15 @@ CREATE OR REPLACE FUNCTION public.call_list(p_location_id uuid)
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $$
-declare v_entity uuid := private.require_permission('bookings.view'); v_names boolean := private.has_permission('contacts.view'); v_full boolean := private.has_permission('contacts.phone_full');
+declare v_entity uuid := private.require_permission('bookings.view'); v_names boolean; v_full boolean;
 begin
   perform private.require_location(p_location_id);
+  v_names := private.allowed_at('contacts.view', p_location_id);
+  v_full := private.allowed_at('contacts.phone_full', p_location_id);
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', cl.id, 'booking_id', b.id, 'reference', b.reference, 'business_date', b.business_date,
       'bracket_start', b.bracket_start, 'provider_name', pv.name, 'person_name', case when v_names then pr.name end,
-      'phone', private.phone_for_viewer(c.phone_e164), 'wa_phone', case when v_full and c.phone_e164 is not null then regexp_replace(c.phone_e164, '[^0-9]', '', 'g') end,
+      'phone', private.phone_for_viewer(c.phone_e164, p_location_id), 'wa_phone', case when v_full and c.phone_e164 is not null then regexp_replace(c.phone_e164, '[^0-9]', '', 'g') end,
       'reached_at', cl.reached_at) order by cl.reached_at nulls first, b.business_date, b.bracket_start)
     from public.shift_call_list cl
     join public.bookings b on b.id = cl.booking_id
@@ -1192,7 +1289,7 @@ begin
     select jsonb_agg(row order by (row ->> 'business_date'), (row ->> 'bracket_start'))
     from (
       select jsonb_build_object('id', b.id, 'reference', b.reference, 'business_date', b.business_date, 'bracket_start', b.bracket_start,
-        'provider_name', pv.name, 'person_name', case when private.has_permission('contacts.view') then pr.name end, 'phone', private.phone_for_viewer(c.phone_e164), 'no_mobile', b.no_mobile,
+        'provider_name', pv.name, 'person_name', case when private.allowed_at('contacts.view', p_location_id) then pr.name end, 'phone', private.phone_for_viewer(c.phone_e164, p_location_id), 'no_mobile', b.no_mobile,
         'status', b.status, 'outcome', b.outcome, 'shift_id', b.shift_id) as row
       from public.bookings b
       join public.persons pr on pr.id = b.person_id
@@ -1202,7 +1299,7 @@ begin
         and b.business_date >= coalesce(p_from, private.business_date(p_location_id))
         and (upper(b.reference) = upper(v_q)
              or (v_phone is not null and (c.phone_e164 = v_phone or c.phone_e164 like '%' || right(v_phone, 10)))
-             or (private.has_permission('contacts.view') and lower(pr.name) like '%' || lower(v_q) || '%'))
+             or (private.allowed_at('contacts.view', p_location_id) and lower(pr.name) like '%' || lower(v_q) || '%'))
       limit 50) x), '[]'::jsonb);
 end;
 $$;
@@ -1213,21 +1310,18 @@ CREATE OR REPLACE FUNCTION public.desk_contact_lookup(p_location_id uuid, p_phon
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $$
-declare v_entity uuid := private.require_entity(); v_phone text := private.clean_phone(p_phone); v_contact uuid;
+declare v_entity uuid := private.require_any_permission(array['bookings.create', 'visits.create', 'visits.walk_in']); v_phone text := private.clean_phone(p_phone); v_contact uuid;
 begin
   perform private.require_location(p_location_id);
-  if not (private.has_permission('bookings.create') or private.has_permission('visits.create') or private.has_permission('visits.walk_in')) then
-    perform private.fail('forbidden', 'bookings.create');
-  end if;
   select id into v_contact from public.contacts where entity_id = v_entity and phone_e164 = v_phone and identity_removed_at is null;
-  return jsonb_build_object('contact_id', v_contact, 'phone', private.phone_for_viewer(v_phone),
+  return jsonb_build_object('contact_id', v_contact, 'phone', private.phone_for_viewer(v_phone, p_location_id),
     'persons', coalesce((
       select jsonb_agg(jsonb_build_object('id', pr.id, 'name', pr.name, 'last_date', lb.business_date, 'last_provider', pv.name) order by lb.business_date desc nulls last, pr.created_at)
       from public.persons pr
       left join lateral (select b.business_date, b.provider_id from public.bookings b where b.person_id = pr.id
         and coalesce(b.outcome, '') not in ('cancelled', 'moved') order by b.business_date desc limit 1) lb on true
       left join public.providers pv on pv.id = lb.provider_id
-      where pr.contact_id = v_contact and pr.identity_removed_at is null and private.has_permission('contacts.view')), '[]'::jsonb));
+      where pr.contact_id = v_contact and pr.identity_removed_at is null and private.allowed_at('contacts.view', p_location_id)), '[]'::jsonb));
 end;
 $$;
 
@@ -1245,7 +1339,7 @@ declare
 begin
   if not private.has_permission('privacy.manage') then perform private.fail('forbidden', 'privacy.manage'); end if;
   select * into r from public.data_requests where id = p_request_id and entity_id = v_entity;
-  if not found then perform private.fail('not_found'); end if;
+  if not found or not private.request_here(r) then perform private.fail('not_found'); end if;
   if r.contact_id is null then perform private.fail('not_found'); end if;
   v_persons := array(select id from public.persons where contact_id = r.contact_id);
   select jsonb_build_object(
@@ -1366,17 +1460,18 @@ CREATE OR REPLACE FUNCTION public.find_visits(p_location_id uuid, p_q text)
 AS $$
 declare
   v_entity uuid := private.require_permission('visits.view'); v_q text := btrim(coalesce(p_q, '')); m text[];
-  v_digits text := regexp_replace(coalesce(p_q, ''), '[^0-9]', '', 'g'); v_names boolean := private.has_permission('contacts.view');
+  v_digits text := regexp_replace(coalesce(p_q, ''), '[^0-9]', '', 'g'); v_names boolean;
   v_date date;
 begin
   perform private.require_location(p_location_id);
+  v_names := private.allowed_at('contacts.view', p_location_id);
   if char_length(v_q) < 1 then return '[]'::jsonb; end if;
   v_date := private.business_date(p_location_id);
   m := regexp_match(upper(v_q), '^(?:([A-Z])-?)?([0-9]{1,5})$');
   return coalesce((select jsonb_agg(x order by x ->> 'checked_in_at' desc) from (
     select jsonb_build_object('visit_id', v.id, 'token', case v.token_series when 'main' then coalesce(pv.display_prefix || '-', '') || v.token_number else v.token_series || '-' || v.token_number end,
       'token_number', v.token_number, 'token_series', v.token_series, 'status', v.status, 'checked_in_at', v.checked_in_at,
-      'person_name', case when v_names then pr.name end, 'phone', case when v_names then private.phone_for_viewer(c.phone_e164) end,
+      'person_name', case when v_names then pr.name end, 'phone', case when v_names then private.phone_for_viewer(c.phone_e164, p_location_id) end,
       'provider_name', pv.name) x
     from public.visits v
     left join public.persons pr on pr.id = v.person_id left join public.contacts c on c.id = pr.contact_id
@@ -1384,7 +1479,7 @@ begin
     where v.entity_id = v_entity and v.location_id = p_location_id and v.business_date = v_date and v.status = 'open'
       and ((m is not null and v.token_number = m[2]::int and v.token_series = case when m[1] in ('D', 'P') then m[1] else 'main' end)
         or (v_names and (c.phone_e164 = any (private.exact_numbers(p_q))
-            or (char_length(v_digits) >= case when private.has_permission('contacts.phone_full') then 4 else 99 end and c.phone_e164 like '%' || v_digits)
+            or (char_length(v_digits) >= case when private.allowed_at('contacts.phone_full', p_location_id) then 4 else 99 end and c.phone_e164 like '%' || v_digits)
             or (char_length(v_digits) = 4 and right(c.phone_e164, 4) = v_digits)))
         or (v_names and m is null and char_length(v_q) >= 2 and pr.name ilike '%' || replace(replace(v_q, '%', ''), '_', '') || '%'))
     limit 20) y), '[]'::jsonb);
@@ -1521,7 +1616,711 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------- 6. the tables themselves
+-- ---------------------------------------------------------------- 6. doors beside the walls
+-- The menu names the same counters and waiting areas as the rules above.
+
+CREATE OR REPLACE FUNCTION public.my_halls(p_location_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_entity();
+begin
+  perform private.require_location(p_location_id);
+  if not private.has_permission('calls.manage') then return '[]'::jsonb; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', h.id, 'name', h.name, 'is_default', h.is_default) order by h.is_default desc, h.name)
+    from public.halls h where h.location_id = p_location_id and h.entity_id = v_entity and h.deleted_at is null
+      and (private.is_super_admin() or private.given_hall(h.id))), '[]'::jsonb);
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.my_workspaces(p_location_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_entity(); v_date date; v_all boolean;
+begin
+  perform private.require_location(p_location_id);
+  v_date := private.business_date(p_location_id);
+  v_all := private.is_super_admin() or private.has_permission('counters.manage');
+  return coalesce((select jsonb_agg(w) from (
+    select jsonb_build_object('kind', 'counter', 'id', c.id, 'name', c.name, 'type', c.type,
+      'provider_name', (select pv.name from public.providers pv where pv.id = (private.counter_shift(c.id)).provider_id),
+      'count', case c.type
+        when 'front_desk' then (select count(*) from public.bookings b where b.location_id = c.location_id and b.business_date = v_date and b.status = 'booked')
+        when 'service' then (select count(*) from public.queue_entries q where q.queue_id = (private.counter_shift(c.id)).queue_id
+                               and q.closed_at is null and q.state in ('waiting', 'moved_back'))
+        when 'pipeline' then (select count(*) from public.pipeline_orders o join public.pipelines p on p.id = o.pipeline_id
+                               where p.location_id = c.location_id and o.status = 'open' and o.ready_at is null
+                                 and exists (select 1 from public.pipeline_stages s join public.pipeline_versions pv on pv.id = s.pipeline_version_id
+                                             where pv.pipeline_id = p.id and pv.version = p.current_version and (s.counter_id = c.id or s.counter_id is null)))
+        else 0 end) w
+    from public.counters c
+    where c.location_id = p_location_id and c.entity_id = v_entity and c.deleted_at is null
+      and (v_all
+        or private.at_counter(c.id))
+    union all
+    select jsonb_build_object('kind', 'hall', 'id', h.id, 'name', h.name, 'type', 'hall', 'provider_name', null,
+      'count', (select count(*) from public.queue_entries q join public.shifts s on s.id = q.shift_id
+                where s.hall_id = h.id and q.closed_at is null and q.state in ('waiting', 'moved_back')))
+    from public.halls h
+    where h.location_id = p_location_id and h.entity_id = v_entity and h.deleted_at is null and private.has_permission('calls.manage')
+      and (private.is_super_admin() or private.given_hall(h.id))
+  ) x), '[]'::jsonb);
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION private.queue_row(q queue_entries, p_names boolean)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+  select jsonb_build_object('id', q.id, 'visit_id', q.visit_id, 'token_number', v.token_number, 'token_series', v.token_series,
+    'token', case v.token_series when 'main' then coalesce(pv.display_prefix || '-', '') || v.token_number else v.token_series || '-' || v.token_number end,
+    'person_name', case when p_names then pr.name end, 'phone', case when p_names then private.phone_for_viewer(c.phone_e164, q.location_id) end,
+    'label', q.label, 'state', private.effective_state(q.state, q.last_called_at), 'recall_count', q.recall_count, 'moveback_cycles', q.moveback_cycles,
+    'entered_at', q.entered_at, 'origin_checkin_at', q.origin_checkin_at, 'last_called_at', q.last_called_at, 'headcount', v.headcount,
+    'tags', coalesce((select jsonb_agg(jsonb_build_object('name', t.name, 'colour', t.colour)) from public.visit_tags vt join public.tags t on t.id = vt.tag_id where vt.visit_id = v.id), '[]'::jsonb))
+  from public.visits v left join public.persons pr on pr.id = v.person_id left join public.contacts c on c.id = pr.contact_id
+  left join public.providers pv on pv.id = q.provider_id
+  where v.id = q.visit_id
+$$;
+
+CREATE OR REPLACE FUNCTION public.bookings_for_day(p_location_id uuid, p_date date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_permission('bookings.view'); v_names boolean;
+begin
+  perform private.require_location(p_location_id);
+  v_names := private.allowed_at('contacts.view', p_location_id);
+  return jsonb_build_object(
+    'bookings', coalesce((
+      select jsonb_agg(jsonb_build_object('id', b.id, 'reference', b.reference, 'shift_id', b.shift_id, 'provider_id', b.provider_id,
+        'provider_name', pv.name, 'bracket_start', b.bracket_start, 'person_name', case when v_names then pr.name end,
+        'phone', private.phone_for_viewer(c.phone_e164, p_location_id), 'no_mobile', b.no_mobile, 'source_kind', b.source_kind,
+        'booked_by', u.full_name, 'created_at', b.created_at, 'status', b.status, 'outcome', b.outcome) order by b.bracket_start, b.created_at)
+      from public.bookings b
+      join public.persons pr on pr.id = b.person_id
+      left join public.contacts c on c.id = pr.contact_id
+      join public.providers pv on pv.id = b.provider_id
+      left join public.users u on u.id = b.source_user_id
+      where b.entity_id = v_entity and b.location_id = p_location_id and b.business_date = p_date
+        and (b.status = 'booked' or b.outcome = 'checked_in')), '[]'::jsonb),
+    'cancelled_shifts', coalesce((
+      select jsonb_agg(jsonb_build_object('shift_id', s.id, 'provider_name', pv.name,
+        'to_call', (select count(*) from public.shift_call_list cl where cl.shift_id = s.id and cl.reached_at is null)))
+      from public.shifts s join public.providers pv on pv.id = s.provider_id
+      where s.entity_id = v_entity and s.location_id = p_location_id and s.business_date = p_date and s.status = 'cancelled'
+        and exists (select 1 from public.shift_call_list cl where cl.shift_id = s.id)), '[]'::jsonb));
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.front_desk_lists(p_location_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_any_permission(array['visits.create', 'visits.walk_in', 'calls.manage']); v_date date; v_names boolean;
+begin
+  perform private.require_location(p_location_id);
+  v_names := private.allowed_at('contacts.view', p_location_id);
+  v_date := private.business_date(p_location_id);
+  return jsonb_build_object(
+    -- "Last seen at {counter}" (03 §15): open visits whose latest tap or order is at each counter.
+    'last_seen', coalesce((select jsonb_agg(jsonb_build_object('counter_id', c.id, 'counter_name', c.name, 'type', c.type,
+        'visits', coalesce((select jsonb_agg(jsonb_build_object('visit_id', v.id,
+            'token', case v.token_series when 'main' then v.token_number::text else v.token_series || '-' || v.token_number end,
+            'person_name', case when v_names then pr.name end, 'at', ls.seen_at) order by ls.seen_at desc)
+          from public.visits v
+          join lateral (select e.counter_id, e.occurred_at as seen_at from public.events e
+                        where e.visit_id = v.id and (e.kind = 'touch.tapped' or e.kind like 'order.%')
+                          and not exists (select 1 from public.events r where r.reverses_event_id = e.id)
+                        order by e.seq desc limit 1) ls on ls.counter_id = c.id
+          left join public.persons pr on pr.id = v.person_id
+          where v.location_id = p_location_id and v.business_date = v_date and v.status = 'open'), '[]'::jsonb)) order by c.type, c.name)
+      from public.counters c where c.location_id = p_location_id and c.type in ('touchpoint', 'pipeline') and c.deleted_at is null), '[]'::jsonb),
+    'missed', coalesce((select jsonb_agg(jsonb_build_object('visit_id', v.id, 'queue_entry_id', q.id,
+        'token', case v.token_series when 'main' then v.token_number::text else v.token_series || '-' || v.token_number end,
+        'person_name', case when v_names then pr.name end, 'provider_name', pv.name, 'cycles', q.moveback_cycles))
+      from public.queue_entries q join public.visits v on v.id = q.visit_id left join public.persons pr on pr.id = v.person_id
+      left join public.providers pv on pv.id = q.provider_id
+      where q.location_id = p_location_id and q.closed_at is null and q.state = 'missed'), '[]'::jsonb),
+    'all_bookings', coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'reference', b.reference, 'person_name', case when v_names then pr.name end,
+        'provider_name', pv.name, 'bracket_start', b.bracket_start, 'status', b.status, 'outcome', b.outcome) order by b.bracket_start)
+      from public.bookings b left join public.persons pr on pr.id = b.person_id
+      left join public.shifts s on s.id = b.shift_id left join public.providers pv on pv.id = s.provider_id
+      where b.location_id = p_location_id and b.business_date = v_date), '[]'::jsonb),
+    'tags', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'colour', t.colour) order by t.name)
+      from public.tags t where t.entity_id = v_entity and t.deleted_at is null), '[]'::jsonb),
+    'live', jsonb_build_object(
+      'mean_minutes', (select avg((e.data ->> 'service_seconds')::numeric / 60) from public.events e
+        where e.location_id = p_location_id and e.kind = 'queue.served' and (e.data ->> 'business_date')::date = v_date
+          and not coalesce((e.data ->> 'low_confidence')::boolean, false) and not exists (select 1 from public.events r where r.reverses_event_id = e.id)),
+      'median_minutes', (select percentile_cont(0.5) within group (order by (e.data ->> 'service_seconds')::numeric / 60) from public.events e
+        where e.location_id = p_location_id and e.kind = 'queue.served' and (e.data ->> 'business_date')::date = v_date
+          and not coalesce((e.data ->> 'low_confidence')::boolean, false) and not exists (select 1 from public.events r where r.reverses_event_id = e.id)),
+      'providers', coalesce((select jsonb_agg(jsonb_build_object('provider_name', pv.name, 'median_minutes', m.med) order by pv.name)
+        from (select (e.data ->> 'provider_id')::uuid pid, percentile_cont(0.5) within group (order by (e.data ->> 'service_seconds')::numeric / 60) med
+              from public.events e where e.location_id = p_location_id and e.kind = 'queue.served' and (e.data ->> 'business_date')::date = v_date
+                and not coalesce((e.data ->> 'low_confidence')::boolean, false) and not exists (select 1 from public.events r where r.reverses_event_id = e.id)
+              group by 1) m join public.providers pv on pv.id = m.pid), '[]'::jsonb)));
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.booking_day(p_location_id uuid, p_date date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_any_permission(array['bookings.create', 'bookings.view']);
+begin
+  perform private.require_location(p_location_id);
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'shift_id', s.id, 'provider_id', s.provider_id, 'provider_name', pv.name, 'counter_id', s.counter_id,
+      'starts_at', s.starts_at, 'ends_at', s.ends_at, 'prebook_cap', s.prebook_cap, 'prebook_block', s.prebook_block,
+      'walkin_cap', s.walkin_cap, 'online_cap', s.online_cap, 'booked', private.shift_booked_count(s.id)) order by pv.name, s.starts_at)
+    from public.shifts s join public.providers pv on pv.id = s.provider_id
+    where s.location_id = p_location_id and s.business_date = p_date and s.status = 'active' and s.entity_id = v_entity), '[]'::jsonb);
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.shift_dates(p_location_id uuid, p_from date, p_count integer DEFAULT 6)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_any_permission(array['bookings.create', 'bookings.view']);
+begin
+  perform private.require_location(p_location_id);
+  return coalesce((select jsonb_agg(d order by d) from (
+    select distinct s.business_date d from public.shifts s
+    where s.entity_id = v_entity and s.location_id = p_location_id and s.status = 'active' and s.business_date > p_from
+    order by 1 limit least(greatest(p_count, 1), 31)) x), '[]'::jsonb);
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.live_view(p_location_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_permission('live.view'); v_today date; v_day_start timestamptz;
+begin
+  perform private.require_location(p_location_id);
+  v_today := private.business_date(p_location_id);
+  v_day_start := (v_today::timestamp + make_interval(hours => (select day_start_hour from public.locations where id = p_location_id)))
+    at time zone private.location_tz(p_location_id);
+  return (
+    with open_q as (
+      select q.*, private.effective_state(q.state, q.last_called_at) st from public.queue_entries q
+      where q.location_id = p_location_id and q.closed_at is null
+    ),
+    tv as (
+      select d.id, d.last_heartbeat_at, d.last_heartbeat_at > now() - interval '90 seconds' as online from public.displays d
+      where d.location_id = p_location_id and d.deleted_at is null and d.paired_at is not null
+    )
+    select jsonb_build_object(
+      'now', now(), 'date', v_today, 'time_zone', private.location_tz(p_location_id),
+      'checkins', (select count(*) from public.visits v where v.location_id = p_location_id and v.business_date = v_today and v.status <> 'undone'),
+      'waiting', (select count(*) from open_q where st in ('waiting', 'moved_back')),
+      'in_service', (select count(*) from open_q where st in ('called', 'in_service')),
+      'pipeline_open', (select count(*) from public.pipeline_orders o where o.location_id = p_location_id and o.status = 'open'),
+      'pipeline_ready', (select count(*) from public.pipeline_orders o where o.location_id = p_location_id and o.status = 'open' and o.ready_at is not null),
+      'tvs_online', (select count(*) from tv where online), 'tvs', (select count(*) from tv),
+      'last_heartbeat', (select max(last_heartbeat_at) from tv),
+      'prompts', (select count(*) from public.events e where e.location_id = p_location_id and e.kind = 'prompt.shown' and e.occurred_at >= v_day_start),
+      'halls', coalesce((select jsonb_agg(jsonb_build_object('hall_id', h.id, 'hall', h.name, 'seats', h.seats, 'occupied', private.hall_occupied(h.id))
+          order by h.name) from public.halls h where h.location_id = p_location_id and h.deleted_at is null), '[]'::jsonb),
+      'providers', coalesce((select jsonb_agg(x.j order by x.name, x.starts_at) from (
+          select pv.name, s.starts_at, jsonb_build_object('provider_id', pv.id, 'provider', pv.name, 'shift_id', s.id, 'counter', private.counter_name(s.counter_id),
+            'starts_at', s.starts_at, 'ends_at', s.ends_at, 'waiting', w.n, 'median_min', round(m.med, 1),
+            'projected_wait_min', round(w.n * coalesce(m.med, pv.target_minutes)),
+            'projected_finish', greatest(now(), s.starts_at) + make_interval(secs => (w.n * coalesce(m.med, pv.target_minutes) * 60)::int),
+            'over_minutes', greatest(0, round(extract(epoch from greatest(now(), s.starts_at)
+                + make_interval(secs => (w.n * coalesce(m.med, pv.target_minutes) * 60)::int) - s.ends_at) / 60)),
+            'tv', (select case when count(*) = 0 then null when bool_or(t.online) then 'online' else 'offline' end
+                   from public.display_counters dc join tv t on t.id = dc.display_id where dc.counter_id = s.counter_id)) j
+          from public.shifts s join public.providers pv on pv.id = s.provider_id
+          cross join lateral (select count(*)::int n from open_q q where q.shift_id = s.id and q.st in ('waiting', 'moved_back')) w
+          cross join lateral (select private.provider_median(pv.id, p_location_id) med) m
+          where s.location_id = p_location_id and s.business_date = v_today and s.status = 'active') x), '[]'::jsonb),
+      'events', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'at', e.occurred_at, 'kind', e.kind,
+          'token', case when v.id is null then null when v.token_series = 'main' then v.token_number::text else v.token_series || '-' || v.token_number end,
+          'counter', private.counter_name(e.counter_id), 'by', private.user_name(e.actor_user_id),
+          'provider', private.provider_name(coalesce((e.data ->> 'provider_id')::uuid, null)), 'undone', e.reverses_event_id is not null)
+          order by e.occurred_at desc, e.seq desc)
+        from (select * from public.events e where e.location_id = p_location_id and e.occurred_at >= v_day_start and e.occurred_at <= now()
+              order by e.occurred_at desc, e.seq desc limit 50) e
+        left join public.visits v on v.id = e.visit_id), '[]'::jsonb)
+  ));
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.today_summary(p_location_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_permission('reports.view'); v_today date; v_tz text; v_day_start timestamptz; v_capture_4w numeric;
+begin
+  perform private.require_location(p_location_id);
+  v_today := private.business_date(p_location_id);
+  v_tz := private.location_tz(p_location_id);
+  v_day_start := (v_today::timestamp + make_interval(hours => (select day_start_hour from public.locations where id = p_location_id))) at time zone v_tz;
+  select round(100.0 * count(*) filter (where fact = 'onward_any') / nullif(count(*) filter (where fact = 'served_visit'), 0), 1) into v_capture_4w
+  from private.report_facts_range(v_entity, array[p_location_id], v_today - 28, v_today - 1, array['served_visit', 'onward_any']);
+  return (
+    with f as (select * from private.facts_for_day(p_location_id, v_today)),
+    shifts as (
+      select s.*, pv.name as provider, pv.target_minutes,
+        (select count(*)::int from public.queue_entries q where q.shift_id = s.id and q.closed_at is null and q.state in ('waiting', 'moved_back')) as waiting,
+        private.provider_median(pv.id, p_location_id) as med30
+      from public.shifts s join public.providers pv on pv.id = s.provider_id
+      where s.location_id = p_location_id and s.business_date = v_today and s.status = 'active'
+    ),
+    hh as (select generate_series(0, 47) as i)
+    select jsonb_build_object(
+      'date', v_today, 'now', now(), 'time_zone', v_tz,
+      'visits', (select count(*) from f where fact = 'visit'),
+      'visits_last_week', (select count(*) from public.visits v where v.location_id = p_location_id and v.business_date = v_today - 7
+                             and v.status <> 'undone' and v.checked_in_at < now() - interval '7 days'),
+      'served', (select count(*) from f where fact = 'served_visit'),
+      'waiting', (select coalesce(sum(waiting), 0) from shifts),
+      'most_waiting', (select jsonb_build_object('provider', provider, 'n', waiting) from shifts where waiting > 0 order by waiting desc limit 1),
+      'median_wait_min', (select private.r_min(percentile_cont(0.5) within group (order by seconds)) from f where fact = 'wait'),
+      'mean_wait_min', (select private.r_min(avg(seconds)) from f where fact = 'wait'),
+      'p90_wait_min', (select private.r_min(percentile_cont(0.9) within group (order by seconds)) from f where fact = 'wait'),
+      'capture_pct', (select round(100.0 * count(*) filter (where fact = 'onward_any') / nullif(count(*) filter (where fact = 'served_visit'), 0), 1) from f),
+      'capture_pct_4w', v_capture_4w,
+      'walked_out', (select count(*) from f where fact = 'lost' and tag = 'walked_out'),
+      'walked_out_longest_min', (select private.r_min(max(seconds)) from f where fact = 'lost' and tag = 'walked_out'),
+      'providers', coalesce((select jsonb_agg(jsonb_build_object('provider_id', s.provider_id, 'provider', s.provider, 'counter', private.counter_name(s.counter_id),
+          'served', (select count(*) from f where fact = 'served_visit' and f.provider_id = s.provider_id),
+          'waiting', s.waiting,
+          'median_min', (select private.r_min(percentile_cont(0.5) within group (order by seconds)) from f where fact = 'service' and flag and f.provider_id = s.provider_id),
+          'mean_min', (select private.r_min(avg(seconds)) from f where fact = 'service' and flag and f.provider_id = s.provider_id),
+          'median_30d_min', round(s.med30, 1), 'target_min', s.target_minutes, 'ends_at', s.ends_at,
+          'projected_finish', greatest(now(), s.starts_at) + make_interval(secs => (s.waiting * coalesce(s.med30, s.target_minutes) * 60)::int),
+          'over_minutes', greatest(0, round(extract(epoch from greatest(now(), s.starts_at)
+              + make_interval(secs => (s.waiting * coalesce(s.med30, s.target_minutes) * 60)::int) - s.ends_at) / 60)))
+          order by s.provider, s.starts_at) from shifts s), '[]'::jsonb),
+      'half_hours', coalesce((select jsonb_agg(jsonb_build_object('start', v_day_start + make_interval(mins => hh.i * 30),
+          'actual', (select count(*) from public.visits v where v.location_id = p_location_id and v.business_date = v_today and v.status <> 'undone'
+                       and v.checked_in_at >= v_day_start + make_interval(mins => hh.i * 30) and v.checked_in_at < v_day_start + make_interval(mins => hh.i * 30 + 30)),
+          'forecast', (select round(sum(bf.predicted_percent * bf.capacity / 100.0)) from public.bracket_forecasts bf
+                       where bf.location_id = p_location_id and bf.business_date = v_today and bf.bracket_start = v_day_start + make_interval(mins => hh.i * 30)))
+          order by hh.i) from hh
+        where exists (select 1 from shifts s where s.starts_at < v_day_start + make_interval(mins => hh.i * 30 + 30) and s.ends_at > v_day_start + make_interval(mins => hh.i * 30))),
+        '[]'::jsonb),
+      'halls', coalesce((select jsonb_agg(jsonb_build_object('hall_id', h.id, 'hall', h.name, 'seats', h.seats, 'now', private.hall_occupied(h.id),
+          'peak', private.hall_peak(h.id, v_today)) order by h.name)
+        from public.halls h where h.location_id = p_location_id and h.deleted_at is null), '[]'::jsonb),
+      'flags', coalesce((select jsonb_agg(jsonb_build_object('user_id', x.user_id, 'user', private.user_name(x.user_id), 'counter', private.counter_name(x.counter_id),
+          'n', x.n, 'kinds', x.kinds) order by x.n desc)
+        from (select user_id, max(counter_id::text)::uuid counter_id, sum(c)::int n, jsonb_object_agg(tag, c) kinds from (
+                select user_id, counter_id, tag, count(*) c from f where fact = 'discipline' group by 1, 2, 3) y
+              group by user_id order by sum(c) desc limit 3) x), '[]'::jsonb),
+      'prompts', coalesce((select jsonb_agg(jsonb_build_object('at', e.occurred_at, 'prompt', e.data ->> 'prompt') order by e.occurred_at desc)
+        from public.events e where e.location_id = p_location_id and e.kind = 'prompt.shown' and e.occurred_at >= v_day_start), '[]'::jsonb),
+      'onward', coalesce((select jsonb_agg(jsonb_build_object('provider_id', x.provider_id, 'provider', private.provider_name(x.provider_id), 'served', x.served,
+          'any', x.any_n, 'any_pct', round(100.0 * x.any_n / nullif(x.served, 0), 1),
+          'targets', coalesce((select jsonb_object_agg(o.ref_id, jsonb_build_object('n', o.n, 'pct', round(100.0 * o.n / nullif(x.served, 0), 1)))
+            from (select ref_id, count(*) n from f where fact = 'onward' and f.provider_id = x.provider_id group by 1) o), '{}'::jsonb))
+          order by private.provider_name(x.provider_id))
+        from (select provider_id, count(*) filter (where fact = 'served_visit') served, count(*) filter (where fact = 'onward_any') any_n
+              from f where fact in ('served_visit', 'onward_any') and provider_id is not null group by 1) x), '[]'::jsonb),
+      'targets', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'kind', t.kind) order by t.kind desc, t.name) from (
+          select c.id, c.name, 'touchpoint' kind from public.counters c where c.location_id = p_location_id and c.type = 'touchpoint' and c.deleted_at is null
+          union all select p.id, p.name, 'pipeline' from public.pipelines p where p.location_id = p_location_id and p.deleted_at is null) t), '[]'::jsonb))
+  );
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.offline_review_list(p_location_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_any_permission(array['live.view', 'visits.walk_in']);
+begin
+  perform private.require_location(p_location_id);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'visit_id', o.visit_id, 'occurred_at', o.occurred_at, 'reasons', o.reasons,
+      'token', case when v.token_series = 'main' then v.token_number::text else v.token_series || '-' || v.token_number end,
+      'provider', (select name from public.providers where id = v.first_provider_id), 'reviewed', o.reviewed_at is not null) order by o.occurred_at desc)
+    from public.offline_replays o join public.visits v on v.id = o.visit_id
+    where o.location_id = p_location_id and (o.reviewed_at is null or o.created_at > now() - interval '1 day')
+    limit 100), '[]'::jsonb);
+end;
+$$;
+
+-- A start page that leads to a counter is used only while the person works at that counter.
+CREATE OR REPLACE FUNCTION public.my_landing_page()
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+  select case when private.landing_page_allowed(u.entity_id, u.id, u.role_id,
+      (select coalesce(array_agg(ul.location_id), '{}') from public.user_locations ul where ul.user_id = u.id), u.landing_page)
+      and not exists (select 1 from public.counters c where u.landing_page = '/w/' || c.id and not private.at_counter(c.id))
+    then u.landing_page end
+  from public.users u
+  where u.id = (select auth.uid()) and u.entity_id = (select private.current_entity_id())
+$$;
+
+CREATE OR REPLACE FUNCTION private.landing_page_allowed(p_entity uuid, p_user uuid, p_role uuid, p_locations uuid[], p_path text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare
+  v_perms text[] := private.role_permission_keys(p_role);
+  v_super boolean := exists (select 1 from public.roles r where r.id = p_role and r.tier = 1);
+  v_locs uuid[] := private.locations_for(p_entity, p_role, p_locations);
+  v_need text[];
+  v_id uuid;
+  m text[];
+begin
+  if p_path is null then return true; end if;
+  if p_path in ('/counter', '/notifications', '/profile') then return true; end if;
+  if p_path = '/all' then return v_super or cardinality(v_locs) >= 2; end if;
+  v_need := case p_path
+    when '/today' then array['reports.view']
+    when '/live' then array['live.view']
+    when '/bookings' then array['bookings.view']
+    when '/register' then array['contacts.view']
+    when '/shifts' then array['shifts.view', 'shifts.manage']
+    when '/displays/preview' then array['displays.view'] end;
+  if v_need is null then
+    m := regexp_match(p_path, '^/reports/([a-z_]+)$');
+    if m is not null then
+      if not (m[1] = any (array['onward', 'discipline', 'mix', 'lead_time', 'arrival', 'service', 'wait', 'turnaround',
+          'pipeline', 'lost', 'source', 'heatmap', 'transfers', 'uptime', 'forecast', 'walked_out'])) then return false; end if;
+      v_need := array['reports.' || m[1] || '.view', 'reports.all'];
+    end if;
+  end if;
+  if v_need is null then
+    m := regexp_match(p_path, '^/settings/([a-z-]+)$');
+    if m is not null then
+      v_need := case m[1]
+        when 'organisation' then array['organisation.view']
+        when 'subscription' then array['subscription.view']
+        when 'locations' then array['locations.view']
+        when 'users' then array['users.view']
+        when 'roles' then array['roles.view']
+        when 'words' then array['terminology.view']
+        when 'templates' then array['templates.view']
+        when 'booking-links' then array['booking_links.view']
+        when 'holidays' then array['holidays.view']
+        when 'tags' then array['tags.view']
+        when 'halls' then array['halls.view']
+        when 'counters' then array['counters.view']
+        when 'providers' then array['providers.view']
+        when 'pipelines' then array['pipelines.view']
+        when 'displays' then array['displays.view']
+        when 'shift-patterns' then array['shift_patterns.view']
+        when 'general-rules' then array['general_rules.view']
+        when 'ai-assistant' then array['ai_assistant.view']
+        when 'data-retention' then array['retention.view']
+        when 'queue-rules' then array['queue_rules.view']
+        when 'prompts-and-warnings' then array['prompt_rules.view']
+        when 'checkout-rules' then array['checkout_rules.view']
+        when 'booking-rules' then array['booking_rules.view']
+        when 'messaging' then array['messaging.view']
+        when 'audit' then array['audit.view', 'privacy.manage']
+        when 'staff' then array['users.view']
+        when 'location' then array['locations.view']
+        when 'rules' then array['queue_rules.view']
+        when 'privacy' then array['audit.view', 'privacy.manage'] end;
+      if v_need is null then return false; end if;
+    end if;
+  end if;
+  if v_need is not null then return v_super or v_need && v_perms; end if;
+
+  m := regexp_match(p_path, '^/w/hall/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$');
+  if m is not null then
+    v_id := m[1]::uuid;
+    return exists (select 1 from public.halls h where h.id = v_id and h.entity_id = p_entity and h.deleted_at is null and h.location_id = any (v_locs))
+      and (v_super or 'calls.manage' = any (v_perms));
+  end if;
+  m := regexp_match(p_path, '^/w/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$');
+  if m is not null then
+    v_id := m[1]::uuid;
+    if not exists (select 1 from public.counters c where c.id = v_id and c.entity_id = p_entity and c.deleted_at is null and c.location_id = any (v_locs)) then
+      return false;
+    end if;
+    return v_super or 'counters.manage' = any (v_perms)
+      or not private.counter_taken(v_id)
+      or exists (select 1 from public.user_counters uc where uc.counter_id = v_id and uc.user_id = p_user);
+  end if;
+  return false;
+end;
+$$;
+
+-- A setting of one person, provider or anything else of a branch stops at the branch; a person with more rights is out of reach (D-0284).
+CREATE OR REPLACE FUNCTION private.setting_scope_ok(p_entity uuid, p_level text, p_scope uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare
+  v_table text := case p_level
+    when 'location' then 'locations' when 'role' then 'roles' when 'user' then 'users'
+    when 'shift' then 'shifts' when 'counter' then 'counters' when 'display' then 'displays'
+    when 'pipeline' then 'pipelines' when 'hall' then 'halls' when 'provider' then 'providers'
+    when 'booking_link' then 'booking_links' end;
+  v_loc uuid;
+  v_has_loc boolean;
+  v_ok boolean;
+begin
+  if p_level = 'organisation' then return p_scope is null; end if;
+  if v_table is null or p_scope is null or to_regclass('public.' || v_table) is null then return false; end if;
+  if p_level = 'location' then
+    return p_scope = any (private.my_location_ids());
+  end if;
+  execute format('select exists (select 1 from public.%I where id = $1 and entity_id = $2)', v_table)
+    into v_ok using p_scope, p_entity;
+  if not v_ok then return false; end if;
+  if p_level = 'user' then return (private.has_all_locations() or p_scope = any (private.branch_people())) and not private.has_more_rights(p_scope); end if;
+  if p_level = 'provider' then return private.has_all_locations() or p_scope = any (private.branch_providers()); end if;
+  if p_level = 'role' then return private.has_all_locations(); end if;
+  select exists (select 1 from information_schema.columns c
+    where c.table_schema = 'public' and c.table_name = v_table and c.column_name = 'location_id') into v_has_loc;
+  if v_has_loc then
+    execute format('select location_id from public.%I where id = $1', v_table) into v_loc using p_scope;
+    return v_loc is null or v_loc = any (private.my_location_ids());
+  end if;
+  return true;
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.save_voice_clip(p_client_event_id uuid, p_language text, p_clip_key text, p_storage_path text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_permission('displays.manage'); v_prior jsonb; v_id uuid; v_old text;
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'save_voice_clip');
+  if v_prior is not null then return v_prior; end if;
+  if p_language not in ('en', 'ml') then perform private.fail('invalid_value'); end if;
+  if split_part(coalesce(p_storage_path, ''), '/', 1) <> v_entity::text then perform private.fail('not_found'); end if;
+  if p_clip_key like 'counter/%' and not exists (select 1 from public.counters
+      where id::text = substr(p_clip_key, 9) and entity_id = v_entity and deleted_at is null and location_id = any (private.my_location_ids())) then
+    perform private.fail('not_found');
+  end if;
+  update public.voice_clips set deleted_at = now()
+  where entity_id = v_entity and language = p_language and clip_key = p_clip_key and deleted_at is null
+  returning storage_path into v_old;
+  insert into public.voice_clips (entity_id, language, clip_key, storage_path, created_by)
+  values (v_entity, p_language, p_clip_key, p_storage_path, (select auth.uid()))
+  returning id into v_id;
+  perform private.audit(v_entity, 'voice_clips.saved', 'voice_clip', v_id::text, jsonb_build_object('language', p_language, 'clip_key', p_clip_key), null);
+  return private.receipt_put(v_entity, p_client_event_id, 'save_voice_clip', jsonb_build_object('id', v_id, 'replaced_path', v_old));
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.delete_voice_clip(p_client_event_id uuid, p_clip_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_permission('displays.manage'); v_prior jsonb; v_path text;
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'delete_voice_clip');
+  if v_prior is not null then return v_prior; end if;
+  update public.voice_clips set deleted_at = now() where id = p_clip_id and entity_id = v_entity and deleted_at is null
+    and (clip_key not like 'counter/%' or exists (select 1 from public.counters c where 'counter/' || c.id = clip_key and c.location_id = any (private.my_location_ids())))
+  returning storage_path into v_path;
+  if v_path is null then perform private.fail('not_found'); end if;
+  perform private.audit(v_entity, 'voice_clips.deleted', 'voice_clip', p_clip_id::text, '{}', null);
+  return private.receipt_put(v_entity, p_client_event_id, 'delete_voice_clip', jsonb_build_object('storage_path', v_path));
+end;
+$$;
+
+-- A provider's login is a person of the caller's branches, or the one the provider already has.
+CREATE OR REPLACE FUNCTION public.save_provider(p_client_event_id uuid, p_provider_id uuid, p jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare
+  v_entity uuid;
+  v_prior jsonb;
+  v_id uuid := p_provider_id;
+  v_name text := btrim(coalesce(p ->> 'name', ''));
+  v_target int;
+  v_prefix text := nullif(upper(btrim(coalesce(p ->> 'display_prefix', ''))), '');
+  v_user uuid := nullif(p ->> 'user_id', '')::uuid;
+  v_locs uuid[];
+  v_old_locs uuid[];
+  v_about text;
+begin
+  v_entity := private.require_permission('providers.manage');
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'save_provider');
+  if v_prior is not null then return v_prior; end if;
+  if char_length(v_name) not between 1 and 80 then perform private.fail('invalid_name'); end if;
+  begin v_target := coalesce((p ->> 'target_minutes')::int, 10); exception when others then perform private.fail('invalid_target'); end;
+  if v_target not between 1 and 240 then perform private.fail('invalid_target'); end if;
+  if v_prefix is not null and v_prefix !~ '^[A-Z]$' then perform private.fail('invalid_prefix'); end if;
+  if v_prefix in ('D', 'P') then perform private.fail('prefix_reserved'); end if;
+  if v_user is not null and not exists (select 1 from public.users where id = v_user and entity_id = v_entity and status <> 'deactivated'
+      and (private.has_all_locations() or id = any (private.branch_people()) or exists (select 1 from public.providers pr where pr.id = v_id and pr.user_id = v_user))) then
+    perform private.fail('invalid_user');
+  end if;
+  select coalesce(array_agg(x::uuid), '{}') into v_locs from jsonb_array_elements_text(coalesce(p -> 'location_ids', '[]')) x;
+  if cardinality(v_locs) = 0 then perform private.fail('location_required'); end if;
+  perform private.require_locations(v_locs);
+
+  perform private.require_assignable(array(select pr.user_id from public.providers pr where pr.id = v_id and pr.entity_id = v_entity and pr.user_id is not null), array_remove(array[v_user], null));
+
+  if v_id is null then
+    insert into public.providers (entity_id, name, target_minutes, display_prefix, user_id)
+    values (v_entity, v_name, v_target, v_prefix, v_user) returning id into v_id;
+  else
+    if not exists (select 1 from public.providers where id = v_id and entity_id = v_entity and deleted_at is null) then perform private.fail('not_found'); end if;
+    select coalesce(array_agg(location_id), '{}') into v_old_locs from public.provider_locations where provider_id = v_id;
+    -- A branch the caller cannot see stays as it is.
+    perform private.require_locations(array(select unnest(v_old_locs) except select unnest(v_locs)));
+    update public.providers set name = v_name, target_minutes = v_target, display_prefix = v_prefix, user_id = v_user where id = v_id;
+  end if;
+  delete from public.provider_locations where provider_id = v_id and not (location_id = any (v_locs));
+  insert into public.provider_locations (entity_id, provider_id, location_id) select v_entity, v_id, l from unnest(v_locs) l on conflict do nothing;
+  perform private.audit(v_entity, case when p_provider_id is null then 'providers.created' else 'providers.updated' end, 'provider', v_id::text,
+    jsonb_build_object('target_minutes', v_target, 'display_prefix', v_prefix, 'user_id', v_user, 'location_ids', to_jsonb(v_locs)));
+  return private.receipt_put(v_entity, p_client_event_id, 'save_provider', jsonb_build_object('id', v_id));
+exception when unique_violation then
+  perform private.fail('provider_user_taken');
+  return null;
+when sqlstate 'P0001' then
+  get stacked diagnostics v_about = pg_exception_detail;
+  if private.person_refused(case when sqlerrm = 'QD:person_has_more_rights' then v_about::uuid end, 'save_provider', sqlerrm) then return jsonb_build_object('refused', substr(sqlerrm, 4), 'message', sqlerrm); end if;
+  raise;
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.list_inactive_masters(p_kind text, p_location_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare
+  v_perm text := case p_kind when 'hall' then 'halls.view' when 'counter' then 'counters.view'
+    when 'provider' then 'providers.view' when 'tag' then 'tags.view' when 'pipeline' then 'pipelines.view'
+    when 'role' then 'roles.view' end;
+  v_entity uuid;
+begin
+  if v_perm is null then perform private.fail('not_found'); end if;
+  v_entity := private.require_permission(v_perm);
+  if p_kind in ('hall', 'counter', 'pipeline') then
+    if p_location_id is null then perform private.fail('not_found'); end if;
+    perform private.require_location(p_location_id);
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'inactive_at', r.deleted_at) order by r.deleted_at desc)
+    from (
+      select id, name, deleted_at from public.halls where p_kind = 'hall' and entity_id = v_entity and location_id = p_location_id and deleted_at is not null
+      union all select id, name, deleted_at from public.counters where p_kind = 'counter' and entity_id = v_entity and location_id = p_location_id and deleted_at is not null
+      union all select id, name, deleted_at from public.pipelines where p_kind = 'pipeline' and entity_id = v_entity and location_id = p_location_id and deleted_at is not null
+      union all select id, name, deleted_at from public.providers where p_kind = 'provider' and entity_id = v_entity and deleted_at is not null and (private.has_all_locations() or id = any (private.branch_providers()))
+      union all select id, name, deleted_at from public.tags where p_kind = 'tag' and entity_id = v_entity and deleted_at is not null
+      union all select id, name, deleted_at from public.roles where p_kind = 'role' and entity_id = v_entity and deleted_at is not null
+      limit 200
+    ) r), '[]'::jsonb);
+end;
+$$;
+
+-- A privacy request is about a visitor of the caller's branches, or one the caller took down.
+create function private.request_here(r public.data_requests)
+returns boolean
+language sql
+stable security definer
+set search_path = ''
+as $$ select r.created_by is not distinct from (select auth.uid()) or private.has_all_locations() or (r.contact_id is not null and private.known_here(r.contact_id)) $$;
+revoke execute on function private.request_here(public.data_requests) from public, anon;
+
+CREATE OR REPLACE FUNCTION public.data_requests_list(p_page integer DEFAULT 0)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_entity();
+begin
+  if not private.has_permission('privacy.manage') then perform private.fail('forbidden', 'privacy.manage'); end if;
+  return jsonb_build_object(
+    'rows', coalesce((select jsonb_agg(x.j order by x.created_at desc) from (
+        select r.created_at, jsonb_build_object('id', r.id, 'mobile', '••••••' || r.phone_last4, 'kind', r.kind, 'status', r.status,
+          'result', r.result, 'due_on', r.due_on, 'created_at', r.created_at, 'done_at', r.done_at,
+          'overdue', r.status = 'open' and r.due_on < current_date,
+          'removed', exists (select 1 from public.contacts c where c.id = r.contact_id and c.identity_removed_at is not null)) j
+        from public.data_requests r where r.entity_id = v_entity and private.request_here(r)
+        order by r.created_at desc limit 51 offset greatest(0, p_page) * 50) x), '[]'::jsonb),
+    'open', (select count(*) from public.data_requests r where r.entity_id = v_entity and r.status = 'open' and private.request_here(r)));
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.data_request_close(p_client_event_id uuid, p_request_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_entity(); v_prior jsonb; r public.data_requests;
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'data_request_close');
+  if v_prior is not null then return v_prior; end if;
+  if not private.has_permission('privacy.manage') then perform private.fail('forbidden', 'privacy.manage'); end if;
+  select * into r from public.data_requests where id = p_request_id and entity_id = v_entity for update;
+  if not found or not private.request_here(r) then perform private.fail('not_found'); end if;
+  if r.status <> 'open' or r.kind <> 'correction' then perform private.fail('invalid_value'); end if;
+  update public.data_requests set status = 'done', result = 'corrected', done_by = (select auth.uid()), done_at = now() where id = r.id;
+  perform private.audit(v_entity, 'privacy.request_closed', 'data_request', r.id::text, '{}'::jsonb);
+  return private.receipt_put(v_entity, p_client_event_id, 'data_request_close', jsonb_build_object('ok', true));
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.data_request_remove(p_client_event_id uuid, p_request_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare v_entity uuid := private.require_entity(); v_prior jsonb; r public.data_requests;
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'data_request_remove');
+  if v_prior is not null then return v_prior; end if;
+  if not private.has_permission('privacy.manage') then perform private.fail('forbidden', 'privacy.manage'); end if;
+  select * into r from public.data_requests where id = p_request_id and entity_id = v_entity for update;
+  if not found or not private.request_here(r) then perform private.fail('not_found'); end if;
+  if r.kind <> 'removal' or r.status <> 'open' or r.contact_id is null then perform private.fail('invalid_value'); end if;
+  perform private.remove_identity(v_entity, r.contact_id, 'request');
+  update public.data_requests set status = 'done', result = 'removed', done_by = (select auth.uid()), done_at = now() where id = r.id;
+  return private.receipt_put(v_entity, p_client_event_id, 'data_request_remove', jsonb_build_object('ok', true));
+end;
+$$;
+
+-- ---------------------------------------------------------------- 7. the tables themselves
 -- Only functions read these; a person with a direct request gets nothing.
 do $$
 declare t text; p record;
@@ -1603,3 +2402,13 @@ create policy providers_read on public.providers for select to authenticated
 drop policy provider_locations_read on public.provider_locations;
 create policy provider_locations_read on public.provider_locations for select to authenticated
   using (entity_id = (select private.current_entity_id()) and ((select private.has_all_locations()) or provider_id = any ((select private.branch_providers())::uuid[])));
+
+-- Settings are read directly for the organisation, the caller's branches and the caller; the rest comes from functions.
+drop policy settings_read on public.settings;
+create policy settings_read on public.settings for select to authenticated
+  using (entity_id = (select private.current_entity_id()) and (level = 'organisation'
+    or (level = 'location' and ((select private.is_super_admin()) or scope_id = any ((select private.my_location_ids())::uuid[])))
+    or (level = 'user' and scope_id = (select auth.uid()))));
+drop policy voice_clips_read on public.voice_clips;
+create policy voice_clips_read on public.voice_clips for select to authenticated
+  using (entity_id = (select private.current_entity_id()) and (clip_key not like 'counter/%' or clip_key in (select 'counter/' || c.id from public.counters c)));

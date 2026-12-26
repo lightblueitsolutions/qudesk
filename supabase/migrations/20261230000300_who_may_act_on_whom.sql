@@ -21,6 +21,9 @@ begin
   select array_agg(k) into v_theirs from unnest(private.role_permission_keys(r.id)) k
     where k not in ('users.no_admin_set_password', 'users.no_skip_forced_change');
   select private.role_permission_keys(u.role_id) into v_mine from public.users u where u.id = v_me;
+  if 'reports.all' = any (v_mine) then -- stands for every single report (D-0151)
+    v_mine := v_mine || array(select c.key from public.permission_catalogue c where c.key like 'reports.%.%');
+  end if;
   if not (coalesce(v_theirs, '{}') <@ coalesce(v_mine, '{}')) then return true; end if;
   -- A module that is off for the caller at a branch, and on for the other person there.
   return exists (select 1 from public.user_location_module_exclusions x
@@ -49,25 +52,31 @@ $$;
 revoke all on function public.people_above(uuid[]) from public, anon;
 grant execute on function public.people_above(uuid[]) to authenticated;
 
--- Who is given a branch starts there with the modules off that are off for whoever gives it.
+-- Who is given a branch, or a new role, starts with the modules off that are off for whoever gives it.
 create function private.inherit_module_exclusions()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
-declare v_me uuid := (select auth.uid());
+declare v_me uuid := (select auth.uid()); v_user uuid := (to_jsonb(new) ->> case when tg_table_name = 'users' then 'id' else 'user_id' end)::uuid;
 begin
-  if v_me is not null and v_me <> new.user_id and not private.is_super_admin() then
+  if v_me is not null and v_me <> v_user and not private.is_super_admin() then
     insert into public.user_location_module_exclusions (entity_id, user_id, location_id, module_key)
-      select new.entity_id, new.user_id, new.location_id, x.module_key from public.user_location_module_exclusions x
-      where x.user_id = v_me and x.location_id = new.location_id and x.entity_id = new.entity_id on conflict do nothing;
+      select x.entity_id, v_user, x.location_id, x.module_key from public.user_location_module_exclusions x
+      where x.user_id = v_me and x.entity_id = new.entity_id
+        and (exists (select 1 from public.user_locations ul where ul.user_id = v_user and ul.location_id = x.location_id)
+          or exists (select 1 from public.users u join public.roles r on r.id = u.role_id where u.id = v_user and r.location_scope = 'all'))
+      on conflict do nothing;
   end if;
   return null;
 end;
 $$;
 revoke all on function private.inherit_module_exclusions() from public, anon, authenticated;
 create trigger inherit_module_exclusions after insert on public.user_locations for each row execute function private.inherit_module_exclusions();
+create trigger inherit_module_exclusions after insert on public.users for each row execute function private.inherit_module_exclusions();
+create trigger inherit_module_exclusions_role after update of role_id on public.users for each row when (old.role_id is distinct from new.role_id)
+  execute function private.inherit_module_exclusions();
 
 create or replace function private.require_manageable_user(p_entity uuid, p_user uuid)
 returns public.users

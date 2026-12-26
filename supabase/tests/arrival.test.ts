@@ -211,8 +211,12 @@ describe("prints and privacy", () => {
     const t = await walkIn(desk, { phone: "+919800005001", name: "Print Person", shift_id: shiftL, override_reason: "Print test" });
     const p = await call<Record<string, unknown>>(desk, "print_token", [t.visit_id, false]);
     expect(JSON.stringify(p)).not.toMatch(/Print Person|9800005001/);
-    const tp = await makeUser(org, "touchpoint");
-    const view = await as(tp, (c) => c.query(`select public.front_desk_view($1) r`, [org.locationId]));
+    // A desk without the right to full numbers; whoever does no desk work gets no desk view (D-0285).
+    const masked = await makeUser(org, "front_desk_queue");
+    await (await db()).query(`delete from public.role_permissions p using public.users u where u.id = $1 and p.role_id = u.role_id and p.permission_key = 'contacts.phone_full'`, [masked]);
+    await expect(as(await makeUser(org, "touchpoint"), (c) => c.query(`select public.front_desk_view($1) r`, [org.locationId]))).rejects.toThrow(/forbidden/);
+    const view = await as(masked, (c) => c.query(`select public.front_desk_view($1) r`, [org.locationId]));
+    expect(JSON.stringify(view.rows[0].r)).toMatch(/Print Person/);
     expect(JSON.stringify(view.rows[0].r)).not.toMatch(/9800005001/);
   });
 

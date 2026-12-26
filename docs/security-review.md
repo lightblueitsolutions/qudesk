@@ -91,11 +91,11 @@ These controls apply to every row below. Each one is proved by a database test t
 | `create_location` | signed in | permission `locations.manage`; idempotent (client event id); audited | organisations users roles |
 | `create_order` | signed in | permission `orders.create`; idempotent (client event id); audited; at that counter (D-0285) | touchpoints pipelines checkout |
 | `create_user` | signed in | permission `users.create`, `has users.landing_page`; idempotent (client event id); audited; optional first password arrives only as a bcrypt hash (D-0135); a password hash only with the server RPC secret (D-0282) | organisations users roles, admin set password |
-| `data_request_access` | signed in | permission `privacy.manage`; audited | privacy |
-| `data_request_close` | signed in | permission `privacy.manage`; idempotent (client event id); audited | privacy |
+| `data_request_access` | signed in | permission `privacy.manage`; audited; visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
+| `data_request_close` | signed in | permission `privacy.manage`; idempotent (client event id); audited; visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
 | `data_request_open` | signed in | permission `privacy.manage`; idempotent (client event id); audited | privacy |
-| `data_request_remove` | signed in | permission `privacy.manage`; idempotent (client event id) | privacy |
-| `data_requests_list` | signed in | permission `privacy.manage` | privacy |
+| `data_request_remove` | signed in | permission `privacy.manage`; idempotent (client event id); visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
+| `data_requests_list` | signed in | permission `privacy.manage`; visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
 | `decline_switch` | signed in | permission `visits.create`; location in scope; idempotent (client event id); audited; event | visits and tokens |
 | `delete_booking_link` | signed in | permission `booking_links.manage`; idempotent (client event id); audited | branch structure |
 | `delete_counter` | signed in | permission `counters.manage`; idempotent (client event id); audited | branch structure |
@@ -108,7 +108,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `delete_shift_pattern` | signed in | permission `shifts.manage`; idempotent (client event id); audited | shifts |
 | `delete_shift_time` | signed in | permission `shifts.manage`; record location in scope; idempotent (client event id); audited | shift_times |
 | `delete_tag` | signed in | permission `tags.manage`; idempotent (client event id); audited | branch structure |
-| `delete_voice_clip` | signed in | permission `displays.manage`; idempotent (client event id); audited | displays voice |
+| `delete_voice_clip` | signed in | permission `displays.manage`; idempotent (client event id); audited; a counter of the caller's locations (D-0285) | displays voice |
 | `desk_contact_lookup` | signed in | permission `bookings.create`, `has visits.create`, `has visits.walk_in`; location in scope | register and booking |
 | `direct_token` | signed in | permission `direct_tokens.create`; idempotent (client event id); audited; an operator only in their own waiting areas (D-0285) | calling |
 | `display_feed` | anon + signed in | server RPC secret; TV device secret | displays voice |
@@ -127,8 +127,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `set_user_modules` | signed in | permission `users.edit`; may manage that user; module keys checked; a module only narrows the role (role AND module), never grants; idempotent (client event id); audited `users.modules_set` (D-0138) | user modules |
 | `rename_user` | signed in | permission `users.edit`; may manage that user; username unique across users and product admins; idempotent (client event id); audited `users.renamed` (D-0137); nobody with more rights than the caller, refusals recorded (D-0284) | rename user |
 | `force_password_reset` | signed in | permission `users.edit`; may manage that user; idempotent (client event id); audited; nobody with more rights than the caller, refusals recorded (D-0284) | organisations users roles |
-| `front_desk_lists` | signed in | permission `visits.view`, `has contacts.view`; location in scope | touchpoints pipelines checkout |
-| `front_desk_view` | signed in | permission `visits.view`, `has contacts.view`; location in scope; a counter only of that location and at it (D-0285) | visits and tokens |
+| `front_desk_lists` | signed in | permission `visits.view`, `has contacts.view`; location in scope; a right of the desk: `visits.create`, `visits.walk_in` or `calls.manage` (D-0285) | touchpoints pipelines checkout |
+| `front_desk_view` | signed in | permission `visits.view`, `has contacts.view`; location in scope; a counter only of that location and at it (D-0285); a right of the desk: `visits.create`, `visits.walk_in` or `calls.manage` (D-0285) | visits and tokens |
 | `hall_desk_view` | signed in | permission `calls.manage`, `has contacts.view`; location in scope; running that waiting area (D-0285) | calling |
 | `issue_otc_token` | signed in | permission `orders.otc_token`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event; at that counter (D-0285) | touchpoints pipelines checkout |
 | `job_kick_ok` | anon + signed in | server RPC secret | messaging |
@@ -169,7 +169,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `master_usage` | signed in | the master's own manage permission; location in scope; counts only | mark inactive (D-0147) |
 | `delete_master` | signed in | the master's own manage permission; location in scope; refuses when any record names it; audited | mark inactive (D-0147) |
 | `reactivate_master` | signed in | the master's own manage permission; location in scope; audited | mark inactive (D-0147) |
-| `list_inactive_masters` | signed in | the master's own manage permission; location in scope | mark inactive (D-0147) |
+| `list_inactive_masters` | signed in | the master's own manage permission; location in scope; providers of the caller's locations (D-0285) | mark inactive (D-0147) |
 | `location_usage` | signed in | locations.delete and every {location} in scope | mark a {location} inactive (D-0195) |
 | `mark_location_inactive` | signed in | locations.delete and every {location} in scope; refuses the last active one, open visits, upcoming bookings; audited; idempotent | D-0195 |
 | `reactivate_location` | signed in | locations.delete and every {location} in scope; refuses a reused ID; audited; idempotent | D-0195 |
@@ -186,7 +186,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `accept_super_admin_handover` | signed in | server RPC secret (after the receiver's fresh code); offer open, unexpired, giver still Super Admin; audited; notifies every Super Admin | invites and handover (D-0149) |
 | `cancel_super_admin_handover` | signed in | giver or receiver only; audited | invites and handover (D-0149) |
 | `set_user_location_modules` | signed in | permission `users.edit`; manageable user; location in caller's scope; exclusions only (can never add); audited; nobody with more rights than the caller, refusals recorded (D-0284) | per-location modules (D-0150) |
-| `my_landing_page` | signed in | member; only the caller's own row; returns the page only while their role allows it | roles scope and landing |
+| `my_landing_page` | signed in | member; only the caller's own row; returns the page only while their role allows it; a counter only while at it (D-0285) | roles scope and landing |
 | `my_halls` | signed in | permission `calls.manage`; location in scope | calling |
 | `my_workspaces` | signed in | permission `calls.manage`, `has counters.manage`; location in scope | touchpoints pipelines checkout |
 | `offline_check_in` | signed in | permission `visits.walk_in`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event | offline desk |
@@ -217,7 +217,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `report_run` | signed in | `report_params`: `reports.view`; locations limited to the caller's; `reports.compare_locations` for more than one | reports |
 | `reserve_tokens` | signed in | permission `visits.walk_in`; location in scope | offline desk |
 | `reset_label` | signed in | permission `labels.manage`; location in scope; idempotent (client event id); audited | labels settings notifications |
-| `reset_setting` | signed in | the setting's own permission; scope in the organisation and caller's locations; idempotent (client event id); audited | labels settings notifications |
+| `reset_setting` | signed in | the setting's own permission; scope in the organisation and caller's locations; idempotent (client event id); audited; one person, provider or role only within the caller's locations, and nobody with more rights (D-0285) | labels settings notifications |
 | `save_booking_link` | signed in | permission `booking_links.manage`; location in scope; idempotent (client event id); audited | branch structure |
 | `save_counter` | signed in | permission `counters.manage`; location in scope; idempotent (client event id); audited; puts on or takes off nobody with more rights than the caller, recorded (D-0284) | branch structure |
 | `save_display` | signed in | permission `displays.manage`; location in scope; idempotent (client event id); audited | branch structure |
@@ -229,19 +229,19 @@ These controls apply to every row below. Each one is proved by a database test t
 | `save_messaging_checklist` | signed in | permission `messaging.manage`; idempotent (client event id) | messaging |
 | `save_messaging_connection` | signed in | permission `messaging.manage`; idempotent (client event id); audited | messaging |
 | `save_pipeline` | signed in | permission `pipelines.manage`; location in scope; idempotent (client event id); audited | branch structure |
-| `save_provider` | signed in | permission `providers.manage`; location in scope; idempotent (client event id); audited; links or unlinks nobody with more rights than the caller, recorded (D-0284) | branch structure |
+| `save_provider` | signed in | permission `providers.manage`; location in scope; idempotent (client event id); audited; links or unlinks nobody with more rights than the caller, recorded (D-0284); the login is a person of the caller's locations (D-0285) | branch structure |
 | `save_role` | signed in | permission `roles.manage`; can grant only own permissions; an all-{location} role only by someone who sees every {location}; idempotent (client event id); audited | roles scope and landing |
 | `save_shift` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | register and booking |
 | `save_shift_pattern` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shifts |
 | `save_shift_time` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shift_times |
 | `save_tag` | signed in | permission `tags.manage`; idempotent (client event id); audited | tag colours |
-| `save_voice_clip` | signed in | permission `displays.manage`; idempotent (client event id); audited | displays voice |
+| `save_voice_clip` | signed in | permission `displays.manage`; idempotent (client event id); audited; a counter of the caller's locations (D-0285) | displays voice |
 | `search_bookings` | signed in | permission `bookings.view`, `has contacts.view`; location in scope | register and booking |
 | `set_closed_date` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shifts |
 | `set_headcount` | signed in | permission `visits.create`; location in scope; idempotent (client event id); audited; event | visits and tokens |
 | `set_label` | signed in | permission `labels.manage`; location in scope; idempotent (client event id); audited | labels settings notifications |
 | `set_my_preferences` | signed in | member; only the caller's own row | organisations users roles |
-| `set_setting` | signed in | the setting's own permission from the registry; level allowed; scope in the organisation and caller's locations; value validated; message switches need a connection; idempotent (client event id); audited | messaging |
+| `set_setting` | signed in | the setting's own permission from the registry; level allowed; scope in the organisation and caller's locations; value validated; message switches need a connection; idempotent (client event id); audited; one person, provider or role only within the caller's locations, and nobody with more rights (D-0285) | messaging |
 | `set_tag` | signed in | permission `tags.assign`; idempotent (client event id); event | touchpoints pipelines checkout |
 | `set_user_assignments` | signed in | permission `users.edit`; location in scope; may manage that user; idempotent (client event id); audited; nobody with more rights than the caller, refusals recorded (D-0284) | branch structure |
 | `set_user_status` | signed in | permission `users.deactivate`; may manage that user; idempotent (client event id); audited; nobody with more rights than the caller, refusals recorded (D-0284) | organisations users roles |
