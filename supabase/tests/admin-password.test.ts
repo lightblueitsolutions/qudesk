@@ -96,7 +96,7 @@ describe("password on an existing account", () => {
 
   it("is not callable by anon", async () => {
     const r = await (await db()).query(`select has_function_privilege('anon', 'public.set_user_password(uuid, uuid, text, boolean, text)', 'execute') a,
-      has_function_privilege('authenticated', 'private.apply_password_hash(uuid, text)', 'execute') b`);
+      has_function_privilege('authenticated', 'private.apply_password_hash(uuid, text, uuid)', 'execute') b`);
     expect(r.rows[0]).toEqual({ a: false, b: false });
   });
 });

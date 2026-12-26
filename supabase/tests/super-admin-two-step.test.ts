@@ -29,14 +29,11 @@ async function saveThroughAuth(uid: string, hash: string) {
   try { return (await c.query(`update auth.users set encrypted_password = $2 where id = $1`, [uid, hash])).rowCount; } finally { await c.query(`reset session authorization`); }
 }
 const addAuthUser = (uid: string) => sql(`insert into auth.users (id, email, encrypted_password) values ($1, $2, 'first') on conflict (id) do nothing`, [uid, `pw-${randomUUID().slice(0, 8)}@example.test`]);
-/** QuDesk's server opens or closes the change, having checked the current password. */
-const ask = (uid: string, open: boolean) => asCommit(uid, (c) => c.query(`select public.password_change_start($1, $2, true)`, [SERVER_SECRET, open]));
-/** A whole password change, as the app does it. */
+const HASH = "$2a$10$" + "a".repeat(53);
+/** A whole password change, as the app does it: QuDesk's server checked the current one and saves the new one. */
 async function changePassword(uid: string) {
   await addAuthUser(uid);
-  await ask(uid, true);
-  await saveThroughAuth(uid, "new");
-  await asCommit(uid, (c) => c.query(`select public.password_changed($1)`, [SERVER_SECRET]));
+  await asCommit(uid, (c) => c.query(`select public.password_save($1, $2, true)`, [SERVER_SECRET, HASH]));
 }
 async function rawSession(uid: string): Promise<string> {
   const id = randomUUID();
@@ -109,43 +106,28 @@ describe("getting in without a password", () => {
 });
 
 describe("a new password", () => {
-  it("is saved only from a sign-in that passed the second step, once", async () => {
+  it("is saved only from a sign-in that passed the second step, and never through Supabase Auth", async () => {
     const one = await makeOrg("sapw");
     await addAuthUser(one.adminId);
     expect(await errorOf(saveThroughAuth(one.adminId, "not asked for"))).toBe("forbidden"); // the first one too (D-0282)
-    await ask(one.adminId, true);
-    expect(await saveThroughAuth(one.adminId, "chosen at the first sign-in")).toBe(1);
+    await changePassword(one.adminId);
     expect(await state(one.adminId)).toMatchObject({ applies: true });
-    expect(await errorOf(saveThroughAuth(one.adminId, "x"))).toBe("forbidden");
 
-    const start = (session: string, extra: object = {}) => asClaims({ sub: one.adminId, session_id: session, ...extra }, async (c) => {
-      await c.query(`select public.password_change_start($1, true, true)`, [SERVER_SECRET]);
-      return (await c.query(`select 1`)).rowCount;
-    });
+    const start = (session: string, extra: object = {}) => asClaims({ sub: one.adminId, session_id: session, ...extra }, async (c) =>
+      (await c.query(`select public.password_save($1, $2, true)`, [SERVER_SECRET, HASH])).rowCount);
     const half = await rawSession(one.adminId);
     expect(await errorOf(start(half))).toBe("session_ended");
     await complete(half, one.adminId);
     expect(await start(half)).toBe(1);
     expect(await errorOf(start(half, { client_id: randomUUID() }))).toBe("session_ended");
-
-    // The same, kept this time: asked for, closed again, asked for, saved.
-    await ask(one.adminId, true);
-    await ask(one.adminId, false);
-    expect(await errorOf(saveThroughAuth(one.adminId, "x"))).toBe("forbidden");
-    await ask(one.adminId, true);
-    expect(await saveThroughAuth(one.adminId, "changed")).toBe(1);
-    expect(await errorOf(saveThroughAuth(one.adminId, "again"))).toBe("forbidden");
-    await ask(one.adminId, true);
-    await sql(`update private.password_changes_open set expires_at = now() - interval '1 second' where user_id = $1`, [one.adminId]);
-    expect(await errorOf(saveThroughAuth(one.adminId, "too late"))).toBe("forbidden");
+    expect(await errorOf(saveThroughAuth(one.adminId, "after a change"))).toBe("forbidden");
   });
 
   it("is saved the same way for everyone else, and when the provisioning job brings an administrator's password", async () => {
     await addAuthUser(desk);
     await sql(`update public.roles set two_factor = 'off' where id = (select role_id from public.users where id = $1)`, [desk]);
     expect(await errorOf(saveThroughAuth(desk, "own choice"))).toBe("forbidden");
-    await ask(desk, true);
-    expect(await saveThroughAuth(desk, "own choice")).toBe(1);
+    await changePassword(desk);
     const two = await makeOrg("sajob");
     await sql(`select private.apply_password_hash($1, extensions.crypt('Sunrise-42-lamp', extensions.gen_salt('bf', 10)))`, [two.adminId]);
     await addAuthUser(two.adminId);

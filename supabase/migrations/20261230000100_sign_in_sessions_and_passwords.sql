@@ -166,8 +166,8 @@ begin
   return found;
 end;
 $$;
-revoke all on function public.auth_session_complete(text, uuid, uuid, text, text, text, text) from public;
-grant execute on function public.auth_session_complete(text, uuid, uuid, text, text, text, text) to anon, authenticated;
+revoke all on function public.auth_session_complete(text, uuid, uuid, text, text, text, text) from public, authenticated;
+grant execute on function public.auth_session_complete(text, uuid, uuid, text, text, text, text) to anon;
 create or replace function public.auth_session_check(p_secret text, p_session uuid, p_user uuid, p_user_agent text DEFAULT NULL::text, p_ip text DEFAULT NULL::text, p_place text DEFAULT NULL::text)
 returns text
 language plpgsql
@@ -296,9 +296,6 @@ end;
 $$;
 
 -- ---------------------------------------------------------------- 3. changing a password
-alter table private.password_changes_open add column saved_at timestamptz;
-alter table private.password_changes_open drop constraint password_changes_open_user_id_fkey; -- product admins are not in public.users
-
 -- What QuDesk asks for before a new password: 'current' (the current password), 'nothing' (the
 -- person has just proved who they are) or 'sign_in' (they must sign in again first).
 create function public.password_change_needs()
@@ -320,8 +317,11 @@ $$;
 revoke all on function public.password_change_needs() from public, anon;
 grant execute on function public.password_change_needs() to authenticated;
 
+-- QuDesk's server checks the current password and the password rule, scrambles the new one and saves
+-- it here, in one step (D-0282). Supabase Auth itself saves no password any more.
 drop function public.password_change_start(boolean);
-create function public.password_change_start(p_secret text default null, p_open boolean default true, p_current_ok boolean default false)
+drop function public.password_changed();
+create function public.password_save(p_secret text, p_password_hash text, p_current_ok boolean default false)
 returns void
 language plpgsql
 security definer
@@ -333,19 +333,18 @@ declare
 begin
   perform private.check_server_secret(p_secret);
   if v_uid is null then perform private.fail('not_signed_in'); end if;
-  if not coalesce(p_open, true) then
-    delete from private.password_changes_open where user_id = v_uid;
-    return;
-  end if;
   v_needs := public.password_change_needs();
   if v_needs = 'sign_in' then perform private.fail('session_ended'); end if;
   if v_needs = 'current' and not coalesce(p_current_ok, false) then perform private.fail('current_password_needed'); end if;
-  insert into private.password_changes_open (user_id, expires_at, saved_at) values (v_uid, now() + interval '10 seconds', null)
-    on conflict (user_id) do update set expires_at = excluded.expires_at, saved_at = null;
+  perform private.apply_password_hash(v_uid, p_password_hash, ((select auth.jwt()) ->> 'session_id')::uuid);
+  update public.users set force_password_reset = false, status = case when status = 'invited' then 'active' else status end
+    where id = v_uid;
+  delete from private.trusted_devices where user_id = v_uid;
+  perform private.audit((select entity_id from public.users where id = v_uid), 'auth.password_changed', 'user', v_uid::text);
 end;
 $$;
-revoke all on function public.password_change_start(text, boolean, boolean) from public, anon;
-grant execute on function public.password_change_start(text, boolean, boolean) to authenticated;
+revoke all on function public.password_save(text, text, boolean) from public, anon;
+grant execute on function public.password_save(text, text, boolean) to authenticated;
 
 create or replace function private.guard_auth_password()
 returns trigger
@@ -356,41 +355,13 @@ as $$
 begin
   -- Only what comes through Supabase Auth itself; the database's own functions check for themselves.
   if session_user <> 'supabase_auth_admin' then return new; end if;
-  -- The provisioning job hands over the password an administrator set.
+  -- The provisioning job hands over the password an administrator set. Nothing else is saved this way.
   if exists (select 1 from private.auth_provisioning p where p.user_id = new.id and p.password_hash = new.encrypted_password) then return new; end if;
-  -- Everyone else: only just after QuDesk's server opened the change, and once (D-0282).
-  update private.password_changes_open set saved_at = now() where user_id = new.id and expires_at > now() and saved_at is null;
-  if not found then perform private.fail('forbidden'); end if;
-  delete from private.no_password_yet where user_id = new.id;
-  return new;
+  perform private.fail('forbidden');
+  return null;
 end;
 $$;
-
-drop function public.password_changed();
-create function public.password_changed(p_secret text default null)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare v_uid uuid := (select auth.uid());
-begin
-  perform private.check_server_secret(p_secret);
-  if v_uid is null or not private.session_allowed() then perform private.fail('not_signed_in'); end if;
-  delete from private.password_changes_open where user_id = v_uid and saved_at > now() - interval '5 minutes';
-  if not found then perform private.fail('forbidden'); end if; -- no new password was saved
-  update public.users set force_password_reset = false, status = case when status = 'invited' then 'active' else status end
-    where id = v_uid;
-  perform private.ai_end_for_super_admin(v_uid);
-  delete from private.trusted_devices where user_id = v_uid;
-  -- Supabase ends the person's other sessions with the change; the device list says so too.
-  update private.app_sessions set revoked_at = now(), revoked_reason = 'password', revoked_by = v_uid, updated_at = now()
-    where user_id = v_uid and revoked_at is null and id <> ((select auth.jwt()) ->> 'session_id')::uuid;
-  perform private.audit((select entity_id from public.users where id = v_uid), 'auth.password_changed', 'user', v_uid::text);
-end;
-$$;
-revoke all on function public.password_changed(text) from public, anon;
-grant execute on function public.password_changed(text) to authenticated;
+drop table private.password_changes_open;
 
 -- Forcing a change signs the person out, so they prove who they are and then choose a password.
 create or replace function public.force_password_reset(p_client_event_id uuid, p_user_id uuid)
@@ -412,21 +383,22 @@ end;
 $$;
 
 -- ---------------------------------------------------------------- 4. a password given by an administrator
-create or replace function private.apply_password_hash(p_user uuid, p_hash text)
+drop function private.apply_password_hash(uuid, text);
+create function private.apply_password_hash(p_user uuid, p_hash text, p_keep_session uuid default null)
 returns void
 language plpgsql
 security definer
 set search_path = ''
-AS $$
+as $$
 begin
-  if p_hash !~ '^\$2[aby]\$(1[0-4]|0[4-9])\$[./A-Za-z0-9]{53}$' then perform private.fail('invalid_password'); end if;
+  if p_hash is null or p_hash !~ '^\$2[aby]\$(1[0-4]|0[4-9])\$[./A-Za-z0-9]{53}$' then perform private.fail('invalid_password'); end if;
   delete from private.no_password_yet where user_id = p_user;
   perform private.ai_end_for_super_admin(p_user);
   if exists (select 1 from auth.users where id = p_user) then
     update auth.users set encrypted_password = p_hash where id = p_user;
-    delete from auth.sessions where user_id = p_user;
+    delete from auth.sessions where user_id = p_user and id is distinct from p_keep_session;
     update private.app_sessions set revoked_at = now(), revoked_reason = 'password', revoked_by = (select auth.uid()), updated_at = now()
-      where user_id = p_user and revoked_at is null;
+      where user_id = p_user and revoked_at is null and id is distinct from p_keep_session;
   else
     update private.auth_provisioning set password_hash = p_hash, done_at = null, attempts = 0, last_error = null, updated_at = now()
       where user_id = p_user;
@@ -434,6 +406,7 @@ begin
   end if;
 end;
 $$;
+revoke all on function private.apply_password_hash(uuid, text, uuid) from public, anon, authenticated;
 
 drop function public.create_user(uuid, jsonb, text, boolean);
 create function public.create_user(p_client_event_id uuid, p jsonb, p_password_hash text DEFAULT NULL::text, p_force_reset boolean DEFAULT true, p_secret text DEFAULT NULL::text)
@@ -553,7 +526,22 @@ set search_path = ''
 AS $$
   select coalesce(jsonb_agg(jsonb_build_object('at', s.created_at, 'method', s.method, 'ip', s.ip, 'user_agent', s.user_agent)
     order by s.created_at desc), '[]'::jsonb)
-  from (select * from private.sign_ins where user_id = (select auth.uid()) and (select private.session_allowed()) order by created_at desc limit 20) s
+  from (select * from private.sign_ins where user_id = (select auth.uid()) and (select private.current_entity_id()) is not null order by created_at desc limit 20) s
+$$;
+
+create or replace function public.auth_signed_out()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_uid uuid := (select auth.uid());
+begin
+  if not private.session_allowed() then return; end if; -- nothing QuDesk opened, nothing to close
+  perform private.audit((select u.entity_id from public.users u where u.id = v_uid), 'auth.signed_out', 'user', v_uid::text);
+  update private.app_sessions set revoked_at = now(), revoked_reason = 'signed_out', revoked_by = v_uid, updated_at = now()
+    where id = ((select auth.jwt()) ->> 'session_id')::uuid and user_id = v_uid and revoked_at is null;
+end;
 $$;
 
 create or replace function public.cancel_super_admin_handover(p_id uuid)
@@ -617,5 +605,47 @@ begin
     jsonb_build_object('text', case h.mode when 'transfer' then 'The Super Admin role has been handed over. Check Settings, User master.'
       else 'Another user is now a Super Admin. Check Settings, User master.' end), '/settings/users');
   return jsonb_build_object('ok', true, 'mode', h.mode);
+end;
+$$;
+
+-- A pass acts only when it comes from the sign-in that made the connection, for every person (D-0281).
+create or replace function private.ai_connection_counts(p_user uuid, p_client uuid, p_session uuid)
+returns boolean
+language sql
+stable security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from private.ai_connections c join auth.sessions a on a.id = p_session and a.user_id = c.user_id
+    where c.user_id = p_user and c.client_id = p_client and c.ended_at is null
+      and private.sign_in_counts(p_user, true, c.connected_at)
+      and a.created_at between c.connected_at - interval '1 minute' and c.connected_at + interval '10 minutes')
+$$;
+
+-- Its activity is written only from QuDesk's AI address too.
+create or replace function public.ai_tool_log(p_tool text, p_action text, p_changed boolean, p_result text, p_record_type text DEFAULT NULL::text, p_record_id text DEFAULT NULL::text, p_link text DEFAULT NULL::text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+as $$
+declare
+  v_entity uuid := (select private.current_entity_id());
+  v_uid uuid := (select auth.uid());
+  v_client text := nullif((select auth.jwt()) ->> 'client_id', '');
+  c private.ai_connections;
+begin
+  if v_client is null or v_uid is null or not private.ai_proof_ok() then perform private.fail('ai_access_ended'); end if;
+  select * into c from private.ai_connections where user_id = v_uid and client_id = v_client::uuid
+    order by (ended_at is null) desc, connected_at desc limit 1;
+  if c.id is null then perform private.fail('ai_access_ended'); end if;
+  if p_tool !~ '^[a-z_]{2,40}$' or p_result not in ('done', 'refused') or char_length(coalesce(p_action, '')) not between 1 and 200 then
+    perform private.fail('invalid_request');
+  end if;
+  perform private.audit(coalesce(v_entity, c.entity_id), 'ai.tool_called', 'ai_connection', c.id::text,
+    jsonb_build_object('ai_app', c.client_name, 'connection', c.id, 'tool', p_tool, 'action', left(p_action, 200),
+      'changed', coalesce(p_changed, false), 'result', p_result,
+      'record_type', left(p_record_type, 40), 'record_id', left(p_record_id, 80),
+      'link', case when p_link ~ '^/[A-Za-z0-9/_?=&.-]{0,200}$' then p_link end));
 end;
 $$;

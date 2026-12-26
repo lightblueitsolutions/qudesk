@@ -64,6 +64,12 @@ async function rowsRead(claims: Record<string, unknown>, direct = false): Promis
   }, { direct });
 }
 
+const HASH = "$2a$10$" + "a".repeat(53);
+const addAuthUser = (uid: string) => sql(`insert into auth.users (id, email, encrypted_password) values ($1, $2, 'first') on conflict (id) do nothing`, [uid, `sg-${uid.slice(0, 8)}@example.test`]);
+/** QuDesk's server saves the scrambled password. */
+const save = (c: Client, args: unknown[]) => c.query(`select public.password_save(${args.map((_, i) => `$${i + 1}`).join(", ")})`, args);
+const signOuts = (uid: string) => sql(`select entity_id from public.audit_logs where action = 'auth.signed_out' and resource_id = $1`, [uid]);
+
 /** An answer that tells the app what to do next and holds no data. */
 const NO_DATA = ["password_change_needs"];
 
@@ -95,6 +101,12 @@ describe("a session QuDesk did not open", () => {
     expect(await complete(s, desk)).toBe(true);
     expect(await check(s, desk)).toBe("ok");
     expect(await entityOf({ sub: desk, session_id: s })).toBe(org.entityId);
+  });
+
+  it("leaves no line in the audit trail by signing out", async () => {
+    const u = await makeUser(org, "provider");
+    await asClaims({ sub: u, session_id: await rawSession(u) }, (c) => c.query(`select public.auth_signed_out()`), { commit: true });
+    expect(await signOuts(u)).toEqual([]);
   });
 
   it("another person's recorded session does not help", async () => {
@@ -151,16 +163,26 @@ describe("a password that must be changed first", () => {
     }
   });
 
-  it("the person cannot say it is done: only QuDesk's server can, after the password is saved", async () => {
-    const u = await flagged("force_password_reset = true");
-    expect(await errorOf(as(u, (c) => c.query(`select public.password_changed('not the secret')`)))).toBe("forbidden");
-    expect(await errorOf(as(u, (c) => c.query(`select public.password_changed(null)`)))).toBe("forbidden");
-    expect(await errorOf(as(u, (c) => c.query(`select public.password_changed($1)`, [SERVER_SECRET])))).toBe("forbidden"); // nothing was saved
-    await asCommit(u, (c) => c.query(`select public.password_change_start($1)`, [SERVER_SECRET]));
-    await savePassword(u, "new");
-    await asCommit(u, (c) => c.query(`select public.password_changed($1)`, [SERVER_SECRET]));
-    expect(await sql(`select status, force_password_reset f from public.users where id = $1`, [u])).toEqual([{ status: "active", f: false }]);
-    expect(await entityOf(await signedIn(u))).toBe(org.entityId);
+  it("the person cannot say it is done: only QuDesk's server saves the password that ends it", async () => {
+    const u = await makeUser(org, "provider");
+    await sql(`update public.users set force_password_reset = true where id = $1`, [u]);
+    await addAuthUser(u);
+    for (const secret of ["not the secret", null]) expect(await errorOf(as(u, (c) => save(c, [secret, HASH])))).toBe("forbidden");
+    expect(await errorOf(as(u, (c) => save(c, [SERVER_SECRET, "Plain-Words-1"])))).toBe("invalid_password"); // scrambled only
+    await asCommit(u, (c) => save(c, [SERVER_SECRET, HASH]));
+    expect((await sql(`select force_password_reset f, status from public.users where id = $1`, [u]))[0]).toEqual({ f: false, status: "active" });
+  });
+
+  it("is not shown the list of sign-ins either, nor counted as the platform's own when signing out", async () => {
+    const u = await makeUser(org, "provider");
+    const claims = await signedIn(u);
+    await sql(`insert into private.sign_ins (user_id, method, ip) values ($1, 'password', '203.0.113.9')`, [u]);
+    const list = () => asClaims(claims, async (c) => (await c.query(`select public.my_sign_ins() r`)).rows[0].r);
+    expect(await list()).toHaveLength(1);
+    await sql(`update public.users set force_password_reset = true where id = $1`, [u]);
+    expect(await list()).toEqual([]);
+    await asClaims(claims, (c) => c.query(`select public.auth_signed_out()`), { commit: true });
+    expect(await signOuts(u)).toEqual([{ entity_id: org.entityId }]);
   });
 
   it("forcing a change signs the person out everywhere, so the next step is a sign-in", async () => {
@@ -174,15 +196,17 @@ describe("a password that must be changed first", () => {
 
 /** What Supabase Auth does when a new password is saved through it. */
 async function savePassword(uid: string, hash: string) {
-  await sql(`insert into auth.users (id, email, encrypted_password) values ($1, $2, 'first') on conflict (id) do nothing`, [uid, `sg-${uid.slice(0, 8)}@example.test`]);
+  await addAuthUser(uid);
   const c = await db();
   await c.query(`set session authorization supabase_auth_admin`);
   try { return (await c.query(`update auth.users set encrypted_password = $2 where id = $1`, [uid, hash])).rowCount; } finally { await c.query(`reset session authorization`); }
 }
 
 describe("changing a password", () => {
-  const start = (session: string, uid: string, args: unknown[]) => asClaims({ sub: uid, session_id: session }, (c) =>
-    c.query(`select public.password_change_start(${args.map((_, i) => `$${i + 1}`).join(", ")})`, args));
+  const start = async (session: string, uid: string, args: unknown[]) => {
+    await addAuthUser(uid);
+    return asClaims({ sub: uid, session_id: session }, (c) => save(c, args));
+  };
   const needs = (session: string, uid: string) => asClaims({ sub: uid, session_id: session }, async (c) =>
     (await c.query(`select public.password_change_needs() r`)).rows[0].r as string);
   const signIn = async (uid: string, method: string, ago: string) => {
@@ -192,20 +216,29 @@ describe("changing a password", () => {
     return s;
   };
 
-  it("no one's password is saved unless QuDesk's server asked for it just before", async () => {
+  it("Supabase Auth itself saves none, not even while QuDesk's server saves one", async () => {
     const u = await makeUser(org, "provider");
     expect(await errorOf(savePassword(u, "straight at Supabase"))).toBe("forbidden");
-    expect(await errorOf(as(u, (c) => c.query(`select public.password_change_start(null, true, true)`)))).toBe("forbidden");
-    await asCommit(u, (c) => c.query(`select public.password_change_start($1, true, true)`, [SERVER_SECRET]));
-    expect(await savePassword(u, "asked")).toBe(1);
-    expect(await errorOf(savePassword(u, "again"))).toBe("forbidden");
+    await asCommit(u, (c) => save(c, [SERVER_SECRET, HASH, true]));
+    expect(await errorOf(savePassword(u, "just after"))).toBe("forbidden");
+    expect((await sql(`select encrypted_password p from auth.users where id = $1`, [u]))[0].p).toBe(HASH);
+  });
+
+  it("signs out the person's other devices and keeps this one", async () => {
+    const u = await makeUser(org, "provider");
+    await addAuthUser(u);
+    const [here, there] = [await signIn(u, "password", "1 minute"), await signIn(u, "password", "2 minutes")];
+    await asClaims({ sub: u, session_id: here }, (c) => save(c, [SERVER_SECRET, HASH, true]), { commit: true });
+    expect(await sql(`select a.id from auth.sessions a where a.user_id = $1`, [u])).toEqual([{ id: here }]);
+    expect(await entityOf({ sub: u, session_id: here })).toBe(org.entityId);
+    expect(await check(there, u)).toBe("revoked");
   });
 
   it("asks for the current password", async () => {
     const s = await signIn(desk, "password", "1 minute");
     expect(await needs(s, desk)).toBe("current");
-    expect(await errorOf(start(s, desk, [SERVER_SECRET]))).toBe("current_password_needed");
-    expect(await errorOf(start(s, desk, [SERVER_SECRET, true, true]))).toBe("no error");
+    expect(await errorOf(start(s, desk, [SERVER_SECRET, HASH]))).toBe("current_password_needed");
+    expect(await errorOf(start(s, desk, [SERVER_SECRET, HASH, true]))).toBe("no error");
   });
 
   it("not just after a sign-in with an emailed code, the way back from a forgotten password", async () => {
@@ -218,31 +251,30 @@ describe("changing a password", () => {
     await sql(`update public.users set force_password_reset = true where id = $1`, [u]);
     const fresh = await signIn(u, "password", "50 minutes");
     expect(await needs(fresh, u)).toBe("nothing");
-    expect(await errorOf(start(fresh, u, [SERVER_SECRET]))).toBe("no error");
+    expect(await errorOf(start(fresh, u, [SERVER_SECRET, HASH]))).toBe("no error");
     const old = await signIn(u, "password", "61 minutes");
     expect(await needs(old, u)).toBe("sign_in");
-    expect(await errorOf(start(old, u, [SERVER_SECRET, true, true]))).toBe("session_ended");
+    expect(await errorOf(start(old, u, [SERVER_SECRET, HASH, true]))).toBe("session_ended");
   });
 
   it("a product admin changes theirs the same way", async () => {
     const pa = await ensureProductAdmin();
     const s = await signIn(pa, "password", "1 minute");
     expect(await needs(s, pa)).toBe("current");
-    expect(await errorOf(start(s, pa, [SERVER_SECRET, true, true]))).toBe("no error");
+    expect(await errorOf(start(s, pa, [SERVER_SECRET, HASH, true]))).toBe("no error");
   });
 });
 
 describe("a password given by an administrator", () => {
-  const hash = "$2a$10$" + "a".repeat(53);
   it("is taken only from QuDesk's server, which checks the password rule", async () => {
     const role = (await sql(`select role_id r from public.users where id = $1`, [desk]))[0].r;
     const short = cid().slice(0, 8);
     const create = (secret: string | null) => as(org.adminId, (c) => c.query(`select public.create_user($1, $2, $3, false, $4)`, [cid(), {
-      username: `sg_${short}`, full_name: "Test Person", email: `sg-${short}@example.test`, role_id: role, location_ids: [org.locationId] }, hash, secret]));
+      username: `sg_${short}`, full_name: "Test Person", email: `sg-${short}@example.test`, role_id: role, location_ids: [org.locationId] }, HASH, secret]));
     expect(await errorOf(create(null))).toBe("forbidden");
     expect(await errorOf(create("guess"))).toBe("forbidden");
     expect(await errorOf(create(SERVER_SECRET))).toBe("no error");
-    const set = (secret: string | null) => as(org.adminId, (c) => c.query(`select public.set_user_password($1, $2, $3, false, $4)`, [cid(), desk, hash, secret]));
+    const set = (secret: string | null) => as(org.adminId, (c) => c.query(`select public.set_user_password($1, $2, $3, false, $4)`, [cid(), desk, HASH, secret]));
     expect(await errorOf(set(null))).toBe("forbidden");
     expect(await errorOf(set(SERVER_SECRET))).toBe("no error");
   });
@@ -273,6 +305,30 @@ describe("an AI app's pass", () => {
     expect(await withProof(aiProof({ ...claims, session_id: randomUUID() }))).toBeNull(); // made for another pass
     expect(await withProof(aiProof(claims, now, "x".repeat(40)))).toBeNull();
     for (const junk of ["", ".", "abc", `${now}.`, `99999999999999999999.${"0".repeat(64)}`]) expect(await withProof(junk)).toBeNull();
+  });
+
+  it("writes no line of its activity from anywhere else", async () => {
+    const o = await makeOrg("gatelog");
+    const app = (await sql(`insert into auth.oauth_clients (client_name) values ('AI app') returning id`))[0].id as string;
+    await asCommit(o.adminId, (c) => c.query(`select public.set_ai_assistant_access($1, true)`, [cid()]));
+    await anon(`select public.ai_connection_open($1, $2, $3, true) r`, [SERVER_SECRET, o.adminId, app]);
+    const session = (await sql(`insert into auth.sessions (user_id, oauth_client_id) values ($1, $2) returning id`, [o.adminId, app]))[0].id as string;
+    const log = (direct: boolean) => asClaims({ sub: o.adminId, session_id: session, client_id: app },
+      (c) => c.query(`select public.ai_tool_log('list_visits', 'Looked at today', false, 'done')`), { direct });
+    expect(await errorOf(log(true))).toBe("ai_access_ended");
+    expect(await errorOf(log(false))).toBe("no error");
+  });
+
+  it("belongs to the sign-in that made the connection, for every person", async () => {
+    const o = await makeOrg("gatelater");
+    const person = await makeUser(o, "front_desk");
+    const app = (await sql(`insert into auth.oauth_clients (client_name) values ('AI app') returning id`))[0].id as string;
+    await asCommit(o.adminId, (c) => c.query(`select public.set_ai_assistant_access($1, true)`, [cid()]));
+    await sql(`update public.roles set ai_assistant = true where entity_id = $1`, [o.entityId]);
+    expect(await anon(`select public.ai_connection_open($1, $2, $3, true) r`, [SERVER_SECRET, person, app])).toMatchObject({ ok: true });
+    const pass = async (at: string) => (await sql(`insert into auth.sessions (user_id, oauth_client_id, created_at) values ($1, $2, now() + $3::interval) returning id`, [person, app, at]))[0].id as string;
+    expect(await entityOf({ sub: person, session_id: await pass("5 seconds"), client_id: app })).toBe(o.entityId);
+    expect(await entityOf({ sub: person, session_id: await pass("1 hour"), client_id: app })).toBeNull();
   });
 
   it("a pass without a session is refused", async () => {

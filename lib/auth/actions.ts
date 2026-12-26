@@ -421,8 +421,8 @@ const NOT_CHECKED = "Your current password could not be checked. Try again in a 
 
 /**
  * Sets a new password (first sign-in, forced change, or by choice). By choice asks for the
- * current one first; the database says when that is not needed and refuses a change this
- * server did not open (D-0282).
+ * current one first; the database says when that is not needed. The password is scrambled
+ * here and saved in one step that only this server can take (D-0282).
  */
 export async function setPassword(_: PasswordState, form: FormData): Promise<PasswordState> {
   const supabase = await supabaseServer();
@@ -431,25 +431,34 @@ export async function setPassword(_: PasswordState, form: FormData): Promise<Pas
   const pw = PasswordRule.safeParse(form.get("password"));
   if (!pw.success) return { error: PASSWORD_RULE_TEXT };
   if (form.get("password") !== form.get("confirm")) return { error: "The two entries do not match." };
+  const { data } = await supabase.auth.getUser();
+  const email = data.user?.email;
+  if (!email) return { error: NOT_SAVED };
   if (needs === "current") {
+    // The page was opened when the current password was not needed yet; opened again, it asks.
+    if (!form.has("current")) redirect("/set-password");
     const current = z.string().min(1).max(128).safeParse(form.get("current"));
     if (!current.success) return { currentError: "Type your current password." };
-    const { data } = await supabase.auth.getUser();
-    const wrong = data.user?.email ? await wrongCurrentPassword(data.user.email, current.data) : NOT_CHECKED;
+    const wrong = await wrongCurrentPassword(email, current.data);
     if (wrong) return { currentError: wrong };
   }
-  const secret = serverRpcSecret();
-  const { error: closed } = await supabase.rpc("password_change_start", { p_secret: secret, p_current_ok: needs === "current" });
-  if (closed) return { error: NOT_SAVED };
-  const { error } = await supabase.auth.updateUser({ password: pw.data });
-  if (error) {
-    await supabase.rpc("password_change_start", { p_secret: secret, p_open: false });
-    return { error: NOT_SAVED };
-  }
-  await supabase.rpc("password_changed", { p_secret: secret });
+  if (await isPasswordOf(email, pw.data)) return { error: "Choose a password that is different from the one you have now." };
+  const { error } = await supabase.rpc("password_save", {
+    p_secret: serverRpcSecret(), p_password_hash: await hashPassword(pw.data), p_current_ok: needs === "current",
+  });
+  if (error) return { error: NOT_SAVED };
   redirect("/");
 }
-const NOT_SAVED = "The new password could not be saved. Try a different one.";
+const NOT_SAVED = "The new password could not be saved. Try again in a minute.";
+
+/** Would this password sign the person in now? Only asked for the person who is signed in. */
+async function isPasswordOf(email: string, password: string): Promise<boolean> {
+  const probe = supabaseAnon();
+  const { data } = await probe.auth.signInWithPassword({ email, password });
+  if (!data.session) return false;
+  await probe.auth.signOut({ scope: "local" }).catch(() => null);
+  return true;
+}
 
 /**
  * Sets the first password from an invite link (v4.1 §5.2, D-0149). The link's hash is looked up;

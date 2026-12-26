@@ -165,15 +165,17 @@ export async function useNoonZone(locationId: string): Promise<{ zone: string; b
  * Runs fn with exactly these JWT claims (session_id, client_id, ...) as `authenticated`, then
  * rolls back. An AI app's token comes through QuDesk's AI address unless `direct` is set.
  */
-export async function asClaims<T>(claims: Record<string, unknown>, fn: (c: Client) => Promise<T>, opts: { direct?: boolean } = {}): Promise<T> {
+export async function asClaims<T>(claims: Record<string, unknown>, fn: (c: Client) => Promise<T>, opts: { direct?: boolean; commit?: boolean } = {}): Promise<T> {
   const c = await db();
   await c.query("begin");
   try {
     await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ role: "authenticated", ...claims })]);
     if (claims.client_id && !opts.direct) await withAiProof(c, claims);
     await c.query("set local role authenticated");
-    return await fn(c);
+    const out = await fn(c);
+    if (opts.commit) await c.query("commit");
+    return out;
   } finally {
-    await c.query("rollback");
+    await c.query("rollback"); // after a commit there is nothing left to take back
   }
 }

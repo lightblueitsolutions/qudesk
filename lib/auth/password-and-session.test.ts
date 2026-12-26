@@ -1,4 +1,5 @@
 /** The end of a sign-in and a password change (D-0280, D-0282), with Supabase and the cookies stood in for. */
+import bcrypt from "bcryptjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const world = vi.hoisted(() => ({
@@ -9,6 +10,7 @@ const world = vi.hoisted(() => ({
   password: "Right-1",
   locked: false,
   signedOut: 0,
+  refuses: false,
   saved: null as string | null,
   authError: null as { code: string } | null,
 }));
@@ -33,16 +35,16 @@ vi.mock("@/lib/supabase/server", () => {
         return { data: { session: error ? null : { access_token: token, refresh_token: "r" } }, error };
       },
       getUser: async () => ({ data: { user: { id: "u1", email: "asha@example.test" } } }),
-      updateUser: async ({ password }: { password: string }) => { world.saved = password; return { error: null }; },
       signOut: async () => { world.signedOut++; return {}; },
     },
     rpc: async (name: string, args: Record<string, unknown> = {}) => {
       world.calls.push({ name, args });
+      if (name === "password_save" && !world.refuses) world.saved = String(args.p_password_hash);
       const data = name === "auth_login_lookup" ? (world.locked ? { ok: false, reason: "locked" } : { ok: true, user_id: "u1", email: "asha@example.test", two_factor: null })
         : name === "auth_session_complete" ? world.recorded
         : name === "password_change_needs" ? world.needs
         : null;
-      return { data, error: null };
+      return { data, error: name === "password_save" && world.refuses ? { message: "QD:invalid_password" } : null };
     },
   });
   return { serverRpcSecret: () => "s".repeat(64), supabaseAnon: client, supabaseServer: async () => client() };
@@ -55,7 +57,7 @@ const called = (name: string) => world.calls.filter((c) => c.name === name).map(
 
 beforeEach(() => {
   world.jar.clear();
-  Object.assign(world, { calls: [], recorded: true, needs: "current", locked: false, signedOut: 0, saved: null, authError: null });
+  Object.assign(world, { calls: [], recorded: true, needs: "current", locked: false, password: "Right-1", signedOut: 0, refuses: false, saved: null, authError: null });
 });
 
 describe("the end of a sign-in", () => {
@@ -82,10 +84,10 @@ describe("a password change", () => {
   const change = (o: Record<string, string>) => setPassword({}, form({ password: "Fresh-22", confirm: "Fresh-22", ...o }));
 
   it("asks for the current password and changes nothing without it", async () => {
-    expect((await change({})).currentError).toContain("current password");
+    expect((await change({ current: "" })).currentError).toContain("current password");
     expect((await change({ current: "wrong" })).currentError).toContain("not your current password");
     expect(world.saved).toBeNull();
-    expect(called("password_change_start")).toEqual([]);
+    expect(called("password_save")).toEqual([]);
     expect(called("auth_login_result")).toEqual([expect.objectContaining({ p_user_id: "u1", p_success: false })]); // counts towards the lock
   });
 
@@ -98,17 +100,32 @@ describe("a password change", () => {
     expect(world.saved).toBeNull();
   });
 
-  it("with the current password right is opened by the server, saved and finished", async () => {
+  it("with the current password right is scrambled here and saved in one step", async () => {
     await expect(change({ current: "Right-1" })).rejects.toThrow("redirect /");
-    expect(world.saved).toBe("Fresh-22");
-    expect(called("password_change_start")).toEqual([{ p_secret: "s".repeat(64), p_current_ok: true }]);
-    expect(called("password_changed")).toEqual([{ p_secret: "s".repeat(64) }]);
+    expect(called("password_save")).toEqual([{ p_secret: "s".repeat(64), p_password_hash: world.saved, p_current_ok: true }]);
+    expect(await bcrypt.compare("Fresh-22", world.saved!)).toBe(true);
   });
 
   it("does not ask when the database says the person has just proved who they are", async () => {
     world.needs = "nothing";
     await expect(change({})).rejects.toThrow("redirect /");
-    expect(called("password_change_start")[0]).toMatchObject({ p_current_ok: false });
+    expect(called("password_save")[0]).toMatchObject({ p_current_ok: false });
+  });
+
+  it("wants a different password, also when the current one was not asked for", async () => {
+    Object.assign(world, { needs: "nothing", password: "Same-same-1" });
+    expect((await change({ password: "Same-same-1", confirm: "Same-same-1" })).error).toContain("different");
+    expect(world.saved).toBeNull();
+    expect(called("auth_login_result").filter((c) => c.p_success === false)).toEqual([]); // trying the new one is no wrong password
+  });
+
+  it("says so when it could not be saved", async () => {
+    world.refuses = true;
+    expect((await change({ current: "Right-1" })).error).toContain("could not be saved");
+  });
+
+  it("opens the page again when the form has no place for the current password that is now asked for", async () => {
+    await expect(change({})).rejects.toThrow("redirect /set-password");
   });
 
   it("sends an old sign-in back to sign in again", async () => {

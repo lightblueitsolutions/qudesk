@@ -33,7 +33,7 @@ test("changing a password asks for the current one", async ({ page }) => {
   const fresh = `${E2E.password}-3`;
   const save = async (current: string, next: string) => {
     await page.goto("/set-password");
-    await page.getByLabel("Current password", { exact: true }).fill(current);
+    await page.locator('input[name="current"]').fill(current);
     await page.getByLabel("New password").fill(next);
     await page.getByLabel("Type it again").fill(next);
     await page.getByRole("button", { name: "Save and continue" }).click();

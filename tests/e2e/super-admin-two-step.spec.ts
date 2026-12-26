@@ -147,7 +147,7 @@ test("a new password is saved only by someone who passed the second step", async
   await inside(page);
   for (const [current, next] of [[E2E.password, other], [other, E2E.password]] as const) {
     await page.goto("/set-password");
-    await page.getByLabel("Current password", { exact: true }).fill(current);
+    await page.locator('input[name="current"]').fill(current);
     await page.getByLabel("New password").fill(next);
     await page.getByLabel("Type it again").fill(next);
     await page.getByRole("button", { name: "Save and continue" }).click();
