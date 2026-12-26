@@ -10,14 +10,14 @@ import type { Store } from "./store";
 export const DAILY_DAYS = 30;
 export const MONTHLY_DAYS = 366;
 
-/** Every folder of the store has an end. Null when each is right, otherwise what is wrong. */
-export async function wrongEnds(store: Store): Promise<string | null> {
+/** Every copy has an end (the privacy text promises it). Stops with what is wrong in which folder. */
+export async function ends(store: Store): Promise<void> {
   const found: string[] = [];
   for (const [folder, days] of [["daily/", DAILY_DAYS], ["proven/", DAILY_DAYS], ["monthly/", MONTHLY_DAYS]] as const) {
     const wrong = await store.wrongEnd(folder, days);
     if (wrong) found.push(wrong);
   }
-  return found.length ? found.join(". ") : null;
+  if (found.length) throw new Error(found.join(". "));
 }
 
 type SavedFile = { bucket: string; name: string; sha256: string };

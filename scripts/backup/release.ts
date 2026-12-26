@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { countRows, isLocal, open, withTurn } from "./database";
-import { takeProven, wrongEnds } from "./backup";
+import { takeProven } from "./backup";
 import { run } from "./run";
 import type { Store } from "./store";
 
@@ -63,7 +63,4 @@ async function inOrder(o: ReleaseOptions, mine: () => Promise<void>) {
   await push(o.dbUrl, o.workdir);
   await check(o.dbUrl, o.workdir, copy.manifest.rows);
   log("4. The database change is live and checked. The website may follow.");
-  // Said here and never a stop: a release does not wait for the housekeeping of old copies. The nightly job fails on it.
-  const wrong = await wrongEnds(o.store).catch(() => "The backup store could not be asked about its old copies");
-  if (wrong) log(`Not a fault of this release: ${wrong}.`);
 }

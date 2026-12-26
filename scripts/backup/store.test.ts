@@ -3,13 +3,16 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import v8 from "node:v8";
+import vm from "node:vm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { ends as checkEnds } from "./backup";
 import { bucketStore } from "./store";
 
 /** A small stand-in for the S3 interface: what it was asked, and answers a test can bend. */
 const held = new Map<string, { bytes: Buffer; at: number }>();
 let asked: { method: string; url: string; auth: string; sum: string }[] = [];
-let bend: (method: string, n: number) => { status: number; body?: string; headers?: Record<string, string>; keep?: boolean; cut?: boolean } | null = () => null;
+let bend: (method: string, n: number) => { status: number; body?: string; headers?: Record<string, string>; keep?: boolean; cut?: boolean; silent?: boolean } | null = () => null;
 /** The days the stand-in keeps a copy, as its answer names them. Null: it names none. */
 let ends: number | string | null = null;
 const NOW = Date.parse("2027-02-10T00:00:00Z");
@@ -22,6 +25,8 @@ const server = http.createServer(async (req, res) => {
   const name = u.pathname.replace(/^\/copies\/?/, "");
   const other = bend(req.method!, asked.filter((a) => a.method === req.method).length);
   if (req.method === "PUT" && (!other || other.keep)) held.set(name, { bytes, at: NOW });
+  // No answer at all, or one that stops in the middle and stays open.
+  if (other?.silent) return void (other.body && res.writeHead(200, other.headers).write(other.body));
   if (other?.cut) return void res.writeHead(200, other.headers).write(other.body, () => res.destroy());
   if (other && (other.status !== 200 || other.body !== undefined)) return void res.writeHead(other.status, other.headers).end(other.body);
   if (req.method === "PUT") return void res.writeHead(200).end();
@@ -132,6 +137,39 @@ describe("the private bucket", () => {
     expect(fs.readFileSync(back, "utf8")).toBe("a locked copy");
     cut = 3;
     await expect(store().get("daily/1.gpg", back)).rejects.toThrow("The backup store did not give the copy (the answer broke off)");
+  });
+
+  it("gives up on a store that says nothing, or stops in the middle, also while Node tidies its memory", async () => {
+    // The limit was once lost in exactly that moment, and the wait had no end.
+    v8.setFlagsFromString("--expose_gc");
+    const tidy = setInterval(vm.runInNewContext("gc") as () => void, 10);
+    const short = store({ patience: { small: 150, copy: 300 } });
+    try {
+      bend = () => ({ status: 200, silent: true });
+      await expect(short.names("daily/")).rejects.toThrow("The backup store did not list its copies (no answer)");
+      await expect(short.put("daily/1.gpg", file, 30)).rejects.toThrow("The backup store did not take the copy (no answer)");
+      expect(asked.map((a) => a.method)).toEqual(["GET", "GET", "GET", "PUT", "PUT", "PUT"]);
+      bend = () => ({ status: 200, silent: true, body: "a lock", headers: { "content-length": "13" } });
+      await expect(short.get("daily/1.gpg", path.join(dir, "back-3"))).rejects.toThrow("The backup store did not give the copy (the answer broke off)");
+    } finally {
+      clearInterval(tidy);
+    }
+  });
+
+  it("names a fault of its own disk as that, at once", async () => {
+    await store().put("daily/1.gpg", file, 30);
+    asked = [];
+    await expect(store().get("daily/1.gpg", path.join(dir, "no-such-folder", "back"))).rejects.toThrow("This machine could not keep the copy (ENOENT)");
+    expect(asked).toHaveLength(1);
+  });
+
+  it("asks each folder for its own number of days and names every one that is wrong", async () => {
+    ends = 30;
+    for (const f of ["daily/1.gpg", "proven/1.gpg"]) await store().put(f, file, 30);
+    await checkEnds(store());
+    await store().put("monthly/1.gpg", file, 366);
+    held.set("daily/0.gpg", { bytes: Buffer.from("x"), at: NOW - 34 * DAY });
+    await expect(checkEnds(store())).rejects.toThrow("The backup store keeps copies in daily/ past their last day. The backup store gives the copies in monthly/ a wrong last day");
   });
 
   it("does not take a list that is cut off for the whole list", async () => {
