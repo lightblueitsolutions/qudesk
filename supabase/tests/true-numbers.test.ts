@@ -1,0 +1,207 @@
+/** Days as they really go: a shift changed at the last minute, a visitor who leaves without a word, a call taken back (D-0320 to D-0326). */
+import { afterAll, describe, expect, it } from "vitest";
+import { cid, closeDb } from "./helpers";
+import { call, one, openBranch, rows, type OpenBranch } from "./open-branch";
+import { forProvider, reportDay, type Row } from "./report-day";
+
+afterAll(closeDb);
+const back = async (b: OpenBranch, days: number) => (await one<{ d: string }>(`select ($1::date - $2::int)::text d`, [b.today, days])).d;
+type Hour = { start: string; actual: number; expected: number | null; others: number };
+type Today = Row & { hours: Hour[]; providers: Row[]; halls: { now: number; peak: number }[] };
+const today = (b: OpenBranch) => call<Today>(b.org.adminId, "today_summary", [b.org.locationId]);
+
+describe("whom we expect, when the shift changes", () => {
+  // The branch's clock says between 12:00 and 13:00.
+  const shift = (b: OpenBranch, id: string | null, start: string, end: string, counter: string) =>
+    call<{ id: string }>(b.org.adminId, "save_shift", [cid(), b.org.locationId, id, { date: b.today, start, end, counter_id: counter, provider_id: b.leena, walkin_cap: 12 }]).then((r) => r.id);
+  const expected = async (b: OpenBranch) => (await today(b)).hours.map((h) => h.expected);
+  const report = (b: OpenBranch) => rows<{ e: number }>(`select expected::float e from private.arrivals_of($1, $2) order by hour_start`, [b.org.locationId, b.today]).then((r) => r.map((x) => x.e));
+
+  it("another counter shortly before the start expects nobody twice", async () => {
+    const b = await openBranch("expectedit");
+    const s = await shift(b, null, "13:00", "16:00", b.c1);
+    await rows(`select private.job_forecast_snapshot()`);
+    expect(await expected(b)).toEqual([4, 4, 4]);
+    await shift(b, s, "13:00", "16:00", b.c2);
+    expect(await expected(b)).toEqual([4, 4, 4]);
+    await rows(`select private.job_forecast_snapshot()`);
+    expect([await expected(b), await report(b)]).toEqual([[4, 4, 4], [4, 4, 4]]);
+  });
+
+  it("a running shift that is changed keeps what was written down before it began", async () => {
+    const b = await openBranch("expectrun");
+    const s = await shift(b, null, "10:00", "13:00", b.c1);
+    for (const h of ["10:00", "11:00", "12:00"])
+      await rows(`insert into public.arrival_forecasts (entity_id, location_id, shift_id, provider_id, business_date, hour_start, booked, walk_ins) values ($1, $2, $3, $4, $5, $6, 0, 7)`,
+        [b.org.entityId, b.org.locationId, s, b.leena, b.today, await reportDay(b, b.today).at(h)]);
+    await shift(b, s, "10:00", "15:00", b.c2);
+    expect(await report(b)).toEqual([7, 7, 7]);
+  });
+
+  it("a cancelled shift expects nobody", async () => {
+    const b = await openBranch("expectcancel");
+    const s = await shift(b, null, "13:00", "16:00", b.c1);
+    await rows(`select private.job_forecast_snapshot()`);
+    await call(b.org.adminId, "cancel_shift", [cid(), s, "Called in sick"]);
+    expect([await expected(b), await report(b)]).toEqual([[], []]);
+  });
+
+  it("Today compares the expected with those who came for the same people, and shows the others beside them", async () => {
+    const b = await openBranch("expectothers");
+    const d = reportDay(b, b.today);
+    const s = await d.shift(b.c1, b.leena, "10:00", "12:00");
+    await rows(`insert into public.arrival_forecasts (entity_id, location_id, shift_id, provider_id, business_date, hour_start, booked, walk_ins) values ($1, $2, $3, $4, $5, $6, 1, 1)`,
+      [b.org.entityId, b.org.locationId, s, b.leena, b.today, await d.at("10:00")]);
+    for (const p of [b.leena, b.leena, b.leena, b.arjun]) await d.visit("walk_in", p, "10:20");
+    await d.visit("otc", null, "10:30");
+    expect((await today(b)).hours).toEqual([expect.objectContaining({ expected: 2, actual: 3, others: 2 })]);
+  });
+});
+
+describe("a visitor who leaves without a word", () => {
+  it("is lost, but nobody says how long they waited", async () => {
+    const b = await openBranch("silent");
+    const d = reportDay(b, await back(b, 1));
+    const s = await d.shift(b.c1, b.leena, "09:00", "13:00");
+    const silent = await d.visit("walk_in", b.leena, "09:00");
+    await d.entry(silent, s, "09:00", "waiting");
+    await rows(`update public.visits set last_activity_at = checked_in_at where id = $1`, [silent]);
+    // Another one is checked out at the desk after 20 minutes.
+    const told = await d.visit("walk_in", b.leena, "09:10", { out: "09:30", outcome: "incomplete" });
+    await d.entry(told, s, "09:10", "left", { closed: "09:30" });
+    await rows(`select private.job_day_end()`);
+    expect(await b.visit(silent)).toMatchObject({ status: "closed", checkout_kind: "day_end" });
+    const r = await d.report("walked_out");
+    expect(r).toMatchObject({ total: 2, rows: [{ hour: 9, n: 2, timed: 1, median_wait_min: 20, mean_wait_min: 20 }] });
+  });
+
+  it("a service that the nightly close ended stands in the hour it took place", async () => {
+    const b = await openBranch("closedhour");
+    const d = reportDay(b, await back(b, 1));
+    const s = await d.shift(b.c1, b.leena, "09:00", "16:00");
+    const v = await d.visit("walk_in", b.leena, "15:00");
+    const e = await d.entry(v, s, "15:00", "called", { called: "15:29" });
+    await rows(`update public.queue_entries set called_by_counter_id = $2 where id = $1`, [e, b.c1]);
+    await rows(`update public.visits set last_activity_at = $2 where id = $1`, [v, await d.at("15:29")]);
+    await d.called(e, v, b.c1, "15:29");
+    await rows(`select private.job_day_end()`);
+    expect((await d.facts("service")).map((x) => [x.hour, x.flag])).toEqual([[15, false]]);
+  });
+});
+
+describe("who counts in the averages and among the lost", () => {
+  it("a missed visitor, and one who was called and went away, are in no average wait", async () => {
+    const b = await openBranch("waitrule");
+    const d = reportDay(b, await back(b, 9));
+    const s = await d.shift(b.c1, b.leena, "09:00", "13:00");
+    const good = await d.visit("walk_in", b.leena, "09:00", { out: "09:30" });
+    const ge = await d.entry(good, s, "09:00", "served", { closed: "09:20" });
+    await d.called(ge, good, b.c1, "09:10"); await d.served(ge, good, b.c1, "09:10", "09:20");
+    for (const state of ["missed", "left"]) {
+      const v = await d.visit("walk_in", b.leena, "09:05", { out: "10:30", outcome: "incomplete" });
+      await d.called(await d.entry(v, s, "09:05", state, { closed: "10:06", called: "10:05" }), v, b.c1, "10:05");
+    }
+    expect(forProvider(await d.report("wait"), b.leena)).toMatchObject({ n: 1, median_min: 10 });
+    expect(forProvider(await d.report("lost"), b.leena)).toMatchObject({ missed: 1, walked_out: 1, total: 2 });
+  });
+
+  it("somebody was served today and is lost to nobody; a visit is lost once", async () => {
+    const b = await openBranch("lostonce");
+    const d = reportDay(b, await back(b, 9));
+    const [sl, sa] = [await d.shift(b.c1, b.leena, "09:00", "13:00"), await d.shift(b.c2, b.arjun, "09:00", "13:00")];
+    for (const state of ["missed", "left"]) {
+      const v = await d.visit("walk_in", b.leena, "09:00", { out: "11:00" });
+      const e = await d.entry(v, sl, "09:00", "served", { closed: "09:20" });
+      await d.called(e, v, b.c1, "09:10"); await d.served(e, v, b.c1, "09:10", "09:20");
+      await d.entry(v, sa, "09:20", state, { closed: "11:00" });
+    }
+    expect((await d.report("lost")).rows).toEqual([]);
+    // Missed at one counter, then gone while waiting at the next: one lost visit, at the last one.
+    const v = await d.visit("walk_in", b.leena, "10:00", { out: "11:00", outcome: "incomplete" });
+    await d.entry(v, sl, "10:00", "missed", { closed: "10:30" });
+    await d.entry(v, sa, "10:30", "left", { closed: "11:00" });
+    expect((await d.report("lost")).rows).toEqual([expect.objectContaining({ provider_id: b.arjun, walked_out: 1, missed: 0, total: 1 })]);
+  });
+});
+
+it("a waiting area that is full again after a call was taken back shows it", async () => {
+  const b = await openBranch("peakback");
+  const d = reportDay(b, await back(b, 4));
+  const s = await d.shift(b.c1, b.leena, "06:00", "12:00");
+  const one_ = await d.visit("walk_in", b.leena, "06:00", { out: "09:30" });
+  const e = await d.entry(one_, s, "06:00", "served", { closed: "09:10" });
+  await d.called(e, one_, b.c1, "06:20");
+  await d.event("queue.moved_back", "06:22", { counter: b.c1, visit: one_, entry: e });
+  await d.called(e, one_, b.c1, "09:00");
+  await d.served(e, one_, b.c1, "09:00", "09:10");
+  const two = await d.visit("walk_in", b.leena, "08:00", { out: "10:00", outcome: "incomplete" });
+  await d.entry(two, s, "08:00", "left", { closed: "10:00" });
+  // Missed: no longer in the waiting area.
+  const gone = await d.visit("walk_in", b.leena, "08:10", { out: "11:00", outcome: "incomplete" });
+  const g = await d.entry(gone, s, "08:10", "missed", { closed: "11:00" });
+  await d.called(g, gone, b.c1, "08:12");
+  await d.event("queue.missed", "08:14", { counter: b.c1, visit: gone, entry: g });
+  const hall = (await one<{ id: string }>(`select id from public.halls where location_id = $1 and is_default`, [b.org.locationId])).id;
+  expect((await one<{ n: number }>(`select private.hall_peak($1, $2) n`, [hall, d.day])).n).toBe(3);
+  await rows(`update public.visits set status = 'undone' where id = $1`, [gone]);
+  expect((await one<{ n: number }>(`select private.hall_peak($1, $2) n`, [hall, d.day])).n).toBe(2);
+});
+
+it("a provider with two shifts is one line on Today, with the shift that is running", async () => {
+  const b = await openBranch("twoshifts");
+  const d = reportDay(b, b.today);
+  const early = await d.shift(b.c1, b.leena, "06:00", "08:00");
+  await d.shift(b.c2, b.leena, "17:00", "20:00");
+  const v = await d.visit("walk_in", b.leena, "06:10", { out: "06:40" });
+  const e = await d.entry(v, early, "06:10", "served", { closed: "06:30" });
+  await d.called(e, v, b.c1, "06:20"); await d.served(e, v, b.c1, "06:20", "06:30");
+  expect((await today(b)).providers).toEqual([expect.objectContaining({ provider_id: b.leena, served: 1, median_min: 10, counter: "Desk 2", waiting: 0, over_minutes: 0 })]);
+  await rows(`update public.shifts set starts_at = now() - interval '1 hour', ends_at = now() + interval '1 hour' where id = $1`, [early]);
+  await b.walkIn(early);
+  expect((await today(b)).providers).toEqual([expect.objectContaining({ served: 1, counter: "Desk 1", waiting: 1 })]);
+});
+
+describe("displays", () => {
+  const offline = async (b: OpenBranch, day: string) => (await reportDay(b, day).report("uptime")).rows.map((r) => r.offline_min);
+  const dead = async (b: OpenBranch, from: string) => (await one<{ id: string }>(
+    `insert into public.displays (entity_id, location_id, name, secret_hash, paired_at, last_heartbeat_at) values ($1, $2, 'Hall screen', $3, $4::timestamptz - interval '1 hour', $4) returning id`,
+    [b.org.entityId, b.org.locationId, cid(), from])).id;
+
+  it("a dead screen that is unpaired keeps the time it was off", async () => {
+    const b = await openBranch("tvunpair");
+    const d = reportDay(b, await back(b, 1));
+    const tv = await dead(b, await d.at("09:00"));
+    expect(await offline(b, d.day)).toEqual([900]);
+    await call(b.org.adminId, "display_unpair", [cid(), tv]);
+    expect(await offline(b, d.day)).toEqual([900]);
+  });
+
+  it("and so does one that is paired again, or that never answered at first", async () => {
+    const b = await openBranch("tvrepair");
+    const d = reportDay(b, await back(b, 1));
+    const tv = await dead(b, await d.at("09:00"));
+    await rows(`update public.displays set paired_at = now(), last_heartbeat_at = null where id = $1`, [tv]);
+    expect(await offline(b, d.day)).toEqual([900]);
+    const b2 = await openBranch("tvfirst");
+    const d2 = reportDay(b2, await back(b2, 1));
+    const slow = await dead(b2, await d2.at("22:00"));
+    await rows(`update public.displays set last_heartbeat_at = null, paired_at = $2 where id = $1`, [slow, await d2.at("22:00")]);
+    await rows(`delete from public.display_outages where display_id = $1`, [slow]);
+    await rows(`update public.displays set last_heartbeat_at = now() where id = $1`, [slow]);
+    expect(await offline(b2, d2.day)).toEqual([120]);
+  });
+});
+
+it("another target time puts the days in line where it decides what counts", async () => {
+  const b = await openBranch("newtarget");
+  const d = reportDay(b, await back(b, 20));
+  const s = await d.shift(b.c2, b.arjun, "09:00", "13:00");
+  const v = await d.visit("walk_in", b.arjun, "09:00", { out: "10:00" });
+  const e = await d.entry(v, s, "09:00", "served", { closed: "09:55" });
+  await d.called(e, v, b.c2, "09:05"); await d.served(e, v, b.c2, "09:05", "09:55");
+  const count = async () => { for (let i = 0; i < 3; i++) await rows(`select private.job_report_facts()`); return forProvider(await d.report("service"), b.arjun); };
+  expect(await count()).toMatchObject({ n: 0, excluded: 1 });
+  await call(b.org.adminId, "save_provider", [cid(), b.arjun, { name: "Arjun", target_minutes: 15, location_ids: [b.org.locationId] }]);
+  expect(await d.report("service")).toMatchObject({ updating: 1 });
+  expect(await count()).toMatchObject({ n: 1, excluded: 0 });
+});

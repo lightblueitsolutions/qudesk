@@ -77,8 +77,9 @@ export const REPORTS: ReportDef[] = [
       });
       const before = (d.before_service as Record<string, number> | undefined) ?? {};
       if (Object.keys(before).length) {
-        const row: Row = { provider: "Before any {service}", total: true };
-        for (const [id, n] of Object.entries(before)) row[`t:${id}`] = `${n}`;
+        // These have no share: nobody served them before, so there is nothing to take a percentage of.
+        const row: Row = { provider: "Before any {service}, number of {visit_plural}", total: true, counts: true };
+        for (const [id, n] of Object.entries(before)) row[`t:${id}`] = n;
         out.push(row);
       }
       return out;
@@ -172,7 +173,7 @@ export const REPORTS: ReportDef[] = [
   },
   {
     id: "wait", n: 7, title: "Wait time",
-    note: "From check-in, return or transfer-in to the first call at that {counter}. Direct {token_plural} do not wait and are left out.",
+    note: "From check-in, return or transfer-in to the first call at that {counter}. Direct {token_plural} do not wait and are left out, and so is who was never served: they are in report 10.",
     columns: [
       providerCol,
       { key: "split", label: "", kind: "text" },
@@ -218,7 +219,7 @@ export const REPORTS: ReportDef[] = [
   },
   {
     id: "lost", n: 10, title: "Lost {visit_plural}",
-    note: "No-shows are {booking_plural} closed without a check-in. Declined means the {person} would not see another {provider}. {Missed} and walked out come from the queue.",
+    note: "No-shows are {booking_plural} closed without a check-in. Declined means the {person} would not see another {provider}. {Missed} and walked out come from the queue: each {visit} once, and only when nobody served it that day.",
     columns: [
       providerCol,
       { key: "date", label: "Date", kind: "date" },
@@ -291,11 +292,12 @@ export const REPORTS: ReportDef[] = [
   },
   {
     id: "walked_out", n: 16, title: "Walked out",
-    note: "{Token_plural} that left the queue without being served, with how long they had waited.",
+    note: "{Visit_plural} that ended without anybody serving them. How long they waited is known when the desk checked them out. Who left without a word is found when the day is closed, so their time stays out of the median and mean.",
     columns: [
       providerCol,
       { key: "hour", label: "Hour", kind: "hour" },
       { key: "n", label: "Walked out", kind: "int" },
+      { key: "timed", label: "Wait known", kind: "int" },
       { key: "median_wait_min", label: "Median wait before leaving", kind: "min" },
       { key: "mean_wait_min", label: "Mean wait", kind: "min" },
     ],
@@ -349,6 +351,11 @@ export function formatCell(kind: ColumnKind, v: unknown, locale = "en-IN", dateF
     case "weekday": return WEEKDAYS[n] ?? String(v);
     case "date": return dateFormat ? formatPlainDate(String(v), dateFormat) : String(v).slice(0, 10);
   }
+}
+
+/** One cell of a row. A row of counts holds plain numbers where the column has shares. */
+export function cellText(c: Column, r: Row, locale?: string, dateFormat?: DateFormat): string {
+  return formatCell(r.counts && c.kind === "pct" ? "int" : c.kind, r[c.key], locale, dateFormat);
 }
 
 /** Per column with `flagHigh`, the median of its values: cells above it are flagged. */

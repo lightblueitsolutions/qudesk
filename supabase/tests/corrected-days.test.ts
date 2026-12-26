@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cid, closeDb } from "./helpers";
 import { call, one, openBranch, rows, type OpenBranch } from "./open-branch";
-import { forProvider, reportDay, type ReportDay } from "./report-day";
+import { reportDay, type ReportDay } from "./report-day";
 
 afterAll(closeDb);
 const back = async (b: OpenBranch, days: number) => (await one<{ d: string }>(`select ($1::date - $2::int)::text d`, [b.today, days])).d;
@@ -77,6 +77,23 @@ describe("a visit of 40 days ago is corrected", () => {
       await rows(`drop function qd_test.no_day()`);
     }
   });
+});
+
+it("yesterday is stored a few minutes after it ended, so that the last press of the day is in it", async () => {
+  const b = await openBranch("settled");
+  const stored = async (minutesPast: number) => {
+    // A made-up zone in which the business day began this many minutes ago.
+    const now = await one<{ m: number }>(`select extract(hour from now() at time zone 'UTC')::int * 60 + extract(minute from now() at time zone 'UTC')::int m`);
+    const behind = (((now.m - minutesPast) % 1440) + 1440) % 1440;
+    await rows(`update public.locations set day_start_hour = 0, time_zone = $2 where id = $1`, [b.org.locationId, `XXX+${Math.floor(behind / 60)}:${String(behind % 60).padStart(2, "0")}`]);
+    await rows(`delete from private.report_days where location_id = $1`, [b.org.locationId]);
+    const { y } = await one<{ y: string }>(`select (private.business_date($1) - 1)::text y`, [b.org.locationId]);
+    await rows(`insert into private.report_queue (location_id, business_date) values ($1, $2)`, [b.org.locationId, y]);
+    await rows(`select private.job_report_facts()`);
+    return (await one<{ n: number }>(`select count(*)::int n from private.report_days where location_id = $1 and business_date = $2`, [b.org.locationId, y])).n;
+  };
+  expect(await stored(2)).toBe(0);
+  expect(await stored(8)).toBe(1);
 });
 
 describe("how many we expect in each hour of a shift", () => {

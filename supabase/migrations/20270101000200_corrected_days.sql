@@ -36,35 +36,89 @@ begin
     -- A service of today changes no day in the past.
     past as (select s.prov, s.at from s where s.prov is not null and s.at < now() - interval '20 hours')
     insert into private.report_queue (location_id, business_date)
-    select distinct x.location_id, d.day from past
-    join public.events x on x.kind = 'queue.served' and (x.data ->> 'provider_id')::uuid = past.prov and x.occurred_at > past.at and x.occurred_at < past.at + interval '32 days'
-    cross join lateral (select private.business_date(x.location_id, x.occurred_at) as day) d
-    where x.location_id is not null and d.day < private.business_date(x.location_id);
+    -- By the hour first: thousands of services are a few hundred hours, and the correction holds the branch while it looks.
+    select distinct h.location_id, d.day from (
+      select distinct x.location_id, date_trunc('hour', x.occurred_at) as at from past
+      join public.events x on x.kind = 'queue.served' and (x.data ->> 'provider_id')::uuid = past.prov and x.occurred_at > past.at and x.occurred_at < past.at + interval '32 days'
+      where x.location_id is not null) h
+    -- A branch in a zone of half hours can begin its day inside such an hour: both ends count.
+    cross join lateral (values (private.business_date(h.location_id, h.at)), (private.business_date(h.location_id, h.at + interval '59 minutes'))) d(day)
+    where d.day < private.business_date(h.location_id);
   end if;
   return null;
 end;
 $$;
 create trigger events_report_queue after insert on public.events referencing new table as fresh for each statement execute function private.queue_report_days();
 
+/*
+ * The target time decides which services count while a provider has fewer than 30 (D-0306). Another target puts the days with a
+ * service of that provider in line.
+ */
+create function private.queue_target_days() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into private.report_queue (location_id, business_date)
+  select f.location_id, f.business_date from public.report_facts f
+  where f.entity_id = new.entity_id and f.provider_id = new.id and f.fact = 'service' and f.rule = private.facts_rule() group by 1, 2;
+  return null;
+end;
+$$;
+create trigger providers_target_days after update of target_minutes on public.providers for each row
+  when (old.target_minutes is distinct from new.target_minutes) execute function private.queue_target_days();
+
+/* An action that began in the last moment of the day can still be on its way. Its day is counted from its events until this is true. */
+create function private.day_settled(p_location uuid, p_date date) returns boolean language sql stable security definer set search_path = '' as $$
+  select now() > private.day_start_at(p_location, p_date + 1) + interval '5 minutes'
+$$;
+
+/*
+ * Every minute, for at most 5 seconds: while it runs, the settings of the organisation and its branches wait for it.
+ * A long line goes on in the next minute.
+ */
 create or replace function private.job_report_facts()
 returns integer language plpgsql security definer set search_path = '' set lock_timeout = '10s' as $$
-declare r record; l record; d date; v_today date; v_n int := 0; v_start timestamptz := clock_timestamp();
+declare r record; l record; d date; v_today date; v_n int := 0; v_start timestamptz := clock_timestamp(); v_bad uuid[] := '{}';
 begin
   -- Two runs at once would write a day twice.
   if not pg_try_advisory_xact_lock(hashtextextended('qd_report_facts', 0)) then return 0; end if;
 
-  -- The last 7 days, each once in 24 hours: some facts, such as a screen that was offline, write no event.
+  -- First the days that changed, the longest in line first. What comes in while a day is counted stays in line for the next minute.
+  for r in
+    select q.location_id, q.business_date, max(q.id) as upto, x.entity_id from private.report_queue q join public.locations x on x.id = q.location_id
+    where not private.job_item_resting('report_facts', q.location_id::text) and not private.job_item_resting('report_facts', q.location_id || ' ' || q.business_date)
+    group by q.location_id, q.business_date, x.entity_id order by min(q.id)
+  loop
+    -- The daily round below has its second in every run.
+    exit when private.job_must_end() or clock_timestamp() > v_start + interval '4 seconds';
+    continue when r.location_id = any (v_bad);
+    begin
+      continue when not private.day_settled(r.location_id, r.business_date);
+    exception when query_canceled or others then
+      -- A branch that can't say which day it is: one alarm for the branch, not one for each day.
+      v_bad := v_bad || r.location_id;
+      perform private.job_item_failed('report_facts', r.location_id::text, r.entity_id, sqlstate, sqlerrm, interval '15 hours');
+      continue;
+    end;
+    begin
+      delete from private.report_queue where location_id = r.location_id and business_date = r.business_date and id <= r.upto;
+      perform private.build_report_day(r.location_id, r.business_date);
+      perform private.job_item_done('report_facts', r.location_id || ' ' || r.business_date);
+      v_n := v_n + 1;
+    exception when query_canceled or others then
+      perform private.job_item_failed('report_facts', r.location_id || ' ' || r.business_date, r.entity_id, sqlstate, sqlerrm);
+    end;
+  end loop;
+  -- Then the last 7 days, each once in 24 hours: some facts, such as a screen that was offline, write no event.
   for l in select id, entity_id from public.locations where deleted_at is null and not private.job_item_resting('report_facts', id::text, interval '12 hours') loop
-    exit when private.job_must_end() or clock_timestamp() > v_start + interval '15 seconds';
+    exit when private.job_must_end() or clock_timestamp() > v_start + interval '5 seconds';
     begin
       v_today := private.business_date(l.id);
       for d in
         select g.day from (select v_today - n as day from generate_series(1, 7) n) g
-        where not exists (select 1 from private.report_days x where x.location_id = l.id and x.business_date = g.day
+        where private.day_settled(l.id, g.day) and not exists (select 1 from private.report_days x where x.location_id = l.id and x.business_date = g.day
           and x.rule = private.facts_rule() and x.built_at > now() - interval '24 hours')
         order by 1
       loop
-        exit when private.job_must_end();
+        exit when private.job_must_end() or clock_timestamp() > v_start + interval '5 seconds';
         continue when private.job_item_resting('report_facts', l.id || ' ' || d, interval '12 hours');
         begin
           perform private.build_report_day(l.id, d);
@@ -77,23 +131,6 @@ begin
       perform private.job_item_done('report_facts', l.id::text);
     exception when query_canceled or others then
       perform private.job_item_failed('report_facts', l.id::text, l.entity_id, sqlstate, sqlerrm, interval '15 hours');
-    end;
-  end loop;
-  -- Then the days that changed, the longest in line first. What comes in while a day is counted stays in line for the next minute.
-  for r in
-    select q.location_id, q.business_date, max(q.id) as upto, x.entity_id from private.report_queue q join public.locations x on x.id = q.location_id
-    where not private.job_item_resting('report_facts', q.location_id::text) and not private.job_item_resting('report_facts', q.location_id || ' ' || q.business_date)
-    group by q.location_id, q.business_date, x.entity_id order by min(q.id)
-  loop
-    -- A long line goes on in the next minute; a short run leaves the database to the counters.
-    exit when private.job_must_end() or clock_timestamp() > v_start + interval '45 seconds';
-    begin
-      delete from private.report_queue where location_id = r.location_id and business_date = r.business_date and id <= r.upto;
-      perform private.build_report_day(r.location_id, r.business_date);
-      perform private.job_item_done('report_facts', r.location_id || ' ' || r.business_date);
-      v_n := v_n + 1;
-    exception when query_canceled or others then
-      perform private.job_item_failed('report_facts', r.location_id || ' ' || r.business_date, r.entity_id, sqlstate, sqlerrm);
     end;
   end loop;
   return v_n;
@@ -119,4 +156,4 @@ begin
   end if;
 end $$;
 
-revoke all on function private.queue_report_days(), private.days_updating(jsonb) from public, anon, authenticated;
+revoke all on function private.queue_report_days(), private.queue_target_days(), private.day_settled(uuid, date), private.days_updating(jsonb) from public, anon, authenticated;

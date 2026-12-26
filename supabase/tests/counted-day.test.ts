@@ -125,11 +125,13 @@ afterAll(closeDb);
 
 /** The numbers worked out by hand. */
 const DAY = {
-  visits: 60, served: 51, waits: 49, waiting: 2,
-  // Everybody who was called once, also the one who was called and did not come: ten waits of 5 minutes, fifteen of 6, eight of 10, ten of 15, six of 20.
-  wait: { median: 6, mean: 10, p90: 20 },
+  visits: 60, served: 51, waits: 48, waiting: 2,
+  // Everybody who was called once, without the one who was called and did not come (04 §5.1): ten waits of 5 minutes, fifteen of 6, eight of 10, ten of 15, five of 20.
+  wait: { median: 6, mean: 9.8, p90: 16.5 },
   byHour: { 6: 1, 7: 6, 8: 18, 9: 21, 10: 14 } as Record<number, number>,
   capture: 23.5, walkedOut: 3, longest: 50, flags: 4, prompts: 2,
+  // The waiting area is fullest at 09:15: three of A and B, the missed one, the one who moves to Arjun, and one of E.
+  peak: 6,
 };
 
 describe("the 16 reports", () => {
@@ -173,7 +175,7 @@ describe("the 16 reports", () => {
   });
   it("7. wait time", async () => {
     const [l, a] = await both("wait");
-    expect(l).toMatchObject({ n: 31, median_min: 15, mean_min: 11.9, p90_min: 20 });
+    expect(l).toMatchObject({ n: 30, median_min: 12.5, mean_min: 11.7, p90_min: 20 });
     expect(a).toMatchObject({ n: 18, median_min: 6, mean_min: 6.7, p90_min: 10 });
   });
   it("8. turnaround", async () => {
@@ -234,14 +236,15 @@ describe("the 16 reports", () => {
 
 describe("the other screens show the same numbers", () => {
   it("Today", async () => {
-    const t = await call<Row & { providers: Row[]; hours: { actual: number; expected: number | null }[]; prompts: unknown[]; flags: { n: number }[]; halls: { now: number; peak: number }[] }>(b.org.adminId, "today_summary", [b.org.locationId]);
+    const t = await call<Row & { providers: Row[]; hours: { actual: number; others: number; expected: number | null }[]; prompts: unknown[]; flags: { n: number }[]; halls: { now: number; peak: number }[] }>(b.org.adminId, "today_summary", [b.org.locationId]);
     expect(t).toMatchObject({ visits: DAY.visits, served: DAY.served, waiting: DAY.waiting, median_wait_min: DAY.wait.median, mean_wait_min: DAY.wait.mean, p90_wait_min: DAY.wait.p90,
       capture_pct: DAY.capture, walked_out: DAY.walkedOut, walked_out_longest_min: DAY.longest, most_waiting: { provider: "Arjun", n: 2 } });
     expect(t.providers.find((p) => p.provider_id === b.leena)).toMatchObject({ served: 30, median_min: 10, mean_min: 11.8, waiting: 0 });
     expect(t.providers.find((p) => p.provider_id === b.arjun)).toMatchObject({ served: 21, median_min: 5, mean_min: 5.1, waiting: 2 });
-    expect(t.hours.map((h) => [h.actual, h.expected])).toEqual([[1, null], [6, 8], [18, 8], [21, 10], [14, 4]]);
+    // Leena's day was forecast: her visitors stand against the expected, as in report 15; the other 25 beside them.
+    expect(t.hours.map((h) => [h.actual, h.others, h.expected])).toEqual([[1, 0, 0], [6, 0, 8], [9, 9, 8], [12, 9, 10], [7, 7, 4]]);
     expect([t.prompts.length, t.flags.reduce((n, f) => n + f.n, 0), t.halls[0]!.now]).toEqual([DAY.prompts, DAY.flags, DAY.waiting]);
-    expect(t.halls[0]!.peak).toBeGreaterThanOrEqual(DAY.waiting);
+    expect(t.halls[0]!.peak).toBe(DAY.peak);
   });
   it("Live view", async () => {
     expect(await call(b.manager, "live_view", [b.org.locationId])).toMatchObject({ checkins: DAY.visits, waiting: DAY.waiting, in_service: 0, pipeline_open: 7, prompts: DAY.prompts, tvs: 1, tvs_online: 1 });

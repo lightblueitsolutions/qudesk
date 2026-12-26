@@ -1,6 +1,6 @@
 import type { T } from "@/lib/labels/format";
 import type { DateFormat } from "@/lib/time/clock";
-import { columnMedians, formatCell, type ChartDef, type Column, type Row } from "@/lib/reports/catalogue";
+import { cellText, columnMedians, formatCell, type ChartDef, type Column, type Row } from "@/lib/reports/catalogue";
 
 const NUMERIC = new Set(["int", "num", "min", "pct", "pts", "drift", "hours"]);
 
@@ -25,7 +25,7 @@ export function ReportTable({ t, cols, rows, empty, locale, dateFormat }: { t: T
             <tr key={ri} className={r.total ? "bg-sunken font-semibold" : "hover:bg-hover"}>
               {cols.map((c, i) => {
                 const v = r[c.key];
-                const text = c.kind === "text" && r.total && typeof v === "string" ? t(v) : formatCell(c.kind, v, locale, dateFormat);
+                const text = c.kind === "text" && r.total && typeof v === "string" ? t(v) : cellText(c, r, locale, dateFormat);
                 const high = c.flagHigh && medians.has(c.key) && Number(v) > medians.get(c.key)!;
                 return (
                   <td key={c.key} title={text}

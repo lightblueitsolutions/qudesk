@@ -95,13 +95,13 @@ Without the carry-over, 9:30 to 10:00 would look empty and the desk would send p
 
 ### 3.5 Expected arrivals per hour (D-0325)
 
-Up to 30 minutes before a shift begins, QuDesk writes down how many check-ins it expects in each clock hour of it. Nothing changes that number afterwards.
+In the hour before a shift begins, QuDesk writes down how many check-ins it expects in each clock hour of it. Nothing that happens during the shift changes that number. When the shift itself is changed before it begins, the number is worked out again; a running shift that is changed keeps it. A cancelled shift expects nobody.
 
 - **Booked** = the bookings of the shift × the share of the provider's booked visitors who came on this weekday in the last 8 weeks (from 10 bookings on; everybody until then), spread over the hours in which they usually come, counted from the start of the shift (from 10 arrivals on; evenly until then).
 - **Walk-ins** = the average of the provider's last 4 shift days on this weekday, in the same hours. Until there are 4 such days, the walk-in limit of the shift, spread evenly.
 - **Actual** = the check-ins for that provider in that hour. An hour outside the shift in which somebody came counts with 0 expected.
 
-Report 15 and Today show both side by side. Hours before this rule began have no forecast and are not compared.
+Report 15 and Today show both side by side, for the same providers. Today shows the other check-ins (for a provider without a forecast, or only for a job) in their own colour. Hours before this rule began have no forecast and are not compared.
 
 ## 4. Booking links (visitors book themselves)
 

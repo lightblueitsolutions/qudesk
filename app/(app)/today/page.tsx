@@ -9,6 +9,7 @@ import { Badge, Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { typicalNote } from "@/lib/derivations/calling";
+import { canSeeReport } from "@/lib/permissions/reports";
 import { formatCell } from "@/lib/reports/catalogue";
 import { PROMPT_TEXT } from "@/lib/reports/prompts";
 import { messageFor } from "@/lib/server/errors";
@@ -53,7 +54,8 @@ export default async function TodayPage() {
   const visitsDelta = d.visits - d.visits_last_week;
   const fullest = [...d.halls].sort((a, b) => b.now / (b.seats || 1) - a.now / (a.seats || 1))[0];
   const capDelta = d.capture_pct !== null && d.capture_pct_4w !== null ? d.capture_pct - d.capture_pct_4w : null;
-  const maxBar = Math.max(1, ...d.hours.map((h) => Math.max(h.actual, h.expected ?? 0)));
+  const maxBar = Math.max(1, ...d.hours.map((h) => Math.max(h.actual + h.others, h.expected ?? 0)));
+  const hasOthers = d.hours.some((h) => h.others > 0);
   const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(new Date(`${d.date}T00:00:00Z`));
 
   return (
@@ -88,7 +90,7 @@ export default async function TodayPage() {
               </thead>
               <tbody>
                 {d.providers.map((p) => (
-                  <tr key={`${p.provider_id}${p.ends_at}`} className="border-b border-line">
+                  <tr key={p.provider_id} className="border-b border-line">
                     <td className="h-11.5 px-3.5 font-semibold">{p.provider}</td>
                     <td className="px-3.5 text-ink-2">{p.counter ?? "—"}</td>
                     <td className="figures px-3.5 text-right">{p.served}</td>
@@ -105,7 +107,7 @@ export default async function TodayPage() {
           </div>
           <ul className="flex flex-col tablet:hidden">
             {d.providers.map((p) => (
-              <li key={`${p.provider_id}${p.ends_at}`} className="flex flex-col gap-1 border-b border-line p-3">
+              <li key={p.provider_id} className="flex flex-col gap-1 border-b border-line p-3">
                 <div className="flex items-center gap-2">
                   <span className="flex-1 font-semibold">{p.provider}</span>
                   {p.over_minutes > 0 ? <Badge tone="warn">Overrun {p.over_minutes} min</Badge> : paceBadge(p, d.now)}
@@ -121,13 +123,15 @@ export default async function TodayPage() {
           <div className="border-t border-line p-4">
             <div className="mb-3 flex items-center gap-3">
               <h3 className="flex-1 text-h3 font-semibold">Check-ins per hour</h3>
-              <span className="flex items-center gap-1.5 text-caption text-ink-3"><span className="size-2.5 bg-chart-1" />Actual</span>
+              <span className="flex items-center gap-1.5 text-caption text-ink-3"><span className="size-2.5 bg-chart-1" />{hasOthers ? t("Came, {provider_plural} with a forecast") : "Actual"}</span>
+              {hasOthers ? <span className="flex items-center gap-1.5 text-caption text-ink-3"><span className="size-2.5 bg-chart-1/40" />Other check-ins</span> : null}
               <span className="flex items-center gap-1.5 text-caption text-ink-3"><span className="size-2.5 border border-dashed border-ink-3" />Expected</span>
             </div>
             <div className="flex h-32 items-end gap-1 overflow-x-auto border-b border-line">
               {d.hours.map((h) => (
-                <div key={h.start} className="relative flex h-full w-9 shrink-0 items-end" title={`${time(h.start)}: ${h.actual}${h.expected !== null ? ` (expected ${h.expected})` : ""}`}>
+                <div key={h.start} className="relative flex h-full w-9 shrink-0 flex-col justify-end" title={`${time(h.start)}: ${h.actual}${h.expected !== null ? ` (expected ${h.expected})` : ""}${h.others ? `, and ${h.others} others` : ""}`}>
                   {h.expected !== null ? <div className="absolute bottom-0 w-full border border-dashed border-ink-3" style={{ height: `${(100 * h.expected) / maxBar}%` }} /> : null}
+                  <div className="relative w-full bg-chart-1/40" style={{ height: `${(100 * h.others) / maxBar}%` }} />
                   <div className="relative w-full bg-chart-1" style={{ height: `${(100 * h.actual) / maxBar}%` }} />
                 </div>
               ))}
@@ -141,7 +145,7 @@ export default async function TodayPage() {
         </Panel>
 
         <Panel className="mid:col-span-4" title="Discipline flags today" bodyClassName=""
-          actions={<Link href="/reports/discipline?period=today" className="qd-btn qd-btn--ghost qd-btn--sm">Report</Link>}>
+          actions={canSeeReport(can, "discipline") ? <Link href="/reports/discipline?period=today" className="qd-btn qd-btn--ghost qd-btn--sm">Report</Link> : undefined}>
           <ul>
             {d.flags.map((f) => {
               const top = Object.entries(f.kinds).sort((a, b) => b[1] - a[1])[0];
@@ -171,7 +175,7 @@ export default async function TodayPage() {
                 <span className="truncate">{t(PROMPT_TEXT[p.prompt] ?? p.prompt.replace(/_/g, " "))}</span>
               </li>
             ))}
-            {d.prompts.length > 8 ? <li className="px-4 py-2 text-caption text-ink-3">{d.prompts.length - 8} earlier today: see <Link href="/reports/transfers?period=today" className="text-brand underline">the Transfers report</Link>.</li> : null}
+            {d.prompts.length > 8 ? <li className="px-4 py-2 text-caption text-ink-3">{d.prompts.length - 8} earlier today.{canSeeReport(can, "transfers") ? <> <Link href="/reports/transfers?period=today" className="text-brand underline">Totals in the Transfers report</Link></> : null}</li> : null}
           </ul>
         </Panel>
 
