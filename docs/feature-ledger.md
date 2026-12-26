@@ -4,18 +4,18 @@ Every promise made for QuDesk, one row each: where it came from, its true state,
 
 Checked against the code at commit `2167a75` on 26 December 2026, starting from the full audit of the same commit. All four checks passed on that commit: [test run](https://github.com/lightblueitsolutions/qudesk/actions/runs/49138513292).
 
-The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 281 to 287, 321 to 326 and 361 on added by the finish plan.
+The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 281 to 287, 321 to 326, 361 to 363, 381, 382 and 401 to 403 added by the finish plan.
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 174 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| BUILT | 175 | Works from start to end in the tests and the code. Every one is walked again in M15. |
 | HALF BUILT | 8 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 0 | A screen with nothing behind it. |
 | BACKEND ONLY | 0 | Built inside, but people cannot use it yet. |
 | NOT BUILT | 24 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
-| SAFETY | 56 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
+| SAFETY | 57 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **265** | |
+| **Total** | **267** | |
 
 **How to read it**
 
@@ -327,7 +327,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | --- | --- | --- | --- | --- | --- | --- |
 | 162 | Connect Claude or ChatGPT with one link | D-0212 to D-0217 | SAFETY | Private list | M10 |  |
 | 163 | AI activity log | D-0215 | SAFETY | Private list | M10 |  |
-| 164 | One tick per role, no company switch | v8.1 §22 | SAFETY | Private list | M10 |  |
+| 164 | One tick per role, no company switch | v8.1 §22, D-0420 | SAFETY | Private list | M10 |  |
 
 ### Plans, subscription and product admin
 
@@ -456,6 +456,8 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 361 | A TV keeps the voice and speaks when the internet or the file store fails, also after a restart | Plan M12, D-0401 | BUILT | browser: `tv-screen`, unit: `tv/built-in-voice` | M12 |  |
 | 362 | A new version of the TV app goes over the old one and the TV stays paired | Plan M12, D-0403 | HALF BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | Proven on an Android device in the test run. Waits for the permanent key and a real TV. |
 | 363 | The TV app opens by itself after a power cut, also on Android 10 and later | Spec 03 §12, D-0404 | BUILT | `apps/tv-android/scripts/update-test.sh` | M12, M16 | Not proven on a real TV. |
+| 381 | An AI app reads the day without the people in it | v8.1 §22.3, D-0422 | SAFETY | Private list | M10 |  |
+| 382 | AI apps of the newest and of the older protocol connect with the same link | v8.1 §22.1, D-0423 | BUILT | unit: `mcp/protocol`, browser: `ai-assistant` | M10 | With test apps. A real Claude and a real ChatGPT follow in the demo company once this is live. |
 | 401 | A message that waits or was being sent when the server stopped goes on by itself; its content is emptied | Plan M9 (Msg-3, Msg-4), D-0440, D-0441 | BUILT | db: `message-sender` | M9 |  |
 | 402 | Warning at 50 staff emails in 24 hours | Plan P21, D-0447 | BUILT | db: `staff-notices`, unit: `email/send` | M9 | The free plan stops at 100. |
 | 403 | One email key, and a one-page guide for the day email fails | v8.1 §11.6, D-0447 | SAFETY | Private list | M9 |  |

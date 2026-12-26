@@ -77,7 +77,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
     summary: "The {organisation} profile, subscription, words and every Rule Settings screen.",
     keys: [
       "organisation.view", "organisation.manage", "subscription.view", "terminology.view", "terminology.manage",
-      "general_rules.view", "general_rules.manage", "ai_assistant.view", "ai_assistant.manage", "retention.view", "retention.manage", "queue_rules.view", "queue_rules.manage",
+      "general_rules.view", "general_rules.manage", "retention.view", "retention.manage", "queue_rules.view", "queue_rules.manage",
       "prompt_rules.view", "prompt_rules.manage", "checkout_rules.view", "checkout_rules.manage", "booking_rules.view", "booking_rules.manage",
     ],
   },

@@ -19,3 +19,9 @@ enable_signup = false
 [auth.email]
 otp_length = 6
 otp_expiry = 600
+
+# Connecting an AI app (v8.1 §22), as switched on by hand on the hosted project.
+[auth.oauth_server]
+enabled = true
+authorization_url_path = "/connect-ai"
+allow_dynamic_registration = true
