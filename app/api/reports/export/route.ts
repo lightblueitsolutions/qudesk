@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   const sp = Object.fromEntries(req.nextUrl.searchParams.entries());
   const def = reportById(sp.report ?? "");
   if (!def) return new NextResponse("Unknown report", { status: 404 });
-  const f = parseFilters(sp, def.splits);
+  const f = parseFilters(sp, def);
   const p = toRunParams(f, ctx.locations, current.id);
   const res = await runReport(def.id, p);
   if (!res.ok) return new NextResponse(res.code, { status: res.code === "forbidden" ? 403 : 400 });

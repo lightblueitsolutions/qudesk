@@ -122,6 +122,11 @@ export function formatDayOf(iso: string, timeZone: string, withYear = false): st
   return `${p.weekday}, ${p.day} ${p.monthShort}${withYear ? ` ${p.year}` : ""}`;
 }
 
+/** A plain calendar date (YYYY-MM-DD: a business day, a report's period) in the {location}'s date style. */
+export function formatPlainDate(date: string, format: DateFormat): string {
+  return formatDate(zonedParts(new Date(`${date.slice(0, 10)}T12:00:00Z`), "UTC"), format);
+}
+
 /** "Mon, 07 Dec" for a business date (YYYY-MM-DD), independent of any zone. */
 export function formatBusinessDate(date: string, withYear = false): string {
   const d = new Date(`${date}T12:00:00Z`);

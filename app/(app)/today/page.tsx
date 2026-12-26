@@ -10,6 +10,7 @@ import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { typicalNote } from "@/lib/derivations/calling";
 import { formatCell } from "@/lib/reports/catalogue";
+import { PROMPT_TEXT } from "@/lib/reports/prompts";
 import { messageFor } from "@/lib/server/errors";
 import { todaySummary, type TodayProvider } from "@/lib/reports/data";
 import { formatTimeOf } from "@/lib/time/clock";
@@ -24,10 +25,6 @@ export async function generateMetadata(): Promise<Metadata> {
 const FLAG_TEXT: Record<string, string> = {
   no_mobile: "No-mobile {booking_plural}", cap_override: "Cap overrides", undo: "Undos", out_of_order: "Calls out of turn",
   guard_override: "Guard overrides", correction: "Corrections", buffer_refused: "Same-day {booking_plural} refused by the buffer",
-};
-const PROMPT_TEXT: Record<string, string> = {
-  wait_gap: "Wait gap between {provider_plural}", overrun: "{Provider} running past the end of the {shift}", pressure: "{Queue} pressure",
-  provider_switch: "Offer another {provider}", quieter_bracket: "Offer a quieter {bracket}", display_offline: "A screen went offline",
 };
 
 /** What a finish time rests on: "at 13 min each (target)". */
@@ -56,7 +53,7 @@ export default async function TodayPage() {
   const visitsDelta = d.visits - d.visits_last_week;
   const fullest = [...d.halls].sort((a, b) => b.now / (b.seats || 1) - a.now / (a.seats || 1))[0];
   const capDelta = d.capture_pct !== null && d.capture_pct_4w !== null ? d.capture_pct - d.capture_pct_4w : null;
-  const maxBar = Math.max(1, ...d.half_hours.map((h) => Math.max(h.actual, h.forecast ?? 0)));
+  const maxBar = Math.max(1, ...d.hours.map((h) => Math.max(h.actual, h.expected ?? 0)));
   const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(new Date(`${d.date}T00:00:00Z`));
 
   return (
@@ -123,21 +120,21 @@ export default async function TodayPage() {
 
           <div className="border-t border-line p-4">
             <div className="mb-3 flex items-center gap-3">
-              <h3 className="flex-1 text-h3 font-semibold">Check-ins per half hour</h3>
+              <h3 className="flex-1 text-h3 font-semibold">Check-ins per hour</h3>
               <span className="flex items-center gap-1.5 text-caption text-ink-3"><span className="size-2.5 bg-chart-1" />Actual</span>
-              <span className="flex items-center gap-1.5 text-caption text-ink-3"><span className="size-2.5 border border-dashed border-ink-3" />Forecast</span>
+              <span className="flex items-center gap-1.5 text-caption text-ink-3"><span className="size-2.5 border border-dashed border-ink-3" />Expected</span>
             </div>
             <div className="flex h-32 items-end gap-1 overflow-x-auto border-b border-line">
-              {d.half_hours.map((h) => (
-                <div key={h.start} className="relative flex h-full w-5 shrink-0 items-end" title={`${time(h.start)}: ${h.actual}${h.forecast !== null ? ` (forecast ${h.forecast})` : ""}`}>
-                  {h.forecast !== null ? <div className="absolute bottom-0 w-full border border-dashed border-ink-3" style={{ height: `${(100 * h.forecast) / maxBar}%` }} /> : null}
+              {d.hours.map((h) => (
+                <div key={h.start} className="relative flex h-full w-9 shrink-0 items-end" title={`${time(h.start)}: ${h.actual}${h.expected !== null ? ` (expected ${h.expected})` : ""}`}>
+                  {h.expected !== null ? <div className="absolute bottom-0 w-full border border-dashed border-ink-3" style={{ height: `${(100 * h.expected) / maxBar}%` }} /> : null}
                   <div className="relative w-full bg-chart-1" style={{ height: `${(100 * h.actual) / maxBar}%` }} />
                 </div>
               ))}
             </div>
             <div className="mt-1 flex gap-1 overflow-hidden">
-              {d.half_hours.map((h, i) => (
-                <span key={h.start} className="figures w-5 shrink-0 text-caption text-ink-3">{i % 4 === 0 ? time(h.start).replace(/:00.*$/, "") : ""}</span>
+              {d.hours.map((h) => (
+                <span key={h.start} className="figures w-9 shrink-0 text-center text-caption text-ink-3">{time(h.start).replace(/:00.*$/, "")}</span>
               ))}
             </div>
           </div>
@@ -174,6 +171,7 @@ export default async function TodayPage() {
                 <span className="truncate">{t(PROMPT_TEXT[p.prompt] ?? p.prompt.replace(/_/g, " "))}</span>
               </li>
             ))}
+            {d.prompts.length > 8 ? <li className="px-4 py-2 text-caption text-ink-3">{d.prompts.length - 8} earlier today: see <Link href="/reports/transfers?period=today" className="text-brand underline">the Transfers report</Link>.</li> : null}
           </ul>
         </Panel>
 

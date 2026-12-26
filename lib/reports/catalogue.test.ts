@@ -52,6 +52,10 @@ describe("report catalogue", () => {
     expect(formatCell("weekday", 6)).toBe("Sat");
     expect(formatCell("hour", 9)).toBe("09:00");
     expect(formatCell("min", null)).toBe("—");
+    expect(formatCell("num", 3.25)).toBe("3.3");
+    expect(formatCell("date", "2026-12-07")).toBe("2026-12-07");
+    expect(formatCell("date", "2026-12-07", "en-IN", "DD/MM/YYYY")).toBe("07/12/2026");
+    expect(formatCell("date", "2026-12-07", "en-IN", "ddd, DD MMM YYYY")).toBe("Mon, 07 Dec 2026");
   });
 
   it("flags discipline counts above the column median", () => {

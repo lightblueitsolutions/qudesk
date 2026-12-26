@@ -1079,7 +1079,7 @@ Filter panel: search field (mobile or name) and a 12 px note "{Person_plural} of
 | 2 Data discipline | Staff member · Role · No-mobile bookings · Overrides · Undos · Out of order · Guard overrides · Corrections · Buffer refusals; values above the location's median for that column in `--bad` | Small multiples: one horizontal bar list per flag, top 5 staff |
 | 3 Booking mix | {provider} · Pre-book · Walk-in · Direct · Booking link · P-series (count and %) | 100% stacked horizontal bar per provider |
 | 4 Booking lead time | Lead-time bucket (same day, 1, 2–3, 4–7, 8–14, 15+ days) · Bookings · % | Histogram bars |
-| 5 Arrival vs chosen time | {provider} · Booked visits · % inside bracket · Median drift (signed minutes, "-18 min early") | Dot plot of drift distribution per provider |
+| 5 Arrival against the shift (D-0325) | {provider} · Booked visits · Before · During · After the shift · Share during · From its start (median, mean) | 100% stacked bar per provider: before, during, after |
 | 6 Service time | {provider} · Median · Mean · Today · 30 days · Target · vs target | Median per weekday, grouped bars, target as a dashed line |
 | 7 Wait time | {provider} · Median · 90th pct · by hour columns | Line per provider across hours |
 | 8 Turnaround | Visit route · Visits · Median turnaround · 90th pct | Bars by route (top 10) |
@@ -1089,7 +1089,7 @@ Filter panel: search field (mobile or name) and a 12 px note "{Person_plural} of
 | 12 Peak heat map | (the chart is the main view) Weekday × hour check-in counts | Heat map (6.30) |
 | 13 Transfers | {provider} · Transfers out · Transfers in · Prompt offers · Accepted · Guard warnings overridden (by user, expandable rows) | Bars out vs in per provider |
 | 14 Display uptime | Display · Online % · Offline minutes · Longest outage · Last offline | Timeline bar per TV per day (online `--ok`, offline `--bad`) |
-| 15 Forecast vs actual | {provider} · Brackets · Mean absolute error · Trend | Forecast (dashed outline) vs actual (filled) bars per bracket for the selected day; error line over weeks |
+| 15 Expected against actual arrivals (D-0325) | {provider} · Hours · Expected · Came · Off per hour | Off per hour by {provider}; Today shows expected (dashed outline) and actual (filled) bars per hour |
 | 16 Walked out | {token} · Date · {provider} · Waited before leaving · Hour | Bars by hour |
 
 - Viewer role sees no names: staff and visitor names are replaced by ids or roles ("Front desk user 3"), as `04` requires.
