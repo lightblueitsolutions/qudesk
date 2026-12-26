@@ -85,6 +85,9 @@ describe("nights (D-0309)", () => {
   it("says when a time lies on the next day", () => {
     expect([night, { start: "01:00", end: "04:00" }, { start: "09:00", end: "13:00" }].map((x) => nextDayNote(x, 4))).toEqual([" (ends next day)", " (next day)", ""]);
   });
+  it("a long day until midnight has its row; 17 hours over midnight have none", () => {
+    expect(boardSlots([], [{ start: "07:00", end: "00:00" }, { start: "08:00", end: "01:00" }], [], [], 4)).toEqual([{ start: "07:00", end: "00:00" }]);
+  });
   it("counts the hours over midnight", () => {
     expect([slotMinutes(night), slotMinutes({ start: "09:00", end: "13:30" }), slotMinutes({ start: "18:00", end: "00:00" })]).toEqual([360, 270, 360]);
   });

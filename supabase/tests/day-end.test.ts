@@ -133,6 +133,35 @@ it("a visitor who was served and still waits for a job is treated like one who w
   expect(await b.visit(v.visit_id)).toMatchObject({ status: "closed", outcome: "complete" });
 });
 
+it("a job in work keeps a visitor whose line is over, and so does a shift that was moved to another counter", async () => {
+  const b = await openBranch("linejob", { atNight: true });
+  const early = await b.shift(b.c1, b.leena, -480, 5);
+  const moved = await b.shift(b.c1, b.arjun, 200, 260);
+  const [missed, waits, plain, away] = [await b.walkIn(early), await b.walkIn(early), await b.walkIn(early), await b.walkIn(early)];
+  for (const v of [missed, waits]) await call(b.org.adminId, "create_order", [cid(), b.pipeline, v.visit_id, b.jobs]);
+  await rows(`update public.queue_entries set state = 'missed', closed_at = now() where id = $1`, [missed.queue_entry_id]);
+  await rows(`update public.queue_entries set shift_id = $2 where id = $1`, [away.queue_entry_id, moved]);
+  await rows(`update public.shifts set status = 'cancelled', cancel_reason = 'edited' where id = $1`, [moved]);
+  await b.shift(b.c2, b.arjun, -480, 90);
+  for (const v of [missed, waits, plain, away]) await cameAgo(v, 300);
+  await endsIn(early, -260);
+  await close();
+  const status = async (v: Token) => (await b.visit(v.visit_id)).status;
+  expect([await status(missed), await status(waits), await status(plain), await status(away)]).toEqual(["open", "open", "closed", "open"]);
+});
+
+it("on the night the clocks go back the last moment is before the business day begins, not an hour into it", async () => {
+  const b = await openBranch("clocksback");
+  await rows(`update public.locations set time_zone = 'Europe/Paris', day_start_hour = 2 where id = $1`, [b.org.locationId]);
+  for (const day of ["2024-10-26", "2024-10-25", "2024-03-30"]) {
+    const s = await b.shift(b.c1, b.leena, -60, 60);
+    await rows(`update public.shifts set business_date = $2::date, starts_at = ($2::date + time '20:00') at time zone 'Europe/Paris', ends_at = ($2::date + 1 + time '01:30') at time zone 'Europe/Paris' where id = $1`, [s, day]);
+    const r = await one<{ same: boolean; next: boolean }>(`select private.business_date($1, d) = $2::date same, private.business_date($1, d + interval '1 minute') = $2::date + 1 as next
+      from (select private.day_end_due($1, 'Europe/Paris', $2::date, array[$3::uuid]) d) x`, [b.org.locationId, day, s]);
+    expect([day, r]).toEqual([day, { same: true, next: true }]);
+  }
+});
+
 it("a shift still in its overrun time at 11:59 pm still runs; one past it does not", async () => {
   const b = await openBranch("overrunning", { atNight: true });
   const s = await b.shift(b.c1, b.leena, -500, 60);
@@ -273,8 +302,12 @@ describe("shifts past midnight", () => {
     expect(await errorOf(call(mid.org.adminId, "save_shift", [cid(), mid.org.locationId, null, { date: day, start: "00:00", end: "00:00", counter_id: mid.c1, provider_id: mid.leena }]))).toBe("end_before_start");
   });
 
-  it("hours that begin before the business day and end in it are refused: nobody could use the first ones", async () => {
-    expect(await errorOf(save("03:00", "09:00", "2027-03-16"))).toBe("shift_before_day_start");
+  it("hours that begin before the business day and end in it stay on their own date, as before", async () => {
+    expect(await times(await save("03:00", "09:00", "2027-03-16"))).toEqual({ d: "2027-03-16", a: "2027-03-16 03:00", z: "2027-03-16 09:00" });
+  });
+
+  it("a long day until midnight is no mistake", async () => {
+    expect(await times(await save("07:00", "00:00", "2027-03-20"))).toEqual({ d: "2027-03-20", a: "2027-03-20 07:00", z: "2027-03-21 00:00" });
   });
 
   it("a shift with bookings keeps its date", async () => {

@@ -3,8 +3,8 @@
 -- ---------------------------------------------------------------- 1. shifts past midnight
 -- When a shift of a business day begins and ends. Its hours may run past midnight, up to the start of the next business
 -- day: from 20:00 to 01:00 ends on the next day, and 01:00 to 04:00 is still the day before. Hours that end before they
--- begin and are no such night are a typing mistake; hours that begin before the day-start hour and end after it belong to
--- two business days.
+-- begin and are no such night are a typing mistake; hours that begin before the day-start hour and end after it
+-- stay on their own date, as they always did.
 create function private.shift_window(p_location uuid, p_date date, p_start time, p_end time, out starts_at timestamptz, out ends_at timestamptz)
 returns record
 language plpgsql
@@ -15,13 +15,11 @@ declare v_day_start time; v_tz text := private.location_tz(p_location); v_night 
 begin
   select make_time(day_start_hour, 0, 0) into v_day_start from public.locations where id = p_location;
   if p_end <= p_start then
-    -- 16 hours or less over midnight is meant as a night; more is a mistake.
-    if p_end - p_start + interval '24 hours' > interval '16 hours' then perform private.fail('end_before_start', 'end'); end if;
+    -- 16 hours or less over midnight is meant as a night; more is a mistake. Until midnight itself any day is meant.
+    if p_end - p_start + interval '24 hours' > interval '16 hours' and (p_end <> '00:00' or p_start = '00:00') then perform private.fail('end_before_start', 'end'); end if;
     if p_end > v_day_start or p_start < v_day_start then perform private.fail('shift_past_day_start', 'end'); end if;
-  elsif p_start < v_day_start and p_end > v_day_start then
-    perform private.fail('shift_before_day_start', 'start');
   end if;
-  v_night := p_start < v_day_start and p_end > p_start;
+  v_night := p_start < v_day_start and p_end <= v_day_start and p_end > p_start;
   starts_at := (p_date + v_night::int + p_start) at time zone v_tz;
   ends_at := (p_date + (v_night or p_end <= p_start)::int + p_end) at time zone v_tz;
 end;
@@ -368,23 +366,25 @@ set search_path = ''
 as $$
 declare v_mark timestamptz := (p_date + time '23:59') at time zone p_tz; v_due timestamptz; v_late timestamptz; v_last timestamptz;
 begin
-  select (p_date + 1 + make_time(l.day_start_hour, 0, 0)) at time zone p_tz - interval '1 minute' into v_last from public.locations l where l.id = p_location;
+  select x.t - interval '1 minute'
+      -- The clocks go back over that hour: the business day begins when it comes the first time.
+      - case when (x.t - interval '1 hour') at time zone p_tz = x.t at time zone p_tz then interval '1 hour' else interval '0' end
+    into v_last from public.locations l, lateral (select (p_date + 1 + make_time(l.day_start_hour, 0, 0)) at time zone p_tz as t) x where l.id = p_location;
   v_due := least(case when p_arrived >= v_mark then p_arrived + interval '2 hours' else v_mark end, v_last);
   if v_due > now() then return v_due; end if;
   select max(s.ends_at + greatest(interval '2 hours', make_interval(mins => coalesce(s.overrun_minutes, 15)))) into v_late
   from public.shifts s
   where s.location_id = p_location and s.business_date = p_date and s.status = 'active'
     and s.ends_at + make_interval(mins => coalesce(s.overrun_minutes, 15)) > v_mark
-    and (cardinality(p_shifts) = 0 or s.id = any (p_shifts)
-      -- The hours were changed: another row now stands for the same shift.
-      or exists (select 1 from public.shifts o where o.id = any (p_shifts) and o.status <> 'active' and o.queue_id = s.queue_id));
+    and (cardinality(p_shifts) = 0 or s.id = any (p_shifts));
   return least(greatest(v_due, v_late), v_last);
 end;
 $$;
 revoke execute on function private.day_end_due(uuid, text, date, uuid[], timestamptz) from public, anon;
 
 -- The open visits and bookings of a branch that are due now. A visitor who stands in a line waits for every shift of that
--- line, because whoever has the counter calls from it (D-0301). A visitor who stands in none waits for the branch.
+-- line, because whoever has the counter calls from it (D-0301). A visitor who stands in none, who has a job in work, or
+-- whose shift was cancelled or moved to another counter, waits for the branch.
 create function private.day_end_visits(p_location uuid)
 returns table (id uuid, entity_id uuid, last_activity_at timestamptz)
 language sql
@@ -393,9 +393,13 @@ set search_path = ''
 as $$
   select v.id, v.entity_id, v.last_activity_at from public.visits v, (select private.location_tz(p_location) tz, private.day_end_mark(private.location_tz(p_location)) mark) z
   where v.location_id = p_location and v.status = 'open'
-    and private.day_end_due(p_location, z.tz, v.business_date, array(select s.id from public.queue_entries q
+    and private.day_end_due(p_location, z.tz, v.business_date, case
+        when exists (select 1 from public.pipeline_orders o where o.visit_id = v.id and o.status = 'open')
+          or exists (select 1 from public.queue_entries q join public.shifts s on s.id = q.shift_id where q.visit_id = v.id and s.status <> 'active'
+            and q.state in ('waiting', 'moved_back', 'called', 'in_service', 'missed')) then '{}'::uuid[]
+        else array(select s.id from public.queue_entries q
         join public.shifts s on s.queue_id = q.queue_id and s.business_date = v.business_date and s.status = 'active'
-        where q.visit_id = v.id and q.state in ('waiting', 'moved_back', 'called', 'in_service', 'missed')), v.checked_in_at) <= now()
+        where q.visit_id = v.id and q.state in ('waiting', 'moved_back', 'called', 'in_service', 'missed')) end, v.checked_in_at) <= now()
     -- A close that a manager reversed stays reversed until the next 11:59 pm.
     and not exists (select 1 from public.events e where e.visit_id = v.id and e.kind = 'visit.checked_out' and e.data ->> 'checkout_kind' = 'day_end'
       and e.occurred_at >= z.mark and exists (select 1 from public.events r where r.reverses_event_id = e.id))

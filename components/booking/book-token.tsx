@@ -364,7 +364,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
               ] : shift ? [
                 ["Mobile", noMobile ? "None" : m.mobile ?? "", true],
                 [t("{Person}"), personName || "—", false],
-                ["Date", day === p.today ? `Today, ${formatDayOf(shift.starts_at, p.timeZone)}` : formatDayOf(shift.starts_at, p.timeZone, true), false],
+                ["Date", day === p.today && formatDayOf(shift.starts_at, p.timeZone) === formatBusinessDate(day) ? `Today, ${formatBusinessDate(day)}` : formatDayOf(shift.starts_at, p.timeZone, true), false],
                 [t("{Provider}"), shift.provider_name, false],
                 [t("{Shift}"), `${time(shift.starts_at)}–${time(shift.ends_at)}`, true],
               ] : []}

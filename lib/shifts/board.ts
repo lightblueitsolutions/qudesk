@@ -43,7 +43,7 @@ const clean = (times: Iterable<Slot>) => {
   const seen = new Map<string, Slot>();
   for (const t of times) {
     const s: Slot = { ...t, start: t.start.slice(0, 5), end: t.end.slice(0, 5) };
-    if (!HHMM.test(s.start) || !HHMM.test(s.end) || s.end === s.start || (s.end < s.start && slotMinutes(s) > LONGEST_NIGHT)) continue;
+    if (!HHMM.test(s.start) || !HHMM.test(s.end) || s.end === s.start || (s.end < s.start && s.end !== "00:00" && slotMinutes(s) > LONGEST_NIGHT)) continue;
     if (!seen.has(slotKey(s))) seen.set(slotKey(s), s);
   }
   return seen;
