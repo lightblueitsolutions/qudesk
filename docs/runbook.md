@@ -46,13 +46,29 @@ A breach is any access to visitor or staff data by someone who should not have i
 
 The owner's lawyer confirms these duties and the notice wording before the first paying tenant (the owner's list is in the private files).
 
-## Scheduled jobs (D-0163)
+## Scheduled jobs and alarms (D-0163, D-0258, D-0259)
 
-- One every-minute job, `qudesk-minute` (`private.job_minute()`), runs day end, display health, the outbox kick and (every fifth minute) idle checkout, each only when work is due.
-- A task that fails is recorded in `private.job_failures` (job, error, time) and as a WARNING in the database log; the other tasks still run. Check it with `select * from private.job_failures order by failed_at desc limit 20;`.
-- The other jobs keep their own schedules: forecast snapshot (15 min), report facts and link codes (hourly), shifts, retention and usernames (nightly).
-- User provisioning runs when an action kicks it, plus a Vercel Cron every 15 minutes as a safety net.
+- One every-minute database job, `qudesk-minute` (`private.job_minute()`), runs day end, display health, the outbox kick and (every fifth minute) idle checkout, each only when work is due.
+- The other database jobs keep their own schedules: forecast snapshot (15 min), report facts and link codes (hourly), shifts, retention, usernames, old sign-ins, the audit trail check and the log clean-up (nightly).
+- One every-minute call of the app, `/api/jobs/minute` (Vercel Cron): new sign-ins, the look at the sign-in page, and the alarm emails. An action that adds a user also asks for the sign-in at once.
+- A faulty record is skipped and written down: `select * from private.job_failures order by failed_at desc limit 20;`
 
+**An alarm email arrived.** It carries an alarm number. Look it up: `select * from private.alarms where id = <number>;`. For a skipped record, `detail` names the job, the organisation number and the record's id. Repair the cause, never the alarm: it closes by itself.
+
+- To stop a scheduled job on purpose, remove it in a migration **and** its row in `private.heartbeats` (`cron:<job name>`), or it is reported as late.
+- A renewed token or key: `update private.deadlines set due_on = '<new date>' where name = '<name>';`. A new one: add a row. Only its name, never the key.
+- The audit trail alarm: someone changed or removed a recorded row. Keep the database as it is, compare with last night's backup, and follow "Breach response". Once it is explained, a decision-log row says so.
+
+## Emergency script (D-0261)
+
+Only after the owner's typed yes for this one organisation. Supabase dashboard, SQL editor, one line, then read the answer. Both are recorded in the audit trail.
+
+1. **Suspend an organisation.** Everyone in it is shut out at their next click; no data is lost.
+   `select private.emergency_suspend('<organisation number>', true, '<reason>');`
+   To take it back, the same with `false`.
+2. **Rescue an organisation with no Super Admin.** It refuses while one exists. First make sure who is asking, as in the next section, step 2. The person must already be a user there, with an email address they can open.
+   `select private.emergency_rescue('<organisation number>', '<username>');`
+   They sign in with "Sign in another way", an emailed code, and choose a new password.
 
 ## A Super Admin who cannot get in (D-0257)
 

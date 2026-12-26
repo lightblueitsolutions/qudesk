@@ -26,6 +26,7 @@ Every variable is listed in `.env.example` with an empty value. Values live only
 | `QD_MESSAGING_TEST_PROVIDER` | CI and a local build only | `1` allows the message sender that sends nothing |
 | `QD_AUTH_EMAIL_READY` | Vercel, Production | `1` once staff email works (D-0200, D-0211) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Vercel, Production | The app's own Resend key and sender for every staff email (D-0243) |
+| `ALARM_EMAIL` | Vercel, Production | Where the alarm emails go (D-0259). Without it they wait in the database |
 | `SEND_EMAIL_HOOK_SECRET` | Vercel, Production, server only | The Supabase Send Email hook secret, checked by `/api/auth/send-email` (D-0243) |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Vercel, Production | The robot check on the public booking page. Without both, the page takes no bookings (D-0256) |
 | `NEXT_PUBLIC_SITE_URL` | Vercel, Production | The address in links that leave the app. `NEXT_PUBLIC_APP_URL` is still read as a fallback, and CI sets it |
