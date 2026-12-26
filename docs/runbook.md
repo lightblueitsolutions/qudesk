@@ -2,23 +2,46 @@
 
 Operational procedures. Each section is completed in the phase that builds the feature it covers.
 
-## Backups and point-in-time recovery
-- The live database is the Supabase project `qudesk` in Mumbai (`docs/environments.md`). Before every release its latest backup is checked: younger than 24 hours, or the release waits (`CLAUDE.md`, "The only approval rule").
-- To recover from a bad write: find the time just before it in the audit log (Settings, Audit). Restore to that time **into a new project** (Dashboard, Database, Backups, Restore to new project). Compare as in the restore drill, then repoint Vercel only with the owner's yes (approval rule, `CLAUDE.md`). Never restore over production.
-- Migrations reach a database only through the "Migrate database" workflow on merge to `main`, so the schema can always be rebuilt from git.
+## Backups (D-0262)
 
-## Restore drill
-Every 3 months, and once before the first real day. Never over production.
-1. Dashboard, Database, Backups: restore the latest backup (or a PITR time) into a **new** project in Mumbai.
-2. On both projects run:
-   `select (select count(*) from entities) orgs, (select count(*) from users) users, (select count(*) from visits) visits, (select max(created_at) from audit_logs) audit_tail;`
-   The copy must match production as of the backup time.
-3. Run `select * from private.audit_chain_breaks();` on the copy. It must return no rows.
-4. Point a local build at the copy (its URL and publishable key in `.env.local`, never committed). Sign in as the demo super admin and open Today and one report.
-5. Delete the copy project.
-6. Add a decision-log row: the date, the backup time, the counts, and the result.
+- **Our own copy, every night** (asked for at 04:13, 07:13 and 11:13 in India; GitHub often starts late, so the first run that finds the last copy older than 18 hours makes the new one) (`.github/workflows/backup.yml`): the whole database and every uploaded file, locked with `BACKUP_ENCRYPTION_PASSWORD` before it leaves the machine, kept in a private Cloudflare R2 bucket, `qudesk-backups` (D-0271). The same job opens the copy, restores it into an empty private database and compares the number of rows of every table. Only then does it report "backup done" to the alarm list. If that report is missing for 36 hours, an alarm email goes out.
+- 30 daily copies and 12 monthly copies are kept. The bucket's own rules remove each copy after its last day, and refuse to remove or replace one early, also to the backup job. The job "Every copy has its last day" runs beside the nightly backup and looks at the last day of the newest copy and the age of the oldest one in each folder. When it fails, the copies themselves are good; it never stops a backup or a release.
+- "Names no last day" or "gives a wrong last day": the lifecycle rule of that folder is missing or has another number of days. Set it as below; a copy that is already there follows within about a day.
+- "Keeps copies past their last day": look at the lifecycle rules below. If they are right, Cloudflare is late: remove the old copies by hand in the bucket (their lock has ended), or wait a day.
+- The bucket's rules, for when it has to be made again (Cloudflare, R2, `qudesk-backups`, Settings). Public access: off. Object lifecycle rules, delete objects: `daily/` after 30 days, `proven/` after 30, `monthly/` after 366. Bucket lock rules: `daily/` 25 days, `proven/` 25, `monthly/` 350. Key: "Object Read & Write" for this one bucket only.
+- The copies may be stored outside India: Cloudflare takes "Asia-Pacific" as a wish, not a promise. They are locked before they leave the machine that makes them.
+- One copy can be up to 5 GB. Above that Cloudflare refuses it and the backup fails; the copies must then be sent in parts.
+- **Without the password no copy can be opened, by anyone.** It is in the owner's password manager. To change it: save the new one there first, then replace it in GitHub. Keep the old one for 12 months: older copies open only with it.
+- Only a copy that was restored and compared gets a mark under `proven/`, and only such a copy is kept for its month. A restore takes the newest marked one.
+- An uploaded file that is on record but has no content does not stop the backup. An alarm names it once ("an uploaded file is lost"), and the copy's list (`missing` in `manifest.json`) says which.
+- GitHub switches scheduled work off in a public repository after 60 days without any change to it. The "backup is missing" alarm then arrives; switch "Nightly backup", "Outside watch" and the others on again under Actions.
+- **Supabase's own daily backup** is a second copy, but it goes when the Supabase project goes.
+- A visitor whose identity was removed is still in the copies made before that, until those expire (30 days, a monthly copy 12 months). After a restore, removals made since the copy are done again before staff use it: `select resource_id, created_at from public.audit_logs where action = 'privacy.identity_removed' and created_at > '<time of the copy>';` on the old database, or from the organisations when the old database is gone. The nightly cleaning repeats its own part.
+- A new storage bucket that is private stops the backup with a clear error until `scripts/backup/backup.ts` knows how to read it.
 
-The result of each drill goes into the decision log.
+## Restore drill (D-0262)
+
+The nightly job is a drill in itself. Every 3 months, and before the first real day, do it once by hand, from a copy that is at least a day old, and never over the live database:
+
+1. On a machine with Docker, gpg and this repository, set `BACKUP_ENCRYPTION_PASSWORD`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` in the shell (a key made for the drill with "Object Read only" is enough; remove it afterwards). Then `npx tsx scripts/backup/cli.ts restore`. It takes the newest proven copy; a name such as `monthly/2027-01.tar.gpg` takes that one. A copy downloaded by hand works too: put it in a folder as `daily/<name>`, set `QD_BACKUP_FOLDER` to the folder and give that name.
+2. It restores the copy into an empty private database, compares every table and every file, and prints the time it took and where the database runs.
+3. On that database: `select * from private.audit_chain_breaks();` must return no rows.
+4. Remove it with the line the script prints.
+5. Add a decision-log row: the date, the copy, the time it took and the result.
+
+**The live database is lost.** Suspend nothing and overwrite nothing. Restore the newest copy as above to know that it is good, make a new Supabase project in Mumbai, load the copy into it, remove the one secret that cannot be opened in another project (`delete from vault.secrets where name = 'qudesk_job_kick';`, the next message makes a new one), repeat the removals (see Backups), point Vercel at it, and redeploy, each step with the owner's yes. Loading into a new hosted project has not been practised yet; it is part of milestone 16.
+
+**One bad change, the database itself is well.** Find the time just before it in the audit log (Settings, Audit), restore the copy from before it privately, and bring back only the rows that are wrong, by a reviewed script with its own yes.
+
+## A release (D-0263)
+
+A merge into `main` starts two things at once: the workflow "Release" and the build of the website. Vercel gives the new website to visitors only when the job **Release database** has passed (Vercel, project `qudesk`, Settings, Deployment Checks; without that setting the order is not kept).
+
+1. Backup, locked and stored. 2. The backup is restored privately and compared. 3. The database change runs on that private copy. 4. The database change runs on the live database and is checked. Then the website follows.
+
+- **It failed at 1, 2 or 3.** The live database is unchanged and the website stays on the old version. Repair in a new pull request. One thing does not wait: when `supabase/auth/` changed in the same merge, "Configure Supabase Auth" has applied those sign-in settings by itself.
+- **It failed at 4.** The website stays on the old version. A migration that failed left nothing behind (each runs as a whole or not at all), but one before it may be live. The job names its file and the number of the error, never the database's own words, because they can quote a row and this log is public. To read them, run the same change on a restored copy on your own machine. Then repair with a new migration.
+- **The new website is bad.** Vercel, Deployments, the last good one, "Instant Rollback". That needs no approval. From then on Vercel no longer puts a new version live by itself: after the repair, promote the repaired version by hand (Deployments, the version, "Promote"), or its database change goes live without its website. Database changes are written so that the version before still works with them.
 
 ## Rotating keys
 - Supabase secret key: create a new secret key in the Supabase dashboard, set `SUPABASE_SECRET_KEY` in Vercel, redeploy, then revoke the old key.
@@ -46,13 +69,33 @@ A breach is any access to visitor or staff data by someone who should not have i
 
 The owner's lawyer confirms these duties and the notice wording before the first paying tenant (the owner's list is in the private files).
 
-## Scheduled jobs (D-0163)
+## Scheduled jobs and alarms (D-0163, D-0258, D-0259)
 
-- One every-minute job, `qudesk-minute` (`private.job_minute()`), runs day end, display health, the outbox kick and (every fifth minute) idle checkout, each only when work is due.
-- A task that fails is recorded in `private.job_failures` (job, error, time) and as a WARNING in the database log; the other tasks still run. Check it with `select * from private.job_failures order by failed_at desc limit 20;`.
-- The other jobs keep their own schedules: forecast snapshot (15 min), report facts and link codes (hourly), shifts, retention and usernames (nightly).
-- User provisioning runs when an action kicks it, plus a Vercel Cron every 15 minutes as a safety net.
+- One every-minute database job, `qudesk-minute` (`private.job_minute()`), runs day end, display health, the outbox kick and (every fifth minute) idle checkout, each only when work is due.
+- The other database jobs keep their own schedules: forecast snapshot (15 min), report facts and link codes (hourly), shifts, retention, usernames, old sign-ins, the audit trail check and the log clean-up (nightly).
+- One every-minute call of the app, `/api/jobs/minute` (Vercel Cron): new sign-ins, the look at the sign-in page, and the alarm emails. An action that adds a user also asks for the sign-in at once.
+- `qudesk-again` (every 5 minutes) goes on with a nightly or hourly job that ran out of time.
+- A job that hangs and holds up staff: find it with `select pid, query_start, left(query, 60) from pg_stat_activity where query like 'select private.job_%';` and end it with `select pg_terminate_backend(<pid>);`. Nothing is half done afterwards; it runs again at its next turn.
+- A faulty record is skipped and written down: `select * from private.job_failures order by failed_at desc limit 20;`
 
+**An alarm email arrived.** It carries an alarm number. Look it up: `select * from private.alarms where id = <number>;`. For a skipped record, `detail` names the job, the organisation number and the record's id. Repair the cause, never the alarm: it closes by itself, except the audit trail alarm. One email can stand for many records of the same job: `select * from private.alarms where cleared_at is null order by id;` shows them all.
+
+- To stop a scheduled job on purpose, remove it in a migration **and** its row in `private.heartbeats` (`cron:<job name>`), or it is reported as late.
+- A renewed token or key: `update private.deadlines set due_on = '<new date>' where name = '<name>';`. A new one: add a row. Only its name, never the key.
+- The audit trail alarm: someone changed or removed a recorded row. Keep the database as it is, compare with last night's backup, and follow "Breach response". Once it is explained, a decision-log row says so and the alarm is closed by hand: `select private.clear_alarm(kind, key) from private.alarms where id = <number>;`. The check runs at night, so a row that was added and removed between two checks leaves no trace here.
+
+**An email from GitHub** means one of these: "Outside watch" failed (the live sign-in page did not answer for 5 minutes; asked for every 15 minutes, on some days only every few hours), "Nightly backup" failed, "Release" failed (nothing went live), "Configure Supabase Auth" failed on a Monday (a sign-in setting was changed by hand), or an error draft was assigned to you. "Nightly backup" has two parts: the backup, and "The app is awake" (the app that sends every other alarm has stopped, or its emails do not go out). GitHub sends the emails for scheduled jobs to the person who last changed their schedule, so after a release that touches a schedule: under Actions, check that the next scheduled run of "Nightly backup" and "Outside watch" names the owner's account. If it does not, change the schedule line once from that account.
+
+## Emergency script (D-0261)
+
+Only after the owner's typed yes for this one organisation. Supabase dashboard, SQL editor, one line, then read the answer. Both are recorded in the audit trail.
+
+1. **Suspend an organisation.** Everyone in it is shut out at their next click; no data is lost.
+   `select private.emergency_suspend('<organisation number>', true, '<reason>');`
+   To take it back, the same with `false`.
+2. **Rescue an organisation with no Super Admin.** It refuses while one exists. First make sure who is asking, as in the next section, step 2. The person must already be a user there, with an email address they can open.
+   `select private.emergency_rescue('<organisation number>', '<username>');`
+   They sign in with "Sign in another way", an emailed code, and choose a new password.
 
 ## A Super Admin who cannot get in (D-0257)
 
