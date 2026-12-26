@@ -44,6 +44,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `POST /api/jobs/provision` | the app | `CRON_SECRET` bearer. Creates auth accounts for invited users with no password. |
 | `GET /api/jobs/minute` | Vercel Cron | `CRON_SECRET` bearer. The same provisioning, a look at the sign-in page, and the alarm emails to the address in `ALARM_EMAIL`. Service key; no names, phones or record text. |
 | `POST /api/jobs/outbox` | pg_cron or the app | `CRON_SECRET` bearer, or a database kick token checked by `job_kick_ok`. Sends due messages through the organisation's own connection. Uses the server RPC secret, never the service key. |
+| `POST /api/jobs/app-files` | the workflow "App files" on `main` | GitHub's signed pass for that run, checked for signature, repository, branch, workflow file, event and end time (D-0402). Answers with a signed address for one new file whose name is on the list; a file that is there is never replaced. Service key. |
+| `GET /api/jobs/app-files`, `GET /tv.apk` | anyone | Redirects to a public file of the app (built-in voice, TV app). No key, no data. |
 | `POST /api/privacy/access/[id]` | Signed in | `data_request_access`: `privacy.manage` and same organisation, audited. |
 | `GET /api/reports/export` | Signed in | `report_run` plus `report_export_logged`: `reports.export`, audited. The CSV has no names or phones, and formula injection is blocked. |
 | `GET /api/tv` | A paired TV | Device secret from the TV's cookie, checked by `display_feed` and `display_heartbeat`. Token numbers only. |
