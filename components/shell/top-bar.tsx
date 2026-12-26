@@ -1,5 +1,5 @@
 import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
-import { readClock, zonedParts } from "@/lib/time/clock";
+import { businessDate, readClock } from "@/lib/time/clock";
 import { CheckIn } from "@/components/arrival/check-in";
 import { BookToken } from "@/components/booking/book-token";
 import { Clock } from "./clock";
@@ -23,7 +23,7 @@ export function TopBar({ ctx, crumb, title, actions }: TopBarProps) {
   const loc = ctx.currentLocation;
   const initial = readClock(new Date(), ctx.clock);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
-  const today = loc ? (({ year, month, day }) => `${year}-${month}-${day}`)(zonedParts(new Date(), loc.timeZone)) : "";
+  const today = loc ? businessDate(new Date(), loc.timeZone, loc.dayStartHour) : "";
   return (
     <header className="z-[var(--z-top)] flex h-top shrink-0 items-center gap-2 border-b border-line bg-surface px-2 tablet:gap-3 tablet:px-6">
       <MenuButton />

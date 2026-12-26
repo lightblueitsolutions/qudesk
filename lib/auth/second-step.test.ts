@@ -10,9 +10,12 @@ const world = vi.hoisted(() => ({
   mails: 0,
   canTry: true,
   backup: "",
+  recorded: true,
+  steps: [] as unknown[],
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/server", () => ({ after: () => undefined }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (k: string) => (world.jar.has(k) ? { value: world.jar.get(k) } : undefined),
@@ -33,10 +36,11 @@ vi.mock("@/lib/supabase/server", () => {
       setSession: async () => ({ data: { session }, error: null }),
       signOut: async () => ({}),
     },
-    rpc: async (name: string, args: Record<string, unknown>) => ({
+    rpc: async (name: string, args: Record<string, unknown>) => (name === "auth_session_complete" && world.steps.push(args.p_second_step), {
       data: name === "auth_login_lookup" ? { ok: true, user_id: "u1", email: "owner@example.com", two_factor: world.state }
         : name === "auth_two_factor_state" ? world.state
         : name === "auth_otp_request" ? { ok: world.otpOk }
+        : name === "auth_session_complete" ? world.recorded
         : name === "auth_otp_can_try" ? world.canTry
         : name === "auth_otp_result" ? { tries_left: 0 }
         : name === "auth_backup_code_use" ? args.p_code_hash === createHash("sha256").update(world.backup).digest("hex")
@@ -55,7 +59,7 @@ const backup = () => verifyApp({ step: "app" }, form({ kind: "backup", code: wor
 
 beforeEach(() => {
   world.jar.clear();
-  Object.assign(world, { mail: null, mails: 0, otpOk: true, canTry: true, backup: "abcde12345" });
+  Object.assign(world, { mail: null, mails: 0, otpOk: true, canTry: true, backup: "abcde12345", recorded: true, steps: [] });
   world.state = { mode: "mandatory", applies: true, methods: ["email", "app"], remember_days: 0, has_app: false, backup_codes: true, backup_codes_left: 5, first_code: false };
 });
 
@@ -67,6 +71,13 @@ describe("an emailed code that does not go out", () => {
     expect(r.info).toBeUndefined();
     expect(r.error).toContain("could not be emailed");
     await expect(backup()).rejects.toThrow("redirect /");
+    expect(world.steps).toEqual(["backup"]); // the session is told how its second step was passed (D-0287)
+  });
+
+  it("where two-factor does not apply the session is told that there was no second step", async () => {
+    world.state.applies = false;
+    await expect(password()).rejects.toThrow("redirect /");
+    expect(world.steps).toEqual(["none"]);
   });
 
   it("without backup codes leads back to the password with the reason", async () => {

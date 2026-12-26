@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { firstOf } from "@/lib/format/shown";
 import { Kpi, KpiStrip } from "@/components/reports/kpi";
 import { LiveRefresh } from "@/components/reports/live-refresh";
 import { liveTopics } from "@/lib/reports/topics";
@@ -7,6 +8,7 @@ import { PageFrame } from "@/components/shell/page-frame";
 import { Badge, Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
+import { typicalNote } from "@/lib/derivations/calling";
 import { formatCell } from "@/lib/reports/catalogue";
 import { messageFor } from "@/lib/server/errors";
 import { liveView } from "@/lib/reports/data";
@@ -32,6 +34,11 @@ const EVENT_TEXT: Record<string, string> = {
 };
 const HALL_BAND = (pct: number) => (pct >= 100 ? "bg-fill-black" : pct >= 90 ? "bg-fill-red" : pct >= 70 ? "bg-fill-amber" : pct >= 40 ? "bg-fill-blue" : "bg-fill-green");
 
+const OFFLINE_REASON: Record<string, string> = {
+  possible_duplicate: "May repeat a check-in made meanwhile", past_hard_cap: "Passed a hard cap", shift_cancelled: "The {shift} was cancelled",
+  shift_over: "The {shift} was over when it was sent", booking_closed: "The {booking} was closed meanwhile", day_over: "Sent after the day had ended",
+};
+
 /** Live view (ux-spec 10.11, template C): read-only, refreshed live and every 15 seconds. */
 export default async function LivePage() {
   const ctx = await getShellContext();
@@ -43,7 +50,7 @@ export default async function LivePage() {
     liveView(loc.id),
     rpc<{ id: string; occurred_at: string; reasons: string[]; token: string; provider: string | null; reviewed: boolean }[]>("offline_review_list", { p_location_id: loc.id }),
   ]);
-  const replays = offline.ok ? offline.data : [];
+  const { rows: replays, more: moreReplays } = firstOf(offline.ok ? offline.data : [], 100);
   const canReview = can("caps.override");
   if (!res.ok) {
     return (
@@ -78,7 +85,7 @@ export default async function LivePage() {
                 <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">
                   <th className="px-3.5">{t("{Provider}")}</th><th className="px-3.5">{t("{Counter}")}</th>
                   <th className="px-3.5 text-right">Waiting</th><th className="px-3.5 text-right">Projected wait</th>
-                  <th className="px-3.5 text-right">Median</th><th className="px-3.5 text-right">Finish</th><th className="px-3.5">Screen</th>
+                  <th className="px-3.5 text-right">{t("Typical {service_time}")}</th><th className="px-3.5 text-right">Finish</th><th className="px-3.5">Screen</th>
                 </tr>
               </thead>
               <tbody>
@@ -88,8 +95,8 @@ export default async function LivePage() {
                     <td className="px-3.5 text-ink-2">{p.counter ?? "—"}</td>
                     <td className="figures px-3.5 text-right">{p.waiting}</td>
                     <td className="figures px-3.5 text-right">{formatCell("min", p.projected_wait_min)}</td>
-                    <td className="figures px-3.5 text-right">{formatCell("min", p.median_min)}</td>
-                    <td className={`figures px-3.5 text-right ${p.over_minutes > 0 ? "text-bad" : ""}`}>{time(p.projected_finish)}</td>
+                    <td className="figures px-3.5 text-right">{formatCell("min", p.median_min)} <span className="text-caption text-ink-3">{typicalNote(p.typical_source)}</span></td>
+                    <td className={`figures px-3.5 text-right ${p.over_minutes > 0 ? "text-bad" : ""}`}>{p.projected_finish ? time(p.projected_finish) : "—"}</td>
                     <td className="px-3.5">{p.tv === null ? <span className="text-ink-3">—</span> : p.tv === "online" ? <Badge tone="ok">Online</Badge> : <Badge tone="bad">Offline</Badge>}</td>
                   </tr>
                 ))}
@@ -128,11 +135,12 @@ export default async function LivePage() {
                   <span className="figures font-semibold">{r.token}</span>
                   <span className="text-ink-2">{r.provider ?? "—"}</span>
                   <span className="flex-1 text-caption text-ink-3">
-                    {r.reasons.length ? r.reasons.map((x) => (x === "possible_duplicate" ? "May repeat a check-in made meanwhile" : "Passed a hard cap")).join(" · ") : "Nothing to check"}
+                    {r.reasons.length ? r.reasons.map((x) => t(OFFLINE_REASON[x] ?? "")).filter(Boolean).join(" · ") : "Nothing to check"}
                   </span>
-                  {r.reviewed ? <Badge tone="ok">Reviewed</Badge> : canReview ? <ReviewButton id={r.id} /> : null}
+                  {r.reviewed ? (r.reasons.some((x) => x !== "day_over") ? <Badge tone="ok">Reviewed</Badge> : null) : canReview ? <ReviewButton id={r.id} /> : null}
                 </li>
               ))}
+              {moreReplays ? <li className="px-4 py-2.5 text-caption text-ink-3">{replays.some((r) => !r.reviewed) ? "Showing 100, those to review first. The others show here as these are reviewed." : "Showing the last 100."}</li> : null}
             </ul>
           </Panel>
         ) : null}

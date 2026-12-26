@@ -26,15 +26,21 @@ Every variable is listed in `.env.example` with an empty value. Values live only
 | `QD_MESSAGING_TEST_PROVIDER` | CI and a local build only | `1` allows the message sender that sends nothing |
 | `QD_AUTH_EMAIL_READY` | Vercel, Production | `1` once staff email works (D-0200, D-0211) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Vercel, Production | The app's own Resend key and sender for every staff email (D-0243) |
+| `CONSOLE_HOST` | CI and a local build only | The address of the Product Admin Console. Without it: `product.admin.console.qudesk.in` (D-0370) |
+| `RESEND_BASE_URL` | CI only | Points the browser tests at a mailbox of their own. Never set it in Vercel |
+| `ALARM_EMAIL` | Vercel, Production | Where the alarm emails go (D-0259). Without it they wait in the database |
 | `SEND_EMAIL_HOOK_SECRET` | Vercel, Production, server only | The Supabase Send Email hook secret, checked by `/api/auth/send-email` (D-0243) |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Vercel, Production | The robot check on the public booking page. Without both, the page takes no bookings (D-0256) |
 | `NEXT_PUBLIC_SITE_URL` | Vercel, Production | The address in links that leave the app. `NEXT_PUBLIC_APP_URL` is still read as a fallback, and CI sets it |
 | `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_DSN` | Vercel, Production | Where errors are reported (D-0153, D-0241). An address, not a key |
 | `SENTRY_AUTH_TOKEN` | Vercel, Production, and GitHub secrets | Uploads source maps at build time; the Sentry poll in GitHub uses its own |
 | `CLAUDE_CODE_OAUTH_TOKEN` | GitHub secrets | The robot that drafts error fixes (D-0253) |
-| `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` | GitHub secrets | The migration workflow |
+| `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` | GitHub secrets | The nightly backup and the release (D-0262, D-0263) |
+| `SUPABASE_ACCESS_TOKEN` | GitHub secrets | The sign-in settings job. It has an end date: see `private.deadlines` |
+| `BACKUP_ENCRYPTION_PASSWORD` | GitHub secrets, and the owner's password manager first | Locks and opens the backups. At least 24 characters. Lost means every copy is lost (D-0262) |
+| `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | GitHub secrets only | The address and the key of the private backup store in Cloudflare R2. The key reaches the one bucket `qudesk-backups` and cannot change its rules (D-0271) |
 | `TV_KEYSTORE_BASE64`, `TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS`, `TV_KEY_PASSWORD` | GitHub secrets | Sign the TV app. Without them the build is a debug build |
 
 ## Migrations
 
-Plain SQL in `supabase/migrations`, applied in file order, each in its own transaction. The `Migrate` workflow applies them to the live database on a merge to `main` and stops at the first failure. Release branches (`release/m1` and so on) apply nothing and build nothing (D-0249).
+Plain SQL in `supabase/migrations`, applied in file order, each in its own transaction. The `Release` workflow applies them on a merge to `main`: after a backup, first on a restored private copy, then on the live database, and it stops at the first failure. The website waits for it (D-0263). Release branches (`release/m1` and so on) apply nothing and build nothing (D-0249).

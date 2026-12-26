@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { hotp, stepAt } from "../../lib/auth/totp";
 import { E2E } from "./env";
+import { codeFromAuth } from "./helpers";
 
 /**
  * A Super Admin always gives a second step on a new computer, once every 30 days (D-0257).
@@ -96,14 +96,7 @@ test("an emailed code after the password, where the address can receive mail", a
   const context = await browser.newContext();
   const page = await password(context);
   await expect(page.getByRole("heading", { name: "Enter the OTP" })).toBeVisible();
-  // The local stack mails a link, not the code (D-0099); the code is found from the hash Auth keeps.
-  const [kept] = await sql<{ hash: string }>("select replace(recovery_token, 'pkce_', '') hash from auth.users where email = $1", [REAL]);
-  let code = "";
-  for (let i = 0; i < 1_000_000 && !code; i++) {
-    const c = String(i).padStart(6, "0");
-    if (createHash("sha224").update(REAL + c).digest("hex") === kept?.hash) code = c;
-  }
-  expect(code, "the code Auth made").not.toBe("");
+  const code = await codeFromAuth(REAL);
   await typeCode(page, code === "000000" ? "000001" : "000000");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.locator(".qd-signin__error")).toContainText("not right");
@@ -145,8 +138,9 @@ test("a new password is saved only by someone who passed the second step", async
   await typeCode(page, hotp(typed, stepAt(Date.now())));
   await page.getByRole("button", { name: "Turn on and sign in" }).click();
   await inside(page);
-  for (const next of [other, E2E.password]) {
+  for (const [current, next] of [[E2E.password, other], [other, E2E.password]] as const) {
     await page.goto("/set-password");
+    await page.locator('input[name="current"]').fill(current);
     await page.getByLabel("New password").fill(next);
     await page.getByLabel("Type it again").fill(next);
     await page.getByRole("button", { name: "Save and continue" }).click();

@@ -41,7 +41,7 @@ The internal concept is always `location`. Each organisation chooses its own dis
 
 ### 2.1 Branch rules
 
-- The person register (contacts and persons) and reports are **shared across the organisation**. A visitor who visits two branches has one history, so last-visit checks work across branches.
+- The person register (contacts and persons) and reports are **shared across the organisation**. A visitor who visits two branches has one history, so last-visit checks work across branches. Staff list and search the visitors of their own branches; a visitor of another branch is found by the full mobile number only (D-0285).
 - Halls, counters, shifts, queues, token numbers, displays and settings **belong to each branch**. Organisation settings are defaults that a branch can override where `05-settings-registry.md` says so.
 - Staff see only the branches they are assigned to. An org super-admin sees all branches.
 - The booking consent line tells the visitor that the register is shared across the organisation's branches.
@@ -167,8 +167,9 @@ A token number is born only at check-in, is unique for the day within its branch
 - **D-series for direct tokens.** When a provider issues a direct token (the visitor walked straight up to the counter), the number comes from a separate daily sequence printed as D-1, D-2. Direct tokens never disturb the main sequence.
 - **P-series for pipeline-only visitors.** (Builder's call.) A pipeline entry counter can issue P-1, P-2 to someone who came only for the pipeline (for example only to collect an item). It creates a visit with no service queue that goes straight into the pipeline, so pipeline-only traffic is measurable on its own.
 - **Optional display prefix.** A provider can have a display-only letter (for example "S"), shown on the TV and print as S-23. The stored number stays 23, and the prefix is not part of search or uniqueness.
-- **Offline reserved numbers.** Each front desk device holds 5 reserved numbers for offline use. Unused reserved numbers leave gaps; gaps are acceptable.
-- **Business day** is computed in the branch's time zone with a day-start hour (Default 04:00).
+- **Offline reserved numbers.** Each front desk device holds at least 20 reserved numbers a day for offline use, from 999 downward, so that they never mix with the numbers given at the desk (D-0344). Unused reserved numbers leave gaps; gaps are acceptable.
+- **Business day** is computed in the branch's time zone with a day-start hour (Default 04:00). "Today" means this day on every screen, in the token numbers and in the reports (D-0310): at 1:30 AM it is still yesterday's date.
+- **Nights.** A shift may run past midnight, up to the start of the next business day; it belongs to the business day it starts in (D-0311).
 - **Search** at any counter accepts the plain number ("23"), the number with prefix ("S-23"), "D-4" or "P-2".
 
 ### 6.2 Booking reference
@@ -183,20 +184,20 @@ A token number is born only at check-in, is unique for the day within its branch
 | State | Entered by | Leaves to |
 | --- | --- | --- |
 | Waiting | Check-in, walk-in, move back, returning, transfer in | Called |
-| Called (recall n of N) | Call Next, Call Again, a manual call | In service, moved back, Missed, or undo back to Waiting |
-| In service | The 3-minute grace window passes after the last call, or a direct token | Served, at the provider's next Call Next |
-| Served | The provider's next Call Next on that counter | Terminal for this entry; the visit may continue to a touchpoint, a pipeline, a returning entry or checkout |
+| Called (recall n of N) | Call Next, Call Again, a manual call | In service, Served (Finish or the next Call Next), moved back, Missed, or undo back to Waiting |
+| In service | The 3-minute grace window passes after the last call, or a direct token | Served, when staff press Finish or call the next one, or at a checkout (D-0300) |
+| Served | Finish, or the next call, on that counter. Also a checkout or the nightly close while In service, so more than 3 minutes after the last call; its length is then a guess and stays out of every average (D-0300) | Terminal for this entry; the visit may continue to a touchpoint, a pipeline, a returning entry or checkout |
 | Moved back | N recalls without answer | Waiting, K places back (one move-back cycle) |
 | Missed | M move-back cycles without answer | Called, only by a manual call from the operator |
 | Transferred out | Operator moves the visitor to another provider | Terminal for this entry; a new Waiting entry opens in the target queue |
-| Left | Checkout while Waiting or Called | Terminal |
+| Left | Checkout while Waiting, Moved back, Missed or Called for less than 3 minutes | Terminal |
 
 Every transition is an event. The current state of an entry is a projection of its events, cached in a column for fast screens and rebuildable from events. "In service" after the grace window is derived when read (last call time + 3 min, with no recall since); no job is needed.
 
 ### 7.2 Visit outcome
 
 - **Complete:** the visit was served at least once (or, for a P-series visit, its pipeline order reached a stage beyond the first).
-- **Incomplete:** checked out (manually, or by the day-end sweep) without ever being served. An incomplete visit is kept out of timing averages and appears in the Walked out report and the Incomplete tab.
+- **Incomplete:** checked out in any way without ever being served. An incomplete visit is kept out of timing averages and appears in the Walked out report and the Incomplete tab.
 
 ### 7.3 Booking outcome
 
@@ -207,4 +208,4 @@ Every transition is an event. The current state of an entry is a projection of i
 | Showed, declined another provider | Booked provider not on shift; the visitor left. Never counted as a no-show |
 | Cancelled | Cancelled by the front desk (reason required) or because the shift was cancelled |
 | Moved | Date or provider changed by the front desk (the old booking keeps this outcome and a link to the new one) |
-| No-show | Still booked at the day-end sweep |
+| No-show | Still booked at the nightly close, once the shift of the booking is over (03 §11, D-0309) |

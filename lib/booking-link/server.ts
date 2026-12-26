@@ -2,6 +2,8 @@ import "server-only";
 
 import { headers } from "next/headers";
 import { currentRobotCheck } from "@/lib/booking-link/robot-check";
+import { withOneRetry } from "@/lib/server/retry";
+import { isTrouble } from "@/lib/server/trouble";
 import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
 
 /**
@@ -17,12 +19,12 @@ export async function clientIp(): Promise<string> {
 }
 
 export async function linkRpc<T>(fn: string, args: Record<string, unknown>): Promise<{ ok: true; data: T } | { ok: false; code: string }> {
-  const { data, error } = await supabaseAnon().rpc(fn, { p_secret: serverRpcSecret(), ...args });
+  const { data, error, status } = await withOneRetry(() => supabaseAnon().rpc(fn, { p_secret: serverRpcSecret(), ...args }));
   if (!error) return { ok: true, data: data as T };
   const m = /^QD:([a-z_]+)/.exec(error.message ?? "");
   if (m) return { ok: false, code: m[1]! };
   console.error(`${fn} failed: ${error.code ?? "?"}`);
-  return { ok: false, code: "unexpected" };
+  return { ok: false, code: isTrouble(error, status) ? "unreachable" : "unexpected" };
 }
 
 export async function verifyTurnstile(token: string, ip: string): Promise<boolean> {

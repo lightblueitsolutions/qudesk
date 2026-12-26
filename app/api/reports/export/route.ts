@@ -5,6 +5,7 @@ import { createT } from "@/lib/labels/format";
 import { columnsFor, reportById, rowsFor, toCsv } from "@/lib/reports/catalogue";
 import { parseFilters, toRunParams } from "@/lib/reports/params";
 import { rpc } from "@/lib/server/rpc";
+import { TROUBLE_TITLE } from "@/lib/server/trouble";
 import { runReport } from "@/lib/reports/data";
 
 /**
@@ -14,6 +15,7 @@ import { runReport } from "@/lib/reports/data";
  */
 export async function GET(req: NextRequest) {
   const shell = await loadShell();
+  if (shell.kind === "unavailable") return new NextResponse(TROUBLE_TITLE, { status: 503 });
   if (shell.kind !== "tenant") return new NextResponse("Not signed in", { status: 401 });
   const ctx = shell.ctx;
   const current = ctx.currentLocation;
@@ -21,7 +23,7 @@ export async function GET(req: NextRequest) {
   const sp = Object.fromEntries(req.nextUrl.searchParams.entries());
   const def = reportById(sp.report ?? "");
   if (!def) return new NextResponse("Unknown report", { status: 404 });
-  const f = parseFilters(sp, def.splits);
+  const f = parseFilters(sp, def);
   const p = toRunParams(f, ctx.locations, current.id);
   const res = await runReport(def.id, p);
   if (!res.ok) return new NextResponse(res.code, { status: res.code === "forbidden" ? 403 : 400 });
@@ -31,7 +33,8 @@ export async function GET(req: NextRequest) {
   if (!logged.ok) return new NextResponse(logged.code, { status: logged.code === "forbidden" ? 403 : 400 });
   const t = createT(ctx.labels);
   const csv = toCsv(cols.map((c) => t(c.label)), cols, rows.map((r) => (r.total ? { ...r, provider: t(String(r.provider)) } : r)));
-  const name = `${def.id}-${res.data.from}-${res.data.to}.csv`;
+  // A file can't say "Updating" as the page does, but its name can: some of its days are being counted again (D-0324).
+  const name = `${def.id}-${res.data.from}-${res.data.to}${res.data.updating ? "-updating" : ""}.csv`;
   return new NextResponse(`﻿${csv}`, {
     headers: {
       "content-type": "text/csv; charset=utf-8",

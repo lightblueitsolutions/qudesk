@@ -58,12 +58,16 @@ describe("workspace_view", () => {
   });
 
   it("each part matches the separate read, refusal included", async () => {
+    // Put at the desk, but without a right of the desk (D-0285): the counter is there, its view is refused.
+    await (await db()).query(`insert into public.user_counters (entity_id, user_id, counter_id) values ($1, $2, $3) on conflict do nothing`, [org.entityId, provUser, deskCounter]);
     const ws = await call<Ws>(provUser, "workspace_view", [org.locationId, deskCounter, null]);
     const direct = await call(provUser, "front_desk_view", [org.locationId, deskCounter]).then(
       (data) => ({ ok: true, data }),
       (e: Error) => ({ ok: false, code: /QD:([a-z_]+)/.exec(e.message)?.[1] ?? "unexpected" }),
     );
     expect(ws.view).toEqual(direct);
+    expect(direct).toEqual({ ok: false, code: "forbidden" });
+    await (await db()).query(`delete from public.user_counters where user_id = $1 and counter_id = $2`, [provUser, deskCounter]);
   });
 
   it("anon cannot call it", async () => {

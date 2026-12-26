@@ -8,8 +8,10 @@ import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { bookingsScreen } from "@/lib/booking/data";
-import { formatBusinessDate, zonedParts } from "@/lib/time/clock";
+import { businessDate, formatBusinessDate } from "@/lib/time/clock";
+import { realDate } from "@/lib/time/days";
 import { placeSuffix } from "@/lib/context/types";
+import { DateBox } from "@/components/ui/date-box";
 
 export async function generateMetadata(): Promise<Metadata> {
   const ctx = await getShellContext();
@@ -27,10 +29,9 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
   if (!loc || !can("bookings.view")) {
     return <PageFrame ctx={ctx} crumb="" title={t("{Booking_plural}")}><Forbidden ctx={ctx} /></PageFrame>;
   }
-  const p = zonedParts(new Date(), loc.timeZone);
-  const today = `${p.year}-${p.month}-${p.day}`;
+  const today = businessDate(new Date(), loc.timeZone, loc.dayStartHour);
   const asked = one((await searchParams).date);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
+  const date = realDate(asked) ?? today;
   const data = await bookingsScreen(loc.id, date);
   const chips = [today, ...data.nextDates.filter((d) => d !== today)].slice(0, 6);
   if (!chips.includes(date)) chips.push(date);
@@ -58,12 +59,12 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
         <form className="flex flex-wrap items-center gap-2" action="/bookings">
           <label className="qd-field flex-row items-center gap-2">
             <span className="sr-only">Date</span>
-            <input type="date" name="date" defaultValue={date} className="qd-input w-44" />
+            <DateBox aria-label="Date" name="date" defaultValue={date} />
           </label>
           <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm">Go</button>
           {chips.map((d) => (
             <Link key={d} href={`/bookings?date=${d}`} className="qd-opt" aria-current={d === date ? "date" : undefined}>
-              <span>{d === today ? "Today" : formatBusinessDate(d)}</span>
+              <span>{d === today ? "Today" : formatBusinessDate(d, ctx.clock.dateFormat)}</span>
             </Link>
           ))}
           <span className="flex-1" />
@@ -75,7 +76,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
       <Panel
         className="flex-1"
         bodyClassName=""
-        title={t("{Booking_plural} for {d}", { d: formatBusinessDate(date, true) })}
+        title={t("{Booking_plural} for {d}", { d: formatBusinessDate(date, ctx.clock.dateFormat, true) })}
         meta={`${live.length}`}
         actions={can("bookings.create") ? <BookToken {...bookProps} variant="inline" /> : null}
       >

@@ -201,3 +201,82 @@ Built on `release/m1`; it goes live after the owner's yes.
 - The consent line promises only what works (D-0255).
 - The public booking link takes no bookings until its robot check has its keys, and says so (D-0256).
 - Two-step sign-in is always on for Super Admins (D-0257).
+
+## Milestone 2 of the finish plan: safety net (2026-12-26)
+
+Built on `release/m2`; when it goes live is decided by "The only approval rule" in `CLAUDE.md`.
+
+- One faulty record no longer stops a nightly job for everyone else (D-0258).
+- One list of alarms, one email per fault, a nightly check of the audit trail (D-0259).
+- The scheduler's log is cleaned every night (D-0260).
+- A locked copy of everything outside Supabase, restored and compared every night (D-0262).
+- A release goes in a safe order, and a failed database change stops the website (D-0263).
+- The live site is watched from outside too; the error robot sees where the code broke; one approval, one version (D-0264 to D-0267).
+- Company walls proven on real Supabase, files included; build tools pinned (D-0268, D-0269).
+- An emergency script to suspend an organisation or to rescue one without a Super Admin (D-0261).
+
+## Milestone 3 of the finish plan: accounts, permissions and company walls (2026-12-26)
+
+Built on `release/m3`; it goes live after milestones 1 and 2 and after the owner's yes.
+
+- Only sessions that QuDesk opened count, a forced password change comes before everything, passwords are scrambled on the server, and an AI app's pass works only at QuDesk's AI address (D-0280, D-0281).
+- Every name gets the same answer at sign-in, and wrong tries are counted by name and address together (D-0282, D-0283).
+- Nobody acts on a person who holds a right they lack, and the last active Super Admin stays (D-0284).
+- The walls of company, branch, counter and waiting area stand in the database, for reading too (D-0285, D-0286).
+- Two-step sign-in starts with days of grace and is not weakened quietly (D-0287).
+- One clear page when the database has trouble; codes from a secure source (D-0288, D-0289).
+- An 8-digit User ID, a Location ID of 1 to 15 characters, and names that stay on old records (D-0290 to D-0292).
+
+Checks: `managing-people`, `session-gate`, `sign-in-answers`, `walls`, `two-step-safeguards`, `secure-codes` and `user-and-location-ids` in `supabase/tests`, `lib/auth/trouble*.test.ts`, and the browser tests `two-factor` and `sessions`.
+
+## Milestone 4 of the finish plan: calling, queue and day end (2026-12-26)
+
+Built on `release/m4`; it goes live after the owner's yes, and after milestone 3.
+
+- The button says Finish; a visitor at the counter at checkout or at the nightly close was served (D-0300).
+- The running shift keeps its counter until it ends or nobody waits; the button calls the visitor it showed (D-0301).
+- An extra stop is credited from the call (D-0302). One fixed locking order, one automatic retry (D-0304).
+- One typical service time from 30 days, "target" where it is the target; no overrun with nobody waiting; one count for a waiting area (D-0306 to D-0308).
+- The 11:59 pm close leaves a running shift alone; one business day everywhere; shifts may cross midnight (D-0309 to D-0311).
+- Readable pages for wrong addresses, faults and old printed codes; the logo opens each person's own start page (D-0312, D-0313).
+
+## Milestone 7 of the finish plan: Product Admin Console (2026-12-26)
+
+Built on `release/m7`; it goes live after milestone 6.
+
+- The console has its own address, its own sign-in with five parts, a lock, sessions of 30 minutes and its own sealed log; the old Product Admin pages are gone (D-0361 to D-0367, D-0370).
+- Organisation ID, User ID and Product ID never change and are never given twice (D-0360, D-0361).
+- Plans, terms, plan changes, payments, suspension, a new Super Admin and a support view, each change with a fresh code (D-0368, D-0369, D-0371).
+- Plan limits that warn, wait and then refuse only new ones (D-0372).
+- Deletion after 90 days of suspension, and "Refresh the demo" (D-0373, D-0374).
+
+Checks: `fixed-numbers`, `console-sign-in`, `console-pages`, `console-companies`, `plan-limits` and `organisation-deletion` in `supabase/tests`, and the browser test `console`, from the set-up page to a new Super Admin who sees their own payment, at 360, 768 and 1366 pixels. Every line of v8.1 §24.10 has a test; that the Product ID is not in Git, Vercel or Sentry is looked up once by hand after the release.
+
+## Milestone 6 of the finish plan: privacy, and working without internet (2026-12-26)
+
+Built on `release/m6`; it goes live after the owner's yes, and after milestone 5.
+
+- Storage periods and removal requests cover every visitor and every organisation; an access request is closed by a button; a merge moves the visits (D-0340, D-0343).
+- Consent is a tick that starts empty and names who set it and when (D-0341).
+- Copies kept against a double press go after 48 hours (D-0342).
+- A desk opens, works and closes without internet, for today and the next two days with shifts: at least 20 numbers a day, bookings included (D-0344, D-0346).
+- Every check-in goes into the day it happened, none is refused silently, and one made while others are sent is kept (D-0345). In reports it is a visit of that day and never a lost one (D-0348).
+- Names kept on the computer are locked and go at sign-out, which asks first when something waits (D-0347).
+
+Checks: `privacy-everyone`, `privacy`, `messaging`, `offline`, `offline-long` and `error-messages` in `supabase/tests`, `lib/offline/queue.test.ts`, and the browser tests `privacy` and `offline-desk` (12 of them, one with a site in trouble). Two reviews of the offline half: 25 points, all repaired.
+
+## Milestone 5 of the finish plan: true reports (2026-12-26)
+
+Built on `release/m5`; it goes live after milestone 4.
+
+- Old and new days follow one counting rule; everything counts once; a filter does what it says or is not offered (D-0320 to D-0323).
+- A correction of any age is counted again within minutes, and the page says "Updating" until then (D-0324).
+- Report 5 is arrivals against the shift; report 15 and Today compare expected with actual check-ins per hour (D-0325).
+- Report 11 shows the scans of each printed code; the central dashboard reaches every branch (D-0326, D-0327).
+- A list that shows only a part says so, and a company with one branch starts on Today (D-0328, D-0329).
+- Dates and date boxes follow the date style of the branch on every page (D-0330).
+
+- After three fresh reviews: a visit is lost once, a silent leaver has no made-up waiting time, expected arrivals follow a changed shift, a dead screen keeps its offline time, and the report job works in short steps (D-0331).
+- After a second review: the central dashboard reads on however short a page is, expected arrivals follow every change of a shift, and another clock counts the stored days again (D-0332, D-0333).
+
+Checks: `counted-day` in `supabase/tests` is a made-up day of 60 visits whose numbers were worked out by hand; all 16 reports, their downloads, Today, Live view and the central dashboard are compared with them, and reports 1, 6, 10 and 16 once more with a separate count of the raw event log. `true-reports`, `true-numbers`, `corrected-days` and `central-dashboard` hold one test for each fault that was found.

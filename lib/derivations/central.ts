@@ -25,10 +25,14 @@ export interface CentralLocation {
   wait_median_min: number | null; wait_mean_min: number | null; wait_p90_min: number | null; wait_median_prev_min: number | null;
   service_median_min: number | null; service_mean_min: number | null;
   capture_pct: number | null; capture_pct_prev: number | null;
+  /** Served {visit_plural} that went on to another stop: the exact counts behind the percentages. */
+  onward: number; onward_prev: number;
   walked_out: number; walked_out_prev: number;
   flags: number; flags_prev: number; flag_kinds: Record<string, number>;
   top_flag: { user: string; n: number; kind: string } | null;
-  prompts: number; overrun_prompts: number; forecast_error_pts: number | null;
+  prompts: number; overrun_prompts: number;
+  /** Clock hours with a forecast, how far off it was per hour, and how many came per hour. */
+  forecast_hours: number; forecast_error: number | null; forecast_actual: number | null;
   waiting_now: number; tvs: number; tvs_online: number;
   daily: { date: string; visits: number; wait_median_min: number | null }[];
   workspaces: CentralWorkspace[];
@@ -39,6 +43,7 @@ export interface CentralData { period: CentralPeriod; days: number; now: string;
 export const MIN_WAITS = 10;
 export const MIN_VISITS = 20;
 export const MIN_SERVED = 10;
+export const MIN_HOURS = 8;
 
 export function median(values: number[]): number | null {
   const v = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
@@ -166,10 +171,10 @@ export function centralInsights(data: CentralData, names: Record<string, string>
         text: "{off} of {all} {counter_type.display_plural} offline now.",
         values: { name: name(l), off: l.tvs - l.tvs_online, all: l.tvs } });
     }
-    if (l.forecast_error_pts !== null && l.forecast_error_pts > 25) {
+    if (l.forecast_error !== null && l.forecast_hours >= MIN_HOURS && l.forecast_error >= 2 && l.forecast_error > (l.forecast_actual ?? 0) / 2) {
       out.push({ id: `forecast:${id}`, tone: "info", locationId: id, href: "/reports/forecast",
-        text: "The {bracket} forecast was off by {pts} pts on average; booking advice there is less reliable.",
-        values: { name: name(l), pts: l.forecast_error_pts } });
+        text: "Arrivals were {off} an hour more or fewer than expected, where {came} an hour came; advice there is less reliable.",
+        values: { name: name(l), off: l.forecast_error, came: l.forecast_actual ?? 0 } });
     }
   }
 
@@ -216,10 +221,10 @@ export function workspaceMatrix(locs: CentralLocation[]): WorkspaceRow[] {
 /** Organisation totals for the KPI strip. {Capture} is pooled exactly from each location's served count. */
 export function centralTotals(locs: CentralLocation[]) {
   const sum = (f: (l: CentralLocation) => number) => locs.reduce((a, l) => a + f(l), 0);
-  const served = sum((l) => (l.capture_pct !== null ? l.served : 0));
-  const onward = sum((l) => (l.capture_pct !== null ? (l.capture_pct * l.served) / 100 : 0));
-  const servedPrev = sum((l) => (l.capture_pct_prev !== null ? l.served_prev : 0));
-  const onwardPrev = sum((l) => (l.capture_pct_prev !== null ? (l.capture_pct_prev * l.served_prev) / 100 : 0));
+  const served = sum((l) => l.served);
+  const onward = sum((l) => l.onward);
+  const servedPrev = sum((l) => l.served_prev);
+  const onwardPrev = sum((l) => l.onward_prev);
   return {
     visits: sum((l) => l.visits), visitsPrev: sum((l) => l.visits_prev), waitingNow: sum((l) => l.waiting_now),
     walkedOut: sum((l) => l.walked_out), flags: sum((l) => l.flags), tvs: sum((l) => l.tvs), tvsOnline: sum((l) => l.tvs_online),

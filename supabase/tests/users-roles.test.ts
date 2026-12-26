@@ -1,6 +1,7 @@
 /** Users, roles and onboarding (07 §3.1, §3.3, §3.7; D-0010, D-0012). */
+import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, type Org } from "./helpers";
+import { as, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, type Org } from "./helpers";
 
 let org: Org;
 beforeAll(async () => { org = await makeOrg("users"); });
@@ -22,8 +23,12 @@ describe("onboarding", () => {
     expect(p.rows[0].n).toBe(1);
   });
 
-  it("is refused for anyone but a product admin", async () => {
-    expect(await errorOf(as(org.adminId, (c) => c.query(`select public.platform_create_organisation($1, '{}'::jsonb)`, [cid()])))).toBe("forbidden");
+  it("is refused for anyone but a product admin at the console", async () => {
+    const add = (secret: string) => (c: Client) => c.query(`select public.console_create_organisation($1, 'x', $2, '{}'::jsonb)`, [secret, cid()]);
+    expect(await errorOf(as(org.adminId, add(SERVER_SECRET)))).toMatch(/permission denied/);
+    expect(await errorOf(as(org.adminId, (c) => c.query(`select private.create_organisation('{}'::jsonb, null)`)))).toMatch(/permission denied/);
+    expect(await errorOf(as(null, add("wrong"), { role: "anon" }))).toBe("forbidden");
+    expect(await errorOf(as(null, add(SERVER_SECRET), { role: "anon" }))).toBe("console_signed_out");
   });
 });
 
@@ -117,6 +122,14 @@ describe("granular access (D-0109, D-0110)", () => {
     expect(await set("/platform/organisations")).toBe("landing_page_not_allowed");
     expect(await set("/profile")).toBe("no error");
     expect(await set("/all")).toBe("landing_page_not_allowed"); // one location only
+  });
+
+  it("comparing locations is a start page only where there are two, for a super admin as well (D-0329)", async () => {
+    const one = await makeOrg("one-branch");
+    const set = () => errorOf(as(one.adminId, (c) => c.query(`select public.update_user($1, $2, '{"landing_page":"/all"}'::jsonb)`, [cid(), one.adminId])));
+    expect(await set()).toBe("landing_page_not_allowed");
+    await (await db()).query(`insert into public.locations (entity_id, name, location_code) values ($1, 'Second', 'SECOND')`, [one.entityId]);
+    expect(await set()).toBe("no error");
   });
 
   it("a counter landing page must be a counter the user may open, at their location", async () => {

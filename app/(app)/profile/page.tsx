@@ -3,16 +3,19 @@ import Link from "next/link";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { TwoFactorCard, type MyTwoFactor } from "@/components/profile/two-factor-card";
 import { PageFrame } from "@/components/shell/page-frame";
+import { IdLine } from "@/components/ui/id-line";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { phoneCodeOf } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { landingNeed, landingOptions } from "@/lib/nav/landing";
+import { MY_PROFILE_COLUMNS } from "@/lib/admin/profile-columns";
 import { supabaseServer } from "@/lib/supabase/server";
 import { phoneText } from "@/lib/print/phone-text";
 import { describeUserAgent } from "@/lib/format/user-agent";
 import { SessionList } from "@/components/sessions/session-list";
 import { toSessionViews, type SessionRow } from "@/lib/sessions/view";
+import { formatWhen } from "@/lib/time/clock";
 
 interface SignInRow { at: string; method: "password" | "code"; ip: string | null; user_agent: string | null }
 
@@ -24,14 +27,13 @@ export default async function ProfilePage() {
   const t = createT(ctx.labels);
   const db = await supabaseServer();
   const [{ data: me }, { data: support }, { data: signIns }, { data: twoFactor }, { data: sessions }] = await Promise.all([
-    db.from("users").select("full_name, employee_id, username, email, phone, landing_page").eq("id", ctx.user.id).single(),
+    db.from("users").select(MY_PROFILE_COLUMNS).eq("id", ctx.user.id).single(),
     db.from("entities").select("support_name, support_email, support_phone").single(),
     db.rpc("my_sign_ins"),
     db.rpc("my_two_factor"),
     db.rpc("my_sessions"),
   ]);
   const recent = ((signIns as SignInRow[] | null) ?? []).slice(0, 10);
-  const when = (iso: string) => new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: ctx.clock.timeZone }).format(new Date(iso));
   const landing = (me?.landing_page as string | null | undefined) ?? null;
   const need = landing ? landingNeed(landing) : null;
   const startPage = !landing || !need ? "Chosen for you by your role"
@@ -50,6 +52,11 @@ export default async function ProfilePage() {
               locationWord={t("{Location_plural}")}
             />
           ) : null}
+          {/* For support only (v8.1 §7.3): small, and never proof of who someone is. */}
+          <div className="mt-5 flex flex-wrap gap-x-6 gap-y-1 border-t border-line pt-3">
+            <IdLine label={t("{User} ID")} value={me?.user_number as string | null | undefined} />
+            <IdLine label={t("{Organisation} ID")} value={ctx.organisation.orgNumber} />
+          </div>
         </Panel>
         <Panel title="This device" className="narrow:col-span-4">
           <dl className="flex flex-col gap-3 text-table">
@@ -75,7 +82,7 @@ export default async function ProfilePage() {
           </Panel>
         ) : null}
         <Panel title="Signed-in devices" meta="Where you are signed in now. Sign out any device you do not recognise." className="narrow:col-span-8">
-          <SessionList rows={toSessionViews(sessions as SessionRow[] | null, ctx.clock.timeZone)} mode="own"
+          <SessionList rows={toSessionViews(sessions as SessionRow[] | null, ctx.clock)} mode="own"
             empty="Only this device. Others show here after their next page load." />
         </Panel>
         <Panel title="Recent sign-ins" meta="Your last ten. Not you? Change your password." className="narrow:col-span-8">
@@ -83,7 +90,7 @@ export default async function ProfilePage() {
             <ul className="flex flex-col divide-y divide-line text-table" data-testid="recent-sign-ins">
               {recent.map((s) => (
                 <li key={s.at} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
-                  <span className="figures">{when(s.at)}</span>
+                  <span className="figures">{formatWhen(s.at, ctx.clock)}</span>
                   <span className="text-ink-2">{describeUserAgent(s.user_agent)}{s.method === "code" ? " · emailed code" : ""}</span>
                   <span className="figures text-caption text-ink-3">{s.ip || "Address unknown"}</span>
                 </li>

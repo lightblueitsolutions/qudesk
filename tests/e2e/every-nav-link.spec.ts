@@ -37,10 +37,10 @@ test("a super admin can open every menu link, settings section and report", asyn
   for (const href of [...new Set([...menu, ...settings, ...reports])]) {
     // A live page can start its own refresh as we leave it, which aborts our navigation; go again once.
     const res = await page.goto(href, { waitUntil: "domcontentloaded" }).catch(() => page.goto(href, { waitUntil: "domcontentloaded" }));
-    const notFound = (res?.status() ?? 0) === 404 || (await page.getByText("This page could not be found").count()) > 0;
+    const notFound = (res?.status() ?? 0) === 404 || (await page.getByTestId("not-found").count()) > 0;
     // A server render error (D-0104: Settings, Shifts passed a function to a client component).
     await page.waitForLoadState("load").catch(() => {});
-    const failed = (res?.status() ?? 0) >= 500 || (await page.getByText(/This page couldn.t load/).count()) > 0;
+    const failed = (res?.status() ?? 0) >= 500 || (await page.getByText(/^(This page couldn.t load|Something went wrong|QuDesk cannot be reached)/).count()) > 0;
     if (notFound || failed) broken.push(href);
   }
   expect(broken).toEqual([]);

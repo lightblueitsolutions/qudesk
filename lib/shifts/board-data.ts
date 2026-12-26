@@ -1,5 +1,6 @@
 import "server-only";
 
+import { allRows, allRowsOf } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 import { addDays, boardSlots, usualCounters, type Slot, type SlotCaps } from "@/lib/shifts/board";
 import { listClosedDates, listCounters, listPatterns, listProviders, listShifts } from "@/lib/setup/data";
@@ -10,6 +11,7 @@ export interface BoardShift {
 }
 
 export interface ShiftBoardData {
+  dayStartHour: number;
   slots: Slot[];
   /** How many shift times the tenant saved for this location (0 means the rows are suggested). */
   savedTimes: number;
@@ -23,10 +25,9 @@ export interface ShiftBoardData {
 export type ShiftTimeRow = { id: string; name: string; start_time: string; end_time: string } & SlotCaps;
 export async function listShiftTimes(locationId: string): Promise<ShiftTimeRow[]> {
   const db = await supabaseServer();
-  const { data } = await db.from("shift_times")
+  return allRows<ShiftTimeRow>((a, b) => db.from("shift_times")
     .select("id, name, start_time, end_time, prebook_cap, prebook_block, walkin_cap, walkin_block, online_cap, online_block")
-    .eq("location_id", locationId).is("deleted_at", null).order("start_time").order("end_time").limit(100);
-  return (data ?? []) as ShiftTimeRow[];
+    .eq("location_id", locationId).is("deleted_at", null).order("start_time").order("end_time").order("id").range(a, b));
 }
 
 /** The location's wall-clock "HH:MM" for a stored instant. */
@@ -40,7 +41,7 @@ const hhmmIn = (tz: string) => {
  * uses (patterns plus the last four weeks), who may work here, the service counters and
  * how many live bookings each shift holds (a shift with bookings is not dragged).
  */
-export async function shiftBoard(locationId: string, tz: string, from: string, to: string): Promise<ShiftBoardData> {
+export async function shiftBoard(locationId: string, tz: string, dayStartHour: number, from: string, to: string): Promise<ShiftBoardData> {
   const [shifts, recent, counters, { rows: providers, locations }, patterns, closed, saved] = await Promise.all([
     listShifts(locationId, from, to), listShifts(locationId, addDays(from, -28), addDays(from, -1)), listCounters(locationId),
     listProviders(), listPatterns(locationId), listClosedDates(locationId, from), listShiftTimes(locationId),
@@ -52,8 +53,8 @@ export async function shiftBoard(locationId: string, tz: string, from: string, t
   const booked = new Map<string, number>();
   if (shifts.length) {
     const db = await supabaseServer();
-    const { data } = await db.from("bookings").select("shift_id").in("shift_id", shifts.map((s) => s.id)).eq("status", "booked").limit(20000);
-    for (const b of (data ?? []) as { shift_id: string }[]) booked.set(b.shift_id, (booked.get(b.shift_id) ?? 0) + 1);
+    const data = await allRowsOf<{ shift_id: string }>(shifts.map((s) => s.id), (part, a, b) => db.from("bookings").select("shift_id").in("shift_id", part).eq("status", "booked").order("id").range(a, b));
+    for (const b of data) booked.set(b.shift_id, (booked.get(b.shift_id) ?? 0) + 1);
   }
 
   const history: Slot[] = [
@@ -64,7 +65,8 @@ export async function shiftBoard(locationId: string, tz: string, from: string, t
   const usual = usualCounters([...patterns, ...recent, ...shifts].map((s) => ({ providerId: s.provider_id, counterId: s.counter_id })));
 
   return {
-    slots: boardSlots(saved.map(({ id, name, start_time, end_time, ...caps }) => ({ id, name, start: start_time, end: end_time, caps })), onScreen, history),
+    dayStartHour,
+    slots: boardSlots(saved.map(({ id, name, start_time, end_time, ...caps }) => ({ id, name, start: start_time, end: end_time, caps })), onScreen, history, undefined, dayStartHour),
     savedTimes: saved.length,
     shifts: shifts.map((s) => ({
       id: s.id, providerId: s.provider_id, counterId: s.counter_id, hallId: s.hall_id, date: s.business_date,

@@ -9,19 +9,21 @@ const ago = (min: number) => new Date(now - min * 60_000).toISOString();
 const ahead = (min: number) => new Date(now + min * 60_000).toISOString();
 
 describe("big action", () => {
-  it("is Call Next with nothing called", () => expect(bigAction(null, 3, now)).toBe("call_next"));
-  it("is Call Again during the 3-minute grace", () => {
-    expect(bigAction({ state: "called", recall_count: 0, last_called_at: ago(1) }, 3, now)).toBe("call_again");
-    expect(bigAction({ state: "called", recall_count: 2, last_called_at: ago(2.9) }, 3, now)).toBe("call_again");
+  const called = (min: number, recalls = 0) => ({ state: "called" as const, recall_count: recalls, last_called_at: ago(min) });
+  it("is Call next with nobody at the counter", () => expect(bigAction(null, 3, now, 2)).toBe("call_next"));
+  it("is Call again during the 3-minute grace", () => {
+    expect(bigAction(called(1), 3, now, 2)).toBe("call_again");
+    expect(bigAction(called(2.9, 2), 3, now, 0)).toBe("call_again");
   });
   it("is Move back and call next after 3 recalls", () => {
-    expect(bigAction({ state: "called", recall_count: 3, last_called_at: ago(0.5) }, 3, now)).toBe("move_back");
+    expect(bigAction(called(0.5, 3), 3, now, 2)).toBe("move_back");
   });
-  it("is Call Next again once the grace ends with no recall", () => {
-    const e = { state: "called" as const, recall_count: 0, last_called_at: ago(3) };
-    expect(effectiveState(e, now)).toBe("in_service");
-    expect(bigAction(e, 3, now)).toBe("call_next");
+  it("is Finish and call next while someone is being served and others wait", () => {
+    expect(effectiveState(called(3), now)).toBe("in_service");
+    expect(bigAction(called(3), 3, now, 1)).toBe("finish_and_call");
+    expect(bigAction({ state: "in_service", recall_count: 0, last_called_at: ago(1) }, 3, now, 1)).toBe("finish_and_call");
   });
+  it("is Finish while someone is being served and nobody waits", () => expect(bigAction(called(3), 3, now, 0)).toBe("finish"));
   it("counts the grace down in seconds", () => {
     expect(graceLeft({ state: "called", recall_count: 0, last_called_at: ago(1) }, now)).toBe(120);
     expect(graceLeft({ state: "in_service", recall_count: 0, last_called_at: ago(1) }, now)).toBe(0);
@@ -66,6 +68,10 @@ describe("overrun", () => {
     expect(overrunMinutes({ ...leena, limitAt: ahead(90) }, now)).toBe(40);
     expect(overrunMinutes({ ...leena, limitAt: ahead(200) }, now)).toBe(0);
   });
+  it("is nothing once nobody waits, however long ago the shift ended", () => {
+    expect(overrunMinutes({ ...leena, waiting: 0, limitAt: ago(740) }, now)).toBe(0);
+    expect(overrunMinutes({ ...leena, waiting: 1, limitAt: ago(5) }, now)).toBe(18);
+  });
   it("offers what brings the sender within the limit, if another provider has room", () => {
     const p = overrunPrompt([{ ...leena, limitAt: ahead(90) }, { ...arjun, limitAt: ahead(240) }], now);
     expect(p).toMatchObject({ kind: "overrun", overBy: 40, offer: 4 });
@@ -83,15 +89,14 @@ describe("occupancy and pressure", () => {
   });
 });
 
-describe("stopwatch and projection median", () => {
+describe("stopwatch and typical time", () => {
   it("formats mm:ss and h:mm:ss", async () => {
     const { formatDuration } = await import("./calling");
     expect(formatDuration(65)).toBe("01:05");
     expect(formatDuration(3725)).toBe("1:02:05");
   });
-  it("uses today's median after 5 served", async () => {
-    const { medianForProjection } = await import("./calling");
-    expect(medianForProjection({ median_today: 8, served_today: 5, median_used: 12, target: 13 })).toBe(8);
-    expect(medianForProjection({ median_today: 8, served_today: 4, median_used: 12, target: 13 })).toBe(12);
+  it("says where the typical time comes from", async () => {
+    const { typicalNote } = await import("./calling");
+    expect([typicalNote("target"), typicalNote("today"), typicalNote("days30")]).toEqual(["target", "today", "30 days"]);
   });
 });

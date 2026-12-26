@@ -39,8 +39,8 @@ export interface MenuInput {
  * Central dashboard (D-0230): a fixed item at the foot of the menu, just above Settings, for
  * anyone who sees two or more locations. It sits outside the scrolling list, so it never moves.
  */
-export function centralLink({ locationCount, isSuperAdmin }: Pick<MenuInput, "locationCount" | "isSuperAdmin">): NavLink | null {
-  if (!isSuperAdmin && locationCount < 2) return null;
+export function centralLink({ locationCount }: Pick<MenuInput, "locationCount">): NavLink | null {
+  if (locationCount < 2) return null;
   return { kind: "link", id: "all", label: "Central dashboard", href: "/all", icon: "globe", segment: "all" };
 }
 
@@ -62,17 +62,6 @@ export function buildTenantMenu({ t, can, hasWorkspaces }: MenuInput): NavEntry[
     out.push(...locationItems);
   }
   return out;
-}
-
-/** Product admin (tier 0) menu (ux-spec §4.3; LBIT D2.2). */
-export function buildProductAdminMenu(): NavEntry[] {
-  return [
-    { kind: "link", id: "orgs", label: "Organisations", href: "/platform/organisations", icon: "building", segment: "organisations" }, // words-ok: product admin console names tenants, not a tenant noun
-    { kind: "link", id: "onboard", label: "Onboarding", href: "/platform/onboarding", icon: "rocket", segment: "onboarding" },
-    { kind: "link", id: "plans", label: "Plans", href: "/platform/plans", icon: "receipt", segment: "plans" },
-    { kind: "link", id: "usage", label: "Usage", href: "/platform/usage", icon: "gauge", segment: "usage" },
-    { kind: "link", id: "support", label: "Support access log", href: "/platform/support", icon: "shield", segment: "support" },
-  ];
 }
 
 /** True when the user may open Settings: they can see at least one settings screen (v6 §8.3). */

@@ -8,11 +8,17 @@ One shared Postgres database (Supabase). Every tenant table carries `entity_id`,
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `entities` | id, org_number (10-digit text, unique), slug (unique), name, country, default_time_zone, word_pack (always `generic` now), location_word, location_id_format, status (active/suspended), suspended_at | The organisation |
+| `entities` | id, org_number (10-digit text, unique), slug (unique), name, country, default_time_zone, word_pack (always `generic` now), location_word, status (active/suspended/deleted), suspended_at | The organisation. `org_number` never changes and is never given twice (D-0360) |
 | `plans` | id, name, price_per_location_month, currency, included_users, included_counters, included_displays | Platform data; amounts are data, none hard-coded |
-| `subscriptions` | entity_id, plan_id, status, started_at, ends_at |  |
+| `subscriptions` | entity_id, plan_id, plan_name, term_start, term_end, status, ended_by | One row for each term (D-0368). `started_at` and `ends_at` stay for one release |
+| `payments` | entity_id, subscription_id, paid_on, amount, currency, reference, status | Written down only, never taken (D-0369) |
+| `private.product_identity` | product_id | One row that nothing changes or removes (D-0361) |
+| `platform_admins`, `private.console_*` | email, password hash, sealed authenticator secret, codes, sessions, tries | The console's own sign-in (D-0363) |
+| `private.platform_audit` | admin, action, entity_id, detail, address, device, seal | Console activity, append-only (D-0367) |
+| `private.plan_overruns` | entity_id, kind, since | The 14 days over a plan (D-0372) |
+| `private.organisation_deletions` | entity_id, asked_by, asked_at, done_at | A deletion under way or done (D-0373) |
 | `locations` | entity_id, location_code, name, time_zone, day_start_hour, token_start, address fields, country | Branch |
-| `users` | id (= auth user id), entity_id, username (unique, lower), full_name, email, phone, employee_id, role_id, status, force_password_reset, avatar_url, deactivated_at | One role per organisation |
+| `users` | id (= auth user id), entity_id, user_number (8-digit User ID, made by the database, never changed), username (unique, lower), full_name, email, phone, employee_id, role_id, status, force_password_reset, avatar_url, deactivated_at | One role per organisation |
 | `user_locations` | entity_id, user_id, location_id | Branch scope |
 | `user_counters` | entity_id, user_id, counter_id | Counter assignment |
 | `user_halls` | entity_id, user_id, hall_id | Queue operator scope |
@@ -57,7 +63,7 @@ One shared Postgres database (Supabase). Every tenant table carries `entity_id`,
 | --- | --- | --- |
 | `contacts` | entity_id, phone_e164 (unique per entity, nullable for anonymous), identity_removed_at | Shared across branches |
 | `persons` | entity_id, contact_id, name, is_anonymous, identity_removed_at | Many per contact. Name only. |
-| `consents` | entity_id, contact_id, given (bool), channel, source, recorded_by, created_at | Append-only history |
+| `consents` | entity_id, contact_id, given (bool), channel, source, recorded_by, confirmed_at, created_at | Append-only history. A desk consent counts only with `confirmed_at` (D-0341) |
 | `bookings` | entity_id, location_id, person_id, shift_id, bracket_start, reference, source_kind (counter/link), source_counter_id, source_user_id, booking_link_id, no_mobile, status, outcome, moved_to_booking_id |  |
 | `visits` | entity_id, location_id, business_date, person_id (nullable), booking_id, token_series (main/D/P), token_number, headcount, outcome, checked_in_at, checked_out_at, checkout_kind, last_activity_at | Unique (location_id, business_date, token_series, token_number) |
 | `visit_tags` | entity_id, visit_id, tag_id |  |
@@ -127,7 +133,7 @@ Screens never write tables. Each staff action is one database function call that
 | --- | --- |
 | Booking | `book`, `cancel_booking`, `move_booking`, `bracket_fill` (read), `explain_bracket` (read) |
 | Arrival | `check_in`, `walk_in`, `overrun_check` (read, before the token), `set_headcount`, `checkout`, `reprint` |
-| Calling | `call_next`, `call_again`, `move_back_and_call_next`, `call_token` (manual), `direct_token` |
+| Calling | `call_next`, `finish_visitor`, `call_again`, `move_back_and_call_next`, `call_token` (manual), `direct_token` |
 | Moves | `mark_returning`, `transfer`, `last_visit_guard` (read), `answer_prompt` |
 | Touchpoint and pipeline | `tap`, `create_order`, `advance_order`, `collect_order`, `issue_otc_token` |
 | Corrections | `undo_event` (own event, 60 s), `correct_event` (manager, reason) |
@@ -136,7 +142,7 @@ Screens never write tables. Each staff action is one database function call that
 | Booking link (public) | `link_meta`, `link_availability`, `link_request_code`, `link_verify_code`, `link_confirm` |
 | Setup | CRUD per setup record, `upload_shifts` (validate all rows, then save all or nothing), `copy_last_week`, `generate_shifts` |
 
-**Concurrency.** `call_next` locks the queue row (`select ... for update`) so two presses never call two people, and one person is never called by two counters. Token numbers come from the per-branch, per-day, per-series `token_counters` row updated in the same transaction.
+**Concurrency** (D-0304). Every action on the flow of a branch first takes that branch's lock (`private.lock_branch`), then its rows in one fixed order: shift, booking, queue, visit, then the visit's tokens and jobs. So two presses never call two people, one person is never called by two counters, and two actions never wait for each other in a circle. The nightly jobs skip a visit somebody holds. The server sends an action once more by itself when the database gave up on it. Token numbers come from the per-branch, per-day, per-series `token_counters` row updated in the same transaction.
 
 **Read functions per screen.** Prefer one database function that returns everything a screen needs over several separate table reads.
 
@@ -157,27 +163,46 @@ Screens never write tables. Each staff action is one database function call that
 | --- | --- | --- |
 | Display health | Every minute | Marks displays offline after 5 minutes without a heartbeat; writes `display.offline`; notifies the branch manager |
 | Idle checkout | Every 5 minutes | Closes visits per the checkout rules with the last activity time |
-| Day-end sweep | Every minute, acting on each branch with the nightly checkout switch on (D-0141) when its local time passes 23:59, on visits checked in before that 23:59 | Closes open visits, marks no-shows, closes Missed, re-spaces queue keys |
+| Day-end sweep | Every minute, on each open visit that is due: from 23:59 branch time of its business day, or 2 hours after its shift when that ends later (`private.day_end_due`, D-0309). Visits only where the nightly checkout switch is on (D-0141), bookings everywhere | Closes open visits, marks no-shows, closes Missed, re-spaces queue keys |
 | Outbox sender | Every minute (host cron calling a protected route with a secret) | Sends due messages |
 | Shift generation | Nightly | Keeps shifts generated from patterns 12 weeks ahead |
-| Token reservations | At each branch's day start | Clears yesterday's reservations |
-| Retention | Nightly | Removes identity per the privacy rules |
+| Retention | Nightly | Removes identity per the privacy rules, for every visitor and every organisation (D-0340) |
+| Short-lived data | Hourly (`qudesk-link-codes`) | Deletes one-time codes after a day the copies of answers after 48 hours (D-0342), and reserved numbers after 35 days (D-0344) |
 | Audit chain check | Nightly | Verifies the hash chain and alerts the platform on a break |
 | Daily aggregates | Nightly | Identity-free daily totals per provider, counter, bracket and hour |
 | Notification expiry | Nightly | Deletes notifications older than 90 days; outbox rows older than 90 days |
 
 ## 5. Offline check-in at the front desk
 
-The front desk keeps working through a short internet outage; every other screen needs the connection.
+The front desk keeps working without internet, from opening to closing and into the next days; every other screen needs the connection (D-0344 to D-0347).
 
-- The front desk screen is an installable web app with a service worker that caches its shell.
-- Each front desk device holds 5 reserved token numbers for today, topped up whenever it is online.
-- **While offline**, a simple form takes name, mobile, provider and headcount, issues a reserved number and prints the token from a local template. The check-ins are kept in the device's IndexedDB.
-- **When back online**, they are sent one at a time with their `client_event_id` and the real arrival time (`client_occurred_at`), so waits are measured correctly and nothing is recorded twice.
-- These replays are checked in anyway but listed for a manager to review, labelled "Checked in offline":
-  - a replay that may duplicate a check-in made meanwhile (same mobile at the branch within 2 hours);
-  - a replay that passed a hard cap.
-- Replays from an earlier business day are refused and shown on the desk, so staff can check the person in again.
+**What the device keeps.** Whenever the front desk page is online it fetches, for today and the next two days that have shifts (within a week):
+
+- its reserved token numbers for each day: as many as the busiest day of the last 4 weeks, at least 20 and at most 200, from 999 downward; filled up again when fewer than 20 are left. A page that was opened less than ten minutes ago holds 20. However many computers open the page, the desk keeps room for one and a half times its busiest day, and its own numbers step over the reserved ones;
+- the shifts, with provider, letter, counter and hours, and the moment each business day begins and ends;
+- the bookings of those days, for people with `visits.create`. The mobile is masked as on every screen;
+- the branch's time beside the computer's own, and when the sign-in ends by itself.
+
+**Opening without internet.** A service worker keeps one page, `/offline-desk`, and its built files. The page is the same for everybody and holds nobody's data; the browser fills it from what the desk kept. Any page of the desk that cannot be reached, that brings nothing in 15 seconds or that reports trouble leads to it. When the full desk opens again it goes back there by itself; it tries that page first, so that a site in trouble does not send people back and forth. The desk asks every 20 seconds whether QuDesk still answers, because a line can be dead while the network looks fine.
+
+**A check-in while offline.**
+
+- The form checks the date before it gives a number: the moment must lie in a day that is kept, and the clock may not stand before the last save. A clock that was already wrong at the last save is put right by the difference, and the desk says how wrong it is. Otherwise it says what the computer's clock says and gives no number.
+- It takes name, mobile, provider, headcount and the consent tick, or finds a booking by name, last digits or reference. It gives the next free number of that day and prints the token from a local template.
+- Somebody who may only check in people with a booking has to find the booking first.
+- Each check-in is a record of its own in IndexedDB, with who made it, and its number is taken in the same step.
+
+**When the connection is back** each one is sent to `/api/desk`, an address that stays the same through updates, with its `client_event_id`, its day and its real arrival time, so waits are measured correctly and nothing is recorded twice.
+
+- One that cannot be sent now is passed over and tried again; the others go on. One made while others are being sent goes in the same round.
+- One that is refused stays on the desk with its name and the reason until somebody presses Try again or Clear.
+- A check-in from an earlier day goes into that day with its own token, as a visit that the day end closed. The desk says how many went into an earlier day.
+- A shift that was cancelled, taken off the board (`private.removed_shifts` remembers it for 35 days) or is over, or a booking that was closed meanwhile, does not stop the check-in. A shift that somebody changed, or that was made again from its pattern, counts as the same one while the provider has the same hours. Otherwise the desk shows it until somebody presses Done.
+- A consent counts from the moment it was given: a later no is never overruled by one that is sent after it. It names the person who was signed in when it was read out.
+- No automatic token message goes out for a check-in older than 15 minutes.
+- A manager sees these in the live view, labelled "Checked in offline": a possible repeat (same mobile at the branch within 2 hours), a passed hard cap, and the cases above.
+
+**Names on the device** are locked with a key that this browser can use but not read out. Signing out deletes the kept bookings and makes every other name unreadable; with nothing waiting the key goes too. A sign-in that has run out (hours without use, or the daily time) counts the same, also without internet. While check-ins wait, Sign out asks first. Without internet it locks the computer at once and ends the sign-in as soon as QuDesk answers, before anything is sent, also when the window was closed meanwhile. A desk nobody is signed in to still checks people in, without bookings and without the consent tick. What waits is sent when somebody of the organisation signs in on that device again. This protects against somebody who looks through the browser's files or pages, not against a technician with the running computer.
 
 ## 6. Messaging adapter
 

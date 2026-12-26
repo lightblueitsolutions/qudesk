@@ -17,7 +17,7 @@ Anything not marked is Decided.
 | 1 | **One build.** Everything in the context files ships together before the first paying tenant. No partial first release. Phases are build order only. |
 | 2 | **Horizontal product.** QuDesk is industry-neutral. Only the `generic` word pack ships. No industry packs, no industry seed data, no industry demo tenant. Tenants rename words in Settings, Words. |
 | 3 | **Five fixed counter types** (front desk, service counter, touchpoint, pipeline, display) that tenants create and name. No hard-coded industry stages; no general workflow engine. |
-| 4 | **Branches.** The person register and reports are shared across the organisation; halls, counters, shifts, queues, tokens, displays and settings are per branch; staff are scoped to assigned branches. |
+| 4 | **Branches.** The person register and reports are shared across the organisation; halls, counters, shifts, queues, tokens, displays and settings are per branch; staff are scoped to assigned branches. Visitors of other branches are found by the exact mobile number and cannot be browsed (D-0285). |
 | 5 | **Visitor data is name + mobile only.** Age, gender, address or any other attribute was rejected. Do not add or re-propose them. |
 | 6 | **Token numbering:** one daily sequence per branch, tenant-set starting number, D-series for direct tokens, optional display-only provider prefix. |
 | 7 | **Transferred tokens** keep their number, are placed by original check-in time, are labelled "Transferred" on operator screens only, and are logged. |
@@ -26,7 +26,7 @@ Anything not marked is Decided.
 | 10 | **Queue and counter are separate records**; queue order is a sortable key. |
 | 11 | **Messaging:** wa.me links and printing are the default for every tenant. SMS and WhatsApp API are optional; each tenant connects its own provider and pays for it. Only a connected tenant gets automatic sends and booking-link codes. An automatic-message switch cannot be turned on until a provider is connected ("This needs an SMS or WhatsApp connection. Set it up in Settings, Messaging, then turn this on."). Email to visitors is off. |
 | 12 | **Booking links** work without a one-time code, protected by always-on spam guards; each link has an on/off switch; the code is optional and needs a connection. |
-| 13 | **Bracket fill forecast** is automatic (median capacity minus usual late start; bookings × show-up rate spread by arrival drift; walk-in history; carry-over; live today), explains itself on tap, has a forecast-vs-actual report, never blocks, and has no tenant-set per-bracket numbers. Accuracy is the priority. |
+| 13 | **Bracket fill forecast** is automatic (median capacity minus usual late start; bookings × show-up rate spread by arrival drift; walk-in history; carry-over; live today), explains itself on tap, has a report of expected against actual arrivals per hour (D-0325), never blocks, and has no tenant-set per-bracket numbers. Accuracy is the priority. |
 | 14 | **Occupancy and bracket colours are fixed**: green, blue, amber, red, black at 100% and above. |
 | 15 | **Wait-gap prompt** in minutes (default 30), says how many to offer from the back of the queue, re-shows after 15 min. |
 | 16 | **Overrun check** at the desk before the token prints and during the shift; only providers who can finish within their own limit are offered, else a one-tap booking for the next shift. The overrun limit is a field on each shift (default 15 min). |
@@ -48,7 +48,7 @@ Anything not marked is Decided.
 | TV hardware | The web display page in any browser, plus a thin Android TV wrapper APK | One display code base |
 | Voice | Neural text-to-speech clips generated once and checked by a native speaker; uploadable replacements | Numbers from clips are reliable; live speech is not |
 | Pricing | Plans are data: a price per branch per month with included users, counters and displays. Visitor messages are paid by the tenant directly to their provider. No prices hard-coded | Owner had not fixed numbers |
-| Billing tenants | Out of scope: the platform console shows each organisation's plan and usage (branches, users, counters, displays) for invoicing outside QuDesk | Keeps the build on the product |
+| Billing tenants | QuDesk never takes money. The Product Admin Console shows each organisation's plan, terms and use, and payments received are written down there (D-0368, D-0369) | Keeps the build on the product |
 | Tenant sign-up | Platform-run onboarding, no public self sign-up | Matches the platform standards |
 | Pressure alert threshold | A provider holding more than 50% of a red or black hall's waiting tokens | Not in the customisation list, so fixed |
 | Quiet hours | 9 PM to 8 AM, fixed | Not in the customisation list, so fixed |

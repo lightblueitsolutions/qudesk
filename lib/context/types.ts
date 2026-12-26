@@ -15,6 +15,8 @@ export interface ShellLocation {
   /** The location's short name for compact places (D-0129); the full name when none is set. */
   shortName: string;
   timeZone: string;
+  /** The hour its business day begins (D-0310). */
+  dayStartHour: number;
   /** The location's phone country code: its own override, else the organisation's (v4.1 §12.4). */
   countryCode: string;
   /** The location's country (ISO 3166-1), its own else the organisation's. */
@@ -37,6 +39,8 @@ export interface ShellUser {
   roleName: string;
   avatarUrl: string | null;
   isSuperAdmin: boolean;
+  /** Their role requires two-factor and they have not set it up: from this moment on nothing opens without it (D-0287). */
+  twoFactorBy?: string | null;
   /** The organisation switch is On, the plan allows it and the role allows it (v6.1 §22.6). */
   aiAssistant: boolean;
 }

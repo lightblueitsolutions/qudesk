@@ -35,8 +35,8 @@ beforeAll(async () => {
   to = r.rows[0].t;
   // Facts in the shape facts_for_day writes, made in bulk.
   await c.query(
-    `insert into public.report_facts (entity_id, location_id, business_date, fact, provider_id, counter_id, user_id, ref_id, tag, flag, hour, weekday, seconds, extra)
-     select $1, l, d::date, k.fact, ($3::uuid[])[1 + (n % 6)], null, null, gen_random_uuid(),
+    `insert into public.report_facts (entity_id, location_id, business_date, rule, fact, provider_id, counter_id, user_id, ref_id, tag, flag, hour, weekday, seconds, extra)
+     select $1, l, d::date, private.facts_rule(), k.fact, ($3::uuid[])[1 + (n % 6)], null, null, gen_random_uuid(),
        case k.fact when 'visit' then (array['booking', 'walk_in', 'direct'])[1 + n % 3] when 'lost' then (array['no_show', 'missed', 'walked_out'])[1 + n % 3]
          when 'onward' then (array['touchpoint', 'pipeline'])[1 + n % 2] when 'wait' then 'new' else null end,
        n % 4 <> 0, (9 + n % 9)::smallint, extract(isodow from d)::smallint, 60 + (n * 37) % 1800,
@@ -46,8 +46,8 @@ beforeAll(async () => {
          k(fact, per_day), generate_series(1, k.per_day) n`,
     [org.entityId, locs, providers, from, to]);
   await c.query(
-    `insert into private.report_days (location_id, business_date)
-     select l, d::date from unnest($1::uuid[]) l, generate_series($2::date, $3::date, interval '1 day') d`,
+    `insert into private.report_days (location_id, business_date, rule)
+     select l, d::date, private.facts_rule() from unnest($1::uuid[]) l, generate_series($2::date, $3::date, interval '1 day') d`,
     [locs, from, to]);
   await c.query(`analyze public.report_facts`);
 });

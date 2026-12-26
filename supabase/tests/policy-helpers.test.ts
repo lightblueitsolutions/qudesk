@@ -3,24 +3,27 @@
  * (migration 20261212000400). This proves the new functions give exactly the answers of
  * the old SQL, for every user in the database (every role, both organisations, a user in
  * two locations, a user with a module exclusion), every permission key and no user at all.
- * The old definitions are copied verbatim below as session-temporary functions.
+ * The old definitions are copied below as session-temporary functions, with the rule of
+ * D-0280 added: a person who is invited or must change their password belongs to no
+ * organisation yet, nor does one whose second step is still due (D-0287). Other test files leave such people behind, so this compares them too.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { closeDb, db, makeOrg, makeUser, type Org } from "./helpers";
+import { closeDb, db, makeOrg, makeUser, signedIn, type Org } from "./helpers";
 
 const OLD = `
 create function pg_temp.current_entity_id() returns uuid language sql stable as $f$
   select u.entity_id from public.users u join public.entities e on e.id = u.entity_id
-  where u.id = (select auth.uid()) and u.status in ('active', 'invited') and e.status = 'active' $f$;
+  where u.id = (select auth.uid()) and u.status = 'active' and not u.force_password_reset and e.status = 'active'
+    and not private.second_step_due(u.id, nullif((select auth.jwt()) ->> 'session_id', '')::uuid) $f$;
 create function pg_temp.is_super_admin() returns boolean language sql stable as $f$
   select coalesce((select r.tier = 1 from public.users u join public.roles r on r.id = u.role_id
-    where u.id = (select auth.uid()) and u.status in ('active', 'invited')), false) $f$;
-create function pg_temp.is_product_admin() returns boolean language sql stable as $f$
-  select exists (select 1 from public.platform_admins pa where pa.user_id = (select auth.uid()) and pa.active) $f$;
+    where u.id = (select auth.uid()) and u.entity_id = (select pg_temp.current_entity_id())), false) $f$;
+-- Since D-0363 a Product Admin signs in only at the console, so here nobody is one.
+create function pg_temp.is_product_admin() returns boolean language sql stable as $f$ select false $f$;
 create function pg_temp.has_all_locations() returns boolean language sql stable as $f$
   select coalesce((select r.tier = 1 or r.location_scope = 'all'
     from public.users u join public.roles r on r.id = u.role_id and r.deleted_at is null
-    where u.id = (select auth.uid()) and u.status in ('active', 'invited')), false) $f$;
+    where u.id = (select auth.uid()) and u.entity_id = (select pg_temp.current_entity_id())), false) $f$;
 create function pg_temp.my_location_ids() returns uuid[] language sql stable as $f$
   select coalesce(case when (select pg_temp.has_all_locations()) then
       (select array_agg(l.id) from public.locations l where l.entity_id = (select pg_temp.current_entity_id()) and l.deleted_at is null)
@@ -64,7 +67,7 @@ const COMPARE = `
       (select array_agg(x order by x) from unnest(private.my_location_ids()) x) as locations,
     (select array_agg(x order by x) from unnest(pg_temp.my_permissions()) x) is not distinct from
       (select array_agg(x order by x) from unnest(private.my_permissions()) x) as permissions,
-    (select bool_and((c.key = any (coalesce(pg_temp.my_permissions(), '{}'))) = private.has_permission(c.key)) from public.permission_catalogue c) as has_permission,
+    (select bool_and((c.key = any (coalesce((select pg_temp.my_permissions()), '{}'))) = private.has_permission(c.key)) from public.permission_catalogue c) as has_permission,
     (select array_agg(x order by x) from unnest(pg_temp.my_realtime_topics()) x) is not distinct from
       (select array_agg(x order by x) from unnest(private.my_realtime_topics()) x) as topics`;
 
@@ -97,11 +100,13 @@ describe("policy helpers in plpgsql", () => {
     expect(users.length).toBeGreaterThan(12);
     const bad: string[] = [];
     for (const sub of [...users, null]) {
-      await c.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(sub ? { sub, role: "authenticated" } : { role: "anon" })]);
+      await c.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(sub ? await signedIn(sub) : { role: "anon" })]);
       const row = (await c.query(COMPARE)).rows[0] as Record<string, boolean>;
       for (const [k, ok] of Object.entries(row)) if (!ok) bad.push(`${sub ?? "anon"}:${k}`);
     }
     await c.query(`select set_config('request.jwt.claims', '', false)`);
     expect(bad).toEqual([]);
-  });
+    // Every person all other test files left behind is compared for every permission, so the time
+    // grows with the suite; a slow machine passed the usual 30 seconds. Nothing is left out for it.
+  }, 120_000);
 });

@@ -1,28 +1,30 @@
 import { Sidebar } from "@/components/shell/sidebar";
+import { FinishLeaving } from "@/components/offline/finish-leaving";
 import { SettingsLive } from "@/components/shell/settings-live";
 import { redirect } from "next/navigation";
-import { loadShell } from "@/lib/context/shell";
+import { openShell } from "@/lib/context/shell";
 import { createT, formatText } from "@/lib/labels/format";
 import { buildTenantMenu, canOpenSettings, centralLink } from "@/lib/nav/menu";
 import { canSee, settingsSections } from "@/lib/nav/settings";
 import { buildWorkspaces, type WorkspaceRow } from "@/lib/nav/workspaces";
 import { rpc } from "@/lib/server/rpc";
 import { deskHallLinks } from "@/lib/calling/data";
+import { DateStyleProvider } from "@/components/ui/date-style";
 
 /** Signed-in shell (ux-spec §3.1): sidebar plus the page column, as a full-height grid. */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const shell = await loadShell();
+  const shell = await openShell();
   if (shell.kind === "signed_out") redirect("/sign-in");
   if (shell.kind === "no_access") redirect("/suspended");
-  if (shell.kind === "product_admin") redirect("/platform/organisations");
-  if (shell.mustSetPassword) redirect("/set-password");
+  if (shell.kind === "set_password") redirect("/set-password");
+  if (shell.kind === "second_step") redirect("/two-factor");
   const ctx = shell.ctx;
   // First-login setup (v4.1 §2.5, D-0148): a Super Admin finishes it before any module.
   if (ctx.user.isSuperAdmin && !ctx.organisation.setupCompleted) redirect("/setup");
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const [ws, links] = ctx.currentLocation
-    ? await Promise.all([rpc<WorkspaceRow[]>("my_workspaces", { p_location_id: ctx.currentLocation.id }), deskHallLinks()])
+    ? await Promise.all([rpc<WorkspaceRow[]>("my_workspaces", { p_location_id: ctx.currentLocation.id }), deskHallLinks().catch(() => [])])
     : [null, []];
   // A waiting area run from a front desk the user works opens as a tab on that desk (D-0139), not as its own entry.
   const rows = ws?.ok ? ws.data ?? [] : [];
@@ -36,14 +38,16 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const initials = ctx.user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
   return (
+    <DateStyleProvider format={ctx.clock.dateFormat}>
     <div className="qd-shell grid h-dvh grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-page">
       <Sidebar
         entries={entries}
         workspaces={workspaces}
-        homeHref="/today"
+        // Each person's own start page: "/" works it out (D-0110, D-0313).
+        homeHref="/"
         // D-0131: the organisation's name sits under the logo; the top bar holds only the location selector.
         subtitle={ctx.organisation.name}
-        pinned={centralLink({ locationCount: ctx.locations.length, isSuperAdmin: ctx.user.isSuperAdmin })}
+        pinned={centralLink({ locationCount: ctx.locations.length })}
         settings={
           settingsOpen
             ? { href: firstSection ? `/settings/${firstSection.id}` : "/settings", label: "Settings", icon: "settings", segment: "settings" }
@@ -59,7 +63,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         initialCollapsed={ctx.navCollapsed}
       />
       {children}
+      <FinishLeaving />
       <SettingsLive entityId={ctx.organisation.id} />
     </div>
+    </DateStyleProvider>
   );
 }

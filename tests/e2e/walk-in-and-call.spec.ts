@@ -34,9 +34,9 @@ test("walk-in at reception, called at the advisor's desk", async ({ browser }) =
   await signIn(adv, "demo-arjun");
   await adv.getByRole("link", { name: /Desk 1/ }).first().click();
   await expect(adv.getByTestId("provider-screen")).toBeVisible();
-  // Earlier runs may have left people waiting; Call next until this token is the current one.
-  const callNext = adv.getByRole("button", { name: "Call next", exact: true });
-  const bigNext = adv.getByTestId("big-action").filter({ hasText: /^Call next/ });
+  // Earlier runs may have left people waiting; call until this token is the current one.
+  const callNext = adv.getByRole("button", { name: "Finish and call next", exact: true });
+  const bigNext = adv.getByTestId("big-action").filter({ hasText: /^(Finish and call|Call) next/ });
   for (let i = 0; i < 40; i++) {
     const current = (await adv.getByTestId("current-token").innerText()).trim();
     if (current === token) break;
@@ -46,4 +46,9 @@ test("walk-in at reception, called at the advisor's desk", async ({ browser }) =
     await expect(adv.getByTestId("current-token")).not.toHaveText(before);
   }
   await expect(adv.getByTestId("current-token")).toHaveText(token);
+
+  // Finish: the visitor is done and nobody else is called (D-0300).
+  await adv.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(adv.getByTestId("current-token")).toHaveText("—");
+  await expect(adv.getByRole("region", { name: "Served today" }).getByText(token, { exact: true })).toBeVisible();
 });
