@@ -155,7 +155,8 @@ test("a fresh emailed code of someone signed in: a wrong one is refused, the rig
     await expect(handover.getByText("Offer sent.")).toBeVisible();
     expect(await offers()).toBe(1);
   } finally {
-    await sql("delete from private.super_admin_handovers");
+    await sql("delete from private.super_admin_handovers where from_user = (select id from public.users where username = 'demo')");
+    await sql("delete from public.notifications where user_id = (select id from public.users where username = 'demo-imran') and kind = 'users.super_admin_offered'");
     await context.close();
   }
 });

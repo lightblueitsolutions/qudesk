@@ -226,6 +226,6 @@ Built on `release/m3`; it goes live after milestones 1 and 2 and after the owner
 - Two-step sign-in starts with days of grace and is not weakened quietly (D-0287).
 - One clear page when the database has trouble; codes from a secure source (D-0288, D-0289).
 - An 8-digit User ID, a Location ID of 1 to 15 characters, and names that stay on old records (D-0290 to D-0292).
-- 27 December: a right emailed code from someone already signed in counts again. The result of a code is reported by the website, never with the client that checked it, because that one speaks as the person (D-0283).
+- 27 December: a right emailed code from someone already signed in is accepted. The result of a code is reported by the website, never with the client that checked it, because that one speaks as the person (D-0283).
 
 Checks: `managing-people`, `session-gate`, `sign-in-answers`, `walls`, `two-step-safeguards`, `secure-codes` and `user-and-location-ids` in `supabase/tests`, `lib/auth/trouble*.test.ts`, and the browser tests `two-factor` and `sessions`.
