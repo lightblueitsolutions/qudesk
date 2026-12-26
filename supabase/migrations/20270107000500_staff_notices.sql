@@ -80,7 +80,7 @@ language sql security definer set search_path = '' as $$
     where notification_id = any (coalesce(p_sent, '{}') || coalesce(p_failed, '{}')) and sent_at is null
 $$;
 
--- Every email to staff that went out, as a moment only: the email company allows 100 a day (P21).
+-- Every email to staff that went out, as a moment only (P21).
 create table private.staff_emails (id bigint generated always as identity primary key, sent_at timestamptz not null default now());
 create index staff_emails_at_idx on private.staff_emails (sent_at);
 alter table private.staff_emails enable row level security;
@@ -615,8 +615,10 @@ begin
     if private.locked_until(p_user_id) is not null then return jsonb_build_object('ok', false); end if;
   end if;
   -- A code that came by SMS or WhatsApp is never the second step, whoever asked for it and wherever.
+  -- The right code, but it came by email: that confirms no mobile, and it is no wrong try either.
+  if p_success and o.purpose = 'mobile' and not private.code_fits(o, p_code) then return jsonb_build_object('ok', false); end if;
   p_success := p_success and private.code_fits(o, p_code);
-  v_mobile := private.sent_by_mobile(o, p_code);
+  v_mobile := private.code_went_to(o, p_code) is not null;
   select u.entity_id into v_entity from public.users u where u.id = p_user_id;
   if p_success then
     update private.otp_requests set consumed_at = now(), updated_at = now() where id = o.id;

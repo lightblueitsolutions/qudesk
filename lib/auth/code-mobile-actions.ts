@@ -21,7 +21,7 @@ export async function sendMobileCodeAction(password: string): Promise<CodeMobile
 }
 
 export async function confirmMobileAction(_: CodeMobileState, f: FormData): Promise<CodeMobileState> {
-  const r = await verifyStepUp(String(f.get("code") ?? "").trim());
+  const r = await verifyStepUp(String(f.get("code") ?? "").trim(), "mobile");
   if (!r.ok) return { error: r.error };
   revalidatePath("/profile");
   return { done: true };

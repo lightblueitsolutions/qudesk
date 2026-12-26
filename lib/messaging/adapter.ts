@@ -60,7 +60,7 @@ function silence(name: string, m: OutgoingMessage, e?: unknown): SendResult {
   return { ok: false, error: `${name}_no_answer`, retry: !!m.code };
 }
 /** A gateway that got no answer from the provider behind it. */
-const isSilence = (status: number) => status === 502 || status === 504;
+const isSilence = (status: number) => status === 502 || status === 504 || status === 520 || status === 524;
 
 export function msg91Adapter(keys: Record<string, string>, sender: string | null, f: Fetch = fetch): MessagingAdapter {
   return {
@@ -75,9 +75,9 @@ export function msg91Adapter(keys: Record<string, string>, sender: string | null
           body: JSON.stringify({ flow_id: m.templateId, sender: sender ?? undefined, unicode: m.language === "ml" ? 1 : 0, recipients: [recipient] }),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
-        const body = (await res.json().catch(() => ({}))) as { type?: string; message?: string };
-        if (res.ok && body.type === "success") return { ok: true, id: body.message ?? null };
-        if (isSilence(res.status)) return silence("msg91", m);
+        const body = (await res.json().catch(() => null)) as { type?: string; message?: string } | null;
+        if (isSilence(res.status) || (res.ok && !body)) return silence("msg91", m);
+        if (res.ok && body?.type === "success") return { ok: true, id: body.message ?? null };
         return failure(res.status, `msg91_${res.status}`);
       } catch (e) {
         return silence("msg91", m, e);
@@ -114,9 +114,10 @@ export function whatsappCloudAdapter(keys: Record<string, string>, f: Fetch = fe
           }),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
-        const body = (await res.json().catch(() => ({}))) as { messages?: { id?: string }[]; error?: { code?: number } };
-        if (res.ok && body.messages?.[0]?.id) return { ok: true, id: body.messages[0].id };
-        const code = body.error?.code;
+        const body = (await res.json().catch(() => null)) as { messages?: { id?: string }[]; error?: { code?: number } } | null;
+        if (res.ok && !body) return silence("whatsapp", m);
+        if (res.ok && body?.messages?.[0]?.id) return { ok: true, id: body.messages[0].id };
+        const code = body?.error?.code;
         if (typeof code !== "number" && isSilence(res.status)) return silence("whatsapp", m);
         if (typeof code !== "number") return failure(res.status, `whatsapp_${res.status}`);
         return { ok: false, error: `whatsapp_${code}`, retry: res.status === 429 || res.status >= 500 || META_LATER.has(code) };

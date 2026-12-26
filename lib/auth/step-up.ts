@@ -13,7 +13,7 @@ import { serverRpcSecret, supabaseAnon, supabaseServer } from "@/lib/supabase/se
  */
 const STEP_UP_COOKIE = "qd_step_up";
 const TTL = 10 * 60;
-interface StepUp { uid: string; email: string; request?: string }
+interface StepUp { uid: string; email: string; request?: string; purpose?: Purpose }
 /** step_up: a fresh code by email. mobile: one to the mobile on the account, which confirms that number (D-0444); the caller has checked the password. */
 type Purpose = "step_up" | "mobile";
 
@@ -31,18 +31,19 @@ export async function sendStepUpCode(purpose: Purpose = "step_up"): Promise<{ ok
   const { error } = await anon.auth.signInWithOtp({ email: user.email, options: { shouldCreateUser: false } });
   // "... only request this after 40 seconds": the code sent a moment ago still works.
   if (error && !(error.code === "over_email_send_rate_limit" && /after \d+ second/i.test(error.message))) return { ok: false, error: "The code could not be sent. Try again in a minute." };
-  (await cookies()).set(STEP_UP_COOKIE, await signPayload({ uid: user.id, email: user.email, request: res.request }, TTL, secret), secureCookie(TTL));
+  (await cookies()).set(STEP_UP_COOKIE, await signPayload({ uid: user.id, email: user.email, request: res.request, purpose }, TTL, secret), secureCookie(TTL));
   return { ok: true, email: user.email.replace(/^(.)[^@]*(@.*)$/, "$1•••$2") };
 }
 
 /** True when the code is right for the signed-in user. Spends the code either way it is tried. */
-export async function verifyStepUp(code: string): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function verifyStepUp(code: string, purpose: Purpose = "step_up"): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!/^[0-9]{6}$/.test(code)) return { ok: false, error: "Enter the 6-digit code." };
   const secret = serverRpcSecret();
   const jar = await cookies();
   const pending = await readPayload<StepUp>(jar.get(STEP_UP_COOKIE)?.value, secret);
   const { data } = await (await supabaseServer()).auth.getUser();
-  if (!pending?.request || pending.uid !== data.user?.id) return { ok: false, error: "That code has expired. Ask for a new one." };
+  // A code to the mobile stands for nothing but that mobile: it is never the fresh code of another step.
+  if (!pending?.request || pending.uid !== data.user?.id || pending.purpose !== purpose) return { ok: false, error: "That code has expired. Ask for a new one." };
   const anon = supabaseAnon();
   const { data: canTry } = await anon.rpc("auth_otp_can_try", { p_secret: secret, p_user_id: pending.uid, p_request: pending.request, p_code: code });
   if (!canTry) return { ok: false, error: "That code has expired or was tried too many times. Ask for a new one." };

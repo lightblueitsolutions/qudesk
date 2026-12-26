@@ -224,29 +224,31 @@ language sql stable security definer set search_path = '' as $$
   where u.id = p_user and u.status in ('active', 'invited') and private.staff_codes_on(u.entity_id)
 $$;
 
--- Did this code go by SMS or WhatsApp? Without the code itself the answer is by what was sent since the request.
-create function private.sent_by_mobile(o private.otp_requests, p_code text) returns boolean
+-- The number this code went to by SMS or WhatsApp, or null. Without the code itself the answer is by what was sent since the request.
+create function private.code_went_to(o private.otp_requests, p_code text) returns text
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from private.mobile_codes m
-    where m.user_id = o.user_id and m.sent_at > now() - interval '15 minutes'
-      and case when p_code is null then m.sent_at >= o.created_at else m.code_hash = encode(extensions.digest(o.user_id::text || ':' || p_code, 'sha256'), 'hex') end)
+  select m.phone from private.mobile_codes m
+  where m.user_id = o.user_id and m.sent_at > now() - interval '15 minutes'
+    and case when p_code is null then m.sent_at >= o.created_at else m.code_hash = encode(extensions.digest(o.user_id::text || ':' || p_code, 'sha256'), 'hex') end
+  order by m.sent_at desc limit 1
 $$;
 
--- Such a code opens the first step only, and only such a code confirms a number.
+-- Such a code opens the first step only, while its number is still the confirmed one, and only such a code confirms a
+-- number: the one that is on the account now.
 create function private.code_fits(o private.otp_requests, p_code text) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select case o.purpose when 'sign_in' then true when 'mobile' then private.sent_by_mobile(o, p_code)
-      -- To the number that is on the account now.
-      and exists (select 1 from private.mobile_codes m join public.users u on u.id = m.user_id and u.phone = m.phone
-        where m.user_id = o.user_id and m.code_hash = encode(extensions.digest(o.user_id::text || ':' || p_code, 'sha256'), 'hex') and m.sent_at > now() - interval '15 minutes')
-    else not private.sent_by_mobile(o, p_code) end
+  select coalesce(case o.purpose
+    when 'sign_in' then x.phone is null or x.phone = (select m.phone from private.code_mobiles m where m.user_id = o.user_id)
+    when 'mobile' then x.phone = (select u.phone from public.users u where u.id = o.user_id)
+    else x.phone is null end, false)
+  from (select private.code_went_to(o, p_code) as phone) x
 $$;
-revoke all on function private.staff_codes_on(uuid), private.code_mobile(uuid), private.code_fits(private.otp_requests, text), private.sent_by_mobile(private.otp_requests, text) from public;
+revoke all on function private.staff_codes_on(uuid), private.code_mobile(uuid), private.code_fits(private.otp_requests, text), private.code_went_to(private.otp_requests, text) from public;
 
 -- A code by SMS or WhatsApp typed where only an emailed one counts. A mistyped code is not that: it is counted when it is judged.
 create function private.code_misplaced(o private.otp_requests, p_code text) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select o.purpose not in ('sign_in', 'mobile') and private.sent_by_mobile(o, p_code)
+  select o.purpose not in ('sign_in', 'mobile') and private.code_went_to(o, p_code) is not null
 $$;
 revoke all on function private.code_misplaced(private.otp_requests, text) from public;
 
@@ -292,7 +294,9 @@ begin
     if (select count(*) from private.otp_requests o where o.subject = v_subject and o.created_at > now() - interval '5 minutes') >= 3 then
       return jsonb_build_object('ok', false, 'reason', 'too_many_codes');
     end if;
-    v_known := v_known and v_recent < 3; -- asked for under another name too: nothing more is sent
+    v_known := v_known and v_recent < 3 -- asked for under another name too: nothing more is sent
+      -- Somebody past the password waits for an emailed code: a stranger who types the name does not turn it into one by SMS.
+      and not (p_by = 'mobile' and exists (select 1 from private.otp_requests o where o.user_id = a.user_id and o.purpose <> 'sign_in' and o.consumed_at is null and o.created_at > now() - interval '2 minutes'));
   end if;
 
   -- A new code replaces the earlier one of the same step. At the first step that is the same name
@@ -372,8 +376,10 @@ begin
     if private.locked_until(p_user_id) is not null then return jsonb_build_object('ok', false); end if;
   end if;
   -- A code that came by SMS or WhatsApp is never the second step, whoever asked for it and wherever.
+  -- The right code, but it came by email: that confirms no mobile, and it is no wrong try either.
+  if p_success and o.purpose = 'mobile' and not private.code_fits(o, p_code) then return jsonb_build_object('ok', false); end if;
   p_success := p_success and private.code_fits(o, p_code);
-  v_mobile := private.sent_by_mobile(o, p_code);
+  v_mobile := private.code_went_to(o, p_code) is not null;
   select u.entity_id into v_entity from public.users u where u.id = p_user_id;
   if p_success then
     update private.otp_requests set consumed_at = now(), updated_at = now() where id = o.id;
@@ -475,6 +481,7 @@ begin
   delete from private.no_password_yet where user_id = p_user;
   -- Whoever got in and confirmed a mobile of their own is out again.
   delete from private.code_mobiles where user_id = p_user;
+  update private.otp_requests set consumed_at = now(), updated_at = now() where user_id = p_user and consumed_at is null;
   perform private.ai_end_for_super_admin(p_user);
   if exists (select 1 from auth.users where id = p_user) then
     update auth.users set encrypted_password = p_hash where id = p_user;
@@ -511,6 +518,7 @@ begin
   delete from private.two_factor_grace where user_id = p_user_id;
   delete from private.trusted_devices where user_id = p_user_id;
   delete from private.code_mobiles where user_id = p_user_id;
+  update private.otp_requests set consumed_at = now(), updated_at = now() where user_id = p_user_id and consumed_at is null;
   perform private.end_sessions(array(select s.id from private.app_sessions s where s.user_id = p_user_id and s.revoked_at is null), 'admin', (select auth.uid()));
   perform private.ai_end_where(v_entity, p_user_id, null, 'two_factor_reset', (select auth.uid()));
   perform private.audit(v_entity, 'users.two_factor_reset', 'user', p_user_id::text, jsonb_build_object('identity_checked', true));

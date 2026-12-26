@@ -110,6 +110,41 @@ describe("a number becomes a way in only with the password, and goes when the pa
     await off((p) => call(org.adminId, "reset_user_two_factor", [cid(), p.id, true]));
     await off((p) => q(`update public.users set phone = null where id = $1`, [p.id]));
   });
+  it("and the code sent there just before signs nobody in any more", async () => {
+    const dead = async (how: (p: { id: string }) => Promise<unknown>) => {
+      const p = await confirmed();
+      const a = await ask(p.email, "sign_in", "mobile");
+      expect(await deliver(p.id, "171717")).toBe("mobile");
+      await how(p);
+      expect(await right(a, "171717")).toMatchObject({ ok: false });
+      expect(await server("auth_otp_result", { p_user_id: p.id, p_success: true, p_ip: "198.51.100.9", p_request: a.request }), "nor without saying which code it was").toMatchObject({ ok: false });
+    };
+    await dead((p) => call(org.adminId, "set_user_password", [cid(), p.id, HASH, false, SERVER_SECRET]));
+    await dead((p) => call(p.id, "password_save", [SERVER_SECRET, HASH, true]));
+    await dead((p) => call(org.adminId, "reset_user_two_factor", [cid(), p.id, true]));
+    await dead((p) => q(`update public.users set phone = '+919799999003' where id = $1`, [p.id]));
+    // Nor does one that was to confirm the number.
+    const p = await person();
+    const a = await ask(p.email, "mobile", "mobile");
+    await deliver(p.id, "181818");
+    await call(org.adminId, "set_user_password", [cid(), p.id, HASH, false, SERVER_SECRET]);
+    expect(await right(a, "181818")).toMatchObject({ ok: false });
+  });
+  it("a stranger who types the name takes no code from somebody at the second step", async () => {
+    const p = await confirmed();
+    await q(`update private.mobile_codes set sent_at = sent_at - interval '61 seconds' where user_id = $1`, [p.id]);
+    const second = await ask(p.email, "second_factor");
+    const stranger = await ask(p.email, "sign_in", "mobile");
+    expect({ ok: stranger.ok, user: stranger.user_id }, "the same answer as for a name nobody has: nothing is sent").toEqual({ ok: true, user: undefined });
+    expect(await deliver(p.id, "191919"), "the code Supabase made is the emailed one").toBe("email");
+    expect(await right(second, "191919")).toEqual({ ok: true });
+  });
+  it("the right code that came by email instead is no wrong try", async () => {
+    const p = await person();
+    const a = await ask(p.email, "mobile", "mobile");
+    expect(await right(a, "202020")).toEqual({ ok: false });
+    expect(await q(`select wrong_tries from private.otp_requests where request = $1`, [a.request])).toEqual([{ wrong_tries: 0 }]);
+  });
   it("tells the person by a notice of its own", async () => {
     const p = await confirmed();
     expect(await q(`select kind from public.notifications where user_id = $1`, [p.id])).toEqual([{ kind: "security.code_mobile" }]);
@@ -159,6 +194,7 @@ describe("a code by SMS or WhatsApp is never the second step (standard §5.7)", 
     const later = () => q(`update private.mobile_codes set sent_at = sent_at - interval '61 seconds' where user_id = $1`, [p.id]);
     await later();
     const second = await ask(p.email, "second_factor");
+    await q(`update private.otp_requests set created_at = created_at - interval '3 minutes' where request = $1`, [second.request]);
     await ask(p.email, "sign_in", "mobile");
     expect(await deliver(p.id, "777777")).toBe("mobile");
     expect(await canTry(second, "777777")).toBe(false);
@@ -193,6 +229,7 @@ describe("a code by SMS or WhatsApp is never the second step (standard §5.7)", 
     const p = await confirmed();
     await q(`update private.mobile_codes set sent_at = sent_at - interval '61 seconds' where user_id = $1`, [p.id]);
     const second = await ask(p.email, "step_up");
+    await q(`update private.otp_requests set created_at = created_at - interval '3 minutes' where request = $1`, [second.request]);
     await ask(p.email, "sign_in", "mobile");
     await deliver(p.id, "787878");
     expect(await server("auth_otp_result", { p_user_id: p.id, p_success: true, p_ip: "198.51.100.9", p_request: second.request })).toMatchObject({ ok: false });

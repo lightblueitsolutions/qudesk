@@ -46,8 +46,8 @@ export async function POST(request: Request) {
     return NextResponse.json({});
   }
 
-  for (const email of built.emails) {
-    const sent = await sendStaffEmail(email, until - Date.now());
+  // Two of them when an address changes: at once, or the second would have what time the first left.
+  for (const sent of await Promise.all(built.emails.map((email) => sendStaffEmail(email, until - Date.now())))) {
     if (!sent.ok) {
       console.error(`[auth-email] send failed type=${type} status=${sent.status} error=${sent.error}`);
       return hookError(502, "email_send_failed");

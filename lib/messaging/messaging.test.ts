@@ -72,7 +72,8 @@ describe("an answer that never came", () => {
     const no = [{ ok: false, error: "msg91_no_answer", retry: false }, { ok: false, error: "whatsapp_no_answer", retry: false }];
     expect(await both(async () => { throw lost; })).toEqual(no);
     expect(await both(async () => { throw new TypeError("terminated"); })).toEqual(no);
-    expect(await both(async () => new Response("", { status: 504 }))).toEqual(no);
+    for (const status of [502, 504, 520, 524]) expect(await both(async () => new Response("", { status })), String(status)).toEqual(no);
+    expect(await both(async () => new Response("<cut", { status: 200 })), "yes, but the rest was lost").toEqual(no);
   });
   it("is sent again when it never left, and a code always is: a second copy does no harm", async () => {
     expect(await both(async () => { throw refused; })).toMatchObject([{ error: "msg91_network", retry: true }, { error: "whatsapp_network", retry: true }]);
