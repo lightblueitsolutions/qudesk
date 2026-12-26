@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { deleteClipAction, testVoiceAction, uploadClipAction } from "@/lib/displays/actions";
 import { useNow } from "@/components/calling/use-now";
 import { Modal } from "@/components/ui/modal";
+import { VOICE_FILES } from "@/lib/app-files/files";
+import { BuiltInVoice } from "@/lib/tv/built-in-voice";
+import { playClip } from "@/lib/tv/play-clip";
 import { playlist, type TenantClip } from "@/lib/tv/voice";
 
 /** "12 s ago" for a heartbeat. */
@@ -173,21 +176,16 @@ export function VoiceTest({ id, paired, languages, counter, clips }: {
   const playHere = async () => {
     setBusy(true);
     setNote("Playing…");
-    const urls = playlist({ seq: 0, number: 23, letter: null, counter_id: counter?.id ?? "", counter_number: counter?.number ?? 1, recall: 0 },
-      { base: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", languages, repeat: 1, tenant: clips });
+    const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+    const voice = new BuiltInVoice({ base, files: VOICE_FILES });
+    const sample = playlist({ seq: 0, number: 23, letter: null, counter_id: counter?.id ?? "", counter_number: counter?.number ?? 1, recall: 0 },
+      { base, languages, repeat: 1, tenant: clips });
     let missing = 0;
-    for (const u of urls) {
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const a = new Audio(u);
-          a.onended = () => resolve();
-          a.onerror = () => reject(new Error("clip"));
-          a.play().catch(reject);
-        });
-      } catch { missing++; }
+    for (const c of sample) {
+      try { await playClip(voice, c); } catch { missing++; }
     }
     setBusy(false);
-    setNote(missing ? `${missing} of ${urls.length} clips did not play.` : "Played in this browser.");
+    setNote(missing ? `${missing} of ${sample.length} clips did not play.` : "Played in this browser.");
   };
   return (
     <span className="inline-flex flex-wrap items-center gap-2">

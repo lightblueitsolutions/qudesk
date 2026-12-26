@@ -7,7 +7,10 @@ import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { logoUrl, pageAt, pairPages } from "@/lib/tv/brand";
 import { tvLine } from "@/lib/tv/phrases";
-import { clipUrl, playlist, takeCalls, VoiceQueue, type TenantClip, type VoiceCall } from "@/lib/tv/voice";
+import { VOICE_FILES } from "@/lib/app-files/files";
+import { BuiltInVoice } from "@/lib/tv/built-in-voice";
+import { playClip } from "@/lib/tv/play-clip";
+import { ownClipUrl, playlist, takeCalls, VoiceQueue, type TenantClip, type VoiceCall } from "@/lib/tv/voice";
 import { tvMayReload } from "@/lib/version/update";
 import { useNewVersion } from "@/components/shell/use-new-version";
 
@@ -71,25 +74,6 @@ async function post<T>(action: "pair" | "feed" | "heartbeat", device: string): P
   return body as T;
 }
 
-/** One reusable audio element per clip URL; `play` resolves when the clip ends. */
-function makePlayer() {
-  const cache = new Map<string, HTMLAudioElement>();
-  const get = (url: string) => {
-    let a = cache.get(url);
-    if (!a) { a = new Audio(url); a.preload = "auto"; cache.set(url, a); }
-    return a;
-  };
-  const play = (url: string) => new Promise<void>((resolve, reject) => {
-    const a = get(url);
-    a.currentTime = 0;
-    const done = () => { a.onended = null; a.onerror = null; resolve(); };
-    a.onended = done;
-    a.onerror = () => { a.onended = null; a.onerror = null; reject(new Error("clip")); };
-    a.play().catch(reject);
-  });
-  return { play, preload: (urls: string[]) => urls.forEach(get) };
-}
-
 export function TvScreen() {
   const [view, setView] = useState<View>({ kind: "loading" });
   const [offline, setOffline] = useState(false);
@@ -108,7 +92,7 @@ export function TvScreen() {
   const stale = useNewVersion(process.env.NEXT_PUBLIC_COMMIT_SHA ?? "local");
   const lastTest = useRef<string | null>(null);
   const topic = useRef<string | null>(null);
-  const player = useRef<ReturnType<typeof makePlayer> | null>(null);
+  const voice = useRef<BuiltInVoice | null>(null);
   const queue = useRef<VoiceQueue | null>(null);
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 
@@ -184,8 +168,11 @@ export function TvScreen() {
   // Reads: first read, the 5-second poll (3 s while offline), the network coming back.
   useEffect(() => {
     device.current = deviceSecret();
-    player.current = makePlayer();
-    queue.current = new VoiceQueue(player.current.play);
+    // Asked for once: a TV may then keep its voice when the browser is short of room.
+    void navigator.storage?.persist?.().catch(() => undefined);
+    const v = new BuiltInVoice({ base, files: VOICE_FILES, store: typeof caches === "undefined" ? undefined : caches });
+    voice.current = v;
+    queue.current = new VoiceQueue((clip) => playClip(v, clip));
     const first = window.setTimeout(refresh, 0);
     const beat = window.setInterval(() => { void post("heartbeat", device.current).catch(() => undefined); }, BEAT_MS);
     const online = () => void refresh();
@@ -203,7 +190,7 @@ export function TvScreen() {
     } catch { /* no Web Audio: try anyway */ }
     const clock = window.setInterval(() => setTick((n) => n + 1), 1_000);
     return () => { window.clearTimeout(first); window.clearInterval(beat); window.clearInterval(clock); window.removeEventListener("online", online); };
-  }, [refresh]);
+  }, [refresh, base]);
 
   // An interval, not a timeout re-armed on every render: the 1-second clock re-renders the
   // page, which cleared such a timeout before it fired, so an unpaired TV never saw its
@@ -249,22 +236,22 @@ export function TvScreen() {
     };
   }, [tvTopic, refresh]);
 
-  // Preload the clips this TV will say most: phrases, letters, its counters, numbers 1 to 300.
-  const preloadKey = view.kind === "paired" ? `${view.feed.voice.languages.join(",")}|${view.feed.counters.map((c) => c.id).join(",")}|${view.feed.voice.clips.length}` : "";
+  // The voice this TV needs is kept on the TV itself; what could not be fetched is tried again every minute (D-0401).
+  const voiceKey = view.kind === "paired" ? JSON.stringify([view.feed.voice.languages, view.feed.voice.clips.map((c) => c.path)]) : "";
   useEffect(() => {
-    if (view.kind !== "paired" || !player.current || !base) return;
-    const f = view.feed;
-    const keys = ["phrase/token_number", "phrase/please_go_to", "phrase/recall", "phrase/counter", "letter/d", "letter/p",
-      ...f.counters.flatMap((c) => [`counter/${c.id}`, `n/${c.number}`])];
-    const urls = f.voice.languages.flatMap((l) => keys.map((k) => clipUrl(base, l, k, f.voice.clips)));
-    player.current.preload(urls);
-    const more = window.setTimeout(() => {
-      const nums = Array.from({ length: 300 }, (_, i) => `n/${i + 1}`);
-      player.current?.preload(f.voice.languages.flatMap((l) => nums.map((k) => clipUrl(base, l, k, f.voice.clips))));
-    }, 5_000);
-    return () => window.clearTimeout(more);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-preload only when the clip set changes
-  }, [preloadKey, base]);
+    if (view.kind !== "paired" || !base) return;
+    const { languages, clips } = view.feed.voice;
+    const own = clips.filter((c) => languages.includes(c.language)).map((c) => ownClipUrl(base, c));
+    let again: number | undefined;
+    let stopped = false;
+    const keep = async () => {
+      const all = await voice.current?.keep(languages, own).catch(() => false);
+      if (!all && !stopped) again = window.setTimeout(() => void keep(), 60_000);
+    };
+    void keep();
+    return () => { stopped = true; window.clearTimeout(again); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- again only when the languages or recordings change
+  }, [voiceKey, base]);
 
   if (view.kind !== "paired") {
     return (

@@ -52,6 +52,19 @@ describe("uploaded files", () => {
     expect([await remove(a.adminId, a), await remove(a.adminId, b), await remove(desk, a)]).toEqual([1, 0, 0]);
   });
 
+  it("nobody signed in adds, changes or removes a file of the app itself (D-0401)", async () => {
+    await (await db()).query(`insert into storage.objects (bucket_id, name) values ('app-files', $1)`, [`${b.entityId}/x.qdv`]);
+    for (const who of [a.adminId, b.adminId, desk]) {
+      expect(await add(who, ["app-files", "voice/en-0000000000000000.qdv"])).toMatch(/row-level security/);
+      expect(await add(who, ["app-files", `${a.entityId}/x.qdv`])).toMatch(/row-level security/);
+      const touched = await as(who, async (c) => {
+        await c.query(`set local storage.allow_delete_query = 'true'`);
+        return [(await c.query(`update storage.objects set name = 'voice/taken' where bucket_id = 'app-files'`)).rowCount, (await c.query(`delete from storage.objects where bucket_id = 'app-files'`)).rowCount];
+      });
+      expect(touched).toEqual([0, 0]);
+    }
+  });
+
   it("nobody changes a file of another organisation or takes it over", async () => {
     const left = await as(a.adminId, async (c) => {
       await c.query(`set local storage.allow_delete_query = 'true'`);

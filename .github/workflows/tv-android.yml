@@ -1,27 +1,34 @@
 name: TV app
 
-# Builds the Android TV wrapper APK (06 §8). Signed only when the owner's key is in the
-# repository secrets; otherwise a debug build for testing.
+# Checks a change of the Android TV app (06 §8): it builds, its version goes up, and a TV that
+# takes it over the old one stays paired (D-0403). Only test keys here. The app for the TVs is
+# built and signed by "App files", from `main` only.
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["apps/tv-android/**"]
-  push:
-    branches: [main]
-    paths: ["apps/tv-android/**"]
+    paths: ["apps/tv-android/**", ".github/workflows/tv-android.yml"]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build APK
+    name: Build, update over the old version
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      HAS_KEY: ${{ secrets.TV_KEYSTORE_BASE64 != '' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: A changed app has a higher version
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          code() { git show "$1:apps/tv-android/version.json" 2>/dev/null | jq .code || true; }
+          if git diff --quiet "$BASE...HEAD" -- apps/tv-android/app apps/tv-android/build.gradle.kts apps/tv-android/gradle.properties apps/tv-android/settings.gradle.kts; then echo "The app itself did not change"; exit 0; fi
+          old=$(code "$BASE"); new=$(code HEAD)
+          [ "$new" -gt "${old:-0}" ] || { echo "::error::Raise code and name in apps/tv-android/version.json: a TV takes only a higher version."; exit 1; }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -29,58 +36,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: "8.9"
-      - name: Debug APK
-        run: gradle -p apps/tv-android assembleDebug --no-daemon -PtvUrl="${{ vars.TV_URL || 'https://www.qudesk.in/tv' }}"
-      - name: Signed release APK
-        if: ${{ env.HAS_KEY == 'true' }}
-        env:
-          TV_KEYSTORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
-          TV_KEY_ALIAS: ${{ secrets.TV_KEY_ALIAS }}
-          TV_KEY_PASSWORD: ${{ secrets.TV_KEY_PASSWORD }}
+      - name: The signed build works with a key made by make-key.sh
         run: |
-          echo "${{ secrets.TV_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/tv.jks"
-          TV_KEYSTORE_PATH="$RUNNER_TEMP/tv.jks" gradle -p apps/tv-android assembleRelease --no-daemon -PtvUrl="${{ vars.TV_URL || 'https://www.qudesk.in/tv' }}"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: qudesk-tv-apk
-          path: apps/tv-android/app/build/outputs/apk/**/*.apk
-
-  # Serves the newest APK from the app at /tv.apk (D-0113) so a TV can download it by
-  # typing a short address: the signed release when the owner's key exists, else debug.
-  publish:
-    name: Publish APK at /tv.apk
-    needs: build
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref != github.event.repository.default_branch
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.head_ref }}
-          # Full history: the skip check below compares against the commit that last published
-          # the APK. In a one-commit clone that commit is always HEAD, so it always skipped.
-          fetch-depth: 0
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: qudesk-tv-apk
-          path: art
-      - name: Commit
-        env:
-          HEAD_BRANCH: ${{ github.head_ref }}
+          bash apps/tv-android/scripts/make-key.sh "$RUNNER_TEMP/key" | tail -1 > apps/tv-android/signing-certificate.txt
+          for n in TV_KEYSTORE_BASE64 TV_KEYSTORE_PASSWORD TV_KEY_ALIAS TV_KEY_PASSWORD; do export "$n=$(cat "$RUNNER_TEMP/key/$n")"; done
+          bash apps/tv-android/scripts/build-signed.sh "signed.apk"
+          # Another key than the one written down must be refused.
+          printf '%064d' 0 > apps/tv-android/signing-certificate.txt
+          if bash apps/tv-android/scripts/build-signed.sh "wrong.apk"; then echo "A wrong key was let through"; exit 1; fi
+      - name: Start an Android device
         run: |
-          set -euo pipefail
-          # Only when the app itself changed since the APK was last published, so a bot commit
-          # doesn't follow every PR push (APK builds are not byte-for-byte reproducible).
-          last=$(git log -1 --format=%H -- public/tv.apk)
-          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- apps/tv-android ':!apps/tv-android/README.md'; then
-            echo "APK already published for this app source"; exit 0
-          fi
-          apk=$(find art -name '*release*.apk' ! -name '*unsigned*' | head -1)
-          [ -n "$apk" ] || apk=$(find art -name '*debug*.apk' | head -1)
-          cp "$apk" public/tv.apk
-          git add public/tv.apk
-          if git diff --cached --quiet; then echo "APK unchanged"; exit 0; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "TV app APK for /tv.apk (generated by the TV app workflow)"
-          git push origin "HEAD:refs/heads/$HEAD_BRANCH"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-34;google_apis;x86_64"
+          yes | "$tools/sdkmanager" --install "$image" emulator platform-tools > /dev/null
+          echo no | "$tools/avdmanager" create avd --name tv --package "$image" --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -50 /tmp/emulator.log; exit 1; }
+      - name: A new version over the old one keeps the TV paired
+        run: bash apps/tv-android/scripts/update-test.sh

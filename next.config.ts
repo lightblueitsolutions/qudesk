@@ -13,10 +13,6 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_COMMIT_SHA: commitSha,
   },
-  // The built-in TV voice clips (D-0106) change only with a new build: cache them a day.
-  async headers() {
-    return [{ source: "/voice/system/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] }];
-  },
   turbopack: {
     rules: {
       "*.css": {

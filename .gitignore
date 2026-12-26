@@ -52,6 +52,10 @@ supabase/.temp
 /playwright-report/
 /tests/e2e/.auth/
 
+# The built-in voice, brought here for a test (scripts/voice/fetch.ts)
+/app-files/
+/packs/
+
 # Android TV wrapper build output and signing keys
 /apps/tv-android/.gradle/
 /apps/tv-android/build/
@@ -59,6 +63,7 @@ supabase/.temp
 /apps/tv-android/local.properties
 *.jks
 *.keystore
+*.p12
 
 # Python packages fetched by hand
 *.whl

@@ -47,8 +47,10 @@ export async function save(dbUrl: string, storageUrl: string, dir: string): Prom
     const [{ id: snapshot, at }] = (await c.query<{ id: string; at: Date }>("select pg_export_snapshot() as id, now() as at")).rows as [{ id: string; at: Date }];
     const rows = await countRows(c);
     const roles = (await c.query<{ r: string }>(`select rolname as r from pg_roles where rolname !~ '^pg_' order by 1`)).rows.map((x) => x.r);
+    // The files of the app itself are built again from the code (D-0401); they are nobody's data.
     const objects = (await c.query<{ bucket: string; name: string; public: boolean }>(
-      `select o.bucket_id as bucket, o.name, b.public from storage.objects o join storage.buckets b on b.id = o.bucket_id order by 1, 2`)).rows;
+      `select o.bucket_id as bucket, o.name, b.public from storage.objects o join storage.buckets b on b.id = o.bucket_id
+       where o.bucket_id <> 'app-files' order by 1, 2`)).rows;
 
     const u = new URL(dbUrl);
     await run("docker", ["run", "--rm", "--network", "host", "--user", `${process.getuid?.() ?? 0}`, "-v", `${dir}:/copy`,

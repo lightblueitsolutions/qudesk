@@ -12,8 +12,8 @@ const NOT_OURS = /^\/(tv|print|api|b|q|connect-ai|invite)(\/|$)/;
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
-    // The first version kept copies of counter pages: they go here.
-    for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+    // The first version kept copies of counter pages: they go here. The voice a TV keeps stays (D-0401).
+    for (const key of await caches.keys()) if (key.startsWith("qudesk-desk-") && key !== CACHE) await caches.delete(key);
     await self.clients.claim();
   })());
 });
