@@ -10,6 +10,7 @@ import { createT } from "@/lib/labels/format";
 import { bookingsScreen } from "@/lib/booking/data";
 import { businessDate, formatBusinessDate } from "@/lib/time/clock";
 import { placeSuffix } from "@/lib/context/types";
+import { DateBox } from "@/components/ui/date-box";
 
 export async function generateMetadata(): Promise<Metadata> {
   const ctx = await getShellContext();
@@ -57,12 +58,12 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
         <form className="flex flex-wrap items-center gap-2" action="/bookings">
           <label className="qd-field flex-row items-center gap-2">
             <span className="sr-only">Date</span>
-            <input type="date" name="date" defaultValue={date} className="qd-input w-44" />
+            <DateBox aria-label="Date" name="date" defaultValue={date} />
           </label>
           <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm">Go</button>
           {chips.map((d) => (
             <Link key={d} href={`/bookings?date=${d}`} className="qd-opt" aria-current={d === date ? "date" : undefined}>
-              <span>{d === today ? "Today" : formatBusinessDate(d)}</span>
+              <span>{d === today ? "Today" : formatBusinessDate(d, ctx.clock.dateFormat)}</span>
             </Link>
           ))}
           <span className="flex-1" />
@@ -74,7 +75,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
       <Panel
         className="flex-1"
         bodyClassName=""
-        title={t("{Booking_plural} for {d}", { d: formatBusinessDate(date, true) })}
+        title={t("{Booking_plural} for {d}", { d: formatBusinessDate(date, ctx.clock.dateFormat, true) })}
         meta={`${live.length}`}
         actions={can("bookings.create") ? <BookToken {...bookProps} variant="inline" /> : null}
       >

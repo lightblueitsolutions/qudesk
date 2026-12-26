@@ -7,6 +7,7 @@ import { getShellContext } from "@/lib/context/shell";
 import { firstOf } from "@/lib/format/shown";
 import { formatText } from "@/lib/labels/format";
 import { listNotifications } from "@/lib/admin/data";
+import { formatWhen } from "@/lib/time/clock";
 
 export const metadata: Metadata = { title: "Notifications" };
 
@@ -16,7 +17,6 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/no
   const asked = Number((await searchParams).page);
   const page = Number.isInteger(asked) && asked > 0 && asked < 10000 ? asked : 1;
   const { rows: items, more } = firstOf(await listNotifications(page), 50);
-  const fmt = (iso: string) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.clock.timeZone }).format(new Date(iso));
   return (
     <PageFrame ctx={ctx} crumb="" title="Notifications">
       <Panel
@@ -34,7 +34,7 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/no
               <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.read_at ? "bg-line" : "bg-brand"}`} aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="text-table text-ink">{formatText(n.body?.text ?? n.kind, ctx.labels)}</p>
-                <p className="text-caption text-ink-3">{fmt(n.created_at)}</p>
+                <p className="text-caption text-ink-3">{formatWhen(n.created_at, ctx.clock)}</p>
               </div>
               {n.link ? <Link href={n.link} className="qd-btn qd-btn--ghost qd-btn--sm">Open</Link> : null}
               {!n.read_at ? (

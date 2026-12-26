@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { firstOf } from "@/lib/format/shown";
-import { activityText, formatWhen, type ActivityFilterValues, type AiActivityRow } from "@/lib/ai/view";
+import { activityText, type ActivityFilterValues, type AiActivityRow } from "@/lib/ai/view";
 import { Badge, Table, Td } from "@/components/ui/panel";
+import { formatWhen, type ClockSettings } from "@/lib/time/clock";
+import { DateBox } from "@/components/ui/date-box";
 
 /**
  * AI Activity (LBIT v6.1 §22.7): date and time, AI app, the action in plain words, the record
  * it touched with a link, and done or refused. `people` adds the person and role columns and
  * filters (the organisation-wide list); without it, it is the user's own list.
  */
-export function AiActivityTable({ rows: all, timeZone, filters, apps, people, roles, personLabel, exportHref }: {
-  rows: AiActivityRow[]; timeZone: string; filters: ActivityFilterValues; apps: string[];
+export function AiActivityTable({ rows: all, clock, filters, apps, people, roles, personLabel, exportHref }: {
+  rows: AiActivityRow[]; clock: ClockSettings; filters: ActivityFilterValues; apps: string[];
   people?: { id: string; name: string }[]; roles?: { id: string; name: string }[]; personLabel?: string; exportHref?: string;
 }) {
   const { rows, more } = firstOf(all, 200);
@@ -41,8 +43,8 @@ export function AiActivityTable({ rows: all, timeZone, filters, apps, people, ro
             {apps.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
         </label>
-        <label className="qd-field"><span className="qd-label">From</span><input type="date" name="from" defaultValue={filters.from} className="qd-input" /></label>
-        <label className="qd-field"><span className="qd-label">To</span><input type="date" name="to" defaultValue={filters.to} className="qd-input" /></label>
+        <label className="qd-field"><span className="qd-label">From</span><DateBox aria-label="From" name="from" defaultValue={filters.from} className="w-full" /></label>
+        <label className="qd-field"><span className="qd-label">To</span><DateBox aria-label="To" name="to" defaultValue={filters.to} className="w-full" /></label>
         <label className="qd-field"><span className="qd-label">Viewed or changed</span>
           <select name="kind" defaultValue={filters.kind ?? ""} className="qd-input">
             <option value="">Both</option>
@@ -58,7 +60,7 @@ export function AiActivityTable({ rows: all, timeZone, filters, apps, people, ro
       <Table head={head} empty={rows.length ? undefined : "No AI Activity matches these filters."}>
         {rows.map((r) => (
           <tr key={r.id} className="align-top" data-testid="ai-activity-row">
-            <Td mono nowrap>{formatWhen(r.at, timeZone)}</Td>
+            <Td mono nowrap>{formatWhen(r.at, clock)}</Td>
             {people ? <><Td>{r.user_name ?? "—"}</Td><Td>{r.role_name ?? "—"}</Td></> : null}
             <Td>{r.ai_app ?? "—"}</Td>
             <Td>{activityText(r)}</Td>

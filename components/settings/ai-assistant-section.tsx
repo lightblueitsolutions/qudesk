@@ -3,13 +3,14 @@ import { Lock } from "lucide-react";
 import type { ShellContext } from "@/lib/context/types";
 import { createT } from "@/lib/labels/format";
 import { aiActivity, aiAssistantSettings, aiConnections } from "@/lib/ai/data";
-import { formatWhen, type ActivityFilterValues } from "@/lib/ai/view";
+import { type ActivityFilterValues } from "@/lib/ai/view";
 import { AiActivityTable } from "@/components/ai/activity-table";
 import { AiSwitch, DisconnectButton } from "@/components/ai/ai-forms";
 import { Table, Td } from "@/components/ui/panel";
 import { allRows } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 import { EmptyNote, RowActions, SettingsCard, SettingsPage } from "./layout";
+import { formatWhen } from "@/lib/time/clock";
 
 /**
  * Rule Settings, General, AI Assistant (LBIT v6.1 §22.4): the organisation's switch (Off by
@@ -59,8 +60,8 @@ export async function AiAssistantSection({ ctx, filters }: { ctx: ShellContext; 
                 <Td>{r.user_name ?? "—"}</Td>
                 <Td>{r.role_name ?? "—"}</Td>
                 <Td>{r.ai_app}</Td>
-                <Td mono nowrap>{formatWhen(r.connected_at, ctx.clock.timeZone)}</Td>
-                <Td mono nowrap>{formatWhen(r.last_used_at, ctx.clock.timeZone)}</Td>
+                <Td mono nowrap>{formatWhen(r.connected_at, ctx.clock)}</Td>
+                <Td mono nowrap>{r.last_used_at ? formatWhen(r.last_used_at, ctx.clock) : "Not yet"}</Td>
                 <Td><RowActions>{r.user_id ? <Link href={`?user=${encodeURIComponent(r.user_id)}#ai-activity`} className="qd-btn qd-btn--ghost qd-btn--sm">View activity</Link> : null}{manage ? <DisconnectButton id={r.id} label="Disconnect" /> : null}</RowActions></Td>
               </tr>
             ))}
@@ -72,7 +73,7 @@ export async function AiAssistantSection({ ctx, filters }: { ctx: ShellContext; 
 
       <div id="ai-activity">
       <SettingsCard title="AI Activity" description={t("Everything done through any AI connection, by every {user}, newest first.")} flush>
-        <AiActivityTable rows={acts} timeZone={ctx.clock.timeZone} filters={filters} apps={apps}
+        <AiActivityTable rows={acts} clock={ctx.clock} filters={filters} apps={apps}
           people={people.map((p) => ({ id: p.id, name: p.full_name }))}
           roles={(roles ?? []) as { id: string; name: string }[]} personLabel={t("{User}")}
           exportHref={can("audit.export") ? `/api/ai-activity/export${qs ? `?${qs}` : ""}` : undefined} />

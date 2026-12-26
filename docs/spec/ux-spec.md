@@ -1182,7 +1182,7 @@ Same shell, its own menu (section 4.3), same components. Organisations list (tem
 - **Numbers**: grouped by the organisation's locale (Indian grouping for India: 12,345 and 1,23,456). Percentages without decimals on screen ("44%"), one decimal in CSV exports.
 - **Durations**: under an hour "13 min"; from an hour "2 h 10 min"; stopwatches `mm:ss`. Ranges "about 20 to 30 min" in sentences, "20–30 min" on prints.
 - **Times**: 12-hour "9:41 AM" in tables and sentences (no leading zero), "09:41:32 AM" only in the top-bar clock and event logs; 24-hour when the organisation picks it.
-- **Dates**: "Fri, 04 Dec 2026" in headers, "04 Dec" in tables within the current year, "04 Dec 2025" otherwise; the organisation's date format setting applies.
+- **Dates** follow the date format of the {location} everywhere, date boxes included (D-0330): whole ("Fri, 04 Dec 2026", "04/12/2026"), or day and month where the year is clear ("04 Dec", "04/12"). The online booking page and messages write the month as a word.
 - **Ranges of time**: "9:00–9:30 AM", "11:30 AM–12:00 PM" (an en dash, no spaces).
 - **Tokens**: the number alone in lists ("23"), "{token} 23" in sentences, prefixes as stored ("D-2", "P-1", "S-23").
 - **Masking**: "•••• 4821" (four bullets, a space, the last four digits).

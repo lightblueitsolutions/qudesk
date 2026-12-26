@@ -17,6 +17,7 @@ import { createT, type T } from "@/lib/labels/format";
 import { formatCell } from "@/lib/reports/catalogue";
 import { messageFor } from "@/lib/server/errors";
 import { centralDashboard } from "@/lib/reports/data";
+import { formatPlainDate, type DateFormat } from "@/lib/time/clock";
 
 const CENTRAL_TITLE = "Central dashboard";
 
@@ -145,7 +146,7 @@ export default async function CentralDashboardPage({ searchParams }: PageProps<"
               );
             })}
           </ul>
-          {period !== "today" ? <Trend rows={rows} shortOf={shortOf} /> : null}
+          {period !== "today" ? <Trend rows={rows} shortOf={shortOf} dateFormat={ctx.clock.dateFormat} /> : null}
           <p className="border-t border-line px-4 py-2 text-caption text-ink-3">
             {t("Bar: median wait. Line: the {organisation} median. Red: more than 25% over it. Figures: median / mean.")}
           </p>
@@ -202,7 +203,7 @@ function InsightList({ insights, t, names }: { insights: Insight[]; t: T; names:
   );
 }
 
-function Trend({ rows, shortOf }: { rows: CentralLocation[]; shortOf: (id: string) => string }) {
+function Trend({ rows, shortOf, dateFormat }: { rows: CentralLocation[]; shortOf: (id: string) => string; dateFormat: DateFormat }) {
   const max = Math.max(1, ...rows.flatMap((l) => l.daily.map((d) => d.wait_median_min ?? 0)));
   return (
     <div className="border-t border-line px-4 py-3">
@@ -213,7 +214,7 @@ function Trend({ rows, shortOf }: { rows: CentralLocation[]; shortOf: (id: strin
             <span className="truncate text-caption text-ink-2">{shortOf(l.location_id)}</span>
             <span className="flex h-6 items-end gap-px" aria-label={`Median wait by day at ${shortOf(l.location_id)}`}>
               {l.daily.map((d) => (
-                <span key={d.date} title={`${d.date}: ${d.wait_median_min ?? "—"} min, ${d.visits} visits`} // words-ok: tooltip on a figure
+                <span key={d.date} title={`${formatPlainDate(d.date, dateFormat)}: ${d.wait_median_min ?? "—"} min, ${d.visits} visits`} // words-ok: tooltip on a figure
                   className={`min-w-0 flex-1 rounded-t-sm ${d.wait_median_min === null ? "bg-sunken" : "bg-chart-1"}`}
                   style={{ height: `${d.wait_median_min === null ? 8 : Math.max(8, (100 * d.wait_median_min) / max)}%` }} />
               ))}

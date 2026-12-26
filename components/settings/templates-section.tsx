@@ -3,6 +3,7 @@ import { firstOf } from "@/lib/format/shown";
 import { createT, formatText, type T } from "@/lib/labels/format";
 import { isNewKind, MESSAGE_KINDS, PROVIDED_MESSAGES, type MessageKind } from "@/lib/messaging/templates";
 import { listMessageTemplates, outboxLog } from "@/lib/messaging/data";
+import { formatWhen } from "@/lib/time/clock";
 import { storedSettings } from "@/lib/admin/data";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { SectionTabs, SettingsCard, SettingsPage } from "./layout";
@@ -10,8 +11,6 @@ import { kindLabels } from "./messaging-section";
 import { TemplateForm } from "./messaging-forms";
 import { setTemplateApprovalAction } from "@/lib/messaging/actions";
 import type { TemplateRow } from "@/lib/messaging/data";
-
-const when = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—");
 
 /**
  * Template Master (v6 §8.3, D-0156): the text of every automatic message, one per message and
@@ -33,7 +32,7 @@ export async function TemplatesSection({ ctx, tab }: { ctx: ShellContext; tab: s
     <SettingsPage title="Template Master" description={t("The words of every automatic message to {person_plural}. Leave a text empty to use the provided one.")}
       scope="Every change is audited">
       {tabs.length > 1 ? <SectionTabs label="Template Master" tabs={tabs} active={active} /> : null}
-      {active === "log" ? <DeliveryLog t={t} kinds={kinds} /> : <MessageTexts ctx={ctx} kinds={kinds} canEdit={can("templates.manage")} />}
+      {active === "log" ? <DeliveryLog t={t} clock={ctx.clock} kinds={kinds} /> : <MessageTexts ctx={ctx} kinds={kinds} canEdit={can("templates.manage")} />}
     </SettingsPage>
   );
 }
@@ -115,7 +114,7 @@ function ApprovalLine({ row, canEdit }: { row: TemplateRow; canEdit: boolean }) 
 }
 
 /** The nightly clean-up removes messages after 90 days. */
-async function DeliveryLog({ t, kinds }: { t: T; kinds: Record<MessageKind, string> }) {
+async function DeliveryLog({ t, clock, kinds }: { t: T; clock: ShellContext["clock"]; kinds: Record<MessageKind, string> }) {
   const { rows: log, more } = firstOf(await outboxLog(101), 100);
   return (
     <SettingsCard title="Delivery log" description={`${more ? "The last 100 automatic messages; older ones are not shown." : t("Every automatic message of the last 90 days at your {location_plural}.")} Numbers and names are never shown here.`}
@@ -123,7 +122,7 @@ async function DeliveryLog({ t, kinds }: { t: T; kinds: Record<MessageKind, stri
       <Table head={["Queued", "Message", "Status", "Tries", "Sent"]} empty={log.length ? undefined : "Nothing sent yet."}>
         {log.map((r) => (
           <tr key={r.id}>
-            <Td mono>{when(r.created_at)}</Td>
+            <Td mono>{formatWhen(r.created_at, clock)}</Td>
             <Td>
               <span className="flex flex-col">
                 <span className="font-semibold text-ink">{kinds[r.kind as MessageKind] ?? r.kind}</span>
@@ -137,7 +136,7 @@ async function DeliveryLog({ t, kinds }: { t: T; kinds: Record<MessageKind, stri
               </span>
             </Td>
             <Td mono>{r.attempts}</Td>
-            <Td mono>{when(r.sent_at)}</Td>
+            <Td mono>{r.sent_at ? formatWhen(r.sent_at, clock) : "—"}</Td>
           </tr>
         ))}
       </Table>

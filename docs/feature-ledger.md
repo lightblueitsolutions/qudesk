@@ -8,14 +8,14 @@ The counts below are those of `release/m5`, with rows 241 to 243, 261 to 263 and
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 139 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| BUILT | 140 | Works from start to end in the tests and the code. Every one is walked again in M15. |
 | HALF BUILT | 21 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 4 | Built inside, but people cannot use it yet. |
 | NOT BUILT | 33 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
 | SAFETY | 50 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **252** | |
+| **Total** | **253** | |
 
 **How to read it**
 
@@ -446,3 +446,4 @@ The counts below are those of `release/m5`, with rows 241 to 243, 261 to 263 and
 | 284 | A filter that a report cannot follow is not offered | D-0322 | BUILT | db: `true-reports`, unit: `reports/params` | M5 |  |
 | 285 | A list that shows only a part says so; lists of choices are complete | Plan M5 (R4), D-0328 | BUILT | db: `lists-not-cut`, unit: `supabase/all-rows`, unit: `admin/list-users`, unit: `ai/data`, unit: `format/shown` | M5 |  |
 | 286 | A company with one branch starts on Today | Plan M5 (R7), D-0329 | BUILT | unit: `nav/landing`, db: `users-roles`, browser: `start-page` | M5 |  |
+| 287 | One date style everywhere, date boxes included | Plan M5 (R6), D-0330 | BUILT | unit: `time/clock`, browser: `date-style` | M5 |  |
