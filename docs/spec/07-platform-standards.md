@@ -47,7 +47,7 @@ Do not add other services without a decision-log row. Every extra service is ano
 - Username plus password, or email plus password. The username is 3 to 30 characters of lowercase letters, digits, `_` and `-`, unique across the platform ignoring case, stored lower case. An availability check runs as the user types, 300 ms after they stop. Sign-in resolves the username to the stored email before calling Supabase Auth.
 - Passwords are 8 to 72 characters (bcrypt's limit, which Supabase Auth enforces) with at least one letter and one digit, stored only as Supabase Auth's bcrypt hash. An admin can force a reset at next sign-in. An admin adding or editing a user may set their password, with "Force password reset on first sign-in" ticked by default; that password is hashed with bcrypt in the server action and only the hash reaches the database (D-0135).
 - A failed sign-in shows one message ("Sign-in details incorrect.", LBIT v4.1 §5.3, D-0143) that never says which field was wrong. A name nobody has gets the same words, steps and time as a real one, for passwords and for emailed codes (D-0283). Five failures in 10 minutes for one typed name from one address close that name at that address for 15 minutes; 50 in an hour for one name close it for every address it has not signed in from in the last 30 days; enforced in the database.
-- One-time code sign-in is mandatory for the platform admin's first access and for organisation onboarding, and it is the recovery path where two-factor does not apply. The code is 6 digits from a cryptographic source, stored as a SHA-256 hash, valid for 10 minutes and single use. At most 3 code requests per user per 5 minutes; 3 wrong tries invalidate a code. Email is always available as a channel; SMS or WhatsApp only when configured. The wording never says "password". Email subject: "QuDesk — Your sign-in code: XXXXXX".
+- One-time code sign-in is mandatory for the first Super Admin of a new organisation, and it is the recovery path where two-factor does not apply. The code is 6 digits from a cryptographic source, stored as a SHA-256 hash, valid for 10 minutes and single use. At most 3 code requests per user per 5 minutes; 3 wrong tries invalidate a code. Email is always available as a channel; SMS or WhatsApp only when configured. The wording never says "password". Email subject: "QuDesk — Your sign-in code: XXXXXX".
 - Sessions: an HttpOnly secure cookie, 7-day life with auto-refresh, sign-out after the organisation's auto sign-out (inactivity 1 hour to 30 days, default 8 hours, and/or a fixed daily time; D-0202), sign-out is server side. The session is checked once per request in middleware against the sessions table (D-0201; in-app reads may reuse the answer for 60 seconds, writes never), not again in page code. The database itself gives data only to a session that the end of a QuDesk sign-in recorded, and nothing until a first or forced password is chosen (D-0280).
 - When the database or the sign-in service does not answer, nobody is signed out: one clear page says that QuDesk cannot be reached, tries again every 10 seconds and returns to the same page. Until then a page opens only on a device whose session was checked in the last minute (D-0288).
 - Every short code (TV pairing, booking page, links) comes from a cryptographic source, and a failed try counts even though it changes nothing else (D-0289).
@@ -56,7 +56,7 @@ Do not add other services without a decision-log row. Every extra service is ano
 
 ### 3.3 Roles
 
-- Tier 0 is the platform super-admin: the operator's own staff. It is invisible to tenants and reaches tenant data only through a support function that names the organisation and writes an audit row.
+- Tier 0 is the Product Admin: the operator's own staff. They have their own table, their own sign-in and their own address, the Product Admin Console (LBIT v8.1 §24, D-0363 to D-0374). The organisations' sign-in doesn't know them. They see set-up and counts of one organisation, never its visitors or staff, through a support view that needs a reason and a fresh code and is written into both logs.
 - Tier 1 is the org super-admin. One is created at onboarding and holds every permission in its organisation. It cannot be edited or removed (the existing one can grant another).
 - Tier 2 and below are the template roles in `04-roles-screens-reports.md`. Organisations copy a template role and rename or adjust it.
 - A user holds exactly one role per organisation. Roles never stack.
@@ -81,7 +81,8 @@ Default: 12-hour with seconds and no date. The organisation can change show/hide
 - One shared database. Every tenant table has `entity_id` (a UUID foreign key to `entities`); a query without it is a bug.
 - `entity_id` is a custom claim in the auth token, set by an access-token hook.
 - Onboarding is run by the platform (no public self sign-up). It creates the organisation, its first location, the org super-admin and the subscription, applies any label overrides, then sends a one-time code setup link.
-- A suspended organisation's users can sign in but see only a suspended page. Its data is kept for 90 days.
+- A suspended organisation's users can sign in but see only a suspended page. Its data is kept for 90 days; from then on a Product Admin can delete it (D-0373).
+- Plan limits warn at the full number, allow 10% more for 14 days, then refuse new {user_plural}, counters and displays. Nothing that works stops (D-0372).
 
 ### 3.7 Users
 
