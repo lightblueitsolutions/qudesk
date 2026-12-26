@@ -22,6 +22,7 @@ input[type=number]{width:12rem}
 .inline{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:flex-end}
 .inline label{margin-top:0}.inline input,.inline select{width:14rem}
 button{padding:.45rem .9rem;margin-top:.75rem;min-height:2.75rem}
+main form:not(.inline)>button{display:block}
 .inline button,header button,td button,.with button{margin-top:0}
 td button{min-height:0;padding:.1rem .5rem}
 .with{display:flex;gap:.5rem;max-width:32rem}.with input{flex:1;min-width:0}
