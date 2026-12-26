@@ -184,12 +184,13 @@ The provider sees one large centred button, and which button it is depends on wh
 3. **Call Again** re-announces the token, adds one recall (the TV shows "Recall 1, 2, 3") and restarts the timer.
 4. After **N recalls** (Default 3, #28) the big button becomes **Move back and call next**. The token rejoins K places back (Default 3, #29) and the next token is called in one tap.
 5. After **M move-back cycles** (Default 2, #30) the token goes to the **Missed** list. A queue operator can still call it by typing its number.
-6. If the grace window ends with no recall, the visitor is assumed to have arrived at the counter, and Call Next becomes the big button again.
+6. If the grace window ends with no recall, the visitor is assumed to have arrived at the counter. The big button is now **Finish and call next**, or **Finish** when nobody waits (D-0300). Finish alone is always beside it, so a provider can end a service without calling anybody.
+7. **Every press says whom the screen was showing** (D-0303). If the queue has moved on, because somebody else pressed first, the press is refused, the screen reads the queue again and says so. Two people at one counter can never call two visitors by accident.
 
 A token only reaches Missed after N recalls repeated over M move-back cycles. Every arrow is one event, and Undo reverses any of them within 60 seconds.
 
 ```
-Waiting ──Call Next──> Called ──(3 min, no recall)──> In service ──next Call Next──> Served
+Waiting ──Call Next──> Called ──(3 min, no recall)──> In service ──Finish, or the next call──> Served
                          │  ▲
                 Call Again (recall +1, max N)
                          │
@@ -198,9 +199,11 @@ Waiting ──Call Next──> Called ──(3 min, no recall)──> In service
         Waiting (K places back, cycle +1) ── after M cycles ──> Missed ──manual call──> Called
 ```
 
-**Service time** runs from the last call of a token to the provider's next Call Next on that counter. Undo reverts the state and the TV and writes a reversal event, so an accidental click never enters the averages.
+**Service time** runs from the last call of a token to Finish, or to the next call on that counter. When a checkout or the nightly close ends the service, nobody pressed at its end: the visit counts as served, and its length is low-confidence. Undo reverts the state and the TV and writes a reversal event, so an accidental click never enters the averages.
 
 **Low-confidence services.** Some services are phantoms: the visitor never came, nobody recalled, and the grace window quietly started a service. A service that began by grace straight after a recall is flagged low-confidence and kept out of the median.
+
+**Two shifts at one counter** (D-0301). The running shift keeps the counter until it ends. The next provider may start up to 30 minutes early, but only while the running shift has nobody at the counter and nobody waiting. A shift past its end keeps the counter, inside its overrun time, while its own visitors wait. Each shift calls its own visitors; those of a shift that has ended go to whoever has the counter.
 
 **Side panel.** This counter's waiting list with labels (returning, transferred, direct), internal tags and wait so far. Tapping a token to call it out of order is a per-user permission (#58, Default off), and the out-of-order call is logged.
 
@@ -335,8 +338,8 @@ A visit closes one of three ways, and its recorded checkout time is always the l
 
 | Trigger | When it fires | Applies to | Recorded checkout time | Outcome |
 | --- | --- | --- | --- | --- |
-| Manual | Front desk taps Check out | Any open visit, including urgent exits before service | Now | Complete if served, otherwise incomplete ("left before service") |
-| Idle timer | X hours after the last activity (Default 2 h, #49) | Only when the last activity was a touchpoint tap or a pipeline stage. Never while Waiting, Called or In service, and never when the last activity was check-in | The last activity's time | Complete |
+| Manual | Front desk taps Check out | Any open visit, including urgent exits before service | Now | Complete if served, otherwise incomplete ("left before service"). A visitor called more than 3 minutes earlier counts as served (D-0300) |
+| Idle timer | X hours after the last activity (Default 2 h, #49) | Only when the last activity was a touchpoint tap or a pipeline stage. Never while Waiting, Called or In service, and never when the last activity was check-in | The last activity's time | Complete if served, otherwise incomplete (D-0058) |
 | Day-end sweep | Daily at 11:59 PM branch time (fixed time, #51; on by default, each branch has its own switch to turn it off, D-0141, D-0240) | Every visit still open that was checked in before that 11:59 PM, whatever the day-start hour | The last activity's time | Complete if served at least once, otherwise incomplete |
 
 A visitor who checked in and left silently stays open until the day-end sweep. Incomplete visits are kept out of timing averages and get their own Walked out report: count, wait before leaving, and provider. (Builder's call: a visitor who waited 90 minutes and left is the most expensive event of the day, and dropping them would make the reports look healthiest on the worst days.)

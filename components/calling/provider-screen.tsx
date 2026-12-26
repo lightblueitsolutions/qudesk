@@ -4,7 +4,7 @@ import { MessageSquare, Ticket } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  answerPromptAction, callAgainAction, callNextAction, callTokenAction, directTokenAction, messageOperatorsAction, moveBackAction,
+  answerPromptAction, callAgainAction, callNextAction, callTokenAction, directTokenAction, finishAction, messageOperatorsAction, moveBackAction,
 } from "@/lib/calling/actions";
 import { createOrderAction } from "@/lib/onward/actions";
 import { UndoBar, type UndoItem } from "@/components/arrival/undo-bar";
@@ -49,25 +49,28 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
 
   const cur = view.current;
   const state = cur ? effectiveState(cur, now) : null;
-  const action = bigAction(cur, view.rules.recall_limit, now);
+  const action = bigAction(cur, view.rules.recall_limit, now, view.waiting.length);
   const empty = view.waiting.length === 0;
   const next = view.waiting[0];
+  // Every press says whom this screen was showing; if the queue has moved on, it is refused and the screen reads again.
+  const seen = { current: cur?.id ?? null, next: next?.id ?? null };
 
-  async function run(label: string, fn: () => Promise<{ ok: true; data: { event_id?: string | null } } | { ok: false; error: string }>) {
+  async function run(label: string, fn: () => Promise<{ ok: true; data: { event_id?: string | null } } | { ok: false; error: string; code?: string }>) {
     if (busy) return;
     setBusy(true);
     setError(null);
     const r = await fn();
     setBusy(false);
-    if (!r.ok) { setError(r.error); return; }
+    if (!r.ok) { setError(r.error); if (r.code === "queue_moved_on") router.refresh(); return; }
     if (r.data.event_id) setUndo({ label, eventId: r.data.event_id, at: Date.now() });
     router.refresh();
   }
-  const callNext = () => run(next ? t("{Token} {n} called", { n: next.token }) : "Done", () => callNextAction(crypto.randomUUID(), counterId));
-  const callAgain = () => run(t("{Token} {n} called again", { n: cur?.token ?? "" }), () => callAgainAction(crypto.randomUUID(), counterId));
-  const moveBack = () => run(t("{Token} {n} moved back", { n: cur?.token ?? "" }), () => moveBackAction(crypto.randomUUID(), counterId));
-  const callOne = (row: QueueRow) => run(t("{Token} {n} called", { n: row.token }), () => callTokenAction(crypto.randomUUID(), counterId, row.id));
-  const big = () => (action === "call_again" ? callAgain() : action === "move_back" ? moveBack() : empty && !cur ? undefined : callNext());
+  const callNext = () => run(next ? t("{Token} {n} called", { n: next.token }) : "Done", () => callNextAction(crypto.randomUUID(), counterId, seen));
+  const finish = () => run(t("{Token} {n} finished", { n: cur?.token ?? "" }), () => finishAction(crypto.randomUUID(), counterId, seen));
+  const callAgain = () => run(t("{Token} {n} called again", { n: cur?.token ?? "" }), () => callAgainAction(crypto.randomUUID(), counterId, seen));
+  const moveBack = () => run(t("{Token} {n} moved back", { n: cur?.token ?? "" }), () => moveBackAction(crypto.randomUUID(), counterId, seen));
+  const callOne = (row: QueueRow) => run(t("{Token} {n} called", { n: row.token }), () => callTokenAction(crypto.randomUUID(), counterId, row.id, seen));
+  const big = () => (action === "call_again" ? callAgain() : action === "move_back" ? moveBack() : action === "finish" ? finish() : empty && !cur ? undefined : callNext());
 
   const onKey = useRef<(e: KeyboardEvent) => void>(() => undefined);
   useEffect(() => {
@@ -77,7 +80,8 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
       if (el && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el.tagName)) return;
       const k = e.key.toLowerCase();
       if (e.key === "Enter") { e.preventDefault(); void big(); }
-      else if (k === "n" && action !== "call_next") { e.preventDefault(); void callNext(); }
+      else if (k === "n" && cur && !empty) { e.preventDefault(); void callNext(); }
+      else if (k === "f" && cur) { e.preventDefault(); void finish(); }
       else if (k === "d" && canDirect) { e.preventDefault(); setDirect(true); }
       else if (k === "m" && view.can_message) { e.preventDefault(); setMessage(true); }
     };
@@ -104,9 +108,10 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
   const graceEnds = formatDuration(GRACE_MINUTES * 60);
   const s = view.stats;
 
-  const bigLabel = action === "call_again" ? "Call again" : action === "move_back" ? "Move back and call next" : empty ? "No one waiting" : "Call next";
+  const bigLabel = action === "call_again" ? "Call again" : action === "move_back" ? "Move back and call next"
+    : action === "finish_and_call" ? "Finish and call next" : action === "finish" ? "Finish" : empty ? "No one waiting" : "Call next";
   const bigHint = action === "call_again" ? `recall ${(cur?.recall_count ?? 0) + 1} of ${view.rules.recall_limit}`
-    : action === "call_next" && next ? t("{token} {n}", { n: next.token }) : null;
+    : (action === "call_next" || action === "finish_and_call") && next ? t("{token} {n}", { n: next.token }) : null;
 
   return (
     <div className="grid gap-4 narrow:grid-cols-[minmax(0,1fr)_360px]" data-testid="provider-screen">
@@ -158,10 +163,13 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
               {bigLabel}{bigHint ? <span className="qd-big__hint">{bigHint}</span> : null}
             </button>
             <div className="flex flex-wrap justify-center gap-2">
-              {action !== "call_next" ? (
-                <button type="button" className="qd-btn qd-btn--secondary" onClick={() => void callNext()} disabled={busy} aria-keyshortcuts="N">Call next</button>
+              {(action === "call_again" || action === "move_back") && !empty ? (
+                <button type="button" className="qd-btn qd-btn--secondary" onClick={() => void callNext()} disabled={busy} aria-keyshortcuts="N">Finish and call next</button>
               ) : null}
-              {action === "call_next" && cur && state === "in_service" && cur.recall_count < view.rules.recall_limit ? (
+              {cur && action !== "finish" ? (
+                <button type="button" className="qd-btn qd-btn--secondary" onClick={() => void finish()} disabled={busy} aria-keyshortcuts="F">Finish</button>
+              ) : null}
+              {cur && state === "in_service" && cur.recall_count < view.rules.recall_limit ? (
                 <button type="button" className="qd-btn qd-btn--secondary" onClick={() => void callAgain()} disabled={busy}>Call again</button>
               ) : null}
               {canDirect ? (
@@ -285,8 +293,8 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
       </aside>
 
       <DirectDialog open={direct} t={t} onClose={() => setDirect(false)} onIssue={async (name) => {
-        const r = await directTokenAction(crypto.randomUUID(), counterId, name);
-        if (!r.ok) return r.error;
+        const r = await directTokenAction(crypto.randomUUID(), counterId, name, seen);
+        if (!r.ok) { if (r.code === "queue_moved_on") router.refresh(); return r.error; }
         setDirect(false);
         if (r.data.event_id) setUndo({ label: t("{Direct_token} {n} issued", { n: r.data.token }), eventId: r.data.event_id, at: Date.now() });
         router.refresh();

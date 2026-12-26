@@ -183,20 +183,20 @@ A token number is born only at check-in, is unique for the day within its branch
 | State | Entered by | Leaves to |
 | --- | --- | --- |
 | Waiting | Check-in, walk-in, move back, returning, transfer in | Called |
-| Called (recall n of N) | Call Next, Call Again, a manual call | In service, moved back, Missed, or undo back to Waiting |
-| In service | The 3-minute grace window passes after the last call, or a direct token | Served, at the provider's next Call Next |
-| Served | The provider's next Call Next on that counter | Terminal for this entry; the visit may continue to a touchpoint, a pipeline, a returning entry or checkout |
+| Called (recall n of N) | Call Next, Call Again, a manual call | In service, Served (Finish or the next Call Next), moved back, Missed, or undo back to Waiting |
+| In service | The 3-minute grace window passes after the last call, or a direct token | Served, when staff press Finish or call the next one, or at a checkout (D-0300) |
+| Served | Finish, or the next call, on that counter. Also a checkout or the nightly close while In service, so more than 3 minutes after the last call; its length is then a guess and stays out of every average (D-0300) | Terminal for this entry; the visit may continue to a touchpoint, a pipeline, a returning entry or checkout |
 | Moved back | N recalls without answer | Waiting, K places back (one move-back cycle) |
 | Missed | M move-back cycles without answer | Called, only by a manual call from the operator |
 | Transferred out | Operator moves the visitor to another provider | Terminal for this entry; a new Waiting entry opens in the target queue |
-| Left | Checkout while Waiting or Called | Terminal |
+| Left | Checkout while Waiting, Moved back, Missed or Called for less than 3 minutes | Terminal |
 
 Every transition is an event. The current state of an entry is a projection of its events, cached in a column for fast screens and rebuildable from events. "In service" after the grace window is derived when read (last call time + 3 min, with no recall since); no job is needed.
 
 ### 7.2 Visit outcome
 
 - **Complete:** the visit was served at least once (or, for a P-series visit, its pipeline order reached a stage beyond the first).
-- **Incomplete:** checked out (manually, or by the day-end sweep) without ever being served. An incomplete visit is kept out of timing averages and appears in the Walked out report and the Incomplete tab.
+- **Incomplete:** checked out in any way without ever being served. An incomplete visit is kept out of timing averages and appears in the Walked out report and the Incomplete tab.
 
 ### 7.3 Booking outcome
 

@@ -127,7 +127,7 @@ Screens never write tables. Each staff action is one database function call that
 | --- | --- |
 | Booking | `book`, `cancel_booking`, `move_booking`, `bracket_fill` (read), `explain_bracket` (read) |
 | Arrival | `check_in`, `walk_in`, `overrun_check` (read, before the token), `set_headcount`, `checkout`, `reprint` |
-| Calling | `call_next`, `call_again`, `move_back_and_call_next`, `call_token` (manual), `direct_token` |
+| Calling | `call_next`, `finish_visitor`, `call_again`, `move_back_and_call_next`, `call_token` (manual), `direct_token` |
 | Moves | `mark_returning`, `transfer`, `last_visit_guard` (read), `answer_prompt` |
 | Touchpoint and pipeline | `tap`, `create_order`, `advance_order`, `collect_order`, `issue_otc_token` |
 | Corrections | `undo_event` (own event, 60 s), `correct_event` (manager, reason) |
@@ -136,7 +136,7 @@ Screens never write tables. Each staff action is one database function call that
 | Booking link (public) | `link_meta`, `link_availability`, `link_request_code`, `link_verify_code`, `link_confirm` |
 | Setup | CRUD per setup record, `upload_shifts` (validate all rows, then save all or nothing), `copy_last_week`, `generate_shifts` |
 
-**Concurrency.** `call_next` locks the queue row (`select ... for update`) so two presses never call two people, and one person is never called by two counters. Token numbers come from the per-branch, per-day, per-series `token_counters` row updated in the same transaction.
+**Concurrency** (D-0304). Every action on the flow of a branch first takes that branch's lock (`private.lock_branch`), then its rows in one fixed order: shift, booking, queue, visit, then the visit's tokens and jobs. So two presses never call two people, one person is never called by two counters, and two actions never wait for each other in a circle. The nightly jobs skip a visit somebody holds. The server sends an action once more by itself when the database gave up on it. Token numbers come from the per-branch, per-day, per-series `token_counters` row updated in the same transaction.
 
 **Read functions per screen.** Prefer one database function that returns everything a screen needs over several separate table reads.
 

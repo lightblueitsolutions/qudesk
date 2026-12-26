@@ -85,7 +85,7 @@ CI tests prove each template role can call exactly the actions in its row (`07-p
 | --- | --- | --- | --- |
 | Front desk | Front desk (+ queue) | Tabs, search, Book Token, walk-in, token screen, live strip, provider messages | Check in |
 | Hall desk | Front desk + queue | Each provider's queue in its halls as columns, the wait-gap and overrun prompts, missed list, occupancy seat map | Call for a provider, or Move |
-| Provider | Provider | Current token, the state-driven big button, side panel, stats strip, overrun banner, pressure alert, message operators | Call Next / Call Again / Move back and call next |
+| Provider | Provider | Current token, the state-driven big button, side panel, stats strip, overrun banner, pressure alert, message operators | Call Next / Call Again / Move back and call next / Finish |
 | Touchpoint | Touchpoint staff | An always-focused search box over today's checked-in tokens; today's taps at this counter | Tap (Enter) |
 | Pipeline entry | Pipeline entry | Search, the visit trail and last visits (if allowed), today's orders | Send to {pipeline} |
 | Pipeline stage | Pipeline stage | Orders first in, first out, stopwatch, Ready list with Collected | Start / Move to {next stage} / Ready |
@@ -143,7 +143,7 @@ Every report is a query over the event log, filterable by branch, provider, coun
 - **Medians lead, means follow.** One forgotten click at lunch turns a 12-minute mean into 25 minutes; the median barely moves. Every time figure shows the median first.
 - **Exclusions from averages:** services under 30 seconds, services over 4 times the provider's 30-day median, low-confidence services, incomplete visits and Missed tokens.
 - **Wait** runs from check-in, return or transfer-in to the first call at that counter.
-- **Onward-visit credit.** A touchpoint tap or pipeline order counts toward the last provider who served that visit before it, once per counter per visit. Taps before any service are counted as "before service", not credited.
+- **Onward-visit credit.** A touchpoint tap or pipeline order counts toward the provider the visitor is with, counted from the moment of the call, or else the last one who served them before it, once per counter per visit (D-0302). Taps before any call are counted as "before service", not credited.
 - "Faster on a particular day" is the weekday split of report 6, not a separate report.
 - **Periods:** today, 7 days, 4 weeks, 3 months, or a custom range up to 370 days. Weeks start on Monday.
 - **Exports:** CSV of any report table. Exports never include mobile numbers. Each export is audited.

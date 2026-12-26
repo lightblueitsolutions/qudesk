@@ -4,7 +4,7 @@ import { Megaphone } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
-  answerPromptAction, callNextAction, callTokenAction, markReturningAction, transferAction, transferGuardAction, type GuardResult,
+  answerPromptAction, callNextAction, callTokenAction, finishAction, markReturningAction, transferAction, transferGuardAction, type GuardResult,
 } from "@/lib/calling/actions";
 import { UndoBar, type UndoItem } from "@/components/arrival/undo-bar";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
@@ -102,20 +102,23 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
   }
 
   // ---- actions
-  async function act<D extends { event_id?: string | null }>(label: string, fn: () => Promise<{ ok: true; data: D } | { ok: false; error: string }>, after?: (d: D) => void) {
+  async function act<D extends { event_id?: string | null }>(label: string, fn: () => Promise<{ ok: true; data: D } | { ok: false; error: string; code?: string }>, after?: (d: D) => void) {
     if (busy) return;
     setBusy(true);
     setError(null);
     const r = await fn();
     setBusy(false);
     setMenu(null);
-    if (!r.ok) { setError(r.error); return; }
+    if (!r.ok) { setError(r.error); if (r.code === "queue_moved_on") router.refresh(); return; }
     if (r.data.event_id) setUndo({ label, eventId: r.data.event_id, at: stamp() });
     after?.(r.data);
     router.refresh();
   }
-  const callNext = (c: HallColumn) => act(`Called at ${c.counter_name}`, () => callNextAction(crypto.randomUUID(), c.counter_id));
-  const callRow = (c: HallColumn, r: QueueRow) => act(t("{Token} {n} called", { n: r.token }), () => callTokenAction(crypto.randomUUID(), c.counter_id, r.id));
+  // Every press says whom the column was showing; if the queue has moved on, it is refused and the board reads again.
+  const seen = (c: HallColumn) => ({ current: c.current?.id ?? null, next: c.waiting[0]?.id ?? null });
+  const callNext = (c: HallColumn) => act(`Called at ${c.counter_name}`, () => callNextAction(crypto.randomUUID(), c.counter_id, seen(c)));
+  const finish = (c: HallColumn) => act(t("{Token} {n} finished", { n: c.current?.token ?? "" }), () => finishAction(crypto.randomUUID(), c.counter_id, seen(c)));
+  const callRow = (c: HallColumn, r: QueueRow) => act(t("{Token} {n} called", { n: r.token }), () => callTokenAction(crypto.randomUUID(), c.counter_id, r.id, seen(c)));
   async function move(r: QueueRow, to: HallColumn) {
     if (busy) return;
     setBusy(true);
@@ -198,8 +201,11 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                     <h2 className="truncate text-counter font-semibold">{c.provider_name}</h2>
                     <p className="figures text-small text-ink-3">{c.counter_name} · {rows.length} waiting · ~{Math.round(projectedWait({ waiting: rows.length, median: Number(c.median_minutes) || 10 }))} min</p>
                   </div>
-                  {c.call_by !== "provider" ? (
-                    <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callNext(c)} disabled={busy || (!rows.length && !c.current)}>Call next</button>
+                  {c.call_by !== "provider" && c.calls_now ? (
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {c.current ? <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void finish(c)} disabled={busy}>Finish</button> : null}
+                      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callNext(c)} disabled={busy || !rows.length}>{c.current ? "Finish and call next" : "Call next"}</button>
+                    </div>
                   ) : null}
                 </header>
                 {c.current ? (
@@ -225,7 +231,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                       </div>
                       {menu === r.id ? (
                         <div className="flex flex-wrap gap-2 border-b border-line bg-sunken px-4 py-2" role="menu">
-                          {c.call_by !== "provider" ? <button type="button" role="menuitem" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callRow(c, r)} disabled={busy}>Call</button> : null}
+                          {c.call_by !== "provider" && c.calls_now ? <button type="button" role="menuitem" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callRow(c, r)} disabled={busy}>Call</button> : null}
                           {canTransfer ? others.map((o) => (
                             <button key={o.shift_id} type="button" role="menuitem" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void move(r, o)} disabled={busy}>Move to {o.provider_name}</button>
                           )) : null}
@@ -244,7 +250,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                         <Badge tone="bad">{r.moveback_cycles} cycles</Badge>
                       </div>
                     ))}
-                    {c.call_by !== "provider" ? (
+                    {c.call_by !== "provider" && c.calls_now ? (
                       <form className="flex gap-2 px-4 py-2" onSubmit={(e) => { e.preventDefault(); callByNumber(c); }}>
                         <input className="qd-input h-8 min-w-0 flex-1" placeholder="Call by number" aria-label={`Call by number for ${c.provider_name}`}
                           value={byNumber[c.shift_id] ?? ""} onChange={(e) => setByNumber((b) => ({ ...b, [c.shift_id]: e.target.value }))} inputMode="numeric" />

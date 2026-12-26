@@ -1,6 +1,7 @@
 import "server-only";
 
 import { supabaseServer } from "@/lib/supabase/server";
+import { withOneRetry } from "./retry";
 
 export type RpcResult<T> = { ok: true; data: T } | { ok: false; code: string };
 
@@ -11,7 +12,7 @@ export type RpcResult<T> = { ok: true; data: T } | { ok: false; code: string };
  */
 export async function rpc<T = unknown>(fn: string, args: Record<string, unknown> = {}): Promise<RpcResult<T>> {
   const supabase = await supabaseServer();
-  const { data, error } = await supabase.rpc(fn, args);
+  const { data, error } = await withOneRetry(() => supabase.rpc(fn, args));
   if (!error) return { ok: true, data: data as T };
   const m = /^QD:([a-z_]+)/.exec(error.message ?? "");
   if (m) return { ok: false, code: m[1]! };

@@ -176,6 +176,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   client_event_id_reused: "Something went wrong. Refresh and try again.",
   // phase 5: calling and the hall
   no_shift_now: "No {shift} is open on this {counter} now.",
+  queue_moved_on: "The {queue} has moved on. Look at who is at the {counter} now, then press again.",
   nothing_called: "Nothing is called at this {counter} now.",
   recall_limit_reached: "All recalls are used. Move the {token} back and call the next.",
   recalls_not_done: "Call again first. Moving back comes after the recalls.",

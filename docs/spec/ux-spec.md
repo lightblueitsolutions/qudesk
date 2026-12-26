@@ -947,16 +947,17 @@ Footer: helper text "Read the details back before you confirm.", secondary "Canc
 **Main column, panel 1: action panel**
 
 - **Now region** (20 px padding, 1 px bottom border, two columns): left the current token block (6.18); right the stopwatch (6.19), right-aligned, with its caption ("grace ends at 03:00" while Called; "service time" while In service).
-- **Action region** (20 px padding, centred column, 12 px gap): the big action (6.2), then a centred wrapping row of secondary buttons (counter size): "Call next" (only while the big action is Call again or Move back), "Direct {token}", "Tag", danger "Move back" (only while Called).
+- **Action region** (20 px padding, centred column, 12 px gap): the big action (6.2), then a centred wrapping row of secondary buttons (counter size): "Finish and call next" (only while the big action is Call again or Move back and others wait), "Finish" (whenever somebody is at the counter and it is not the big action), "Direct {token}", "Tag", danger "Move back" (only while Called).
 - **Big action state machine** (`03` section 6):
 
 | State of current token | Big action | Secondary row |
 | --- | --- | --- |
 | None, queue not empty | "Call next" + hint "{token} 18" | Direct token, Tag |
 | None, queue empty | disabled "No one waiting" | Direct token |
-| Called, recall n < N, inside grace | "Call again" + hint "recall n+1 of N" | Call next, Direct token, Tag, Move back |
-| Called, recall = N | caution "Move back and call next" | Call next, Direct token, Tag |
-| In service (grace ended or direct) | "Call next" + hint "{token} 18" | Call again, Direct token, Tag |
+| Called, recall n < N, inside grace | "Call again" + hint "recall n+1 of N" | Finish and call next, Finish, Direct token, Tag, Move back |
+| Called, recall = N | caution "Move back and call next" | Finish and call next, Finish, Direct token, Tag |
+| In service (grace ended or direct), others wait | "Finish and call next" + hint "{token} 18" | Finish, Call again, Direct token, Tag |
+| In service, nobody waits | "Finish" | Call again, Direct token, Tag |
 
 - **Stats strip** (6.16) at the bottom of the panel.
 
@@ -968,7 +969,7 @@ Footer: helper text "Read the details back before you confirm.", secondary "Canc
 
 **Message operators**: small dialog with the preset messages as full-width option chips (one tap sends) and a free-text field with Send.
 
-**Keyboard**: Enter = big action. `N` = Call next (secondary), `D` = Direct token, `M` = Message operators.
+**Keyboard**: Enter = big action. `N` = Finish and call next (secondary), `F` = Finish, `D` = Direct token, `M` = Message operators.
 
 **Phone layout**: banner, then the now region stacked (token, then stopwatch left-aligned), the big action full width, the secondary buttons wrapping, the stats strip as 2 × 2, then the queue, then served today.
 
@@ -977,7 +978,7 @@ Footer: helper text "Read the details back before you confirm.", secondary "Canc
 **Title** "Hall desk · {hall}", breadcrumb "Workspaces / {queue_operator}".
 
 - **Prompt banner** (info) when the wait-gap or overrun prompt fires: "**Leena 130 min, Arjun 10 min.** Offer up to 5 from the back of Leena's queue. Ask each {person} before you move them." Buttons: primary "Start offering" (highlights the candidate rows and scrolls Leena's column to them), ghost "Dismiss".
-- **Board** (9 columns of the grid): one queue column per provider on shift in this hall, ordered by counter name. Column header: "{provider}" 14 px 600 + 13 px `--ink-3` "{counter} · 10 waiting · ~130 min", and a secondary "Call next" button (for counters where operators may call, #26). Body: the current token row (called or in service, `--primary-subtle`), then the queue rows. Candidate rows show "Move to {other provider}" small secondary buttons.
+- **Board** (9 columns of the grid): one queue column per provider on shift in this hall, ordered by counter name. Column header: "{provider}" 14 px 600 + 13 px `--ink-3` "{counter} · 10 waiting · ~130 min", and secondary "Call next" or "Finish and call next" and "Finish" buttons (for counters where operators may call, #26, and only on the shift that has the counter now). Body: the current token row (called or in service, `--primary-subtle`), then the queue rows. Candidate rows show "Move to {other provider}" small secondary buttons.
   - Under the queue, sub-sections in the same column: "Missed" (rows with a danger "2 cycles" badge; calling one requires typing its number in the column's 32 px "Call by number" field) and "Returning soon" (served tokens currently at a touchpoint or pipeline, each with a small secondary "Returning" button that opens a menu of "Returning from …" choices built from the organisation's counters).
 - **Side panel** (3 columns): "{hall} occupancy" with the seat map (6.28) and the definition list; sub-section "{provider} pressure": one row per provider, name 600 + "10 of 12 waiting" mono, bar in the fill-band colour of their share; sub-section "Prompts today": list rows time + text.
 - **Transfer**: "Move to Arjun" runs the last-visit guard first when a rule fires (countdown confirm, 6.25); otherwise it moves at once with Undo. The moved row disappears from Leena's column and appears in Arjun's at its original check-in position with a "Transferred" info badge, both rows flashing.

@@ -10,7 +10,7 @@ export const PROMPT_REPEAT_MINUTES = 15;
 export const PRESSURE_SHARE = 0.5;
 
 export type EntryState = "waiting" | "called" | "in_service" | "served" | "moved_back" | "missed" | "transferred_out" | "left" | "undone";
-export type BigAction = "call_next" | "call_again" | "move_back";
+export type BigAction = "call_next" | "call_again" | "move_back" | "finish_and_call" | "finish";
 
 export interface CurrentEntry {
   state: EntryState;
@@ -31,11 +31,13 @@ export function graceLeft(e: CurrentEntry | null, now: number): number {
 }
 
 /**
- * The one big button (03 §6): Call Next with nothing called or once the grace window ends;
- * Call Again inside the window; Move back and call next once the recalls are used up.
+ * The one big button (03 §6): Call next with nobody at the counter; Call again inside the grace
+ * window; Move back and call next once the recalls are used up; Finish while somebody is being
+ * served, and call the next one with the same press when others wait.
  */
-export function bigAction(current: CurrentEntry | null, recallLimit: number, now: number): BigAction {
-  if (!current || effectiveState(current, now) !== "called") return "call_next";
+export function bigAction(current: CurrentEntry | null, recallLimit: number, now: number, waiting: number): BigAction {
+  if (!current) return "call_next";
+  if (effectiveState(current, now) !== "called") return waiting > 0 ? "finish_and_call" : "finish";
   return current.recall_count >= recallLimit ? "move_back" : "call_again";
 }
 
