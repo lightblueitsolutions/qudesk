@@ -14,7 +14,7 @@ beforeAll(async () => {
   b = await openBranch("lists-not-cut");
   const { entityId, locationId } = b.org;
   // 130 visitors called Asha, a contact, a booking and an open visit each. The oldest visit holds number 7.
-  await rows(`with c as (insert into public.contacts (entity_id, phone_e164) select $1, '+9198111' || lpad(g::text, 5, '0') from generate_series(1, 130) g returning id, phone_e164),
+  await rows(`with c as (insert into public.contacts (entity_id, phone_e164) select $1, '+9196333' || lpad(g::text, 5, '0') from generate_series(1, 130) g returning id, phone_e164),
       p as (insert into public.persons (entity_id, contact_id, name) select $1, id, 'Asha ' || right(phone_e164, 3) from c returning id, name)
     insert into public.visits (entity_id, location_id, business_date, kind, token_series, token_number, first_provider_id, source_counter_id, status, checked_in_at, created_by, person_id)
     select $1, $2, $3::date, 'walk_in', 'main', case right(name, 3) when '001' then 7 else 1000 + right(name, 3)::int end, $4, $5, 'open', now() - make_interval(mins => 131 - right(name, 3)::int), $6, id from p`,
