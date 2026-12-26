@@ -76,7 +76,7 @@ test("a TV pairs, speaks a call from its own copy of the voice, and stays silent
   await page.goto("/settings/displays");
   const row = page.getByRole("row").filter({ hasText: "Lounge TV" }).first();
   await row.getByRole("button", { name: "Pair", exact: true }).click();
-  await page.getByLabel("Code on the TV").fill(code);
+  await page.getByRole("dialog").getByLabel("Code on the TV").fill(code);
   await page.getByRole("dialog").getByRole("button", { name: "Pair", exact: true }).click();
   await expect(tv.getByTestId("tv")).toBeVisible({ timeout: 20_000 });
 
@@ -100,7 +100,7 @@ test("a TV pairs, speaks a call from its own copy of the voice, and stays silent
 
   // The place of the voice can't be reached any more, and the TV is switched off and on.
   let asked = 0;
-  await context.route("**/storage/v1/**", (r) => { asked++; return r.abort(); });
+  await context.route(`**/${APP_FILES}/**`, (r) => { asked++; return r.abort(); });
   await tv.reload();
   await expect(tv.getByTestId("tv")).toBeVisible({ timeout: 20_000 });
   await call();
