@@ -106,5 +106,7 @@ describe("policy helpers in plpgsql", () => {
     }
     await c.query(`select set_config('request.jwt.claims', '', false)`);
     expect(bad).toEqual([]);
-  });
+    // Every person all other test files left behind is compared for every permission, so the time
+    // grows with the suite; a slow machine passed the usual 30 seconds. Nothing is left out for it.
+  }, 120_000);
 });

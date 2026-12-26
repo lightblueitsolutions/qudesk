@@ -14,6 +14,7 @@ import { Field, TextInput } from "@/components/ui/field";
 import { ResetTwoFactor, UserTwoFactorFields } from "./user-two-factor";
 import { FreshStep } from "@/components/auth/second-step-form";
 import { FormStatus } from "@/components/ui/form-status";
+import { IdLine } from "@/components/ui/id-line";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { createT, type Labels } from "@/lib/labels/format";
@@ -23,7 +24,7 @@ import type { GroupIcon, LocationScope } from "@/lib/permissions/groups";
 export interface UserSheetUser {
   id: string; username: string; full_name: string; email: string; phone: string | null; employee_id: string | null;
   role_id: string; status: string; landing_page: string | null; location_ids: string[];
-  two_factor_on?: boolean; two_factor_locked?: boolean;
+  two_factor_on?: boolean; two_factor_locked?: boolean; user_number?: string | null;
   /** Modules switched off for them, per {location} id (D-0150). */
   exclusions: Record<string, string[]>;
   /** Waiting areas they run as a queue operator. */
@@ -236,6 +237,7 @@ export function UserSheet(p: Props) {
               <Field label="Employee ID (optional)"><TextInput name="employee_id" defaultValue={u?.employee_id ?? ""} maxLength={30} className="figures" /></Field>
             </div>
             <Field label="Phone (optional)"><PhoneInput defaultValue={u?.phone} defaultCode={p.countryCode} /></Field>
+            <IdLine label={t("{User} ID")} value={u?.user_number} />
 
             <fieldset className="flex flex-col gap-2">
               <legend className="qd-label mb-1">Role</legend>
