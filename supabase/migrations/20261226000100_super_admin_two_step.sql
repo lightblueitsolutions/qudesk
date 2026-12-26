@@ -21,6 +21,13 @@ returns boolean language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.is_super_admin_user(uuid) from public, anon, authenticated;
 
+-- An address nobody can receive mail at (RFC 2606).
+create or replace function private.gets_no_mail(p_email text)
+returns boolean language sql immutable set search_path = '' as $$
+  select coalesce(p_email ~* '[@.](test|example|invalid|localhost|example\.(com|net|org))$', true)
+$$;
+revoke all on function private.gets_no_mail(text) from public, anon, authenticated;
+
 -- ---------------------------------------------------------------- 2. an account with no password yet
 -- A new organisation's first Super Admin is created without a password: the emailed code lets
 -- them in to choose one (07 §3.2). Two-factor starts for them with that password.
@@ -45,7 +52,7 @@ create trigger note_no_password after insert on private.auth_provisioning for ea
 -- The same for a Super Admin created before this who has not chosen a password yet.
 insert into private.no_password_yet (user_id)
   select u.id from public.users u join public.roles ro on ro.id = u.role_id
-  where ro.tier = 1 and u.force_password_reset and u.status in ('invited', 'active')
+  where ro.tier = 1 and not private.gets_no_mail(u.email) and u.force_password_reset and u.status in ('invited', 'active')
     and not exists (select 1 from private.sign_ins s where s.user_id = u.id and s.method = 'password')
     and not exists (select 1 from private.auth_provisioning p where p.user_id = u.id and p.password_hash is not null)
     and not exists (select 1 from public.audit_logs l where l.entity_id = u.entity_id and l.action = 'users.password_set_by_admin' and l.resource_id = u.id::text)
@@ -231,7 +238,7 @@ begin
   v_admin := r.tier = 1;
   v_mode := case when v_admin then 'mandatory' else r.two_factor end;
   v_methods := case when not v_admin then r.two_factor_methods
-                    when r.email ~* '[@.](test|example|invalid|localhost|example\.(com|net|org))$' then array['app']
+                    when private.gets_no_mail(r.email) then array['app']
                     else array['email', 'app'] end;
   v_days := case when v_admin then 30 else r.two_factor_remember_days end;
   return jsonb_build_object(
