@@ -116,6 +116,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   rate_limited: "Too many tries. Wait a few minutes.",
   try_again: "Something went wrong. Try again.",
   user_number_fixed: "A {user} ID never changes.",
+  org_number_fixed: "An {organisation} ID never changes.",
   unreachable: "QuDesk cannot be reached right now. Wait a moment and try again.",
   invalid_colour: "Choose a colour.",
   tag_name_taken: "A {tag} with that name exists.",

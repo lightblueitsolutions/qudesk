@@ -14,7 +14,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | Counters and waiting areas | One rule each: `private.at_counter`, `private.runs_hall`. Every function that takes a counter, waiting area or multi-stage job uses them (D-0285). | `walls.test.ts` |
 | Every function with foreign numbers | Each function is called with another organisation's numbers and with numbers that exist nowhere; the answers must be equal. The same is done for another location's numbers. New functions join by themselves. | `walls.test.ts` |
 | Tables | A table no screen reads directly has the policy `…_no_direct_read`. Staff, providers and everything tied to a counter, waiting area, TV or multi-stage job stop at the reader's locations. | `walls.test.ts` |
-| What anon can run | `anon` can execute only the 33 functions listed below as "anon + signed in" or "anon". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
+| What anon can run | `anon` can execute only the 60 functions listed below as "anon + signed in" or "anon". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
 | Private helpers | Nothing in schema `private` can be run by `anon`. `authenticated` can run only the ten policy helpers. | `exposure.test.ts` |
 | Job functions | Only `service_role` can run the provisioning job functions, and only after the route's job secret check. pg_cron jobs run inside the database. | `exposure.test.ts` |
 | Idempotency | Every write takes a client event id. A repeated call returns the first result and writes nothing again. | `receipt` cases in feature tests |
@@ -209,6 +209,28 @@ These controls apply to every row below. Each one is proved by a database test t
 | `password_save` | signed in | server RPC secret; own; from a recorded session only, never through an AI token; needs the current password checked unless `password_change_needs` says otherwise; takes only a bcrypt hash (checked); clears the forced change, signs out other devices, ends a Super Admin's AI connections; audited. Supabase Auth itself saves no password (`private.guard_auth_password` on `auth.users`, for everyone) | D-0257, D-0282 |
 | `pipeline_view` | signed in | permission `contacts.view`; location in scope; at that counter (D-0285) | touchpoints pipelines checkout |
 | `workspace_view` | signed in (security invoker) | runs as the caller: `my_counters` scope, then each part's own checks (`counter_view`, `front_desk_view`, `pipeline_view`, `hall_view`, `display_health`) | counter workspace (D-0168) |
+| `console_activity` | anon | server RPC secret; live console session; the console's own log, 100 rows a page | Product Admin Console (v8.1 §24, D-0363) |
+| `console_admins` | anon | server RPC secret; live console session; names and state of the Product Admins, never a secret | Product Admin Console (v8.1 §24, D-0363) |
+| `console_app_done` | anon | server RPC secret; step from the first screen; each authenticator step and backup code once; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_app_try` | anon | server RPC secret; step from the first screen; counted before it is judged; the sealed authenticator secret, which only the server can open | Product Admin Console (v8.1 §24, D-0363) |
+| `console_change_password` | anon | server RPC secret; live console session and a second step from the last 5 minutes; bcrypt hash only; ends the other sessions; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_confirm_done` | anon | server RPC secret; live console session; each authenticator step and backup code once; five wrong ones end the session; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_confirm_try` | anon | server RPC secret; live console session; counted before it is judged | Product Admin Console (v8.1 §24, D-0363) |
+| `console_details_done` | anon | server RPC secret; the try it judges, once; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_details_try` | anon | server RPC secret; counted before it is judged; five wrong in 10 minutes close the name and the address for 30 minutes; the same answer for a name nobody has | Product Admin Console (v8.1 §24, D-0363) |
+| `console_email_again` | anon | server RPC secret; step after the authenticator; at most 3 codes in 5 minutes | Product Admin Console (v8.1 §24, D-0363) |
+| `console_email_done` | anon | server RPC secret; step after the authenticator; code stored as a hash, 5 minutes, 3 tries; opens the session; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_mails_due` | anon | server RPC secret; which messages are waiting for the Product Admins; no detail of what was typed | Product Admin Console (v8.1 §24, D-0363) |
+| `console_mails_sent` | anon | server RPC secret; marks them as sent | Product Admin Console (v8.1 §24, D-0363) |
+| `console_new_backup_codes` | anon | server RPC secret; live console session and a second step from the last 5 minutes; hashes only; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_replace_app` | anon | server RPC secret; live console session and a second step from the last 5 minutes; sealed secret only; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_reset_admin` | anon | server RPC secret; live console session and a second step from the last 5 minutes; another Product Admin, never one's own; reason; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_session` | anon | server RPC secret; the hash of the session token; ends after 30 minutes without use and 8 hours in any case | Product Admin Console (v8.1 §24, D-0363) |
+| `console_set_up_finish` | anon | server RPC secret; step from the set-up code | Product Admin Console (v8.1 §24, D-0363) |
+| `console_set_up_open` | anon | server RPC secret; set-up code: once, 24 hours, for its own address; wrong ones count like a wrong sign-in | Product Admin Console (v8.1 §24, D-0363) |
+| `console_set_up_save` | anon | server RPC secret; step from the set-up code; answers the Product ID, once; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_set_up_state` | anon | server RPC secret; step from the set-up code | Product Admin Console (v8.1 §24, D-0363) |
+| `console_sign_out` | anon | server RPC secret; ends the session; audited | Product Admin Console (v8.1 §24, D-0363) |
 | `platform_create_organisation` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
 | `platform_organisations` | signed in | product admin (tier 0) | organisations users roles |
 | `platform_set_organisation_status` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
