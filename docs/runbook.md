@@ -53,11 +53,11 @@ The owner's lawyer confirms these duties and the notice wording before the first
 - One every-minute call of the app, `/api/jobs/minute` (Vercel Cron): new sign-ins, the look at the sign-in page, and the alarm emails. An action that adds a user also asks for the sign-in at once.
 - A faulty record is skipped and written down: `select * from private.job_failures order by failed_at desc limit 20;`
 
-**An alarm email arrived.** It carries an alarm number. Look it up: `select * from private.alarms where id = <number>;`. For a skipped record, `detail` names the job, the organisation number and the record's id. Repair the cause, never the alarm: it closes by itself.
+**An alarm email arrived.** It carries an alarm number. Look it up: `select * from private.alarms where id = <number>;`. For a skipped record, `detail` names the job, the organisation number and the record's id. Repair the cause, never the alarm: it closes by itself, except the audit trail alarm. One email can stand for many records of the same job: `select * from private.alarms where cleared_at is null order by id;` shows them all.
 
 - To stop a scheduled job on purpose, remove it in a migration **and** its row in `private.heartbeats` (`cron:<job name>`), or it is reported as late.
 - A renewed token or key: `update private.deadlines set due_on = '<new date>' where name = '<name>';`. A new one: add a row. Only its name, never the key.
-- The audit trail alarm: someone changed or removed a recorded row. Keep the database as it is, compare with last night's backup, and follow "Breach response". Once it is explained, a decision-log row says so.
+- The audit trail alarm: someone changed or removed a recorded row. Keep the database as it is, compare with last night's backup, and follow "Breach response". Once it is explained, a decision-log row says so and the alarm is closed by hand: `select private.clear_alarm(kind, key) from private.alarms where id = <number>;`. The check runs at night, so a row that was added and removed between two checks leaves no trace here.
 
 ## Emergency script (D-0261)
 

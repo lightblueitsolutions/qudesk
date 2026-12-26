@@ -1,6 +1,7 @@
 -- One faulty record never stops a scheduled job for everyone else (D-0258). Each job handles
 -- each record on its own: a record that fails is skipped, written down (private.job_failures),
 -- raised as one alarm and tried again later. The rules of every job stay exactly as they were.
+-- "others" leaves out a statement that ran out of time, so query_canceled is named beside it.
 
 create or replace function private.job_day_end()
 returns int
@@ -36,7 +37,7 @@ begin
             perform private.close_visit(v.entity_id, gen_random_uuid(), vv, coalesce(v.last_activity_at, vv.checked_in_at), 'day_end');
             perform private.job_item_done('day_end', v.id::text);
             v_n := v_n + 1;
-          exception when others then
+          exception when query_canceled or others then
             perform private.job_item_failed('day_end', v.id::text, v.entity_id, sqlstate, sqlerrm);
           end;
         end loop;
@@ -54,12 +55,12 @@ begin
             perform private.write_event(b.entity_id, b.location_id, 'booking.no_show', gen_random_uuid(), '{}', b.id);
           end if;
           perform private.job_item_done('day_end', b.id::text);
-        exception when others then
+        exception when query_canceled or others then
           perform private.job_item_failed('day_end', b.id::text, b.entity_id, sqlstate, sqlerrm);
         end;
       end loop;
       perform private.job_item_done('day_end', l.id::text);
-    exception when others then
+    exception when query_canceled or others then
       perform private.job_item_failed('day_end', l.id::text, l.entity_id, sqlstate, sqlerrm);
     end;
   end loop;
@@ -95,7 +96,7 @@ begin
       perform private.close_visit(v.entity_id, gen_random_uuid(), vv, v.occurred_at, 'idle');
       perform private.job_item_done('idle_checkout', v.id::text);
       v_n := v_n + 1;
-    exception when others then
+    exception when query_canceled or others then
       perform private.job_item_failed('idle_checkout', v.id::text, v.entity_id, sqlstate, sqlerrm);
     end;
   end loop;
@@ -117,7 +118,7 @@ begin
        or exists (select 1 from public.bookings b join public.locations l on l.id = b.location_id
                   where b.status = 'booked' and b.business_date <= (now() at time zone 'utc')::date + 1
                     and ((b.business_date + time '23:59') at time zone private.location_tz(l.id)) <= now());
-  exception when others then v_due := true;
+  exception when query_canceled or others then v_due := true;
   end;
   if v_due then perform private.job_minute_task('day_end', 'select private.job_day_end()'); end if;
 
@@ -172,7 +173,7 @@ begin
       update public.displays set offline_alerted_at = now() where id = d.id;
       perform private.job_item_done('display_health', d.id::text);
       v_n := v_n + 1;
-    exception when others then
+    exception when query_canceled or others then
       perform private.job_item_failed('display_health', d.id::text, d.entity_id, sqlstate, sqlerrm);
     end;
   end loop;
@@ -204,7 +205,7 @@ begin
         begin
           if private.remove_identity(e.id, c.id, 'retention') then v_removed := v_removed + 1; end if;
           perform private.job_item_done('retention', c.id::text);
-        exception when others then
+        exception when query_canceled or others then
           -- An open visit that started meanwhile is not a fault: next night.
           if sqlerrm <> 'QD:open_visit' then
             perform private.job_item_failed('retention', c.id::text, e.id, sqlstate, sqlerrm, interval '50 hours');
@@ -212,7 +213,7 @@ begin
         end;
       end loop;
       perform private.job_item_done('retention', e.id::text);
-    exception when others then
+    exception when query_canceled or others then
       perform private.job_item_failed('retention', e.id::text, e.id, sqlstate, sqlerrm, interval '50 hours');
     end;
   end loop;
@@ -220,7 +221,7 @@ begin
     delete from public.outbox where created_at < now() - interval '90 days';
     get diagnostics v_purged = row_count;
     perform private.job_item_done('retention', 'old_messages');
-  exception when others then
+  exception when query_canceled or others then
     perform private.job_item_failed('retention', 'old_messages', null, sqlstate, sqlerrm, interval '50 hours');
   end;
   return jsonb_build_object('removed', v_removed, 'outbox_purged', v_purged);
@@ -242,7 +243,7 @@ begin
       v_today := private.business_date(l.id);
       v_total := v_total + private.generate_shifts(l.id, v_today, v_today + 83);
       perform private.job_item_done('generate_shifts', l.id::text);
-    exception when others then
+    exception when query_canceled or others then
       perform private.job_item_failed('generate_shifts', l.id::text, l.entity_id, sqlstate, sqlerrm, interval '50 hours');
     end;
   end loop;
@@ -267,13 +268,13 @@ begin
             perform private.build_report_day(l.id, d);
             perform private.job_item_done('report_facts', l.id || ' ' || d);
             v_n := v_n + 1;
-          exception when others then
+          exception when query_canceled or others then
             perform private.job_item_failed('report_facts', l.id || ' ' || d, l.entity_id, sqlstate, sqlerrm, interval '5 hours');
           end;
         end if;
       end loop;
       perform private.job_item_done('report_facts', l.id::text);
-    exception when others then
+    exception when query_canceled or others then
       perform private.job_item_failed('report_facts', l.id::text, l.entity_id, sqlstate, sqlerrm, interval '5 hours');
     end;
   end loop;
@@ -301,7 +302,7 @@ begin
       on conflict do nothing;
       perform private.job_item_done('forecast_snapshot', s.id::text);
       v_n := v_n + 1;
-    exception when others then
+    exception when query_canceled or others then
       perform private.job_item_failed('forecast_snapshot', s.id::text, s.entity_id, sqlstate, sqlerrm);
     end;
   end loop;
@@ -330,7 +331,7 @@ begin
         jsonb_build_object('before', u.username, 'after', v_new), null, 'system');
       perform private.job_item_done('free_usernames', u.id::text);
       n := n + 1;
-    exception when others then
+    exception when query_canceled or others then
       perform private.job_item_failed('free_usernames', u.id::text, u.entity_id, sqlstate, sqlerrm, interval '50 hours');
     end;
   end loop;
@@ -341,3 +342,13 @@ $$;
 revoke all on function private.job_day_end(), private.job_idle_checkout(), private.job_minute(), private.job_display_health(),
   private.job_retention(), private.job_generate_shifts(), private.job_report_facts(), private.job_forecast_snapshot(),
   private.job_free_usernames() from public, anon, authenticated;
+
+-- A record that another change holds is left after 10 seconds, so it cannot use up the time of the rest.
+alter function private.job_day_end() set lock_timeout = '10s';
+alter function private.job_idle_checkout() set lock_timeout = '10s';
+alter function private.job_display_health() set lock_timeout = '10s';
+alter function private.job_retention() set lock_timeout = '10s';
+alter function private.job_generate_shifts() set lock_timeout = '10s';
+alter function private.job_report_facts() set lock_timeout = '10s';
+alter function private.job_forecast_snapshot() set lock_timeout = '10s';
+alter function private.job_free_usernames() set lock_timeout = '10s';

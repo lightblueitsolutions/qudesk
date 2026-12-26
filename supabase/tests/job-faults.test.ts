@@ -3,7 +3,7 @@
  * down and raised as an alarm, and the rest of the work is done.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asCommit, cid, closeDb, db, makeOrg, type Org } from "./helpers";
+import { asCommit, cid, closeDb, db, makeOrg, makeUser, type Org } from "./helpers";
 
 let a: Org;
 let b: Org;
@@ -31,9 +31,8 @@ const forget = () => sql(`delete from private.alarms`);
 const wait = (key: string) => sql(`update private.alarms set last_at = now() - interval '16 minutes' where key = $1`, [key]);
 
 /** Makes one row of a table refuse every change, the way a damaged record would. */
-async function damage(table: string, id: string) {
-  await sql(`create or replace function private.test_damage() returns trigger language plpgsql as
-    'begin raise exception ''damaged record of +919811199999''; end'`);
+async function damage(table: string, id: string, how = "raise exception ''damaged record of +919811199999''") {
+  await sql(`create or replace function private.test_damage() returns trigger language plpgsql as 'begin ${how}; return new; end'`);
   await sql(`create trigger test_damage before update on public.${table} for each row when (old.id = '${id}') execute function private.test_damage()`);
 }
 const repair = (table: string) => sql(`drop trigger if exists test_damage on public.${table}`);
@@ -45,7 +44,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await repair("visits");
   await repair("contacts");
-  await repair("bookings");
+  for (const x of ["bookings", "displays", "users"]) await repair(x);
   await sql(`drop function if exists private.test_damage()`);
   await closeDb();
 });
@@ -82,6 +81,24 @@ describe("the nightly close", () => {
     await sql(`select private.job_minute()`);
     expect(await status(bad)).toBe("closed");
     expect(await alarms()).toHaveLength(0);
+  });
+
+  it("a visit that hangs costs its own turn, not everyone's", async () => {
+    const bad = await leftOpen(a);
+    const other = await leftOpen(b);
+    await damage("visits", bad, "perform pg_sleep(5)");
+    try {
+      await sql(`set statement_timeout = '1500ms'`);
+      await sql(`select private.job_minute()`);
+      expect([await status(bad), await status(other)]).toEqual(["open", "closed"]);
+      expect(await alarms()).toMatchObject([{ key: `day_end:${bad}`, detail: { wait: true } }]);
+    } finally {
+      await sql(`set statement_timeout = 0`);
+      await repair("visits");
+      await forget();
+    }
+    await sql(`select private.job_minute()`);
+    expect(await status(bad)).toBe("closed");
   });
 
   it("one location with an impossible setting does not stop the others", async () => {
@@ -157,6 +174,84 @@ describe("the nightly cleaning", () => {
       expect(await sql(`select 1 from private.job_failures where job = 'old'`)).toHaveLength(0);
     } finally {
       await sql(`drop schema cron cascade`);
+    }
+  });
+});
+
+describe("every other job", () => {
+  const oneBad = async (job: string, key: string) => {
+    await sql(`select private.job_${job}()`);
+    expect((await alarms()).map((x) => x.key)).toEqual([`${job}:${key}`]);
+  };
+
+  it("the automatic checkout skips one visit", async () => {
+    const bad = await leftOpen(a);
+    const good = await leftOpen(b);
+    for (const v of [bad, good]) {
+      await sql(`update public.queue_entries set closed_at = now(), state = 'served' where visit_id = $1`, [v]);
+      await sql(`select private.write_event(v.entity_id, v.location_id, 'touch.tapped', gen_random_uuid(), '{}', null, v.id) from public.visits v where v.id = $1`, [v]);
+      await sql(`alter table public.events disable trigger user`);
+      await sql(`update public.events set occurred_at = now() - interval '9 hours' where visit_id = $1`, [v]);
+      await sql(`alter table public.events enable trigger user`);
+    }
+    await damage("visits", bad);
+    try {
+      await oneBad("idle_checkout", bad);
+      expect([await status(bad), await status(good)]).toEqual(["open", "closed"]);
+    } finally {
+      await repair("visits");
+      await forget();
+      await sql(`select private.job_idle_checkout()`);
+    }
+  });
+
+  it("the TV check skips one TV", async () => {
+    const tv = async (org: Org) => (await sql(
+      `insert into public.displays (entity_id, location_id, name, secret_hash, paired_at) values ($1, $2, 'TV', $3, now() - interval '1 hour') returning id`, [org.entityId, org.locationId, cid()]))[0].id as string;
+    const bad = await tv(a);
+    const good = await tv(b);
+    await damage("displays", bad);
+    try {
+      await oneBad("display_health", bad);
+      expect((await sql(`select offline_alerted_at is not null as told from public.displays where id = any($1) order by id = $2`, [[bad, good], good])).map((x) => x.told)).toEqual([false, true]);
+    } finally {
+      await repair("displays");
+      await forget();
+      await sql(`update public.displays set deleted_at = now() where id = any($1)`, [[bad, good]]);
+    }
+  });
+
+  it("the clean-up of old usernames skips one user", async () => {
+    const old = [await makeUser(a, "front_desk"), await makeUser(b, "front_desk")];
+    await sql(`update public.users set status = 'deactivated', deactivated_at = now() - interval '13 months' where id = any($1)`, [old]);
+    await damage("users", old[0]!);
+    try {
+      await oneBad("free_usernames", old[0]!);
+      expect((await sql(`select username from public.users where id = $1`, [old[1]]))[0].username).toMatch(/^freed-/);
+    } finally {
+      await repair("users");
+      await forget();
+    }
+  });
+
+  it.each(["report_facts", "generate_shifts"])("%s skips one location", async (job) => {
+    const zones = await sql(`select id, time_zone from public.locations where id = $1`, [a.locationId]);
+    for (const o of [a, b]) await sql(
+      `insert into public.shift_patterns (entity_id, location_id, provider_id, counter_id, hall_id, weekday, start_time, end_time, valid_from)
+       select entity_id, location_id, provider_id, counter_id, hall_id, 1, '09:00', '10:00', current_date from public.shifts where location_id = $1 limit 1`, [o.locationId]);
+    await sql(`update public.locations set time_zone = 'Nowhere/Never' where id = $1`, [a.locationId]);
+    const count = async () => Number((await sql(job === "report_facts" ? `select count(*) n from private.report_days where location_id = $1` : `select count(*) n from public.shifts where location_id = $1`, [b.locationId]))[0].n);
+    const before = await count();
+    try {
+      await sql(`select private.job_${job}()`);
+      expect((await alarms()).map((x) => x.key)).toEqual([`${job}:${a.locationId}`]);
+      expect(await count()).toBeGreaterThan(before);
+    } finally {
+      await sql(`update public.locations set time_zone = $2 where id = $1`, [a.locationId, zones[0].time_zone]);
+      const made = await sql(`select id from public.shift_patterns where location_id = any($1)`, [[a.locationId, b.locationId]]);
+      await sql(`delete from public.shifts where pattern_id = any($1)`, [made.map((x) => x.id)]);
+      await sql(`delete from public.shift_patterns where id = any($1)`, [made.map((x) => x.id)]);
+      await forget();
     }
   });
 });

@@ -27,12 +27,14 @@ begin
   select id into v_entity from public.entities where org_number::text = p_org_number for update;
   if v_entity is null then perform private.fail('not_found'); end if;
   if exists (select 1 from public.users x join public.roles r on r.id = x.role_id
-             where x.entity_id = v_entity and r.tier = 1 and x.status in ('active', 'invited')) then
+             where x.entity_id = v_entity and r.tier = 1 and x.status = 'active') then
     perform private.fail('super_admin_exists');
   end if;
   select * into u from public.users where entity_id = v_entity and lower(username) = lower(btrim(p_username)) for update;
   select id into v_role from public.roles where entity_id = v_entity and tier = 1 and deleted_at is null order by created_at limit 1;
   if u.id is null or v_role is null then perform private.fail('not_found'); end if;
+  -- They get in with an emailed code only, so the address must be one that can receive it.
+  if private.gets_no_mail(u.email) then perform private.fail('no_email'); end if;
   select tier into v_tier from public.roles where id = u.role_id;
   update public.users set role_id = v_role, status = 'active', deactivated_at = null where id = u.id;
   perform private.audit(v_entity, 'users.super_admin_rescued', 'user', u.id::text,

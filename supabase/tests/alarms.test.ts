@@ -7,13 +7,15 @@ import { as, closeDb, db, makeOrg, type Org } from "./helpers";
 
 let a: Org;
 let b: Org;
-type Alarm = { id: number; kind: string; key: string; detail: Record<string, unknown>; times: number };
+type Alarm = { id: number; ids: number[]; kind: string; key: string; count: number; detail: Record<string, unknown>; organisations: string[] | null };
 const sql = async (q: string, args: unknown[] = []) => (await (await db()).query(q, args)).rows;
 /** What the app does each minute, as the service role it uses. */
 const watch = async (signIn = true): Promise<Alarm[]> =>
   (await as(null, (c) => c.query(`select public.job_watch($1) r`, [signIn]), { role: "service_role", commit: true })).rows[0].r;
 const emailed = (ids: number[]) =>
   as(null, (c) => c.query(`select public.job_alarms_emailed($1)`, [ids]), { role: "service_role", commit: true });
+/** Five minutes pass, so an alarm whose email did not go is handed out again. */
+const again = () => sql(`update private.alarms set given_at = given_at - interval '6 minutes'`);
 const of = (list: Alarm[], kind: string) => list.filter((x) => x.kind === kind);
 const later = (name: string, gap: string) => sql(`update private.heartbeats set at = now() - $2::interval where name = $1`, [name, gap]);
 
@@ -46,30 +48,49 @@ describe("the nightly tamper check of the audit trail", () => {
     expect(mark).toEqual(last);
   });
 
-  it("raises one alarm for one changed row, names the organisation by number and never by content", async () => {
+  it("raises one alarm for each changed row, once, and names the organisation by number and never by content", async () => {
     const [row] = await sql(`select id, seq::int, diff from public.audit_logs where chain_key = $1 order by seq desc limit 1`, [a.entityId]);
+    const [before] = await sql(`select id, seq::int, diff from public.audit_logs where chain_key = $1 and seq = $2`, [a.entityId, row.seq - 1]);
     await tamper(`update public.audit_logs set diff = '{"n": 2}' where id = $1`, [row.id]);
     await sql(`select private.job_audit_check()`);
     const found = of(await watch(), "audit_broken");
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ key: a.entityId, detail: { organisation: a.orgNumber, row: row.seq } });
+    expect(found[0]).toMatchObject({ key: a.entityId, count: 1, organisations: [a.orgNumber], detail: { row: row.seq } });
     expect(JSON.stringify(found)).not.toContain('"n"');
-    await tamper(`update public.audit_logs set diff = $2 where id = $1`, [row.id, row.diff]);
+    await emailed(found[0]!.ids);
+    // The next night says nothing new about it; a second change is a second email.
     await sql(`select private.job_audit_check()`);
     expect(of(await watch(), "audit_broken")).toEqual([]);
+    await tamper(`update public.audit_logs set diff = '{"n": 3}' where id = $1`, [before.id]);
+    await sql(`select private.job_audit_check()`);
+    expect(of(await watch(), "audit_broken")).toMatchObject([{ count: 1, detail: { row: before.seq } }]);
+    // It never closes by itself. Closed by hand once explained, it does not come back.
+    await sql(`update private.alarms set last_at = now() - interval '1 year', first_at = now() - interval '1 year'`);
+    await watch();
+    expect(await sql(`select 1 from private.alarms where cleared_at is null and kind = 'audit_broken'`)).toHaveLength(2);
+    await sql(`select private.clear_alarm(kind, key) from private.alarms where kind = 'audit_broken'`);
+    await sql(`update private.alarms set cleared_at = now() - interval '91 days'`);
+    await sql(`select private.job_clean_logs()`);
+    await sql(`select private.job_audit_check()`);
+    expect(of(await watch(), "audit_broken")).toEqual([]);
+    // Changed once more after that, it is new again.
+    await tamper(`update public.audit_logs set diff = '{"n": 4}' where id = $1`, [before.id]);
+    await sql(`select private.job_audit_check()`);
+    expect(of(await watch(), "audit_broken")).toMatchObject([{ count: 1, detail: { row: before.seq } }]);
+    for (const r of [row, before]) await tamper(`update public.audit_logs set diff = $2 where id = $1`, [r.id, r.diff]);
   });
 
-  it("notices rows removed from the end, which the chain alone cannot show", async () => {
-    await add(b);
+  it("notices rows removed from the end, which the chain alone cannot show, each time", async () => {
+    for (let i = 0; i < 3; i++) await add(b);
     await sql(`select private.job_audit_check()`);
-    await tamper(`delete from public.audit_logs where id = (select id from public.audit_logs where chain_key = $1 order by seq desc limit 1)`, [b.entityId]);
-    expect(await sql(`select * from private.audit_chain_breaks($1)`, [b.entityId])).toEqual([]);
-    await sql(`select private.job_audit_check()`);
-    expect(of(await watch(), "audit_broken").map((x) => x.key)).toEqual([b.entityId]);
-    // The mark does not move to the shortened trail, so the next night still sees it.
-    await sql(`select private.job_audit_check()`);
-    expect(of(await watch(), "audit_broken")).toHaveLength(1);
-    await sql(`delete from private.audit_checkpoints where chain_key = $1`, [b.entityId]);
+    for (let i = 0; i < 2; i++) {
+      await tamper(`delete from public.audit_logs where id = (select id from public.audit_logs where chain_key = $1 order by seq desc limit 1)`, [b.entityId]);
+      expect(await sql(`select * from private.audit_chain_breaks($1)`, [b.entityId])).toEqual([]);
+      await sql(`select private.job_audit_check()`);
+      const found = of(await watch(), "audit_broken");
+      expect(found).toMatchObject([{ key: b.entityId, count: 1, detail: { reason: "end" } }]);
+      await emailed(found[0]!.ids);
+    }
   });
 });
 
@@ -78,8 +99,11 @@ describe("the every-minute watch", () => {
     await sql(`select private.raise_alarm('job', 'test')`);
     const first = await watch();
     expect(of(first, "job")).toHaveLength(1);
+    // Two runs at once: only one gets it. The other one's turn comes when no email went out.
+    expect(of(await watch(), "job")).toEqual([]);
+    await again();
     expect(of(await watch(), "job")).toHaveLength(1);
-    await emailed(first.map((x) => x.id));
+    await emailed(first.flatMap((x) => x.ids));
     await sql(`select private.raise_alarm('job', 'test')`);
     expect(of(await watch(), "job")).toEqual([]);
     // Over and back within 6 hours: the same fault, no second email. A day later: a new one.
@@ -104,7 +128,7 @@ describe("the every-minute watch", () => {
     await later("sign_in_page", "6 minutes");
     const found = await watch(false);
     expect(found.map((x) => [x.kind, x.key])).toEqual([["late", "sign_in_page"]]);
-    await emailed(found.map((x) => x.id));
+    await emailed(found.flatMap((x) => x.ids));
     expect(await watch(false)).toEqual([]);
     await watch(true);
     expect(await sql(`select 1 from private.alarms where cleared_at is null`)).toEqual([]);
@@ -113,20 +137,64 @@ describe("the every-minute watch", () => {
     expect((await watch()).map((x) => [x.kind, x.key])).toEqual([["late", "backup"]]);
   });
 
-  it("says when messages wait more than 10 minutes", async () => {
-    await sql(`insert into public.outbox (entity_id, kind, channel, user_id, status, send_after) values ($1, 'tv_offline', 'sms', $2, 'pending', now() - interval '9 minutes')`, [a.entityId, a.adminId]);
-    expect(await watch()).toEqual([]);
-    await sql(`update public.outbox set send_after = now() - interval '11 minutes' where entity_id = $1`, [a.entityId]);
-    expect((await watch()).map((x) => x.kind)).toEqual(["messages_waiting"]);
-    await sql(`update public.outbox set status = 'sent' where entity_id = $1`, [a.entityId]);
-    await watch();
-    expect(await sql(`select 1 from private.alarms where cleared_at is null`)).toEqual([]);
+  it("uses one number for one alarm, however often it is raised", async () => {
+    for (let i = 0; i < 50; i++) await sql(`select private.raise_alarm('job', 'same')`);
+    await sql(`select private.raise_alarm('job', 'next')`);
+    const rows = await sql(`select id::int, times from private.alarms order by id`);
+    expect(rows[0].times).toBe(50);
+    expect(rows[1].id).toBe(rows[0].id + 1);
   });
 
-  it("says when a new staff member's sign-in is not ready after 10 minutes", async () => {
-    await sql(`insert into private.auth_provisioning (user_id, email, created_at) values ($1, 'fixture@example.test', now() - interval '11 minutes')
-      on conflict (user_id) do update set done_at = null, created_at = excluded.created_at`, [a.adminId]);
-    expect((await watch()).map((x) => x.kind)).toEqual(["staff_waiting"]);
+  it("one cause that hits many records is one email, and the rest come together 6 hours later", async () => {
+    const fail = (from: number, to: number) => sql(`select private.job_item_failed('retention', 'c' || g, $1, '23514', 'x') from generate_series($2::int, $3::int) g`, [a.entityId, from, to]);
+    await fail(1, 300);
+    const first = await watch();
+    expect(first).toMatchObject([{ kind: "job_item", key: "retention", count: 300, organisations: [a.orgNumber] }]);
+    await emailed(first[0]!.ids);
+    await fail(301, 400);
+    await sql(`select private.job_item_failed('day_end', 'v1', $1, '23514', 'x')`, [b.entityId]);
+    expect((await watch()).map((x) => [x.key, x.count])).toEqual([["day_end", 1]]);
+    await sql(`update private.alarms set emailed_at = emailed_at - interval '7 hours'`);
+    expect((await watch()).map((x) => [x.key, x.count])).toEqual([["retention", 100]]);
+  });
+
+  it("a clash of two changes is emailed only when it happens again", async () => {
+    await sql(`select private.job_item_failed('day_end', 'v2', $1, '40P01', 'deadlock detected')`, [a.entityId]);
+    expect(await watch()).toEqual([]);
+    await sql(`select private.job_item_failed('day_end', 'v2', $1, '40P01', 'deadlock detected')`, [a.entityId]);
+    expect(await watch()).toHaveLength(1);
+  });
+
+  it("says when messages wait more than 10 minutes, also behind one that stopped half way", async () => {
+    const add = (status: string, age: string) => sql(
+      `insert into public.outbox (entity_id, kind, channel, user_id, status, send_after) values ($1, 'tv_offline', 'sms', $2, $3, now() - $4::interval) returning id`, [a.entityId, a.adminId, status, age]);
+    try {
+      await add("sending", "11 minutes");
+      const first = await watch();
+      expect(first.map((x) => [x.kind, x.key])).toEqual([["messages_waiting", "sending"]]);
+      await emailed(first[0]!.ids);
+      const [{ id }] = await add("pending", "9 minutes") as [{ id: string }];
+      expect(await watch()).toEqual([]);
+      await sql(`update public.outbox set send_after = now() - interval '11 minutes' where id = $1`, [id]);
+      expect((await watch()).map((x) => [x.kind, x.key])).toEqual([["messages_waiting", "pending"]]);
+      // After a day a message is given up, and an old one no longer hides the next fault.
+      await sql(`update public.outbox set send_after = now() - interval '25 hours' where entity_id = $1`, [a.entityId]);
+      await watch();
+      expect(await sql(`select 1 from private.alarms where cleared_at is null`)).toEqual([]);
+    } finally {
+      await sql(`delete from public.outbox where entity_id = $1`, [a.entityId]);
+    }
+  });
+
+  it("says when a new staff member's sign-in is not ready after 10 minutes, for each person", async () => {
+    const wait = (id: string) => sql(`insert into private.auth_provisioning (user_id, email, created_at) values ($1, 'fixture@example.test', now() - interval '11 minutes')
+      on conflict (user_id) do update set done_at = null, attempts = 10, created_at = excluded.created_at`, [id]);
+    await wait(a.adminId);
+    const first = await watch();
+    expect(first).toMatchObject([{ kind: "staff_waiting", count: 1 }]);
+    await emailed(first[0]!.ids);
+    await wait(b.adminId);
+    expect(await watch()).toMatchObject([{ kind: "staff_waiting", count: 1 }]);
     await sql(`update private.auth_provisioning set done_at = now()`);
     await watch();
     expect(await sql(`select 1 from private.alarms where cleared_at is null`)).toEqual([]);
@@ -139,7 +207,7 @@ describe("the every-minute watch", () => {
       await sql(`update private.deadlines set due_on = current_date + 30 where name = 'test_key'`);
       const first = await watch();
       expect(first.map((x) => [x.kind, x.key])).toEqual([["deadline", "test_key:30"]]);
-      await emailed(first.map((x) => x.id));
+      await emailed(first.flatMap((x) => x.ids));
       expect(await watch()).toEqual([]);
       await sql(`update private.deadlines set due_on = current_date + 7 where name = 'test_key'`);
       expect((await watch()).map((x) => x.key)).toEqual(["test_key:7"]);

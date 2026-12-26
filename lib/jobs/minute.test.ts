@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { runMinute, type Alarm, type MinuteDeps } from "./minute";
 
-const alarm = (id: number, kind: string, key: string, detail: Record<string, unknown> = {}): Alarm => ({ id, kind, key, detail, first_at: "2026-12-26T18:29:00Z", times: 1 });
+const alarm = (ids: number[], kind: string, key: string, detail: Record<string, unknown> = {}): Alarm => ({ id: ids[0]!, ids, count: ids.length, kind, key, detail, organisations: null, first_at: "2026-12-26T18:29:00Z" });
 
-function deps(over: Partial<MinuteDeps> = {}) {
+function deps(over: Partial<MinuteDeps> = {}, slow: { watch?: number; provision?: boolean } = {}) {
   let clock = Date.parse("2026-12-26T18:30:00Z");
   const d = {
-    provision: vi.fn(async () => 0),
+    provision: vi.fn(() => (slow.provision ? new Promise<number>(() => {}) : Promise.resolve(0))),
     signInPageAnswers: vi.fn(async () => true),
-    watch: vi.fn(async () => [] as Alarm[] | null),
+    watch: vi.fn(async () => { clock += slow.watch ?? 0; return (slow.watch ? null : []) as Alarm[] | null; }),
     markEmailed: vi.fn(async () => {}),
     send: vi.fn(async () => true),
     now: () => clock,
@@ -27,16 +27,16 @@ describe("the every-minute job", () => {
   });
 
   it("sends one email for the new alarms and marks them only after it was sent", async () => {
-    const list = [alarm(7, "job_item", "day_end:v1", { job: "day_end", item: "v1", organisation: "1234567890" }), alarm(8, "late", "backup")];
+    const list = [alarm([7, 9], "job_item", "day_end", { item: "v1" }), alarm([8], "late", "backup")];
     const d = deps({ watch: vi.fn(async () => list) });
-    expect(await runMinute(d)).toMatchObject({ alarms: 2, emailed: 2 });
+    expect(await runMinute(d)).toMatchObject({ alarms: 3, emailed: 3 });
     expect(d.send).toHaveBeenCalledTimes(1);
-    expect(d.send).toHaveBeenCalledWith(expect.objectContaining({ subject: "QuDesk: 2 things need attention" }), "alarms-7-8");
-    expect(d.markEmailed).toHaveBeenCalledWith([7, 8]);
+    expect(d.send).toHaveBeenCalledWith(expect.objectContaining({ subject: "QuDesk: 2 things need attention" }), expect.stringMatching(/^alarms-[0-9a-f]{32}$/));
+    expect(d.markEmailed).toHaveBeenCalledWith([7, 9, 8]);
   });
 
   it("keeps the alarms for the next minute when the email did not go", async () => {
-    const d = deps({ watch: vi.fn(async () => [alarm(7, "late", "backup")]), send: vi.fn(async () => false) });
+    const d = deps({ watch: vi.fn(async () => [alarm([7], "late", "backup")]), send: vi.fn(async () => false) });
     expect(await runMinute(d)).toMatchObject({ alarms: 1, emailed: 0 });
     expect(d.markEmailed).not.toHaveBeenCalled();
   });
@@ -60,5 +60,22 @@ describe("the every-minute job", () => {
     expect(d.send).toHaveBeenCalledTimes(1);
     expect(d.send).toHaveBeenCalledWith(expect.objectContaining({ subject: "QuDesk: the database does not answer" }), "database-silent-2026-12-26-3");
     expect(d.markEmailed).not.toHaveBeenCalled();
+  });
+
+  it("sends that email before the run is stopped at 300 seconds, even when every call hangs", async () => {
+    const d = deps({}, { watch: 10_000, provision: true });
+    const started = d.now();
+    let sentAfter = 0;
+    d.send = vi.fn(async () => { sentAfter = d.now() - started; return true; });
+    expect(await runMinute(d)).toMatchObject({ database: false, provisioned: 0 });
+    expect(sentAfter).toBeGreaterThan(230_000);
+    expect(sentAfter).toBeLessThan(280_000);
+    expect(d.now() - started).toBeLessThan(290_000);
+  });
+
+  it("keeps the email key short however many alarms there are", async () => {
+    const d = deps({ watch: vi.fn(async () => [alarm(Array.from({ length: 5000 }, (_, i) => 12_000 + i), "job_item", "retention")]) });
+    expect(await runMinute(d)).toMatchObject({ emailed: 5000 });
+    expect((d.send as ReturnType<typeof vi.fn>).mock.calls[0]![1].length).toBeLessThan(256);
   });
 });

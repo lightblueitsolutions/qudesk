@@ -42,6 +42,13 @@ describe("rescuing a company with no Super Admin", () => {
     expect(await errorOf(rescue(a, await username(manager)))).toBe("super_admin_exists");
   });
 
+  it("refuses a person whose address can receive no code", async () => {
+    await sql(`update public.users set status = 'suspended' where id = $1`, [a.adminId]);
+    expect(await errorOf(rescue(a, await username(manager)))).toBe("no_email");
+    // Test addresses can receive nothing (RFC 2606), so from here they are ones that could.
+    await sql(`update public.users set email = replace(email, '@example.test', '@fixture-mail.in') where entity_id = $1`, [a.entityId]);
+  });
+
   it("makes one named person of that company Super Admin, who must set a new password", async () => {
     await sql(`update public.users set status = 'deactivated', deactivated_at = now() where id = $1`, [a.adminId]);
     expect(await errorOf(rescue(a, await username(b.adminId)))).toBe("not_found");

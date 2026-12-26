@@ -1,12 +1,19 @@
+import { createHash } from "node:crypto";
 import { alarmEmail, databaseSilentEmail, type AlarmMail } from "./alarm-email";
 
-/** One row of private.alarms as public.job_watch returns it. No names, no numbers, no record text. */
-export type Alarm = { id: number; kind: string; key: string; detail: Record<string, unknown>; first_at: string; times: number };
+/**
+ * Alarms of one kind about one thing, as public.job_watch hands them out: `ids` are all of them,
+ * `id` the first, `detail` belongs to the first. No names, no phone numbers, no record text.
+ */
+export type Alarm = {
+  id: number; ids: number[]; kind: string; key: string; count: number; first_at: string;
+  detail: Record<string, unknown>; organisations: string[] | null;
+};
 
 export type MinuteDeps = {
   provision: () => Promise<number>;
   signInPageAnswers: () => Promise<boolean>;
-  /** The alarms not emailed yet, or null when the database did not answer. */
+  /** The alarms to email now, or null when the database did not answer. */
   watch: (signInOk: boolean) => Promise<Alarm[] | null>;
   markEmailed: (ids: number[]) => Promise<void>;
   /** Sends one email to the alarm address. The key makes the same email go out once only. */
@@ -16,15 +23,29 @@ export type MinuteDeps = {
 };
 
 const RETRY_MS = 20_000;
-const SILENT_MS = 260_000;
+/** The whole run must end before the platform stops it at 300 seconds, or the last email never goes. */
+const SILENT_MS = 240_000;
+const PROVISION_MS = 270_000;
+
+/** Resend takes keys of up to 256 characters, so a long list of alarms becomes a short print of it. */
+const keyOf = (ids: number[]) => `alarms-${createHash("sha256").update(ids.join()).digest("hex").slice(0, 32)}`;
 
 /**
  * The every-minute job (D-0259): makes new sign-ins ready, looks at the sign-in page, lets the
- * database look at everything that must be happening, and emails each new alarm once.
+ * database look at everything that must be happening, and emails each new alarm once. Making
+ * sign-ins ready runs beside the watch and never holds it up.
  */
 export async function runMinute(d: MinuteDeps) {
-  const [provisioned, signIn] = await Promise.all([d.provision().catch(() => 0), d.signInPageAnswers().catch(() => false)]);
   const started = d.now();
+  const provisioning = d.provision().catch(() => 0);
+  const signIn = await d.signInPageAnswers().catch(() => false);
+  const seen = await watchAndMail(d, signIn, started);
+  const left = Math.max(PROVISION_MS - (d.now() - started), 0);
+  const provisioned = await Promise.race([provisioning, d.wait(left).then(() => 0)]);
+  return { provisioned, signIn, ...seen };
+}
+
+async function watchAndMail(d: MinuteDeps, signIn: boolean, started: number) {
   let alarms = await d.watch(signIn);
   while (alarms === null && d.now() - started < SILENT_MS) {
     await d.wait(RETRY_MS);
@@ -34,15 +55,10 @@ export async function runMinute(d: MinuteDeps) {
     // The database keeps the alarm list, so this one alarm lives in its key: one email per 6 hours.
     const at = new Date(started);
     await d.send(databaseSilentEmail(), `database-silent-${at.toISOString().slice(0, 10)}-${Math.floor(at.getUTCHours() / 6)}`);
-    return { provisioned, signIn, database: false, alarms: 0, emailed: 0 };
+    return { database: false, alarms: 0, emailed: 0 };
   }
-  let emailed = 0;
-  if (alarms.length > 0) {
-    const ids = alarms.map((a) => a.id);
-    if (await d.send(alarmEmail(alarms), `alarms-${ids.join("-")}`)) {
-      await d.markEmailed(ids);
-      emailed = ids.length;
-    }
-  }
-  return { provisioned, signIn, database: true, alarms: alarms.length, emailed };
+  const ids = alarms.flatMap((a) => a.ids);
+  if (ids.length === 0 || !(await d.send(alarmEmail(alarms), keyOf(ids)))) return { database: true, alarms: ids.length, emailed: 0 };
+  await d.markEmailed(ids);
+  return { database: true, alarms: ids.length, emailed: ids.length };
 }

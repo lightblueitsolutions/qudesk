@@ -30,7 +30,9 @@ const time = (iso: string) => new Intl.DateTimeFormat("en-IN", { day: "numeric",
 
 /** What happened (for the subject) and what it means (for the body). */
 function explain(a: Alarm): [string, string] {
-  const org = a.detail.organisation ? `company ${a.detail.organisation}` : "the product itself";
+  const orgs = a.organisations ?? [];
+  const named = orgs.slice(0, 5).join(", ") + (orgs.length > 5 ? ` and ${orgs.length - 5} more` : "");
+  const org = orgs.length === 0 ? "the product itself" : `${orgs.length === 1 ? "company" : "companies"} ${named}`;
   if (a.kind === "late" && a.key === "sign_in_page")
     return ["the sign-in page does not answer", "It did not answer for 5 minutes. Staff may not be able to sign in."];
   if (a.kind === "late" && a.key === "backup")
@@ -38,27 +40,29 @@ function explain(a: Alarm): [string, string] {
   if (a.kind === "late") return [`${jobName(a.key)} is late`, "It has not run when it should have."];
   if (a.kind === "job") return [`${jobName(a.key)} failed`, "Nothing else stopped. It will be tried again at its next turn."];
   if (a.kind === "job_item")
-    return [`${jobName(String(a.detail.job))} skipped one record`, `One record of ${org} could not be handled (${a.detail.item}). The work was done for everyone else. This record is tried again by itself.`];
+    return [`${jobName(a.key)} skipped ${a.count === 1 ? "one record" : `${a.count} records`}`,
+      `${a.count === 1 ? "One record" : `${a.count} records`} of ${org} could not be handled${a.count === 1 ? ` (${a.detail.item})` : ""}. The work was done for everyone else. What was skipped is tried again by itself.`];
+  if (a.kind === "messages_waiting" && a.key === "sending")
+    return ["messages stopped half way", `${a.detail.count} messages were taken to be sent more than 10 minutes ago and never finished.`];
   if (a.kind === "messages_waiting") return ["messages are waiting", `${a.detail.count} messages have waited more than 10 minutes.`];
-  if (a.kind === "staff_waiting") return ["a new staff sign-in is not ready", `${a.detail.count} new staff have waited more than 10 minutes for their sign-in.`];
+  if (a.kind === "staff_waiting")
+    return [a.count === 1 ? "a new staff sign-in is not ready" : `${a.count} new staff sign-ins are not ready`, `${a.count === 1 ? "A new staff member has" : `${a.count} new staff have`} waited more than 10 minutes for their sign-in.`];
   if (a.kind === "deadline") {
     const what = DEADLINES[String(a.detail.name)] ?? String(a.detail.name);
     return [`renew ${what} before ${day(String(a.detail.due))}`, `It ends on that day. This reminder comes ${a.key.split(":")[1]} days before.`];
   }
   if (a.kind === "audit_broken")
-    return ["the activity log was changed", `The nightly check found row ${a.detail.row} of the log of ${org} changed or removed. Nobody should be able to do that. Treat it as serious.`];
+    return ["the activity log was changed", `The nightly check found row ${a.detail.row}${a.count > 1 ? ` and ${a.count - 1} more` : ""} of the log of ${org} changed or removed. Nobody should be able to do that. Treat it as serious.`];
   return ["something needs attention", `${a.kind} ${a.key}`];
 }
 
-const CLOSE = "\n\nSent by QuDesk. You get one email per fault. It closes by itself when the fault is over.";
-const MOST = 20;
+const CLOSE = "\n\nSent by QuDesk. You get one email per fault, not one per try.";
 
 export function alarmEmail(alarms: Alarm[]): AlarmMail {
-  const parts = alarms.slice(0, MOST).map((a) => {
+  const parts = alarms.map((a) => {
     const [what, means] = explain(a);
     return `${what.charAt(0).toUpperCase()}${what.slice(1)}.\n${means}\nFirst seen: ${time(a.first_at)}. To have it repaired, tell Claude: "QuDesk alarm ${a.id}".`;
   });
-  if (alarms.length > MOST) parts.push(`… and ${alarms.length - MOST} more.`);
   const subject = alarms.length === 1 ? `QuDesk: ${explain(alarms[0]!)[0]}` : `QuDesk: ${alarms.length} things need attention`;
   return { subject, text: parts.join("\n\n") + CLOSE };
 }
@@ -66,6 +70,6 @@ export function alarmEmail(alarms: Alarm[]): AlarmMail {
 export function databaseSilentEmail(): AlarmMail {
   return {
     subject: "QuDesk: the database does not answer",
-    text: `The database did not answer QuDesk's own check for more than 4 minutes. Staff can probably not work now.\nTo have it looked at, tell Claude: "The QuDesk database does not answer".${CLOSE}`,
+    text: `The database did not answer QuDesk's own check for about 4 minutes. Staff can probably not work now.\nTo have it looked at, tell Claude: "The QuDesk database does not answer".${CLOSE}`,
   };
 }

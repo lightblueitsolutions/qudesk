@@ -12,6 +12,8 @@ create table private.alarms (
   times int not null default 1,
   -- Not raised again for this long: the fault is over and the alarm closes itself.
   quiet interval not null default interval '2 hours',
+  -- Handed to the app for an email; handed out again after 5 minutes when the email did not go.
+  given_at timestamptz,
   emailed_at timestamptz,
   cleared_at timestamptz
 );
@@ -40,14 +42,15 @@ revoke all on private.deadlines from public, anon, authenticated;
 create or replace function private.raise_alarm(p_kind text, p_key text, p_detail jsonb default '{}', p_quiet interval default interval '2 hours')
 returns void language plpgsql security definer set search_path = '' as $$
 begin
+  update private.alarms set last_at = now(), times = times + 1, detail = coalesce(p_detail, '{}'), quiet = p_quiet
+  where kind = p_kind and key = p_key and cleared_at is null;
+  if found then return; end if;
   -- A fault that comes back within 6 hours is the same fault: no second email.
-  if not exists (select 1 from private.alarms where kind = p_kind and key = p_key and cleared_at is null) then
-    update private.alarms set cleared_at = null
-    where id = (select id from private.alarms where kind = p_kind and key = p_key and cleared_at > now() - interval '6 hours' order by id desc limit 1);
-  end if;
+  update private.alarms set cleared_at = null, last_at = now(), times = times + 1, detail = coalesce(p_detail, '{}'), quiet = p_quiet
+  where id = (select id from private.alarms where kind = p_kind and key = p_key and cleared_at > now() - interval '6 hours' order by id desc limit 1);
+  if found then return; end if;
   insert into private.alarms (kind, key, detail, quiet) values (p_kind, p_key, coalesce(p_detail, '{}'), p_quiet)
-  on conflict (kind, key) where cleared_at is null
-  do update set last_at = now(), times = private.alarms.times + 1, detail = excluded.detail, quiet = excluded.quiet;
+  on conflict (kind, key) where cleared_at is null do nothing;
 end;
 $$;
 
@@ -74,11 +77,11 @@ returns void language sql security definer set search_path = '' as $$
   on conflict (name) do update set at = now(), max_gap = coalesce(p_max_gap, private.heartbeats.max_gap)
 $$;
 
--- The error without what the record holds: quoted values, bracketed values and long numbers go.
+-- The error without what the record holds: bracketed and quoted values, addresses and long numbers go.
 create or replace function private.safe_error(p_state text, p_message text)
 returns text language sql immutable set search_path = '' as $$
-  select left(p_state || ' ' || regexp_replace(regexp_replace(regexp_replace(regexp_replace(coalesce(p_message, ''),
-    '\([^)]*\)', '(…)', 'g'), '"[^"]*"', '"…"', 'g'), '''[^'']*''', '''…''', 'g'), '\+?\d{5,}', '…', 'g'), 300)
+  select left(p_state || ' ' || regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(coalesce(p_message, ''),
+    '\(.*\)', '(…)', 'g'), '".*"', '"…"', 'g'), '''.*''', '''…''', 'g'), '\S+@\S+', '…', 'g'), '\+?\d[\d\s-]{4,}', '… ', 'g'), 300)
 $$;
 
 -- One record a job had to skip: written down, and raised as one alarm for that record.
@@ -88,8 +91,10 @@ declare v_error text := private.safe_error(p_state, p_message);
 begin
   insert into private.job_failures (job, error) values (p_job, left(p_item || ' ' || v_error, 500));
   raise warning 'qudesk job % skipped %: %', p_job, p_item, v_error;
+  -- "wait": a clash of two changes or a slow moment often passes by itself. Emailed only from the second time.
   perform private.raise_alarm('job_item', p_job || ':' || p_item,
-    jsonb_build_object('job', p_job, 'item', p_item, 'organisation', (select org_number from public.entities where id = p_entity)), p_quiet);
+    jsonb_build_object('job', p_job, 'item', p_item, 'organisation', (select org_number from public.entities where id = p_entity),
+      'wait', p_state in ('40001', '40P01', '55P03', '57014')), p_quiet);
 end;
 $$;
 
@@ -109,7 +114,7 @@ returns void language plpgsql security definer set search_path = '' as $$
 begin
   execute p_sql;
   perform private.clear_alarm('job', p_job);
-exception when others then
+exception when query_canceled or others then
   insert into private.job_failures (job, error) values (p_job, private.safe_error(sqlstate, sqlerrm));
   raise warning 'qudesk job % failed: %', p_job, private.safe_error(sqlstate, sqlerrm);
   perform private.raise_alarm('job', p_job, jsonb_build_object('job', p_job));
