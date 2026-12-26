@@ -722,9 +722,23 @@ describe("people of more than one branch, people who left, and modules that are 
       }
     };
     await check(); // nobody is on it today
+    // Where calling is off for them, the counter is closed too.
+    const half = await makeUser(org, "provider", [a1.location, a2.location]);
+    expect(await menu(half)).toContain(c);
+    await off(half, a1.location, "calling");
+    expect(await menu(half)).not.toContain(c);
+    expect(await err(half, "counter_view", [c])).toBe("not_your_counter");
+    // A stage of a multi-stage job may stand at a service counter: whoever moves jobs on works there as well.
+    const helper = await makeUser(org, "pipeline_stage", [a1.location]);
+    expect(await menu(helper)).not.toContain(c);
+    await make(org.adminId, "save_pipeline", [cid(), a1.location, null, { name: "Counter job", stages: [{ name: "Prepare", counter_id: c }, { name: "Done" }], entry_counter_ids: [a1.entry] }]);
+    expect(await menu(helper)).toContain(c);
+    expect(await err(helper, "pipeline_view", [c])).toBe("no error");
     const today = (await sql(`select private.business_date($1)::text d`, [a1.location]))[0]!.d;
     await make(org.adminId, "save_shift", [cid(), a1.location, null, { date: today, start: local(-60), end: local(60), counter_id: c, provider_id: plain }]);
-    await check();
+    expect(await err(operator, "counter_view", [c])).toBe("not_your_counter");
+    expect(await err(callers, "counter_view", [c])).toBe("no error");
+    expect(await menu(tpUser)).not.toContain(c);
   });
 
   it("the front desk's lists are closed where arrivals are off for the person", async () => {
@@ -780,6 +794,11 @@ describe("people of more than one branch, people who left, and modules that are 
     await off(u, a1.location, "settings");
     expect(await set(a1.location)).toBe("scope_forbidden");
     expect(await set(a2.location)).toBe("no error");
+    // Each rule follows its own module: what belongs to the set-up of a branch stays open here, and closes with that one.
+    const print = async () => [await err(u, "set_setting", [cid(), "counter", a1.front, "counters.auto_print", "false"]), await err(u, "reset_setting", [cid(), "counter", a1.front, "counters.auto_print"])];
+    expect(await print()).toEqual(["no error", "no error"]);
+    await off(u, a1.location, "setup");
+    expect(await print()).toEqual(["scope_forbidden", "scope_forbidden"]);
   });
 
   it("reports leave out a branch where they are off for the person", async () => {

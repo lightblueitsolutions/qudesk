@@ -92,10 +92,23 @@ set search_path = ''
 as $$ select coalesce(private.my_permissions() && array['visits.create', 'visits.walk_in', 'calls.manage'], false) $$;
 revoke execute on function private.desk_work() from public, anon;
 
+-- A counter where a multi-stage job starts or has a stage.
+create function private.job_counter(p_counter uuid)
+returns boolean
+language sql
+stable security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.pipelines p join public.pipeline_versions pv on pv.pipeline_id = p.id and pv.version = p.current_version
+      join public.pipeline_stages s on s.pipeline_version_id = pv.id where s.counter_id = p_counter and p.deleted_at is null)
+    or exists (select 1 from public.pipeline_entry_counters e join public.pipelines p on p.id = e.pipeline_id and p.deleted_at is null where e.counter_id = p_counter)
+$$;
+revoke execute on function private.job_counter(uuid) from public, anon;
+
 -- The one rule for "may work at this counter": whoever runs the counters, whoever was put there, the
 -- provider of today's shift, and everyone in the branch when nobody was put there. A service counter is
--- for who calls there: the operator of its waiting area, and, unless its provider signs in (05 #27),
--- those who call at a counter and run no waiting area.
+-- for who works there: the operator of its waiting area, and, unless its provider signs in (05 #27),
+-- those who call at a counter and run no waiting area, and those who move jobs on at a stage that stands there.
 create function private.at_counter(p_counter uuid)
 returns boolean
 language plpgsql
@@ -124,7 +137,8 @@ begin
   end if;
   if private.runs_hall(coalesce(v_shift.hall_id, c.default_hall_id,
       (select h.id from public.halls h where h.location_id = c.location_id and h.is_default and h.deleted_at is null limit 1))) then return true; end if;
-  if private.has_permission('calls.manage') or not private.has_permission('calls.create') then return false; end if;
+  if not (private.allowed_at('calls.create', c.location_id) and not private.has_permission('calls.manage'))
+     and not ((private.allowed_at('orders.advance', c.location_id) or private.allowed_at('orders.create', c.location_id)) and private.job_counter(c.id)) then return false; end if;
   return v_shift.id is null
     or not exists (select 1 from public.providers pv join public.users u on u.id = pv.user_id where pv.id = v_shift.provider_id and u.status = 'active');
 end;
@@ -2091,7 +2105,9 @@ end;
 $$;
 
 -- A setting of one person, provider or anything else of a branch stops at the branch; a person with more rights is out of reach (D-0284).
-CREATE OR REPLACE FUNCTION private.setting_scope_ok(p_entity uuid, p_level text, p_scope uuid)
+-- A rule of a branch, or of something in it, follows the module of its own right.
+drop function private.setting_scope_ok(uuid, text, uuid);
+create function private.setting_scope_ok(p_entity uuid, p_level text, p_scope uuid, p_module text)
  RETURNS boolean
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
@@ -2110,7 +2126,7 @@ begin
   if p_level = 'organisation' then return p_scope is null; end if;
   if v_table is null or p_scope is null or to_regclass('public.' || v_table) is null then return false; end if;
   if p_level = 'location' then
-    return p_scope = any (private.my_locations_with('settings'));
+    return p_scope = any (private.my_locations_with(p_module));
   end if;
   execute format('select exists (select 1 from public.%I where id = $1 and entity_id = $2)', v_table)
     into v_ok using p_scope, p_entity;
@@ -2122,11 +2138,83 @@ begin
     where c.table_schema = 'public' and c.table_name = v_table and c.column_name = 'location_id') into v_has_loc;
   if v_has_loc then
     execute format('select location_id from public.%I where id = $1', v_table) into v_loc using p_scope;
-    return v_loc is null or v_loc = any (private.my_locations_with('settings'));
+    return v_loc is null or v_loc = any (private.my_locations_with(p_module));
   end if;
   return true;
 end;
 $$;
+revoke execute on function private.setting_scope_ok(uuid, text, uuid, text) from public, anon;
+
+CREATE OR REPLACE FUNCTION public.set_setting(p_client_event_id uuid, p_level text, p_scope_id uuid, p_key text, p_value jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare
+  v_entity uuid := private.require_entity();
+  v_def public.setting_definitions;
+  v_prior jsonb;
+  v_old jsonb;
+  v_loc uuid;
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'set_setting');
+  if v_prior is not null then return v_prior; end if;
+  select * into v_def from public.setting_definitions d where d.key = p_key;
+  if v_def.key is null then perform private.fail('unknown_setting', p_key); end if;
+  if v_def.fixed or not (p_level = any (v_def.levels)) then perform private.fail('setting_level_not_allowed', p_key); end if;
+  if not private.has_permission(v_def.permission) then perform private.fail('forbidden', v_def.permission); end if;
+  if not private.setting_scope_ok(v_entity, p_level, p_scope_id, private.permission_module(v_def.permission)) then perform private.fail('scope_forbidden'); end if;
+  perform private.validate_setting_value(v_def.type, p_value);
+  if v_def.needs_connection and p_value = 'true'::jsonb and not private.has_messaging_connection(v_entity) then
+    perform private.fail('needs_connection', p_key);
+  end if;
+  perform private.connection_guard(v_entity, p_key, p_value);
+
+  select s.value into v_old from public.settings s
+    where s.entity_id = v_entity and s.level = p_level and s.scope_id is not distinct from p_scope_id and s.key = p_key;
+  insert into public.settings (entity_id, level, scope_id, key, value, updated_by)
+  values (v_entity, p_level, p_scope_id, p_key, coalesce(p_value, 'null'::jsonb), (select auth.uid()))
+  on conflict (entity_id, level, coalesce(scope_id, '00000000-0000-0000-0000-000000000000'::uuid), key)
+  do update set value = excluded.value, updated_by = excluded.updated_by;
+
+  v_loc := case when p_level = 'location' then p_scope_id end;
+  perform private.audit(v_entity, 'settings.updated', 'setting', p_key,
+    jsonb_build_object('level', p_level, 'scope_id', p_scope_id, 'before', v_old, 'after', p_value), v_loc);
+  return private.receipt_put(v_entity, p_client_event_id, 'set_setting', jsonb_build_object('ok', true));
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.reset_setting(p_client_event_id uuid, p_level text, p_scope_id uuid, p_key text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $$
+declare
+  v_entity uuid := private.require_entity();
+  v_def public.setting_definitions;
+  v_prior jsonb;
+  v_old jsonb;
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'reset_setting');
+  if v_prior is not null then return v_prior; end if;
+  select * into v_def from public.setting_definitions d where d.key = p_key;
+  if v_def.key is null then perform private.fail('unknown_setting', p_key); end if;
+  if not private.has_permission(v_def.permission) then perform private.fail('forbidden', v_def.permission); end if;
+  if not private.setting_scope_ok(v_entity, p_level, p_scope_id, private.permission_module(v_def.permission)) then perform private.fail('scope_forbidden'); end if;
+  delete from public.settings s
+    where s.entity_id = v_entity and s.level = p_level and s.scope_id is not distinct from p_scope_id and s.key = p_key
+    returning s.value into v_old;
+  if v_old is not null then
+    perform private.audit(v_entity, 'settings.reset', 'setting', p_key,
+      jsonb_build_object('level', p_level, 'scope_id', p_scope_id, 'before', v_old),
+      case when p_level = 'location' then p_scope_id end);
+  end if;
+  return private.receipt_put(v_entity, p_client_event_id, 'reset_setting', jsonb_build_object('ok', true));
+end;
+$$;
+
 
 CREATE OR REPLACE FUNCTION public.save_voice_clip(p_client_event_id uuid, p_language text, p_clip_key text, p_storage_path text)
  RETURNS jsonb
