@@ -4,15 +4,15 @@ Every promise made for QuDesk, one row each: where it came from, its true state,
 
 Checked against the code at commit `2167a75` on 26 December 2026, starting from the full audit of the same commit. All four checks passed on that commit: [test run](https://github.com/lightblueitsolutions/qudesk/actions/runs/49138513292).
 
-The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 281 to 287 and 321 to 326 added by the finish plan.
+The counts below are those of `release/m8`, with rows 241 to 243, 261 to 263, 281 to 287 and 321 to 326 added by the finish plan.
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 152 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 15 | In the product, and a milestone still completes or changes it. |
-| SCREEN ONLY | 2 | A screen with nothing behind it. |
+| BUILT | 160 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 11 | In the product, and a milestone still completes or changes it. |
+| SCREEN ONLY | 0 | A screen with nothing behind it. |
 | BACKEND ONLY | 4 | Built inside, but people cannot use it yet. |
-| NOT BUILT | 28 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
+| NOT BUILT | 26 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
 | SAFETY | 55 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
 | **Total** | **259** | |
@@ -66,7 +66,7 @@ The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 28
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 12 | Waiting areas with names and seats | Spec 05 #7, #15 | BUILT | db: `branch-structure` | M15 |  |
-| 13 | "Multiple waiting areas" switch | Spec 05 #9 | SCREEN ONLY | `lib/settings/registry.ts` | M8 | The switch does nothing. M8 removes it. |
+| 13 | "Multiple waiting areas" switch | Spec 05 #9, D-0386 | BUILT | unit: `settings/registry` | M15 | The switch is gone: more than one waiting area is always possible. |
 | 14 | How full a waiting area is, with fixed colours | Spec 05 #18, #19 | BUILT | db: `typical-time`, `components/calling/seat-map.tsx` | M15 | One count on every screen (D-0308). |
 | 15 | Show occupancy to providers | Spec 05 #16 | BUILT | `lib/calling/data.ts` | M15 |  |
 | 16 | Warning when one provider fills a crowded area | Spec 10 | BUILT | `components/calling/provider-screen.tsx`, unit: `derivations/calling` | M15 |  |
@@ -83,7 +83,7 @@ The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 28
 | 22 | Assign staff to counters | Spec 05 #24 | SAFETY | Private list | M1 to M3 |  |
 | 23 | Who may call: provider, operator or both | Spec 05 #26 | BUILT | db: `calling` | M15 |  |
 | 24 | Printing options per counter (auto print, reprint) | Spec 05 #48 | BUILT | `app/print/token/[visitId]/page.tsx`, `lib/settings/registry.ts` | M15 |  |
-| 25 | Which touchpoint may book | Spec 05 §2 | NOT BUILT | Not proven | M8 | M8 builds it. |
+| 25 | Which touchpoint may book | Spec 05 #32, D-0385 | BUILT | db: `token-digits`, db: `booking`, browser: `booking-list` | M15 | A switch on the form of the touchpoint; the database refuses too. |
 | 26 | Counter picker for staff with several counters | Spec 04 | BUILT | db: `branch-structure`, `components/counter/counter-picker.tsx` | M15 |  |
 
 ### Queues
@@ -124,14 +124,14 @@ The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 28
 | 48 | Register with name and mobile only | Spec 10 §2 row 5 | BUILT | db: `booking` | M15 |  |
 | 49 | Find a visitor by mobile; several people on one number | D-0117, D-0119 | BUILT | db: `booking`, db: `lists-not-cut`, unit: `derivations/check-in-search` | M5 | A list longer than what it shows says so (D-0328). |
 | 50 | "Relation" field for people on one number | Chat 6 Dec | NOT BUILT | Not proven | Left out | The product keeps a name and a mobile only. |
-| 51 | Book by shift instead of a 30-minute slot | D-0118 | HALF BUILT | db: `booking`, unit: `derivations/shift-block` | M8 | Works at the desk. M8 moves the public link to shifts; M5 moves two reports. |
+| 51 | Book by shift instead of a 30-minute slot | D-0118, D-0380 | BUILT | db: `booking-by-shift`, db: `booking`, browser: `public-booking`, unit: `derivations/shift-block` | M8 | The public link too; no list or message shows a 30-minute time. |
 | 52 | 30-minute arrival slots at the desk | Spec 03 | DROPPED | Decision | Dropped | Replaced by booking by shift (D-0118). |
 | 53 | Booking reference | Spec 05 #4 | BUILT | db: `booking` | M15 |  |
 | 54 | Book without a mobile, after 10 seconds | Spec 05 #6 | BUILT | db: `booking`, `components/booking/countdown-confirm.tsx` | M15 |  |
 | 55 | Consent for messages | Spec 07 | SAFETY | Private list | M6 |  |
 | 56 | Merge two records | D-0039, D-0343 | BUILT | db: `booking`, db: `privacy-everyone` | M6 |  |
 | 57 | Cancel or change a booking | Spec 03 | BUILT | db: `booking` | M15 |  |
-| 58 | Book many visitors from an Excel list, then send WhatsApp by click | Chat 6 Dec | NOT BUILT | Not proven | M8 | Upload, check each row, book, then send WhatsApp by a click. |
+| 58 | Book many visitors from an Excel list, then send WhatsApp by click | Chat 6 Dec, D-0387 | BUILT | db: `booking-list`, unit: `booking/list`, browser: `booking-list` | M15 | Mistakes are shown with the reason; nothing is saved before Confirm. |
 | 59 | Who gets the Book button | Spec 05 #1 | BUILT | unit: `permissions/matrix` | M15 | By role permission. |
 
 ### Arrival
@@ -203,8 +203,8 @@ The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 28
 | --- | --- | --- | --- | --- | --- | --- |
 | 93 | 80 mm token with your chosen layout | D-0125 | BUILT | unit: `print/token-fields`, unit: `print/fit-page`, db: `arrival` | M12 | Not proven on real paper; M12 prints one. |
 | 94 | Receipt head with logo, names and address | D-0126 | BUILT | `components/print/receipt-head.tsx`, db: `arrival` | M15 |  |
-| 95 | Pickup slip | Spec 05 #62, #63 | HALF BUILT | `app/print/slip/[orderId]/page.tsx` | M8 | M8 adds the choice of fields. M12 corrects the time shown. |
-| 96 | QR code and bottom text on prints | Spec 05 #66, #67 | BUILT | db: `arrival` | M15 | See #193 for the scan count. |
+| 95 | Pickup slip | Spec 05 #61 to #63, D-0385 | HALF BUILT | db: `token-digits`, unit: `print/slip-fields`, browser: `booking-list` | M12 | The choice of fields works. M12 corrects the time shown. |
+| 96 | QR code and bottom text on prints | Spec 05 #66, #67, D-0383 | BUILT | db: `arrival`, db: `long-links`, browser: `booking-link` | M15 | See #193 for the scan count. |
 | 97 | Silent printing at the counter | D-0044 | BUILT | unit: `print/fit-page`, `docs/printing-setup.md` | M12 | Not proven on a real printer; M12 prints one. |
 
 ### Messages
@@ -224,7 +224,7 @@ The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 28
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 106 | Public booking page per link, on or off | Spec 05 #64 | HALF BUILT | db: `messaging`, unit: `booking-link/view`, `booking-link/robot-check`, browser: `booking-link` | M8 | Takes bookings only once the robot check has its keys (D-0256). M8 moves it from time slots to shifts. |
+| 106 | Public booking page per link, on or off | Spec 05 #64, D-0380 to D-0383 | BUILT | db: `messaging`, db: `booking-by-shift`, db: `long-links`, unit: `booking-link/view`, `booking-link/robot-check`, browser: `booking-link`, `public-booking` | M8 | Takes bookings only while the robot check has its keys (D-0256). |
 | 107 | One-time code before booking | Spec 05 #65 | SAFETY | Private list | M9 |  |
 | 108 | Links expire; wrong tries are limited | D-0191, D-0196 | SAFETY | Private list | M8 |  |
 | 109 | Visitor cancels from the link | Spec 10, parked | NOT BUILT | Not proven | Parked | Parked on purpose (spec 10 §4). |
@@ -284,11 +284,11 @@ The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 28
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 140 | Settings menu in the standard's order, with search | D-0155 to D-0160 | BUILT | browser: `every-nav-link`, browser: `settings-rows`, db: `settings-v6` | M15 |  |
-| 141 | The 67 numbered settings of spec 05 | Spec 05 | HALF BUILT | unit: `settings/registry`, unit: `settings/controls` | M8 | Two settings do nothing yet; M8 builds one and removes one. |
-| 142 | Staff notification channels | Spec 05 §2 | SCREEN ONLY | `lib/settings/registry.ts` | M9 | Switches with nothing behind them. M9 shows only what works. |
+| 141 | The 67 numbered settings of spec 05 | Spec 05, D-0384 to D-0386 | BUILT | unit: `settings/registry`, unit: `settings/controls` | M15 | What does nothing is not shown. |
+| 142 | Staff notification channels | Spec 05 §2, D-0386 | NOT BUILT | Not proven | M9 | Hidden until M9 builds them. |
 | 143 | Automatic sign-out after idle hours or at a time | D-0202 | SAFETY | Private list | M1 to M3 |  |
 | 144 | Dark and light theme | Spec | BUILT | `components/shell/theme-toggle.tsx`, `lib/theme/actions.ts` | M15 |  |
-| 145 | Number of digits in the token number | Chat 7 Dec | NOT BUILT | Not proven | M8 | At least 1, 2 or 3 digits, chosen per company. |
+| 145 | Number of digits in the token number | Chat 7 Dec, D-0384 | BUILT | db: `token-digits`, unit: `format/token` | M15 | At least three digits (007); a company may choose 1, 2 or 3. |
 
 ### Roles and permissions
 
@@ -365,9 +365,9 @@ The counts below are those of `release/m7`, with rows 241 to 243, 261 to 263, 28
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 182 | Expected-rush forecast per half hour, with "why" and a quieter choice | Spec 03 §3 | BUILT | unit: `derivations/bracket-fill`, `components/booking/bracket-why.tsx` | M15 | At the desk it colours the shift; it never blocks. |
-| 183 | A same-day booking needs a minimum gap | Spec 05 #34 | BUILT | db: `booking` | M2 | The refusal is tested only at some hours of the day. M2 makes the test run at every hour. |
-| 184 | Check before the token prints when a provider would finish late | Spec 03 §5.3 | HALF BUILT | db: `arrival` | M8 | Offering another provider works. "Book the next shift" is a sentence, not the one tap the spec asks for. |
+| 182 | Expected-rush forecast, shown as a colour per shift, and a quieter choice | Spec 03 §3 | BUILT | unit: `derivations/bracket-fill`, unit: `derivations/shift-block`, unit: `booking-link/view` | M15 | It colours the shift; it never blocks. The public link offers a quieter shift that day. |
+| 183 | A same-day booking needs a minimum gap | Spec 05 #34 | BUILT | db: `booking`, db: `booking-by-shift` | M2 | Counted from the end of the shift (D-0380). |
+| 184 | Check before the token prints when a provider would finish late | Spec 03 §5.3, D-0388 | BUILT | db: `arrival`, db: `next-shift`, browser: `beside-confirm` | M15 | Another provider, or the next shift in one tap. |
 | 185 | Call list when a shift is cancelled, with a "reached" tick | Spec 03 §2 | BUILT | db: `booking`, `components/booking/bookings-client.tsx` | M15 |  |
 | 186 | Visit trail: the whole day of one token | Spec 03 §15 | BUILT | db: `onward`, `components/onward/trail.tsx` | M15 |  |
 | 187 | Estimated wait shown and printed as a range | Spec 03 §5.4, spec 05 #60 | BUILT | db: `arrival`, unit: `derivations/estimate` | M15 |  |

@@ -164,7 +164,7 @@ describe("pipelines", () => {
 
   it("a P-series token goes straight into the pipeline", async () => {
     const r = await call<{ token: string; order_id: string; visit_id: string }>(entryUser, "issue_otc_token", [cid(), pipe3, entry, { phone: "+919812299001", name: "Only pickup" }]);
-    expect(r.token).toMatch(/^P-1$/);
+    expect(r.token).toMatch(/^P-001$/);
     expect((await order(r.order_id)).stage_position).toBe(1);
     expect(await errorOf(call(stageUser, "issue_otc_token", [cid(), pipe3, entry, { phone: "+919812299002", name: "X" }]))).toBe("forbidden");
   });

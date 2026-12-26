@@ -116,18 +116,3 @@ export function computeBracketFill(input: BracketInputs): BracketFill[] {
   });
   return out;
 }
-
-/** The nearest bracket that is amber or quieter, when the chosen one is red or black (03 §3.3). */
-export function quieterSuggestion(fills: BracketFill[], chosenStart: string, isAllowed: (b: BracketFill) => boolean = () => true): BracketFill | null {
-  const i = fills.findIndex((f) => ms(f.start) === ms(chosenStart));
-  if (i < 0) return null;
-  if (fills[i]!.band !== "red" && fills[i]!.band !== "black") return null;
-  let best: BracketFill | null = null;
-  for (const f of fills) {
-    if (f.index === fills[i]!.index || !["green", "blue", "amber"].includes(f.band) || !isAllowed(f)) continue;
-    const d = Math.abs(f.index - fills[i]!.index);
-    const bd = best ? Math.abs(best.index - fills[i]!.index) : Infinity;
-    if (d < bd || (d === bd && best && f.index > best.index)) best = f;
-  }
-  return best;
-}

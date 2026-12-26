@@ -11,7 +11,7 @@ import { TrailList } from "./trail";
 export interface DeskLists {
   last_seen: { counter_id: string; counter_name: string; type: string; visits: { visit_id: string; token: string; person_name: string | null; at: string }[] }[];
   missed: { visit_id: string; queue_entry_id: string; token: string; person_name: string | null; provider_name: string | null; cycles: number }[];
-  all_bookings: { id: string; reference: string; person_name: string | null; provider_name: string | null; bracket_start: string; status: string; outcome: string | null }[];
+  all_bookings: { id: string; reference: string; person_name: string | null; provider_name: string | null; starts_at: string; ends_at: string; status: string; outcome: string | null }[];
   tags: { id: string; name: string; colour: string | null }[];
   live: { mean_minutes: number | null; median_minutes: number | null; providers: { provider_name: string; median_minutes: number }[] };
 }
