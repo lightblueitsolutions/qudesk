@@ -10,7 +10,8 @@ import { catalogueAddedAt, listRoles, rolePermissions, seesAllLocations, usersBy
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { PeopleTabs } from "./people-tabs";
-import { RoleEditor, type EditorGroup, type EditorReportGroup, type EditorRole } from "./role-editor";
+import { RoleEditor } from "./heavy-forms";
+import type { EditorGroup, EditorReportGroup, EditorRole } from "./role-editor";
 import { RoleTwoFactor, SuperAdminTwoFactor } from "./role-two-factor";
 import { RoleAiAssistant } from "./role-ai-assistant";
 import { InactiveMasters } from "./inactive-masters";
