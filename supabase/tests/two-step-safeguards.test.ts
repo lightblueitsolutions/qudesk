@@ -19,8 +19,9 @@ const inSession = <T = unknown>(uid: string, s: string, q: string, args: unknown
   asClaims({ sub: uid, session_id: s }, async (c) => (await c.query(q, args)).rows[0]?.r as T, { commit });
 const shellKind = async (uid: string, s: string) => (await inSession<{ kind: string } | null>(uid, s, `select public.app_shell_context() r`))?.kind;
 const usersSeen = async (uid: string, s: string) => Number(await inSession(uid, s, `select count(*) r from public.users`));
-const setRole = (role: string, p: Record<string, unknown>, by = org.adminId) =>
-  asCommit(by, (c) => c.query(`select public.set_role_two_factor($1, $2, $3) r`, [cid(), role, { methods: ["email", "app"], remember_days: 7, ...p }]));
+/** Saved from a session that just passed its second step. */
+const setRole = async (role: string, p: Record<string, unknown>, by = org.adminId) =>
+  inSession(by, await session(by, "app"), `select public.set_role_two_factor($1, $2, $3) r`, [cid(), role, { methods: ["email", "app"], remember_days: 7, ...p }], true);
 const enrol = (uid: string) => sql(`insert into private.user_totp (user_id, secret_enc, confirmed_at, last_step) values ($1, 'v1.sealed-for-test-only-xx', now(), 1)`, [uid]);
 /** A role of its own, so that one test does not change another's people. */
 const ownRole = async (keys: string[] = ["visits.view"]) => {
