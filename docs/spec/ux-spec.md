@@ -408,7 +408,7 @@ Order is fixed. Items appear only when the user's role has the permission named;
 
 | # | Item | Icon | Route | Shown when |
 | --- | --- | --- | --- | --- |
-| 0 | All {location_plural} | `globe` | `/all` | the user can see more than one location (org super-admin, or a branch manager or viewer assigned to two or more locations) |
+| 0 | All {location_plural} | `globe` | `/all` | the user can see more than one location (D-0329: an org super-admin as well) |
 | 1 | Today | `home` | `/today` | `reports.view` |
 | 2 | Workspaces (group) | `layers` | none (toggles) | the user has at least one counter or hall assignment, or is a branch manager or org super-admin |
 | 2.x | One sub-item per workspace (section 4.4) | by type | `/w/{workspace-id}` | per assignment |
@@ -565,8 +565,8 @@ Shown between the top bar and the workspace area, full width, 40 px high, never 
 | Front desk, front desk with queue control | Their front desk workspace (if several, the counter picker below) |
 | Provider | Their service counter for today's shift |
 | Touchpoint, pipeline entry, pipeline stage | Their counter's workspace |
-| Org super-admin, and any branch manager or viewer who can see more than one location | All {location_plural} (section 10.0) |
-| Branch manager or viewer of one location | Today |
+| Org super-admin, branch manager or viewer who can see more than one location | Central dashboard (section 10.0) |
+| Org super-admin, branch manager or viewer of one location (D-0329) | Today |
 
 **Counter picker.** A user assigned to several counters of their role picks today's counter after sign-in (`03` section 1.5). It is a template J card titled "Where are you working today?" with one 48 px option row per counter (icon, name, type line), sorted as in 4.4, and the last choice pre-selected. Choosing one opens that workspace. The sidebar still lists all their workspaces.
 
@@ -867,7 +867,7 @@ Each screen lists: template, regions in order, content, the big action, secondar
 
 > **Now "Central dashboard" (D-0230).** A fixed sidebar item just above Settings, period switch above the KPI strip, a "Needs attention" insight list, and the comparison table and counter matrix below. D-0230 wins where it differs from the text below.
 
-The home page for anyone who can see more than one location: the org super-admin, and any branch manager or viewer assigned to two or more locations. Nobody else sees it, in the menu or by URL (403 panel). It ignores the location selector: it always shows every location the user can see, side by side. The title is "All {location_plural}" and the breadcrumb is "{organisation} · {n} {location_plural}".
+The home page for anyone who can see more than one location: an org super-admin of two or more, and any branch manager or viewer assigned to two or more locations. With one location there is nothing to compare: a super admin is taken to Today (D-0329). Nobody else sees it, in the menu or by URL (403 panel). It ignores the location selector: it always shows every location the user can see, side by side. The title is "All {location_plural}" and the breadcrumb is "{organisation} · {n} {location_plural}".
 
 1. **KPI strip** (6 cells, organisation-wide, today): Visits today (context "{n} {location_plural} · +9 vs last {weekday}"), Waiting now (context naming the location with the most waiting), Median wait (context "best {location short name} 11 min"), Walked out (context naming the location with the most), {capture} (context change vs 4 weeks), TVs online ("5 / 6", context naming any offline TV and for how long, in `--bad`).
 2. **Panel "{location_plural} today"**: one row per location: ID (figures `--ink-3`) and name (600) · Visits · Waiting now · Median wait (coloured: `--ok` at or under the organisation's median, `--warn` up to 25% over, `--bad` beyond) · 90th pct wait · Median service · Walked out · {capture} % · Busiest {hall} (fill-band square + %) · ghost button "Open" at the right. "Open" selects that location in the top bar and opens its Today.
@@ -947,16 +947,17 @@ Footer: helper text "Read the details back before you confirm.", secondary "Canc
 **Main column, panel 1: action panel**
 
 - **Now region** (20 px padding, 1 px bottom border, two columns): left the current token block (6.18); right the stopwatch (6.19), right-aligned, with its caption ("grace ends at 03:00" while Called; "service time" while In service).
-- **Action region** (20 px padding, centred column, 12 px gap): the big action (6.2), then a centred wrapping row of secondary buttons (counter size): "Call next" (only while the big action is Call again or Move back), "Direct {token}", "Tag", danger "Move back" (only while Called).
+- **Action region** (20 px padding, centred column, 12 px gap): the big action (6.2), then a centred wrapping row of secondary buttons (counter size): "Finish and call next" (only while the big action is Call again or Move back and others wait), "Finish" (whenever somebody is at the counter and it is not the big action), "Direct {token}", "Tag", danger "Move back" (only while Called).
 - **Big action state machine** (`03` section 6):
 
 | State of current token | Big action | Secondary row |
 | --- | --- | --- |
 | None, queue not empty | "Call next" + hint "{token} 18" | Direct token, Tag |
 | None, queue empty | disabled "No one waiting" | Direct token |
-| Called, recall n < N, inside grace | "Call again" + hint "recall n+1 of N" | Call next, Direct token, Tag, Move back |
-| Called, recall = N | caution "Move back and call next" | Call next, Direct token, Tag |
-| In service (grace ended or direct) | "Call next" + hint "{token} 18" | Call again, Direct token, Tag |
+| Called, recall n < N, inside grace | "Call again" + hint "recall n+1 of N" | Finish and call next, Finish, Direct token, Tag, Move back |
+| Called, recall = N | caution "Move back and call next" | Finish and call next, Finish, Direct token, Tag |
+| In service (grace ended or direct), others wait | "Finish and call next" + hint "{token} 18" | Finish, Call again, Direct token, Tag |
+| In service, nobody waits | "Finish" | Call again, Direct token, Tag |
 
 - **Stats strip** (6.16) at the bottom of the panel.
 
@@ -968,7 +969,7 @@ Footer: helper text "Read the details back before you confirm.", secondary "Canc
 
 **Message operators**: small dialog with the preset messages as full-width option chips (one tap sends) and a free-text field with Send.
 
-**Keyboard**: Enter = big action. `N` = Call next (secondary), `D` = Direct token, `M` = Message operators.
+**Keyboard**: Enter = big action. `N` = Finish and call next (secondary), `F` = Finish, `D` = Direct token, `M` = Message operators.
 
 **Phone layout**: banner, then the now region stacked (token, then stopwatch left-aligned), the big action full width, the secondary buttons wrapping, the stats strip as 2 × 2, then the queue, then served today.
 
@@ -977,7 +978,7 @@ Footer: helper text "Read the details back before you confirm.", secondary "Canc
 **Title** "Hall desk · {hall}", breadcrumb "Workspaces / {queue_operator}".
 
 - **Prompt banner** (info) when the wait-gap or overrun prompt fires: "**Leena 130 min, Arjun 10 min.** Offer up to 5 from the back of Leena's queue. Ask each {person} before you move them." Buttons: primary "Start offering" (highlights the candidate rows and scrolls Leena's column to them), ghost "Dismiss".
-- **Board** (9 columns of the grid): one queue column per provider on shift in this hall, ordered by counter name. Column header: "{provider}" 14 px 600 + 13 px `--ink-3` "{counter} · 10 waiting · ~130 min", and a secondary "Call next" button (for counters where operators may call, #26). Body: the current token row (called or in service, `--primary-subtle`), then the queue rows. Candidate rows show "Move to {other provider}" small secondary buttons.
+- **Board** (9 columns of the grid): one queue column per provider on shift in this hall, ordered by counter name. Column header: "{provider}" 14 px 600 + 13 px `--ink-3` "{counter} · 10 waiting · ~130 min", and secondary "Call next" or "Finish and call next" and "Finish" buttons (for counters where operators may call, #26, and only on the shift that has the counter now). Body: the current token row (called or in service, `--primary-subtle`), then the queue rows. Candidate rows show "Move to {other provider}" small secondary buttons.
   - Under the queue, sub-sections in the same column: "Missed" (rows with a danger "2 cycles" badge; calling one requires typing its number in the column's 32 px "Call by number" field) and "Returning soon" (served tokens currently at a touchpoint or pipeline, each with a small secondary "Returning" button that opens a menu of "Returning from …" choices built from the organisation's counters).
 - **Side panel** (3 columns): "{hall} occupancy" with the seat map (6.28) and the definition list; sub-section "{provider} pressure": one row per provider, name 600 + "10 of 12 waiting" mono, bar in the fill-band colour of their share; sub-section "Prompts today": list rows time + text.
 - **Transfer**: "Move to Arjun" runs the last-visit guard first when a rule fires (countdown confirm, 6.25); otherwise it moves at once with Undo. The moved row disappears from Leena's column and appears in Arjun's at its original check-in position with a "Transferred" info badge, both rows flashing.
@@ -1064,7 +1065,7 @@ The owner's remote summary (`04` 5.1 owner summary). Built phone-first.
 
 ### 10.13 Visitors register (template D)
 
-Filter panel: search field (mobile or name) and a 12 px note "Register shared by all {location_plural} · name and mobile only". Table (grow): {person} (600) · Mobile · {household} size · Visits · Last visit (date) · Last {provider} · {location}. Row click opens a side sheet: persons under this contact, visit history (date, location, route), message consent history, and (for `contacts.manage`) buttons "Merge", "Edit name", "Data request" (opens the export or removal flow from `07`, irreversible removal confirms). Viewer role cannot open this screen.
+Filter panel: search field (mobile or name) and a 12 px note "{Person_plural} of your {location_plural}. Type the full mobile number to find someone from another {location}.". Table (grow): {person} (600) · Mobile · {household} size · Visits · Last visit (date) · Last {provider} · {location}. Row click opens a side sheet: persons under this contact, visit history (date, location, route), message consent history, and (for `contacts.manage`) buttons "Merge", "Edit name", "Data request" (opens the export or removal flow from `07`, irreversible removal confirms). Viewer role cannot open this screen.
 
 ### 10.14 Reports (template E)
 
@@ -1078,7 +1079,7 @@ Filter panel: search field (mobile or name) and a 12 px note "Register shared by
 | 2 Data discipline | Staff member · Role · No-mobile bookings · Overrides · Undos · Out of order · Guard overrides · Corrections · Buffer refusals; values above the location's median for that column in `--bad` | Small multiples: one horizontal bar list per flag, top 5 staff |
 | 3 Booking mix | {provider} · Pre-book · Walk-in · Direct · Booking link · P-series (count and %) | 100% stacked horizontal bar per provider |
 | 4 Booking lead time | Lead-time bucket (same day, 1, 2–3, 4–7, 8–14, 15+ days) · Bookings · % | Histogram bars |
-| 5 Arrival vs chosen time | {provider} · Booked visits · % inside bracket · Median drift (signed minutes, "-18 min early") | Dot plot of drift distribution per provider |
+| 5 Arrival against the shift (D-0325) | {provider} · Booked visits · Before · During · After the shift · Share during · From its start (median, mean) | 100% stacked bar per provider: before, during, after |
 | 6 Service time | {provider} · Median · Mean · Today · 30 days · Target · vs target | Median per weekday, grouped bars, target as a dashed line |
 | 7 Wait time | {provider} · Median · 90th pct · by hour columns | Line per provider across hours |
 | 8 Turnaround | Visit route · Visits · Median turnaround · 90th pct | Bars by route (top 10) |
@@ -1088,7 +1089,7 @@ Filter panel: search field (mobile or name) and a 12 px note "Register shared by
 | 12 Peak heat map | (the chart is the main view) Weekday × hour check-in counts | Heat map (6.30) |
 | 13 Transfers | {provider} · Transfers out · Transfers in · Prompt offers · Accepted · Guard warnings overridden (by user, expandable rows) | Bars out vs in per provider |
 | 14 Display uptime | Display · Online % · Offline minutes · Longest outage · Last offline | Timeline bar per TV per day (online `--ok`, offline `--bad`) |
-| 15 Forecast vs actual | {provider} · Brackets · Mean absolute error · Trend | Forecast (dashed outline) vs actual (filled) bars per bracket for the selected day; error line over weeks |
+| 15 Expected against actual arrivals (D-0325) | {provider} · Hours · Expected · Came · Off per hour | Off per hour by {provider}; Today shows expected (dashed outline) and actual (filled) bars per hour |
 | 16 Walked out | {token} · Date · {provider} · Waited before leaving · Hour | Bars by hour |
 
 - Viewer role sees no names: staff and visitor names are replaced by ids or roles ("Front desk user 3"), as `04` requires.
@@ -1181,7 +1182,7 @@ Same shell, its own menu (section 4.3), same components. Organisations list (tem
 - **Numbers**: grouped by the organisation's locale (Indian grouping for India: 12,345 and 1,23,456). Percentages without decimals on screen ("44%"), one decimal in CSV exports.
 - **Durations**: under an hour "13 min"; from an hour "2 h 10 min"; stopwatches `mm:ss`. Ranges "about 20 to 30 min" in sentences, "20–30 min" on prints.
 - **Times**: 12-hour "9:41 AM" in tables and sentences (no leading zero), "09:41:32 AM" only in the top-bar clock and event logs; 24-hour when the organisation picks it.
-- **Dates**: "Fri, 04 Dec 2026" in headers, "04 Dec" in tables within the current year, "04 Dec 2025" otherwise; the organisation's date format setting applies.
+- **Dates** follow the date format of the {location} everywhere, date boxes included (D-0330): whole ("Fri, 04 Dec 2026", "04/12/2026"), or day and month where the year is clear ("04 Dec", "04/12"). The online booking page and messages write the month as a word.
 - **Ranges of time**: "9:00–9:30 AM", "11:30 AM–12:00 PM" (an en dash, no spaces).
 - **Tokens**: the number alone in lists ("23"), "{token} 23" in sentences, prefixes as stored ("D-2", "P-1", "S-23").
 - **Masking**: "•••• 4821" (four bullets, a space, the last four digits).

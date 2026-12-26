@@ -66,7 +66,7 @@ function TimeRow({ labels, locationId, draft, onChange, onGone }: { labels: Labe
   const [busy, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (k: keyof Draft, v: string) => { setMsg(null); onChange({ ...draft, [k]: v }); };
-  const valid = /^\d{2}:\d{2}$/.test(draft.start) && /^\d{2}:\d{2}$/.test(draft.end) && draft.end > draft.start;
+  const valid = /^\d{2}:\d{2}$/.test(draft.start) && /^\d{2}:\d{2}$/.test(draft.end) && draft.end !== draft.start;
 
   const save = () => start(async () => {
     const { key: _key, id, ...rest } = draft;
@@ -111,6 +111,7 @@ function TimeRow({ labels, locationId, draft, onChange, onGone }: { labels: Labe
           <input type="time" className="qd-input figures h-9 w-32" value={draft.end} onChange={(e) => set("end", e.target.value)} />
         </label>
       </div>
+      {valid && draft.end < draft.start ? <p className="text-caption text-ink-3">Ends on the next day.</p> : null}
       <div className="flex flex-wrap gap-4">
         {limit("prebook_cap", "prebook_block", "Pre-book limit")}
         {limit("walkin_cap", "walkin_block", t("{Walk_in} limit"))}

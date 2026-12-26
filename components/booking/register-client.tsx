@@ -6,11 +6,13 @@ import { mergePersonsAction, registerContactAction, renamePersonAction, type Reg
 import { SideSheet } from "@/components/ui/side-sheet";
 import { createT, type Labels } from "@/lib/labels/format";
 import type { RegisterRow } from "@/lib/booking/data";
-import { formatBusinessDate } from "@/lib/time/clock";
+import { formatDateOf, formatPlainDate } from "@/lib/time/clock";
+import { useDateStyle } from "@/components/ui/date-style";
 
 /** Register table and contact side sheet (ux-spec 10.13). */
-export function RegisterTable({ labels, rows, canManage }: { labels: Labels; rows: RegisterRow[]; canManage: boolean }) {
+export function RegisterTable({ labels, rows, canManage, query, timeZone }: { timeZone: string; labels: Labels; rows: RegisterRow[]; canManage: boolean; query: string }) {
   const t = useMemo(() => createT(labels), [labels]);
+  const dateStyle = useDateStyle();
   const [open, setOpen] = useState<string | null>(null);
   const head = [t("{Person}"), "Mobile", t("{Household} size"), t("{Booking_plural}"), "Last date", t("Last {provider}"), t("{Location}")];
   return (
@@ -31,7 +33,7 @@ export function RegisterTable({ labels, rows, canManage }: { labels: Labels; row
                 <td className="px-3.5 figures">{r.phone ?? "—"}</td>
                 <td className="px-3.5 figures text-right">{r.household}</td>
                 <td className="px-3.5 figures text-right">{r.bookings}</td>
-                <td className="px-3.5 figures">{r.last_date ? formatBusinessDate(r.last_date, true) : "—"}</td>
+                <td className="px-3.5 figures">{r.last_date ? formatPlainDate(r.last_date, dateStyle) : "—"}</td>
                 <td className="px-3.5">{r.last_provider ?? "—"}</td>
                 <td className="px-3.5">{r.last_location ?? "—"}</td>
               </tr>
@@ -39,23 +41,25 @@ export function RegisterTable({ labels, rows, canManage }: { labels: Labels; row
           </tbody>
         </table>
       </div>
-      {open ? <ContactSheet t={t} contactId={open} canManage={canManage} onClose={() => setOpen(null)} /> : null}
+      {open ? <ContactSheet timeZone={timeZone} t={t} contactId={open} typed={query} canManage={canManage} onClose={() => setOpen(null)} /> : null}
     </>
   );
 }
 
-function ContactSheet({ t, contactId, canManage, onClose }: { t: ReturnType<typeof createT>; contactId: string; canManage: boolean; onClose: () => void }) {
+function ContactSheet({ t, contactId, typed, canManage: mayManage, onClose, timeZone }: { timeZone: string; t: ReturnType<typeof createT>; contactId: string; typed: string; canManage: boolean; onClose: () => void }) {
   const router = useRouter();
+  const dateStyle = useDateStyle();
   const [data, setData] = useState<RegisterContact | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [merge, setMerge] = useState<{ keep: string; drop: string }>({ keep: "", drop: "" });
   const [tick, setTick] = useState(0);
+  const canManage = mayManage && !!data?.can_change;
   useEffect(() => {
     let alive = true;
-    void registerContactAction(contactId).then((r) => { if (!alive) return; if (r.ok) setData(r.data); else setError(r.error); });
+    void registerContactAction(contactId, typed).then((r) => { if (!alive) return; if (r.ok) setData(r.data); else setError(r.error); });
     return () => { alive = false; };
-  }, [contactId, tick]);
+  }, [contactId, typed, tick]);
   const reload = () => { setTick((n) => n + 1); router.refresh(); };
 
   return (
@@ -114,7 +118,7 @@ function ContactSheet({ t, contactId, canManage, onClose }: { t: ReturnType<type
                 <tbody>
                   {data.history.map((h) => (
                     <tr key={h.reference + h.business_date} className="h-10 border-b border-line last:border-0">
-                      <td className="pr-3 figures">{formatBusinessDate(h.business_date, true)}</td>
+                      <td className="pr-3 figures">{formatPlainDate(h.business_date, dateStyle)}</td>
                       <td className="pr-3">{h.person_name ?? "—"}</td>
                       <td className="pr-3">{h.location_name}</td>
                       <td className="pr-3">{h.provider_name}</td>
@@ -131,7 +135,7 @@ function ContactSheet({ t, contactId, canManage, onClose }: { t: ReturnType<type
               {data.consents.length === 0 ? <p className="text-ink-3">None recorded.</p> : (
                 <ul className="text-body">
                   {data.consents.map((c) => (
-                    <li key={c.created_at} className="figures">{c.created_at.slice(0, 10)} · {c.given ? "given" : "withdrawn"} · {c.source}</li>
+                    <li key={c.created_at} className="figures">{formatDateOf(c.created_at, { timeZone, dateFormat: dateStyle })} · {c.given ? "given" : "withdrawn"} · {c.source}</li>
                   ))}
                 </ul>
               )}

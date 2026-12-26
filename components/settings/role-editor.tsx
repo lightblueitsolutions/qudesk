@@ -98,6 +98,12 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
   const [confirmDelete, setConfirmDelete] = useState(askDelete && canDelete && !locked && people.length === 0);
   const allowEmpty = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
+  // What was typed before the page was ready to listen stands in the box, but was heard by nobody: Cancel would drop it without asking.
+  useEffect(() => {
+    const typed = (k: string) => (formRef.current?.elements.namedItem(k) as HTMLInputElement | null)?.value;
+    setName((n) => typed("name") ?? n);
+    setDescription((d) => typed("description") ?? d);
+  }, []);
 
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
     f.set("cid", crypto.randomUUID()); // one id per press; the button is disabled while saving

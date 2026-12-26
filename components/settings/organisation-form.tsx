@@ -11,14 +11,13 @@ import { currencies, currencyFor } from "@/lib/regions/currencies";
 import { createT, type Labels } from "@/lib/labels/format";
 import { DATE_FORMATS, zoneOptions } from "@/lib/time/zones";
 import { BRAND_HEX, DEFAULT_BRAND_HEX } from "@/lib/theme/brand-colour";
-import { idExamples } from "@/lib/settings/location-id";
 import { LOCATION_WORD_PRESETS, presetOf } from "@/lib/settings/location-words";
 import { FormRow, SettingsCard } from "./layout";
 import { SaveBar, useDirty } from "./save-bar";
 
 export interface OrgValues {
-  name: string; org_number: string; location_word: string; location_word_plural: string; location_id_format: string;
-  location_id_width: number; default_country: string; default_country_code: string; default_time_zone: string;
+  name: string; org_number: string; location_word: string; location_word_plural: string;
+  default_country: string; default_country_code: string; default_time_zone: string;
   default_time_format: string; default_date_format: string; theme_colour: string | null;
   default_region: string | null; support_name: string | null; support_email: string | null; support_phone: string | null;
   address_line1: string | null; address_line2: string | null; address_line3: string | null; city: string | null; region: string | null;
@@ -31,7 +30,7 @@ export interface OrgValues {
  * bar. Only the platform's 10-digit ID is fixed (it sits in the header above); everything else
  * is editable and shows everywhere as soon as it is saved (D-0127, D-0128).
  */
-export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: OrgValues; hasLocations: boolean; canEdit: boolean; labels: Labels }) {
+export function OrganisationForm({ org, canEdit, labels }: { org: OrgValues; canEdit: boolean; labels: Labels }) {
   const t = createT(labels);
   const [state, action, saving] = useActionState(saveOrganisationAction, {} as ActionState);
   const [submitting, startSubmit] = useTransition();
@@ -40,12 +39,12 @@ export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: 
   const ref = useRef<HTMLFormElement>(null);
   const { dirty, discard } = useDirty(ref, state.at);
   // Live examples follow the form, including after Discard.
-  const [v, setV] = useState({ word: org.location_word, plural: org.location_word_plural, format: org.location_id_format, width: org.location_id_width, colour: org.theme_colour ?? "" });
+  const [v, setV] = useState({ word: org.location_word, plural: org.location_word_plural, colour: org.theme_colour ?? "" });
   const read = () => {
     const f = ref.current;
     if (!f) return;
     const g = (n: string) => String(new FormData(f).get(n) ?? "");
-    setV({ word: g("location_word"), plural: g("location_word_plural"), format: g("location_id_format"), width: Number(g("location_id_width")) || 2, colour: g("theme_colour") });
+    setV({ word: g("location_word"), plural: g("location_word_plural"), colour: g("theme_colour") });
   };
   const d = !canEdit;
   const [country, setCountry] = useState(org.default_country);
@@ -116,20 +115,6 @@ export function OrganisationForm({ org, hasLocations, canEdit, labels }: { org: 
         <Example>
           <Chip>Add {v.word || "…"}</Chip><Chip>All {v.plural || "…"}</Chip><Chip>{v.word || "…"} ID</Chip><Chip>{v.word || "…"} manager</Chip>
         </Example>
-      </SettingsCard>
-
-      <SettingsCard title={t("{Location} IDs")} description={t("The short code each {location} carries on screens, prints and exports")} flush>
-        <FormRow label="Format" help={hasLocations ? t("Changing it moves existing {location} IDs to the new format; numbers are re-padded.") : undefined}>
-          <select name="location_id_format" defaultValue={org.location_id_format} className="qd-select" disabled={d} aria-label="Format">
-            <option value="numeric">Numbers (zero-padded, one after another)</option>
-            <option value="letters">Letters</option>
-            <option value="alphanumeric">Letters and numbers</option>
-          </select>
-        </FormRow>
-        <FormRow label="Digits" help="For the numbers format, 2 to 6.">
-          <TextInput name="location_id_width" type="number" min={2} max={6} defaultValue={org.location_id_width} disabled={d} className="w-24!" aria-label="Digits" />
-        </FormRow>
-        <Example><span className="figures text-ink">{idExamples(v.format, v.width)}</span></Example>
       </SettingsCard>
 
       <SettingsCard title="Support desk" description={t("Who your team and {person_plural} reach for help. Shown on every {user}'s profile page.")} flush>

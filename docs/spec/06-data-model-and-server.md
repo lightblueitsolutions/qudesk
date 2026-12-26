@@ -8,11 +8,11 @@ One shared Postgres database (Supabase). Every tenant table carries `entity_id`,
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `entities` | id, org_number (10-digit text, unique), slug (unique), name, country, default_time_zone, word_pack (always `generic` now), location_word, location_id_format, status (active/suspended), suspended_at | The organisation |
+| `entities` | id, org_number (10-digit text, unique), slug (unique), name, country, default_time_zone, word_pack (always `generic` now), location_word, status (active/suspended), suspended_at | The organisation |
 | `plans` | id, name, price_per_location_month, currency, included_users, included_counters, included_displays | Platform data; amounts are data, none hard-coded |
 | `subscriptions` | entity_id, plan_id, status, started_at, ends_at |  |
 | `locations` | entity_id, location_code, name, time_zone, day_start_hour, token_start, address fields, country | Branch |
-| `users` | id (= auth user id), entity_id, username (unique, lower), full_name, email, phone, employee_id, role_id, status, force_password_reset, avatar_url, deactivated_at | One role per organisation |
+| `users` | id (= auth user id), entity_id, user_number (8-digit User ID, made by the database, never changed), username (unique, lower), full_name, email, phone, employee_id, role_id, status, force_password_reset, avatar_url, deactivated_at | One role per organisation |
 | `user_locations` | entity_id, user_id, location_id | Branch scope |
 | `user_counters` | entity_id, user_id, counter_id | Counter assignment |
 | `user_halls` | entity_id, user_id, hall_id | Queue operator scope |
@@ -127,7 +127,7 @@ Screens never write tables. Each staff action is one database function call that
 | --- | --- |
 | Booking | `book`, `cancel_booking`, `move_booking`, `bracket_fill` (read), `explain_bracket` (read) |
 | Arrival | `check_in`, `walk_in`, `overrun_check` (read, before the token), `set_headcount`, `checkout`, `reprint` |
-| Calling | `call_next`, `call_again`, `move_back_and_call_next`, `call_token` (manual), `direct_token` |
+| Calling | `call_next`, `finish_visitor`, `call_again`, `move_back_and_call_next`, `call_token` (manual), `direct_token` |
 | Moves | `mark_returning`, `transfer`, `last_visit_guard` (read), `answer_prompt` |
 | Touchpoint and pipeline | `tap`, `create_order`, `advance_order`, `collect_order`, `issue_otc_token` |
 | Corrections | `undo_event` (own event, 60 s), `correct_event` (manager, reason) |
@@ -136,7 +136,7 @@ Screens never write tables. Each staff action is one database function call that
 | Booking link (public) | `link_meta`, `link_availability`, `link_request_code`, `link_verify_code`, `link_confirm` |
 | Setup | CRUD per setup record, `upload_shifts` (validate all rows, then save all or nothing), `copy_last_week`, `generate_shifts` |
 
-**Concurrency.** `call_next` locks the queue row (`select ... for update`) so two presses never call two people, and one person is never called by two counters. Token numbers come from the per-branch, per-day, per-series `token_counters` row updated in the same transaction.
+**Concurrency** (D-0304). Every action on the flow of a branch first takes that branch's lock (`private.lock_branch`), then its rows in one fixed order: shift, booking, queue, visit, then the visit's tokens and jobs. So two presses never call two people, one person is never called by two counters, and two actions never wait for each other in a circle. The nightly jobs skip a visit somebody holds. The server sends an action once more by itself when the database gave up on it. Token numbers come from the per-branch, per-day, per-series `token_counters` row updated in the same transaction.
 
 **Read functions per screen.** Prefer one database function that returns everything a screen needs over several separate table reads.
 
@@ -157,7 +157,7 @@ Screens never write tables. Each staff action is one database function call that
 | --- | --- | --- |
 | Display health | Every minute | Marks displays offline after 5 minutes without a heartbeat; writes `display.offline`; notifies the branch manager |
 | Idle checkout | Every 5 minutes | Closes visits per the checkout rules with the last activity time |
-| Day-end sweep | Every minute, acting on each branch with the nightly checkout switch on (D-0141) when its local time passes 23:59, on visits checked in before that 23:59 | Closes open visits, marks no-shows, closes Missed, re-spaces queue keys |
+| Day-end sweep | Every minute, on each open visit that is due: from 23:59 branch time of its business day, or 2 hours after its shift when that ends later (`private.day_end_due`, D-0309). Visits only where the nightly checkout switch is on (D-0141), bookings everywhere | Closes open visits, marks no-shows, closes Missed, re-spaces queue keys |
 | Outbox sender | Every minute (host cron calling a protected route with a secret) | Sends due messages |
 | Shift generation | Nightly | Keeps shifts generated from patterns 12 weeks ahead |
 | Token reservations | At each branch's day start | Clears yesterday's reservations |

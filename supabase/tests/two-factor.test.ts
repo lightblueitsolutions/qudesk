@@ -1,7 +1,7 @@
 /** v6.1 §5.7 two-factor sign-in (D-0197..D-0200): role and user levels, secrets, backup codes, reset. */
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, type Org } from "./helpers";
+import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, signedIn, type Org } from "./helpers";
 
 let org: Org;
 let desk: string;
@@ -10,6 +10,8 @@ let saRole: string;
 
 const anon = async (sql: string, args: unknown[]) => (await as(null, (c) => c.query(sql, args), { role: "anon", commit: true })).rows[0].r;
 const state = (uid: string) => anon(`select public.auth_two_factor_state($1, $2) r`, [SERVER_SECRET, uid]);
+/** The authenticator app of somebody who is signed in; the session just gave a second step (D-0287). */
+const saveApp = async (uid: string, enc: string, step: number) => anon(`select public.auth_authenticator_save($1, $2, $3, $4, $5) r`, [SERVER_SECRET, (await signedIn(uid)).session_id, uid, enc, step]);
 const call = async (user: string, sql: string, args: unknown[] = []) => (await asCommit(user, (c) => c.query(sql, args))).rows[0]?.r;
 
 beforeAll(async () => {
@@ -51,7 +53,7 @@ describe("role and user levels", () => {
     await call(org.adminId, `select public.set_user_two_factor($1, $2, true, false) r`, [cid(), desk]);
     await call(desk, `select public.set_my_two_factor($1, false) r`, [cid()]);
     expect(await state(desk)).toMatchObject({ applies: false, user_on: false });
-    await call(org.adminId, `select public.set_role_two_factor($1, $2, $3) r`, [cid(), deskRole, { mode: "mandatory", methods: ["email", "app"], remember_days: 5, self_off: true }]);
+    await call(org.adminId, `select public.set_role_two_factor($1, $2, $3) r`, [cid(), deskRole, { mode: "mandatory", methods: ["email", "app"], remember_days: 5, self_off: true, grace_days: 0 }]);
     expect(await state(desk)).toMatchObject({ applies: true, may_turn_off: false });
     await call(org.adminId, `select public.set_user_two_factor($1, $2, true, false) r`, [cid(), desk]);
     await call(org.adminId, `select public.set_role_two_factor($1, $2, $3) r`, [cid(), deskRole, { mode: "off", methods: ["email", "app"], remember_days: 5 }]);
@@ -61,7 +63,7 @@ describe("role and user levels", () => {
 
 describe("authenticator, backup codes and reset", () => {
   it("stores the sealed secret, refuses a reused step, and counts wrong codes towards the lockout", async () => {
-    await call(org.adminId, `select public.save_my_authenticator($1, $2, 100) r`, [cid(), "v1.sealed-secret-for-test-only"]);
+    await saveApp(org.adminId, "v1.sealed-secret-for-test-only", 100);
     const got = await anon(`select public.auth_totp_get($1, $2) r`, [SERVER_SECRET, org.adminId]);
     expect(got).toMatchObject({ ok: true, confirmed: true, last_step: 100, secret_enc: "v1.sealed-secret-for-test-only" });
     expect(await anon(`select public.auth_totp_result($1, $2, 100, '10.1.1.1') r`, [SERVER_SECRET, org.adminId])).toBe(false);
@@ -88,11 +90,11 @@ describe("authenticator, backup codes and reset", () => {
 
   it("a Super Admin resets two-factor: secret, codes and trusted devices go; audited; the user is told", async () => {
     await (await db()).query(`update public.users set status = 'active' where id = $1`, [desk]);
-    await call(desk, `select public.save_my_authenticator($1, $2, 5) r`, [cid(), "v1.desk-secret-for-test"]);
+    await saveApp(desk, "v1.desk-secret-for-test", 5);
     await anon(`select public.auth_trust_device($1, $2, $3, 5)`, [SERVER_SECRET, desk, "e".repeat(43)]);
     const manager = await makeUser(org, "branch_manager");
-    expect(await errorOf(as(manager, (c) => c.query(`select public.reset_user_two_factor($1, $2)`, [cid(), desk])))).toBe("forbidden");
-    await call(org.adminId, `select public.reset_user_two_factor($1, $2) r`, [cid(), desk]);
+    expect(await errorOf(as(manager, (c) => c.query(`select public.reset_user_two_factor($1, $2, true)`, [cid(), desk])))).toBe("forbidden");
+    await call(org.adminId, `select public.reset_user_two_factor($1, $2, true) r`, [cid(), desk]);
     const c = await db();
     const left = await c.query(`select (select count(*) from private.user_totp where user_id = $1)::int t, (select count(*) from private.trusted_devices where user_id = $1)::int d`, [desk]);
     expect(left.rows[0]).toEqual({ t: 0, d: 0 });

@@ -37,6 +37,12 @@ describe("message composition", () => {
   });
 });
 
+it("a booking after midnight names the day it really is, not the business day (D-0310)", () => {
+  const m = composeMessage(row({ kind: "booking_confirmation", values: { reference: "T-1", organisation: "O", location: "L", date: "2027-03-12", bracket: "2027-03-12T19:00:00Z", provider: "Leena", time_zone: "Asia/Kolkata" } }));
+  expect(m.text).toContain("Sat, 13 Mar");
+  expect(m.text).toContain("12:30 AM");
+});
+
 describe("provider keys", () => {
   const k = randomBytes(32);
   it("round-trips sealed keys and rejects tampering", () => {

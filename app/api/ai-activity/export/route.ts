@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { loadShell } from "@/lib/context/shell";
-import { aiActivity, filtersFrom } from "@/lib/ai/data";
+import { allAiActivity, filtersFrom } from "@/lib/ai/data";
 import { activityText } from "@/lib/ai/view";
 import { rpc } from "@/lib/server/rpc";
+import { TROUBLE_TITLE } from "@/lib/server/trouble";
 
 /**
  * CSV export of the organisation's AI Activity (LBIT v6.1 §22.7), under the normal export
@@ -18,8 +19,9 @@ const cell = (v: unknown) => {
 
 export async function GET(req: NextRequest) {
   const shell = await loadShell();
+  if (shell.kind === "unavailable") return new NextResponse(TROUBLE_TITLE, { status: 503 });
   if (shell.kind !== "tenant") return new NextResponse("Not signed in", { status: 401 });
-  const res = await aiActivity(true, filtersFrom(Object.fromEntries(req.nextUrl.searchParams.entries())), 500);
+  const res = await allAiActivity(filtersFrom(Object.fromEntries(req.nextUrl.searchParams.entries())), shell.ctx.clock.timeZone);
   if (!res.ok) return new NextResponse(res.code, { status: res.code === "forbidden" ? 403 : 400 });
   const logged = await rpc("ai_activity_exported", { p_client_event_id: randomUUID(), p_rows: res.data.length });
   if (!logged.ok) return new NextResponse(logged.code, { status: logged.code === "forbidden" ? 403 : 400 });

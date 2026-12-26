@@ -3,6 +3,7 @@ import { rpc } from "@/lib/server/rpc";
 import { Badge } from "@/components/ui/panel";
 import { createT } from "@/lib/labels/format";
 import { SettingsCard, SettingsPage } from "./layout";
+import { formatDateOf } from "@/lib/time/clock";
 
 interface Subscription {
   organisation_status: string;
@@ -22,7 +23,7 @@ interface Subscription {
 export async function SubscriptionSection({ ctx }: { ctx: ShellContext }) {
   const t = createT(ctx.labels);
   const r = await rpc<Subscription>("my_subscription", {});
-  const day = (iso: string) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: ctx.clock.timeZone }).format(new Date(iso));
+  const day = (iso: string) => formatDateOf(iso, ctx.clock);
   if (!r.ok) {
     return <SettingsPage title="Plan and usage" description=""><SettingsCard><p className="text-table text-bad">The plan could not be read.</p></SettingsCard></SettingsPage>;
   }

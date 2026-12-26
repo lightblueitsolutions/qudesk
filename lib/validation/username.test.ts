@@ -16,9 +16,13 @@ describe("username rule (v4.1 §5.1)", () => {
     expect(normaliseUsername("  AbcD ")).toBe("abcd");
   });
 
+  it("needs a letter, so a mobile number is never a username (D-0283)", () => {
+    for (const u of ["9812377001", "12-34", "1.2_3"]) expect(isValidUsername(u)).toBe(false);
+  });
+
   it("the HTML pattern agrees with the regex", () => {
     const re = new RegExp(`^(?:${USERNAME_PATTERN})$`, "v");
-    for (const u of ["abc", "a.b", "-ab", "ab-", "a,b", "head.office-2"]) expect(re.test(u)).toBe(USERNAME_RE.test(u));
+    for (const u of ["abc", "a.b", "-ab", "ab-", "a,b", "head.office-2", "12345"]) expect(re.test(u)).toBe(USERNAME_RE.test(u));
   });
 
   it("the database function holds the same regex", () => {

@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent } from "react";
 import { applyShiftPlanAction, type BoardChange } from "@/lib/shifts/board-actions";
 import { createT, type Labels } from "@/lib/labels/format";
-import { bySlotTime, initials, overlaps, pickCounter, slotKey, type Placed, type Slot, type SlotCaps } from "@/lib/shifts/board";
+import { bySlotTime, initials, nextDayNote, overlaps, pickCounter, slotKey, slotMinutes, type Placed, type Slot, type SlotCaps } from "@/lib/shifts/board";
 import type { ShiftBoardData } from "@/lib/shifts/board-data";
 import { CalendarCheck, Check, CircleDashed, GripVertical, Info, Lock, MousePointerClick, Move, Plus, Search, Ticket, Undo2, Users, X } from "lucide-react";
+import { formatBusinessDate, formatDayMonth } from "@/lib/time/clock";
+import { useDateStyle } from "@/components/ui/date-style";
 
 /**
  * The Shifts board (D-0122). Rows are the location's shift times, columns are days. A
@@ -64,7 +66,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
   const usual = useMemo(() => new Map(data.providers.map((p) => [p.id, p.usual])), [data.providers]);
   const counterIds = useMemo(() => data.counters.map((c) => c.id), [data.counters]);
 
-  const slots = useMemo(() => [...data.slots].sort(bySlotTime), [data.slots]);
+  const slots = useMemo(() => [...data.slots].sort(bySlotTime(data.dayStartHour)), [data.slots, data.dayStartHour]);
 
   const clock = useCallback((hhmm: string) => {
     if (timeFormat === "24h") return hhmm;
@@ -73,9 +75,10 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
   }, [timeFormat]);
   const toneOf = useMemo(() => new Map(data.providers.map((p, i) => [p.id, TONES[(i + hash(locationId)) % TONES.length]!])), [data.providers, locationId]);
   const tone = (id: string) => toneOf.get(id) ?? TONES[hash(id) % TONES.length]!;
+  const dateStyle = useDateStyle();
   const weekday = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
-  const dayNum = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
-  const dayLabel = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+  const dayNum = (iso: string) => formatDayMonth(iso, dateStyle);
+  const dayLabel = (iso: string) => formatBusinessDate(iso, dateStyle);
 
   /** Every shift as it will be once the pending changes are saved, for clash checks. */
   const placedExcept = useCallback((skip: { shiftId?: string; cid?: string }): Placed[] => {
@@ -104,31 +107,31 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
     if (closed.has(date)) return say("closed");
     if (date < today) return say("past");
     if (what.kind === "provider") {
-      const r = pickCounter({ date, slot, providerId: what.id, usual: usual.get(what.id) ?? null, counters: counterIds, placed: placedExcept({}) });
+      const r = pickCounter({ date, slot, providerId: what.id, usual: usual.get(what.id) ?? null, counters: counterIds, dayStartHour: data.dayStartHour, placed: placedExcept({}) });
       if (!r.counterId) return say(r.problem!, providerName.get(what.id));
       setPending((ps) => [...ps, { cid: uid(), op: "add", providerId: what.id, counterId: r.counterId!, date, start: slot.start, end: slot.end, caps: slot.caps }]);
     } else if (what.kind === "shift") {
       const s = shiftById.get(what.id);
       if (!s || s.booked > 0) return;
       if (s.date === date && s.start === slot.start && s.end === slot.end) { setPending((ps) => ps.filter((p) => !(p.op === "move" && p.shiftId === s.id))); return; }
-      const r = pickCounter({ date, slot, providerId: s.providerId, usual: s.counterId, counters: counterIds, placed: placedExcept({ shiftId: s.id }) });
+      const r = pickCounter({ date, slot, providerId: s.providerId, usual: s.counterId, counters: counterIds, dayStartHour: data.dayStartHour, placed: placedExcept({ shiftId: s.id }) });
       if (!r.counterId) return say(r.problem!, providerName.get(s.providerId));
       setPending((ps) => [...ps.filter((p) => !(p.op !== "add" && p.shiftId === s.id)),
         { cid: uid(), op: "move", shiftId: s.id, providerId: s.providerId, counterId: r.counterId!, date, start: slot.start, end: slot.end }]);
     } else {
       const p = pending.find((x) => x.cid === what.cid);
       if (!p || p.op === "cancel") return;
-      const r = pickCounter({ date, slot, providerId: p.providerId, usual: p.counterId, counters: counterIds, placed: placedExcept({ cid: p.cid }) });
+      const r = pickCounter({ date, slot, providerId: p.providerId, usual: p.counterId, counters: counterIds, dayStartHour: data.dayStartHour, placed: placedExcept({ cid: p.cid }) });
       if (!r.counterId) return say(r.problem!, providerName.get(p.providerId));
       setPending((ps) => ps.map((x) => (x.cid === p.cid ? { ...p, cid: uid(), counterId: r.counterId!, date, start: slot.start, end: slot.end, caps: slot.caps, error: undefined } : x)));
     }
     setNotice(null);
-  }, [closed, today, usual, counterIds, placedExcept, providerName, shiftById, pending, say]);
+  }, [closed, today, usual, counterIds, placedExcept, providerName, shiftById, pending, say, data.dayStartHour]);
 
   const setCounter = (cid: string, counterId: string) => {
     const p = pending.find((x) => x.cid === cid);
     if (!p || p.op === "cancel") return;
-    const clash = placedExcept({ cid }).some((x) => x.date === p.date && x.counterId === counterId && overlaps(x, p));
+    const clash = placedExcept({ cid }).some((x) => x.date === p.date && x.counterId === counterId && overlaps(x, p, data.dayStartHour));
     if (clash) return say("overlaps_counter");
     setPending((ps) => ps.map((x) => (x.cid === cid ? { ...p, cid: uid(), counterId, error: undefined } : x)));
   };
@@ -232,8 +235,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
   const heldProvider = held?.kind === "provider" ? held.id : null;
   const spot = heldProvider ?? hoverProvider;
   const hours = (sl: Slot) => {
-    const m = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
-    const n = m(sl.end) - m(sl.start);
+    const n = slotMinutes(sl);
     return n % 60 ? `${Math.floor(n / 60)}h ${n % 60}m` : `${n / 60}h`;
   };
   const capRows = (c: SlotCaps) => [
@@ -375,7 +377,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                     <th scope="row" className="sticky left-0 z-1 bg-surface px-3 py-2.5 text-left font-normal">
                       {slot.name ? <span className="block truncate text-caption font-semibold uppercase tracking-wide text-ink-2">{slot.name}</span> : null}
                       <span className="figures block font-semibold text-ink">{clock(slot.start)}</span>
-                      <span className="figures block text-caption text-ink-3">to {clock(slot.end)} · {hours(slot)}</span>
+                      <span className="figures block text-caption text-ink-3">to {clock(slot.end)}{nextDayNote(slot, data.dayStartHour)} · {hours(slot)}</span>
                       {slot.caps ? (
                         <ul className="mt-1.5 flex flex-col gap-0.5" aria-label={t("Default limits: pre-book / {walk_in} / online")} title={t("Default limits: pre-book / {walk_in} / online")}>
                           {capRows(slot.caps).map((c) => (
@@ -481,7 +483,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                                 </div>
                                 <ul className="flex max-h-48 flex-col overflow-y-auto">
                                   {data.providers.map((pr) => {
-                                    const busy = planned.some((x) => x.date === date && x.providerId === pr.id && overlaps(x, slot));
+                                    const busy = planned.some((x) => x.date === date && x.providerId === pr.id && overlaps(x, slot, data.dayStartHour));
                                     return (
                                       <li key={pr.id}>
                                         <button type="button" disabled={busy} className="flex w-full items-center gap-2 rounded-control px-1.5 py-1 text-left text-caption hover:bg-hover disabled:opacity-40"

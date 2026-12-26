@@ -5,8 +5,9 @@
  */
 
 import { formatCount } from "@/lib/format/number";
+import { formatPlainDate, type DateFormat } from "@/lib/time/clock";
 
-export type ColumnKind = "text" | "int" | "min" | "pct" | "pts" | "drift" | "hours" | "hour" | "weekday" | "date";
+export type ColumnKind = "text" | "int" | "min" | "num" | "pct" | "pts" | "drift" | "hours" | "hour" | "weekday" | "date";
 
 export interface Column {
   key: string;
@@ -23,6 +24,8 @@ export interface ReportData {
   from: string;
   to: string;
   rows: Row[];
+  /** Days of this period that were corrected and are not counted again yet (D-0324). */
+  updating?: number;
   [extra: string]: unknown;
 }
 
@@ -40,6 +43,8 @@ export interface ReportDef {
   note: string;
   columns: Column[];
   splits: Split[];
+  /** Filters this report has no figures for; the page does not offer them and the database refuses them. */
+  without?: ("provider" | "hours")[];
   chart: ChartDef;
   /** Columns that depend on the data (report 1 has one per touchpoint and pipeline). */
   dynamicColumns?: (data: ReportData) => Column[];
@@ -56,7 +61,7 @@ interface Target { id: string; name: string; type: string }
 export const REPORTS: ReportDef[] = [
   {
     id: "onward", n: 1, title: "{Capture}",
-    note: "A tap or order counts for the last {provider} who served that {visit} before it, once per {counter} per {visit}. Taps before any {service} are listed on their own and credited to nobody.",
+    note: "A tap or order counts for the last {provider} who served that {visit} before it, once per {counter} per {visit}. A {visit} counts once for each {provider} who served it. Taps before any {service} are listed on their own and credited to nobody.",
     columns: [providerCol, { key: "served", label: "{Visit_plural} served", kind: "int" }],
     dynamicColumns: (d) => [
       ...((d.targets as Target[] | undefined) ?? []).map((t): Column => ({ key: `t:${t.id}`, label: t.name, kind: "pct" })),
@@ -72,8 +77,9 @@ export const REPORTS: ReportDef[] = [
       });
       const before = (d.before_service as Record<string, number> | undefined) ?? {};
       if (Object.keys(before).length) {
-        const row: Row = { provider: "Before any {service}", total: true };
-        for (const [id, n] of Object.entries(before)) row[`t:${id}`] = `${n}`;
+        // These have no share: nobody served them before, so there is nothing to take a percentage of.
+        const row: Row = { provider: "Before any {service}, number of {visit_plural}", total: true, counts: true };
+        for (const [id, n] of Object.entries(before)) row[`t:${id}`] = n;
         out.push(row);
       }
       return out;
@@ -97,6 +103,7 @@ export const REPORTS: ReportDef[] = [
       { key: "total", label: "Total", kind: "int" },
     ],
     splits: ["none"],
+    without: ["provider"],
     chart: { kind: "bars", label: "user", value: "total", unit: "int", title: "Flags per {user}" },
   },
   {
@@ -122,30 +129,34 @@ export const REPORTS: ReportDef[] = [
   },
   {
     id: "lead_time", n: 4, title: "{Booking} lead time",
-    note: "Time from making a {booking} to the start of its {bracket}.",
+    note: "Time from making a {booking} to the start of its {shift}.",
     columns: [{ key: "bucket_label", label: "Lead time", kind: "text" }, { key: "n", label: "{Booking_plural}", kind: "int" }, { key: "pct", label: "Share", kind: "pct" }],
     rows: (d) => d.rows.map((r) => ({ ...r, bucket_label: LEAD_BUCKETS[Number(r.bucket)] ?? "" })),
     splits: ["none"],
     chart: { kind: "bars", label: "bucket_label", value: "n", unit: "int", title: "{Booking_plural} by lead time" },
   },
   {
-    id: "arrival", n: 5, title: "Arrival vs chosen {bracket}",
-    note: "Drift is check-in time minus the start of the chosen {bracket}: negative is early. Inside means checked in during the {bracket}.",
+    id: "arrival", n: 5, title: "Arrival against the {shift}",
+    note: "When {person_plural} with a {booking} checked in: before their {shift} began, during it, or after it ended. The last two columns count from the start of the {shift}; negative is before it.",
     columns: [
       providerCol,
       { key: "arrived", label: "Booked {visit_plural}", kind: "int" },
-      { key: "inside_pct", label: "Inside {bracket}", kind: "pct" },
-      { key: "median_drift_min", label: "Median drift", kind: "drift" },
-      { key: "mean_drift_min", label: "Mean drift", kind: "drift" },
-      { key: "early", label: "Early", kind: "int" },
-      { key: "late", label: "Late", kind: "int" },
+      { key: "before", label: "Before the {shift}", kind: "int" },
+      { key: "during", label: "During it", kind: "int" },
+      { key: "after", label: "After it", kind: "int" },
+      { key: "during_pct", label: "Share during", kind: "pct" },
+      { key: "median_from_start_min", label: "From its start (median)", kind: "drift" },
+      { key: "mean_from_start_min", label: "From its start (mean)", kind: "drift" },
     ],
     splits: ["none"],
-    chart: { kind: "bars", label: "provider", value: "median_drift_min", unit: "drift", title: "Median drift by {provider}" },
+    chart: {
+      kind: "stacked", label: "provider", title: "Before, during and after the {shift}",
+      parts: [{ key: "before", label: "Before" }, { key: "during", label: "During" }, { key: "after", label: "After" }],
+    },
   },
   {
     id: "service", n: 6, title: "{Service_time}",
-    note: "From the last call of a {token} to the next call at that {counter}. Services under 30 seconds, over 4 times the 30-day median, low-confidence or undone are left out. Median first, mean beside it.",
+    note: "From the last call of a {token} to its end at that {counter}. Each {service} is in one row: counted, or left out because it took under 30 seconds, far longer than usual, or was not ended by anybody. Median first, mean beside it.",
     columns: [
       providerCol,
       { key: "split", label: "", kind: "text" },
@@ -162,7 +173,7 @@ export const REPORTS: ReportDef[] = [
   },
   {
     id: "wait", n: 7, title: "Wait time",
-    note: "From check-in, return or transfer-in to the first call at that {counter}. Direct {token_plural} do not wait and are left out.",
+    note: "From check-in, return or transfer-in to the first call at that {counter}. Direct {token_plural} do not wait and are left out, and so is who was never served: they are in report 10.",
     columns: [
       providerCol,
       { key: "split", label: "", kind: "text" },
@@ -203,11 +214,12 @@ export const REPORTS: ReportDef[] = [
       { key: "slowest_min", label: "Slowest", kind: "min" },
     ],
     splits: ["none"],
+    without: ["provider"],
     chart: { kind: "bars", label: "pipeline", value: "total_median_min", unit: "min", title: "Median total by {counter_type.pipeline}" },
   },
   {
     id: "lost", n: 10, title: "Lost {visit_plural}",
-    note: "No-shows are {booking_plural} closed without a check-in. Declined means the {person} would not see another {provider}. {Missed} and walked out come from the queue.",
+    note: "No-shows are {booking_plural} closed without a check-in. Declined means the {person} would not see another {provider}. {Missed} and walked out come from the queue: each {visit} once, and only when nobody served it that day.",
     columns: [
       providerCol,
       { key: "date", label: "Date", kind: "date" },
@@ -222,7 +234,7 @@ export const REPORTS: ReportDef[] = [
   },
   {
     id: "source", n: 11, title: "{Booking_plural} by source",
-    note: "Where each {booking} was made: the {counter} and {user}, or the {booking} link's label. Show-ups are {booking_plural} that checked in.",
+    note: "Where each {booking} was made: the {counter} and {user}, or the {booking} link's label. Show-ups are {booking_plural} that checked in, as a share of all {booking_plural} of the period. A scan is one opening of a {location}'s printed check-in code.",
     columns: [
       { key: "source", label: "Source", kind: "text" },
       { key: "user", label: "{User}", kind: "text" },
@@ -235,14 +247,14 @@ export const REPORTS: ReportDef[] = [
   },
   {
     id: "heatmap", n: 12, title: "Peak heat map",
-    note: "Check-ins by weekday and hour, in the {location}'s own time.",
+    note: "Check-ins by weekday and hour, in the {location}'s own time. The hours after midnight belong to the weekday the business day began on.",
     columns: [{ key: "weekday", label: "Weekday", kind: "weekday" }, { key: "hour", label: "Hour", kind: "hour" }, { key: "n", label: "Check-ins", kind: "int" }],
     splits: ["none"],
     chart: { kind: "heatmap", title: "Check-ins by weekday and hour" },
   },
   {
     id: "transfers", n: 13, title: "Transfers",
-    note: "Transfers out and in per {provider}, how often the guard warning was overridden, and how often a prompt's offer was taken.",
+    note: "Transfers out and in per {provider}, how often the guard warning was overridden, and how often a suggestion on screen was followed. A suggestion counts once, however often it was shown.",
     columns: [
       providerCol,
       { key: "out", label: "Transfers out", kind: "int" },
@@ -254,36 +266,38 @@ export const REPORTS: ReportDef[] = [
   },
   {
     id: "uptime", n: 14, title: "{Counter_type.display} uptime",
-    note: "A screen counts as offline after 90 seconds without a heartbeat.",
+    note: "A screen counts as offline after 90 seconds without a sign of life, from the first time it was paired until it is removed.",
     columns: [
       { key: "display", label: "{Counter_type.display}", kind: "text" },
       { key: "date", label: "Date", kind: "date" },
       { key: "offline_min", label: "Offline minutes", kind: "int" },
     ],
     splits: ["none"],
+    without: ["provider", "hours"],
     chart: { kind: "bars", label: "display", value: "offline_min", unit: "int", title: "Offline minutes" },
   },
   {
-    id: "forecast", n: 15, title: "Forecast vs actual",
-    note: "The fill forecast taken before each {bracket} began, against the {token_plural} that were in the queue during it, as a share of the {bracket}'s places. Error is in percentage points.",
+    id: "forecast", n: 15, title: "Expected against actual arrivals",
+    note: "Before each {shift} begins, QuDesk writes down how many check-ins it expects in every hour: the {booking_plural} that usually turn up, and the usual number of {walk_in_plural}. Here that stands beside the check-ins that came. Off per hour is the average difference, up or down.",
     columns: [
       providerCol,
       { key: "split", label: "", kind: "text" },
-      { key: "brackets", label: "{Bracket_plural}", kind: "int" },
-      { key: "mae_points", label: "Mean absolute error", kind: "pts" },
-      { key: "mean_predicted", label: "Forecast fill", kind: "pct" },
-      { key: "mean_actual", label: "Actual fill", kind: "pct" },
+      { key: "hours", label: "Hours", kind: "int" },
+      { key: "expected", label: "Expected", kind: "num" },
+      { key: "actual", label: "Came", kind: "int" },
+      { key: "error_per_hour", label: "Off per hour", kind: "num" },
     ],
-    splits: ["none", "day"],
-    chart: { kind: "bars", label: "provider", value: "mae_points", unit: "pts", title: "Forecast error by {provider}" },
+    splits: ["none", "day", "hour"],
+    chart: { kind: "bars", label: "provider", value: "error_per_hour", unit: "num", title: "Off per hour, by {provider}" },
   },
   {
     id: "walked_out", n: 16, title: "Walked out",
-    note: "{Token_plural} that left the queue without being served, with how long they had waited.",
+    note: "{Visit_plural} that ended without anybody serving them. How long they waited is known when the desk checked them out. Who left without a word is found when the day is closed, so their time stays out of the median and mean.",
     columns: [
       providerCol,
       { key: "hour", label: "Hour", kind: "hour" },
       { key: "n", label: "Walked out", kind: "int" },
+      { key: "timed", label: "Wait known", kind: "int" },
       { key: "median_wait_min", label: "Median wait before leaving", kind: "min" },
       { key: "mean_wait_min", label: "Mean wait", kind: "min" },
     ],
@@ -311,23 +325,32 @@ export function columnsFor(def: ReportDef, data: ReportData, opts: { grouped: bo
   });
   if (def.id === "mix" && opts.split === "day") cols = cols.map((c) => (c.key === "provider" ? { key: "date", label: "Date", kind: "date" } : c));
   if (def.id === "lost" && opts.split !== "day") cols = cols.filter((c) => c.key !== "date");
-  if (def.id === "lost" && opts.split === "day") cols = cols.filter((c) => c.key !== "provider");
   if (opts.grouped) cols = [{ key: "location", label: "{Location}", kind: "text" }, ...cols];
   return cols;
+}
+
+/** The columns that name a bar: everything that makes its row, so that no two bars have one name. */
+export function rowNameKeys(cols: Column[], label: string, grouped: boolean): string[] {
+  const has = (k: string) => cols.some((c) => c.key === k);
+  // An hour or a source is read after whose it is, or before who made it.
+  const before = [grouped ? "location" : "", label === "hour" ? "provider" : ""];
+  const after = ["user", "split", "date"].filter((k) => k !== label);
+  return [...before, label, ...after].filter((k) => k && has(k));
 }
 
 export function rowsFor(def: ReportDef, data: ReportData): Row[] {
   return def.rows ? def.rows(data) : data.rows;
 }
 
-/** Formats one cell for the table and the CSV. Times are minutes with one decimal. */
-export function formatCell(kind: ColumnKind, v: unknown, locale = "en-IN"): string {
+/** Formats one cell for the table and the CSV. Times are minutes with one decimal. Dates take the {location}'s style when it is given; a file keeps YYYY-MM-DD. */
+export function formatCell(kind: ColumnKind, v: unknown, locale = "en-IN", dateFormat?: DateFormat): string {
   if (v === null || v === undefined || v === "") return "—";
   if (typeof v === "string" && kind !== "text" && kind !== "date" && kind !== "weekday" && kind !== "hour" && Number.isNaN(Number(v))) return v;
   const n = Number(v);
   switch (kind) {
     case "text": return String(v);
     case "int": return Number.isFinite(n) ? formatCount(n, locale) : String(v);
+    case "num": return n.toFixed(1);
     case "min": return `${n.toFixed(1)} min`;
     case "pct": return `${n.toFixed(n % 1 === 0 ? 0 : 1)}%`;
     case "pts": return `${n > 0 ? "+" : ""}${n.toFixed(1)} pts`;
@@ -335,8 +358,13 @@ export function formatCell(kind: ColumnKind, v: unknown, locale = "en-IN"): stri
     case "hours": return `${n.toFixed(1)} h`;
     case "hour": return `${String(n).padStart(2, "0")}:00`;
     case "weekday": return WEEKDAYS[n] ?? String(v);
-    case "date": return String(v).slice(0, 10);
+    case "date": return dateFormat ? formatPlainDate(String(v), dateFormat) : String(v).slice(0, 10);
   }
+}
+
+/** One cell of a row. A row of counts holds plain numbers where the column has shares. */
+export function cellText(c: Column, r: Row, locale?: string, dateFormat?: DateFormat): string {
+  return formatCell(r.counts && c.kind === "pct" ? "int" : c.kind, r[c.key], locale, dateFormat);
 }
 
 /** Per column with `flagHigh`, the median of its values: cells above it are flagged. */

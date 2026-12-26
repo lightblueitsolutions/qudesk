@@ -3,6 +3,7 @@
 import { CalendarSearch } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
+import { openCalendar } from "@/components/ui/date-style";
 
 const dateHref = (view: string, d: string) => `/shifts?view=${view}&date=${d}`; // words-ok: route path, not interface text
 
@@ -13,7 +14,7 @@ export function DateJump({ view, date }: { view: "week" | "day" | "list"; date: 
   return (
     <span className="relative inline-flex">
       <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" style={{ padding: 0, width: 32 }} aria-label="Go to a date" title="Go to a date"
-        onClick={() => { const el = ref.current; if (!el) return; if (typeof el.showPicker === "function") { try { el.showPicker(); return; } catch { /* falls through to focus */ } } el.focus(); }}>
+        onClick={() => openCalendar(ref.current)}>
         <CalendarSearch className="size-4" aria-hidden />
       </button>
       <input ref={ref} type="date" tabIndex={-1} aria-hidden className="pointer-events-none absolute inset-0 opacity-0" value={date}

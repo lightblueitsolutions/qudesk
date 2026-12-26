@@ -1,21 +1,23 @@
 import { redirect } from "next/navigation";
-import { loadShell } from "@/lib/context/shell";
-import { landingAllowed, landingNeed } from "@/lib/nav/landing";
+import { openShell } from "@/lib/context/shell";
+import { landingAllowed, landingNeed, startPage } from "@/lib/nav/landing";
 import { chosenCounter, myCounters } from "@/lib/calling/data";
 import { rpc } from "@/lib/server/rpc";
 
 /**
  * Landing after sign-in (ux-spec §5.2, D-0011, D-0110): the user's own landing page when one
  * is set and their role still allows it (a counter or hall is checked by the database);
- * otherwise All locations for anyone who sees more than one; then a counter user's
- * workspace (the counter picker when they have several); else Today.
+ * otherwise the Central dashboard for anyone who sees more than one location; Today for a
+ * super admin of one location (D-0329); a counter user's workspace (the counter picker when
+ * they have several); else Today.
  */
 export default async function Home() {
-  const shell = await loadShell();
+  const shell = await openShell();
   if (shell.kind === "signed_out") redirect("/sign-in");
   if (shell.kind === "no_access") redirect("/suspended");
+  if (shell.kind === "set_password") redirect("/set-password");
+  if (shell.kind === "second_step") redirect("/two-factor");
   if (shell.kind === "product_admin") redirect("/platform/organisations");
-  if (shell.mustSetPassword) redirect("/set-password");
   const { ctx } = shell;
   if (ctx.user.isSuperAdmin && !ctx.organisation.setupCompleted) redirect("/setup");
   const landing = shell.landingPage;
@@ -24,7 +26,8 @@ export default async function Home() {
     const r = await rpc<string | null>("my_landing_page");
     if (r.ok && r.data === landing) redirect(landing);
   }
-  if (ctx.user.isSuperAdmin || ctx.locations.length > 1) redirect("/all");
+  const start = startPage({ isSuperAdmin: ctx.user.isSuperAdmin, locationCount: ctx.locations.length });
+  if (start !== "counters") redirect(start);
   if (ctx.currentLocation) {
     const list = await myCounters(ctx.currentLocation.id);
     const assigned = list.filter((c) => c.assigned);
@@ -34,5 +37,5 @@ export default async function Home() {
       redirect(chosen ? `/w/${chosen.id}` : "/counter");
     }
   }
-  redirect(ctx.user.isSuperAdmin || ctx.permissions.has("reports.view") ? "/today" : "/profile");
+  redirect(ctx.permissions.has("reports.view") ? "/today" : "/profile");
 }

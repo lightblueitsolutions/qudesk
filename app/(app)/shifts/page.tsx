@@ -15,7 +15,8 @@ import { ERROR_MESSAGES } from "@/lib/server/errors";
 import { shiftBoard } from "@/lib/shifts/board-data";
 import { addDays, mondayOf } from "@/lib/shifts/board";
 import { sampleShiftSheet } from "@/lib/shifts/sheet";
-import { zonedParts } from "@/lib/time/clock";
+import { businessDate, formatBusinessDate, formatDayMonth, formatPlainDate } from "@/lib/time/clock";
+import { realDate } from "@/lib/time/days";
 import { placeSuffix } from "@/lib/context/types";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -40,27 +41,26 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
     return <PageFrame ctx={ctx} crumb="" title={t("{Shift_plural}")}><Forbidden ctx={ctx} /></PageFrame>;
   }
   const canEdit = can("shifts.manage");
-  const p = zonedParts(new Date(), loc.timeZone);
-  const today = `${p.year}-${p.month}-${p.day}`;
+  const today = businessDate(new Date(), loc.timeZone, loc.dayStartHour);
   const sp = await searchParams;
   const view = one(sp.view) === "day" ? "day" : one(sp.view) === "list" ? "list" : "week";
   const asked = one(sp.date);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
+  const date = realDate(asked) ?? today;
   const monday = mondayOf(date);
   const days = view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const step = view === "day" ? 1 : 7;
   const first = days[0]!;
-  const data = await shiftBoard(loc.id, loc.timeZone, first, days[days.length - 1]!);
+  const data = await shiftBoard(loc.id, loc.timeZone, loc.dayStartHour, first, days[days.length - 1]!);
   const messages = Object.fromEntries(Object.entries(ERROR_MESSAGES).map(([k, v]) => [k, formatText(v, ctx.labels)]));
   const href = (v: string, d: string) => `/shifts?view=${v}&date=${d}`; // words-ok: route path, not interface text
   const range = view === "day"
-    ? new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`))
-    : `Week of ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${monday}T00:00:00Z`))}`;
+    ? formatBusinessDate(date, ctx.clock.dateFormat, true)
+    : `Week of ${formatDayMonth(monday, ctx.clock.dateFormat)}`;
 
   const weekEnd = addDays(monday, 6);
   const sub = view === "day"
     ? (date === today ? "Today" : "")
-    : `${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${monday}T00:00:00Z`))} – ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${weekEnd}T00:00:00Z`))}`;
+    : `${formatPlainDate(monday, ctx.clock.dateFormat)} – ${formatPlainDate(weekEnd, ctx.clock.dateFormat)}`;
   const ready = Boolean(data.providers.length && data.counters.length);
 
   return (

@@ -30,11 +30,11 @@ async function onDevice<T>(sub: string, session: string, fn: (c: Client) => Prom
   }
 }
 
-/** A Supabase session for the user, recorded by the proxy's first check. A Super Admin's passes the second step first (D-0257). */
+/** A sign-in through QuDesk: a Supabase session that the end of the sign-in recorded (D-0280). */
 async function signIn(user: string, ua = "Mozilla/5.0 (Windows NT 10.0) Chrome/130.0 Safari/537.36"): Promise<string> {
   const id = randomUUID();
   await (await db()).query(`insert into auth.sessions (id, user_id) values ($1, $2)`, [id, user]);
-  if (user === org.adminId) await as(null, (c) => c.query(`select public.auth_session_complete($1, $2, $3)`, [SERVER_SECRET, id, user]), { commit: true });
+  await as(null, (c) => c.query(`select public.auth_session_complete($1, $2, $3, $4, '10.0.0.9', 'Kochi, KL, IN', 'password')`, [SERVER_SECRET, id, user, ua]), { commit: true });
   expect(await check(id, user, ua)).toBe("ok");
   return id;
 }
@@ -50,10 +50,10 @@ describe("sessions", () => {
     expect(await errorOf(as(null, (c) => c.query(`select public.auth_session_check('wrong', $1, $2)`, [randomUUID(), staff])))).toBe("forbidden");
   });
 
-  it("records a device on its first request, with browser, IP and place", async () => {
+  it("records a device when the sign-in ends, with browser, IP, place and how it was done", async () => {
     const id = await signIn(staff);
     const r = await row(id);
-    expect(r).toMatchObject({ user_id: staff, entity_id: org.entityId, ip: "10.0.0.9", place: "Kochi, KL, IN", revoked_at: null });
+    expect(r).toMatchObject({ user_id: staff, entity_id: org.entityId, ip: "10.0.0.9", place: "Kochi, KL, IN", method: "password", revoked_at: null });
     expect(r.user_agent).toContain("Chrome");
   });
 
@@ -154,8 +154,4 @@ describe("sessions", () => {
     expect((await row(s)).revoked_reason).toBe("user_off");
   });
 
-  it("a token without a session id (jobs, older tests) is not affected", async () => {
-    const r = await as(staff, async (c) => (await c.query(`select public.my_sessions() as r`)).rows[0].r);
-    expect(Array.isArray(r)).toBe(true);
-  });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useMemo, useState, type ReactNode } from "react";
+import { startTransition, useActionState, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft, ArrowRight, BookUser, Building2, Calendar, ChartColumn, Check, DoorOpen, Globe, House, KeyRound, Lock, MapPin,
   Megaphone, Route, ScrollText, ShieldAlert, SlidersHorizontal, TriangleAlert, UserCog, UserRound, Users, type LucideIcon,
@@ -12,17 +12,19 @@ import { SuperAdminHandover } from "@/components/settings/super-admin-handover";
 import { UsernameField } from "@/components/settings/username-field";
 import { Field, TextInput } from "@/components/ui/field";
 import { ResetTwoFactor, UserTwoFactorFields } from "./user-two-factor";
+import { FreshStep } from "@/components/auth/second-step-form";
 import { FormStatus } from "@/components/ui/form-status";
+import { IdLine } from "@/components/ui/id-line";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { createT, type Labels } from "@/lib/labels/format";
-import { optionsFor, type LandingOption } from "@/lib/nav/landing";
+import { optionsFor, startPage, type LandingOption } from "@/lib/nav/landing";
 import type { GroupIcon, LocationScope } from "@/lib/permissions/groups";
 
 export interface UserSheetUser {
   id: string; username: string; full_name: string; email: string; phone: string | null; employee_id: string | null;
   role_id: string; status: string; landing_page: string | null; location_ids: string[];
-  two_factor_on?: boolean; two_factor_locked?: boolean;
+  two_factor_on?: boolean; two_factor_locked?: boolean; user_number?: string | null;
   /** Modules switched off for them, per {location} id (D-0150). */
   exclusions: Record<string, string[]>;
   /** Waiting areas they run as a queue operator. */
@@ -48,9 +50,13 @@ interface Props {
   canLanding: boolean;
   canAllScope: boolean;
   isSuperAdmin: boolean;
+  /** Not for oneself, nor for someone with more rights. */
+  canResetTwoFactor?: boolean;
   /** v6.1 §5.2 limits on the person using the sheet. */
   noAdminSetPassword: boolean;
   noSkipForcedChange: boolean;
+  /** Why nothing can be changed here, when that is about the person and not the viewer. */
+  viewOnly?: string;
   triggerLabel: string;
   triggerClass: string;
   title: string;
@@ -91,7 +97,10 @@ export function UserSheet(p: Props) {
   const [landing, setLanding] = useState(u?.landing_page ?? "");
   const [cids, setCids] = useState<Record<string, string>>({});
   const [newLink, setNewLink] = useState<{ link: string; name?: string } | null>(null);
+  /** Making two-factor weaker for oneself waits for a fresh code; then the same save is sent again (D-0287). */
+  const sent = useRef<FormData | null>(null);
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
+    sent.current = f;
     const r = await saveUserAction(prev, f);
     // A new user with an invite link stays open on the link, which is shown only once.
     if (r.ok && !u && !r.link) setOpen(false);
@@ -129,7 +138,8 @@ export function UserSheet(p: Props) {
     return o ? `${o.label}${o.detail ? ` · ${o.detail}` : ""}` : path;
   };
   const myDesks = p.desks.filter((d) => deskIds.includes(d.id) && locIds.includes(d.location_id));
-  const auto = !role ? "" : role.tier === 1 || effectiveLocs.length > 1 ? t("All {location_plural}")
+  const usual = startPage({ isSuperAdmin: role?.tier === 1, locationCount: effectiveLocs.length });
+  const auto = !role ? "" : usual === "/all" ? "Central dashboard" : usual === "/today" ? "Today"
     : myDesks.length === 1 ? myDesks[0]!.name : myDesks.length > 1 ? t("Pick a {counter} each day")
     : effective.has("reports.view") ? "Today" : "My profile";
   // The Super Admin role is given only through Make Super Admin (v4.1 §5.6, D-0149).
@@ -144,6 +154,8 @@ export function UserSheet(p: Props) {
   const toggle = (list: string[], id: string, on: boolean) => (on ? [...new Set([...list, id])] : list.filter((x) => x !== id));
   const formId = `user-${u?.id ?? "new"}`;
   const editable = p.canEdit || !u;
+  const wasSuperAdmin = !!u && p.roles.find((r) => r.id === u.role_id)?.tier === 1;
+  const emailFixed = !!u && (!p.isSuperAdmin || wasSuperAdmin);
 
   const reset = () => {
     setCids({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid(), rename: newCid() });
@@ -175,7 +187,11 @@ export function UserSheet(p: Props) {
           </>
         }
       >
+        {p.viewOnly ? <p className="mb-5 flex items-center gap-2 rounded-control bg-sunken px-3 py-2 text-small text-ink-2"><Lock size={14} aria-hidden />{p.viewOnly}</p> : null}
         {newLink ? <div className="mb-5"><InviteLinkPanel link={newLink.link} name={newLink.name} /></div> : null}
+        {state.code === "second_step_needed" ? (
+          <div className="mb-5"><FreshStep key={state.at} why="This makes signing in to your own account weaker, so it needs a fresh code from you." onDone={() => startTransition(() => { if (sent.current) action(sent.current); })} /></div>
+        ) : null}
         <ol className="mb-5 grid grid-cols-4 gap-2" aria-label="Steps" hidden={!!newLink}>
           {steps.map((s, i) => {
             const Icon = s.icon;
@@ -215,13 +231,14 @@ export function UserSheet(p: Props) {
             <div className="grid gap-4 tablet:grid-cols-2">
               <Field label="Full name"><TextInput name="full_name" defaultValue={u?.full_name} required maxLength={120} /></Field>
               <UsernameField key={`${u?.id ?? "new"}-${u?.username ?? ""}`} was={u?.username} disabled={!!u && !p.canEdit} error={state.field === "username" ? state.error : undefined} />
-              <Field label="Sign-in email" help={u && !p.isSuperAdmin ? "Only the super admin can change the email." : undefined}>
-                <TextInput name="email" type="email" defaultValue={u?.email} required disabled={!!u && !p.isSuperAdmin} />
+              <Field label="Sign-in email" help={!u || !emailFixed ? undefined : wasSuperAdmin ? "Fixed for a Super Admin. To hand over, make someone else Super Admin." : "Only a Super Admin can change the email."}>
+                <TextInput name="email" type="email" defaultValue={u?.email} required disabled={emailFixed} />
               </Field>
-              {u && !p.isSuperAdmin ? <input type="hidden" name="email" value={u.email} /> : null}
+              {u && emailFixed ? <input type="hidden" name="email" value={u.email} /> : null}
               <Field label="Employee ID (optional)"><TextInput name="employee_id" defaultValue={u?.employee_id ?? ""} maxLength={30} className="figures" /></Field>
             </div>
             <Field label="Phone (optional)"><PhoneInput defaultValue={u?.phone} defaultCode={p.countryCode} /></Field>
+            <IdLine label={t("{User} ID")} value={u?.user_number} />
 
             <fieldset className="flex flex-col gap-2">
               <legend className="qd-label mb-1">Role</legend>
@@ -422,7 +439,7 @@ export function UserSheet(p: Props) {
           </div>
         </form>
 
-        {u && step === "signin" && (p.canStatus || p.canEdit) ? (
+        {u && step === "signin" && (p.canStatus || p.canEdit || p.canResetTwoFactor) ? (
           <div className="mt-4 flex flex-col gap-4">
             {p.canEdit ? (
               <section className="rounded-panel border border-line">
@@ -487,11 +504,13 @@ export function UserSheet(p: Props) {
                 ))}
               </section>
             ) : null}
-            {p.isSuperAdmin ? (
-              <section className="rounded-panel border border-line">
-                <ActionRow title="Reset two-factor" text="For someone who lost their phone or codes. Removes their authenticator, backup codes and remembered computers; they set it up again at their next sign-in.">
-                  <ResetTwoFactor userId={u.id} />
-                </ActionRow>
+            {p.canResetTwoFactor ? (
+              <section className="flex flex-col gap-3 rounded-panel border border-line p-4" data-testid="reset-two-factor">
+                <div>
+                  <p className="text-table font-semibold text-ink">Reset two-factor</p>
+                  <p className="text-caption text-ink-3">For someone who lost their phone or codes. Removes their authenticator, backup codes and remembered computers and signs them out everywhere; they set it up again at their next sign-in.</p>
+                </div>
+                <ResetTwoFactor userId={u.id} />
               </section>
             ) : null}
             {p.isSuperAdmin && u.status === "active" && p.roles.find((r) => r.id === u.role_id)?.tier !== 1 ? (

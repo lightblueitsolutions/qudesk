@@ -4,21 +4,22 @@ import { Megaphone } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
-  answerPromptAction, callNextAction, callTokenAction, markReturningAction, transferAction, transferGuardAction, type GuardResult,
+  answerPromptAction, callNextAction, callTokenAction, finishAction, markReturningAction, transferAction, transferGuardAction, type GuardResult,
 } from "@/lib/calling/actions";
 import { UndoBar, type UndoItem } from "@/components/arrival/undo-bar";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
 import { Badge } from "@/components/ui/panel";
 import {
-  backOfQueue, mayShowAgain, occupancy, overrunPrompt, projectedWait, waitGapPrompt, type Prompt, type ProviderLoad,
+  backOfQueue, mayShowAgain, occupancy, overrunPrompt, projectedWait, typicalNote, waitGapPrompt, type Prompt, type ProviderLoad,
 } from "@/lib/derivations/calling";
 import { createT, type Labels } from "@/lib/labels/format";
-import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { formatDayOf, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { IN_SERVICE, RowBadges } from "./provider-screen";
 import { SeatMap } from "./seat-map";
 import type { HallColumn, HallView, QueueRow } from "./types";
 import { useLive } from "./use-live";
 import { useNow } from "./use-now";
+import { useDateStyle } from "@/components/ui/date-style";
 
 interface Props { labels: Labels; view: HallView; timeZone: string; timeFormat: TimeFormat; canTransfer: boolean; canReturning: boolean }
 
@@ -51,8 +52,9 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
   const router = useRouter();
   const now = useNow();
   const time = (iso: string) => formatTimeOf(iso, timeZone, timeFormat);
-  const day = (iso: string) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone }).format(new Date(iso));
-  useLive([`hall:${view.hall.id}`, ...view.columns.map((c) => `counter:${c.counter_id}`)], {
+  const dateStyle = useDateStyle();
+  const day = (iso: string) => formatDayOf(iso, timeZone, dateStyle);
+  useLive([`hall:${view.hall.id}`, ...view.columns.flatMap((c) => [`counter:${c.counter_id}`, `queue:${c.queue_id}`])], {
     onMessage: (m) => { if (m.kind === "provider.messaged") tone(); },
   });
 
@@ -68,7 +70,8 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
   const [flash, setFlash] = useState<string | null>(null);
 
   // ---- prompts (03 §7.2, §7.3)
-  const loads: ProviderLoad[] = view.columns.map((c) => ({
+  // A move goes to another counter, so of two shifts at one counter only the one that has it now takes part.
+  const loads: ProviderLoad[] = view.columns.filter((c) => c.calls_now).map((c) => ({
     id: c.shift_id, name: c.provider_name, waiting: c.waiting.length, median: Number(c.median_minutes) || 10,
     limitAt: new Date(new Date(c.ends_at).getTime() + (c.overrun_minutes ?? 15) * 60_000).toISOString(),
   }));
@@ -102,20 +105,25 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
   }
 
   // ---- actions
-  async function act<D extends { event_id?: string | null }>(label: string, fn: () => Promise<{ ok: true; data: D } | { ok: false; error: string }>, after?: (d: D) => void) {
+  async function act<D extends { event_id?: string | null }>(label: string, fn: () => Promise<{ ok: true; data: D } | { ok: false; error: string; code?: string }>, after?: (d: D) => void) {
     if (busy) return;
     setBusy(true);
     setError(null);
     const r = await fn();
     setBusy(false);
     setMenu(null);
-    if (!r.ok) { setError(r.error); return; }
+    if (!r.ok) { setError(r.error); if (r.code === "queue_moved_on") router.refresh(); return; }
     if (r.data.event_id) setUndo({ label, eventId: r.data.event_id, at: stamp() });
     after?.(r.data);
     router.refresh();
   }
-  const callNext = (c: HallColumn) => act(`Called at ${c.counter_name}`, () => callNextAction(crypto.randomUUID(), c.counter_id));
-  const callRow = (c: HallColumn, r: QueueRow) => act(t("{Token} {n} called", { n: r.token }), () => callTokenAction(crypto.randomUUID(), c.counter_id, r.id));
+  // Every press says whom the column was showing; if the queue has moved on, it is refused and the board reads again.
+  // Only Call next depends on who is next in line.
+  const atCounter = (c: HallColumn) => ({ current: c.current?.id ?? null });
+  const seen = (c: HallColumn) => ({ ...atCounter(c), next: c.waiting[0]?.id ?? null });
+  const callNext = (c: HallColumn) => act(`Called at ${c.counter_name}`, () => callNextAction(crypto.randomUUID(), c.counter_id, seen(c)));
+  const finish = (c: HallColumn) => act(t("{Token} {n} finished", { n: c.current?.token ?? "" }), () => finishAction(crypto.randomUUID(), c.counter_id, atCounter(c)));
+  const callRow = (c: HallColumn, r: QueueRow) => act(t("{Token} {n} called", { n: r.token }), () => callTokenAction(crypto.randomUUID(), c.counter_id, r.id, atCounter(c)));
   async function move(r: QueueRow, to: HallColumn) {
     if (busy) return;
     setBusy(true);
@@ -186,7 +194,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
         <div className="qd-board" onKeyDown={onBoardKey}>
           {view.columns.length === 0 ? <p className="rounded-panel border border-line bg-surface p-4 text-ink-3">{t("No {provider} is on {shift} in this {hall} now.")}</p> : null}
           {view.columns.map((c, ci) => {
-            const others = view.columns.filter((o) => o.shift_id !== c.shift_id);
+            const others = view.columns.filter((o) => o.counter_id !== c.counter_id);
             const rows = c.waiting;
             const back = fromCol?.shift_id === c.shift_id;
             const comingBack = view.returning_soon.filter((r) => r.provider_id === c.provider_id);
@@ -196,10 +204,13 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                 <header className="flex items-start justify-between gap-2 border-b border-line px-4 py-3">
                   <div className="min-w-0">
                     <h2 className="truncate text-counter font-semibold">{c.provider_name}</h2>
-                    <p className="figures text-small text-ink-3">{c.counter_name} · {rows.length} waiting · ~{Math.round(projectedWait({ waiting: rows.length, median: Number(c.median_minutes) || 10 }))} min</p>
+                    <p className="figures text-small text-ink-3">{c.counter_name} · {rows.length} waiting · ~{Math.round(projectedWait({ waiting: rows.length, median: Number(c.median_minutes) || 10 }))} min · {Math.round(Number(c.median_minutes))} min each ({typicalNote(c.typical_source)})</p>
                   </div>
-                  {c.call_by !== "provider" ? (
-                    <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callNext(c)} disabled={busy || (!rows.length && !c.current)}>Call next</button>
+                  {c.call_by !== "provider" && c.calls_now ? (
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {c.current ? <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void finish(c)} disabled={busy} aria-label={`Finish ${c.current.token} at ${c.counter_name}`}>Finish</button> : null}
+                      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callNext(c)} disabled={busy || !rows.length} aria-label={`${c.current ? "Finish and call next" : "Call next"} at ${c.counter_name}`}>{c.current ? "Finish and call next" : "Call next"}</button>
+                    </div>
                   ) : null}
                 </header>
                 {c.current ? (
@@ -225,7 +236,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                       </div>
                       {menu === r.id ? (
                         <div className="flex flex-wrap gap-2 border-b border-line bg-sunken px-4 py-2" role="menu">
-                          {c.call_by !== "provider" ? <button type="button" role="menuitem" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callRow(c, r)} disabled={busy}>Call</button> : null}
+                          {c.call_by !== "provider" && c.calls_now ? <button type="button" role="menuitem" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callRow(c, r)} disabled={busy}>Call</button> : null}
                           {canTransfer ? others.map((o) => (
                             <button key={o.shift_id} type="button" role="menuitem" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void move(r, o)} disabled={busy}>Move to {o.provider_name}</button>
                           )) : null}
@@ -244,7 +255,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                         <Badge tone="bad">{r.moveback_cycles} cycles</Badge>
                       </div>
                     ))}
-                    {c.call_by !== "provider" ? (
+                    {c.call_by !== "provider" && c.missed_now ? (
                       <form className="flex gap-2 px-4 py-2" onSubmit={(e) => { e.preventDefault(); callByNumber(c); }}>
                         <input className="qd-input h-8 min-w-0 flex-1" placeholder="Call by number" aria-label={`Call by number for ${c.provider_name}`}
                           value={byNumber[c.shift_id] ?? ""} onChange={(e) => setByNumber((b) => ({ ...b, [c.shift_id]: e.target.value }))} inputMode="numeric" />
@@ -309,6 +320,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                   <span><b>{m.provider_name ?? ""}</b> {m.body}</span>
                 </div>
               ))}
+              {view.messages.length > 10 ? <p className="px-4 py-2 text-caption text-ink-3">{view.messages.length - 10} earlier messages are not shown.</p> : null}
             </section>
           ) : null}
         </aside>
