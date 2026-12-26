@@ -12,16 +12,21 @@ import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
  * two-factor starts to apply to somebody, and before the rule is weakened. The code is
  * checked here; then the database notes on this session that it was given, and when.
  */
-export interface SecondStepOffer { app: boolean; email: boolean; backup: boolean; enrol: boolean; setUp: boolean }
+export interface SecondStepOffer {
+  app: boolean; email: boolean; backup: boolean; enrol: boolean; setUp: boolean;
+  /** Signed in with an emailed code: that mailbox proves nothing more, so without an app the password comes first. */
+  passwordFirst: boolean;
+}
 
 /** What this person can use. The authenticator is set up here only where nothing else can prove who they are. */
 export async function secondStepOffer(): Promise<SecondStepOffer | null> {
   const me = await whoIsHere();
-  const tf = me ? await twoFactorOf(me.uid) : null;
+  const tf = me ? await twoFactorOf(me.uid, me.session) : null;
   if (!tf) return null;
   const app = tf.has_app && tf.methods.includes("app");
-  const email = tf.methods.includes("email") && tf.mail_reaches;
-  return { app, email, backup: tf.backup_codes && tf.backup_codes_left > 0, enrol: !app && !email, setUp: tf.set_up };
+  const email = tf.methods.includes("email") && tf.mail_reaches && !tf.mailbox_only;
+  const backup = tf.backup_codes && tf.backup_codes_left > 0;
+  return { app, email, backup, enrol: !app && !email && !tf.mailbox_only, setUp: tf.set_up, passwordFirst: !!tf.mailbox_only && !app && !backup };
 }
 
 export async function sendSecondStepCodeAction(): Promise<ActionState & { sentTo?: string }> {

@@ -35,6 +35,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   two_factor_not_own: "Nobody resets their own two-factor sign-in. Ask another administrator.",
   identity_not_checked: "Check who they are first, in person or on a phone number you know, and tick the box.",
   second_step_needed: "Confirm it is you with a fresh code first.",
+  password_first: "You signed in with an emailed code, so another one is not a second step. Sign out, sign in with your password and try again.",
   two_factor_needs_method: "Choose at least one way: email code or authenticator app.",
   already_set_up: "The authenticator is already set up.",
   reactivate_conflict: "An active record already uses that name or number. Rename one of them first.",

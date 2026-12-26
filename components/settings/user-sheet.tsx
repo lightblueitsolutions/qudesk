@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useMemo, useState, type ReactNode } from "react";
+import { startTransition, useActionState, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft, ArrowRight, BookUser, Building2, Calendar, ChartColumn, Check, DoorOpen, Globe, House, KeyRound, Lock, MapPin,
   Megaphone, Route, ScrollText, ShieldAlert, SlidersHorizontal, TriangleAlert, UserCog, UserRound, Users, type LucideIcon,
@@ -12,6 +12,7 @@ import { SuperAdminHandover } from "@/components/settings/super-admin-handover";
 import { UsernameField } from "@/components/settings/username-field";
 import { Field, TextInput } from "@/components/ui/field";
 import { ResetTwoFactor, UserTwoFactorFields } from "./user-two-factor";
+import { FreshStep } from "@/components/auth/second-step-form";
 import { FormStatus } from "@/components/ui/form-status";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { SideSheet } from "@/components/ui/side-sheet";
@@ -95,7 +96,10 @@ export function UserSheet(p: Props) {
   const [landing, setLanding] = useState(u?.landing_page ?? "");
   const [cids, setCids] = useState<Record<string, string>>({});
   const [newLink, setNewLink] = useState<{ link: string; name?: string } | null>(null);
+  /** Making two-factor weaker for oneself waits for a fresh code; then the same save is sent again (D-0287). */
+  const sent = useRef<FormData | null>(null);
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
+    sent.current = f;
     const r = await saveUserAction(prev, f);
     // A new user with an invite link stays open on the link, which is shown only once.
     if (r.ok && !u && !r.link) setOpen(false);
@@ -183,6 +187,9 @@ export function UserSheet(p: Props) {
       >
         {p.viewOnly ? <p className="mb-5 flex items-center gap-2 rounded-control bg-sunken px-3 py-2 text-small text-ink-2"><Lock size={14} aria-hidden />{p.viewOnly}</p> : null}
         {newLink ? <div className="mb-5"><InviteLinkPanel link={newLink.link} name={newLink.name} /></div> : null}
+        {state.code === "second_step_needed" ? (
+          <div className="mb-5"><FreshStep key={state.at} why="This makes signing in to your own account weaker, so it needs a fresh code from you." onDone={() => startTransition(() => { if (sent.current) action(sent.current); })} /></div>
+        ) : null}
         <ol className="mb-5 grid grid-cols-4 gap-2" aria-label="Steps" hidden={!!newLink}>
           {steps.map((s, i) => {
             const Icon = s.icon;

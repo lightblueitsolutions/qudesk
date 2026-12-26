@@ -7,7 +7,7 @@ import { startAuthenticatorAction, type AuthenticatorStart } from "@/lib/auth/tw
 import { CodeInput } from "./code-input";
 
 type Way = "app" | "email" | "backup" | "enrol";
-const first = (o: SecondStepOffer): Way => (o.app ? "app" : o.email ? "email" : "enrol");
+const first = (o: SecondStepOffer): Way => (o.app ? "app" : o.email ? "email" : o.enrol ? "enrol" : "backup");
 
 /**
  * The second step for somebody who is signed in (D-0287). On its own page it goes home when
@@ -25,6 +25,9 @@ export function SecondStepForm({ offer, onDone }: { offer: SecondStepOffer; onDo
   const begin = () => start(async () => setSetup(await startAuthenticatorAction()));
   const ready = way === "app" || way === "backup" || (way === "email" && !!sent.sentTo) || (way === "enrol" && !!setup);
   const error = state.error ?? sent.error;
+  if (offer.passwordFirst) return (
+    <p className="text-table text-ink-2" data-testid="second-step">You signed in with an emailed code, so another emailed code is not a second step. Sign out, then sign in with your password. If you do not know it, ask your administrator for a new one.</p>
+  );
 
   return (
     <form action={action} className="flex flex-col gap-3" data-testid="second-step">

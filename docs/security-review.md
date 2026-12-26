@@ -140,7 +140,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `link_confirm` | anon + signed in | server RPC secret; rate limited; idempotent (client event id); audited | booking links public |
 | `link_day` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `link_meta` | anon + signed in | server RPC secret; rate limited; links expire; 10 wrong link codes per IP per 15 min (all five link functions) | booking links public, D-0196 |
-| `auth_two_factor_state` | anon + signed in | server RPC secret; a user's two-factor state, no secrets | two-factor sign-in, D-0197 |
+| `auth_two_factor_state` | anon + signed in | server RPC secret; a user's two-factor state, no secrets; for a given session also whether only an emailed code opened it (D-0287) | two-factor sign-in, D-0197 |
 | `auth_totp_get` | anon + signed in | server RPC secret; returns the sealed (AES-GCM) authenticator secret only to the app's server; refuses a locked account | D-0198 |
 | `auth_totp_result` | anon + signed in | server RPC secret; a used time step is refused (no replay); a wrong code counts towards the second-step lock (D-0283) | D-0198 |
 | `auth_totp_enrol` | anon + signed in | server RPC secret; only when no authenticator is set up yet, after the password and one right code; audited | D-0198 |

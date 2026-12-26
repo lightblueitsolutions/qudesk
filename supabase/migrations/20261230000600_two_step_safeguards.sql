@@ -4,9 +4,12 @@
 -- the database gives that session nothing until it is.
 
 -- ---------------------------------------------------------------- 1. what is remembered
+-- The sign-ins open right now passed what was asked of them, so they start as "earlier": the value a
+-- new column gives the rows that are there already. Every later one says for itself.
 alter table private.app_sessions
-  add column second_step_at timestamptz,
-  add column second_step_by text check (second_step_by in ('app', 'email', 'backup', 'remembered', 'earlier'));
+  add column second_step_at timestamptz default now(),
+  add column second_step_by text default 'earlier' check (second_step_by in ('app', 'email', 'backup', 'remembered', 'earlier'));
+alter table private.app_sessions alter column second_step_at drop default, alter column second_step_by drop default;
 comment on column private.app_sessions.second_step_by is 'remembered: a computer remembered after an earlier second step. earlier: the website did not say how.';
 
 -- Until when somebody may carry on before two-factor, which their role now requires, applies to them.
@@ -56,7 +59,8 @@ revoke all on function private.two_factor_demanded(uuid) from public, anon, auth
 
 create or replace function private.two_factor_methods(p_user uuid)
 returns text[] language sql stable security definer set search_path = '' as $$
-  select case when ro.tier <> 1 then ro.two_factor_methods when private.gets_no_mail(u.email) then array['app'] else array['email', 'app'] end
+  -- An address that can receive no mail uses the app, whatever the role says: nobody waits for a code that never comes.
+  select case when private.gets_no_mail(u.email) then array['app'] when ro.tier = 1 then array['email', 'app'] else ro.two_factor_methods end
   from public.users u join public.roles ro on ro.id = u.role_id where u.id = p_user
 $$;
 revoke all on function private.two_factor_methods(uuid) from public, anon, authenticated;
@@ -158,6 +162,63 @@ begin
 end;
 $function$;
 
+-- Signed in with an emailed code and nothing else so far: the mailbox is used up as a factor, so another
+-- emailed code or a first app, set up by whoever reads that mailbox, is no second step (D-0198).
+create or replace function private.mailbox_only(p_session uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from private.app_sessions s where s.id = p_session and s.method = 'code' and s.second_step_at is null)
+$$;
+revoke all on function private.mailbox_only(uuid) from public, anon, authenticated;
+
+-- Nobody makes two-factor weaker for themselves without a fresh second step, whichever way: their own
+-- switch or lock, or a move to a role that does not ask for it. A Super Admin only changes by the handover.
+create or replace function private.own_two_factor_kept()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare v_was boolean;
+begin
+  if new.id is distinct from (select auth.uid()) then return new; end if;
+  select ro.two_factor = 'mandatory' or (ro.two_factor = 'optional' and old.two_factor_on) into v_was
+    from public.roles ro where ro.id = old.role_id and ro.tier <> 1;
+  if v_was and (not private.two_factor_demanded(new.id) or (old.two_factor_locked and not new.two_factor_locked)) then
+    perform private.require_fresh_second_step();
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.own_two_factor_kept() from public, anon, authenticated;
+create trigger own_two_factor_kept after update of role_id, two_factor_on, two_factor_locked on public.users for each row execute function private.own_two_factor_kept();
+
+-- The app's server also asks how the session stands: mailbox_only says that an emailed code is no second step in it.
+drop function public.auth_two_factor_state(text, uuid);
+create function public.auth_two_factor_state(p_secret text, p_user_id uuid, p_session uuid default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.check_server_secret(p_secret);
+  return private.two_factor_state(p_user_id) || jsonb_build_object('mailbox_only', private.mailbox_only(p_session));
+end;
+$$;
+revoke all on function public.auth_two_factor_state(text, uuid, uuid) from public;
+grant execute on function public.auth_two_factor_state(text, uuid, uuid) to anon, authenticated;
+
+-- A sign-in that still owes its second step changes no password (D-0257); a password that must be chosen comes first.
+CREATE OR REPLACE FUNCTION public.password_change_needs()
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare s private.app_sessions;
+begin
+  if not private.session_allowed() or (select auth.jwt()) ->> 'client_id' is not null then return 'sign_in'; end if;
+  select * into s from private.app_sessions where id = ((select auth.jwt()) ->> 'session_id')::uuid;
+  if private.must_set_password() then
+    return case when s.created_at > now() - interval '1 hour' then 'nothing' else 'sign_in' end;
+  end if;
+  if private.second_step_due(s.user_id, s.id) then return 'sign_in'; end if;
+  return case when s.method = 'code' and s.created_at > now() - interval '15 minutes' then 'nothing' else 'current' end;
+end;
+$function$;
+
 -- ---------------------------------------------------------------- 3. the door
 
 CREATE OR REPLACE FUNCTION private.current_entity_id()
@@ -239,7 +300,8 @@ begin
     'kind', 'tenant',
     'user', jsonb_build_object('id', u.id, 'full_name', u.full_name, 'username', u.username, 'employee_id', u.employee_id,
       'avatar_path', u.avatar_path, 'theme', u.theme, 'landing_page', u.landing_page, 'status', u.status,
-      'two_factor_by', private.two_factor_state(u.id) -> 'set_up_by',
+      -- The last day, where the organisation is.
+      'two_factor_by', (((private.two_factor_state(u.id) ->> 'set_up_by')::timestamptz - interval '1 second') at time zone e.default_time_zone)::date,
       'role_name', (select r.name from public.roles r where r.id = u.role_id),
       'ai_assistant', coalesce(e.ai_assistant_on and private.plan_allows_ai(e.id)
         and (select r.ai_assistant from public.roles r where r.id = u.role_id), false)),
@@ -303,7 +365,9 @@ begin
       where id = s.id;
   end if;
   -- Signed in, but nothing opens before the second step. A password to choose comes first.
-  if exists (select 1 from public.users u where u.id = p_user and u.status = 'active' and not u.force_password_reset)
+  -- A suspended organisation has its own page.
+  if exists (select 1 from public.users u join public.entities e on e.id = u.entity_id and e.status = 'active'
+      where u.id = p_user and u.status = 'active' and not u.force_password_reset)
      and private.second_step_due(p_user, p_session) then
     return 'second_step';
   end if;
@@ -357,6 +421,7 @@ declare v_done boolean;
 begin
   perform private.check_server_secret(p_secret);
   if p_by is null or p_by not in ('app', 'email', 'backup') then perform private.fail('invalid_setting'); end if;
+  if p_by = 'email' and private.mailbox_only(p_session) then perform private.fail('password_first'); end if;
   update private.app_sessions set second_step_at = now(), second_step_by = p_by, updated_at = now()
     where id = p_session and user_id = p_user and revoked_at is null;
   v_done := found;
@@ -387,6 +452,7 @@ begin
   v_methods := private.two_factor_methods(p_user);
   if not ('app' = any (v_methods)) then perform private.fail('two_factor_method_off'); end if;
   if char_length(coalesce(p_secret_enc, '')) not between 20 and 400 then perform private.fail('invalid_setting'); end if;
+  if private.mailbox_only(p_session) then perform private.fail('password_first'); end if;
   if (exists (select 1 from private.user_totp t where t.user_id = p_user and t.confirmed_at is not null)
       or ('email' = any (v_methods) and not private.gets_no_mail(v_email)))
      and not private.second_step_fresh(p_user, p_session) then
@@ -439,6 +505,10 @@ begin
   perform private.apply_password_hash(v_uid, p_password_hash, ((select auth.jwt()) ->> 'session_id')::uuid);
   update public.users set force_password_reset = false, status = case when status = 'invited' then 'active' else status end
     where id = v_uid;
+  -- Whoever just chose the password stands where a sign-in with it stands.
+  if v_code_at is not null then
+    update private.app_sessions set method = 'password', updated_at = now() where id = ((select auth.jwt()) ->> 'session_id')::uuid;
+  end if;
   if v_code_at is not null and 'email' = any (private.two_factor_methods(v_uid)) then
     update private.app_sessions set second_step_at = v_code_at, second_step_by = 'email', updated_at = now() where id = ((select auth.jwt()) ->> 'session_id')::uuid;
     insert into private.two_factor_email (user_id) values (v_uid) on conflict (user_id) do nothing;
@@ -623,11 +693,11 @@ $function$;
 -- ---------------------------------------------------------------- 6. who has set it up
 create or replace function public.role_two_factor_setup(p_role_id uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare v_entity uuid := private.require_permission('users.view'); v_methods text[]; v_missing uuid[]; v_total int;
+declare v_entity uuid := private.require_permission('users.view'); v_missing uuid[]; v_total int;
 begin
-  select r.two_factor_methods into v_methods from public.roles r where r.id = p_role_id and r.entity_id = v_entity and r.deleted_at is null and r.tier <> 1;
+  perform 1 from public.roles r where r.id = p_role_id and r.entity_id = v_entity and r.deleted_at is null and r.tier <> 1;
   if not found then perform private.fail('not_found'); end if;
-  select count(*), coalesce(array_agg(u.id order by u.full_name) filter (where not private.two_factor_set_up(u.id, v_methods)), '{}') into v_total, v_missing
+  select count(*), coalesce(array_agg(u.id order by u.full_name) filter (where not private.two_factor_set_up(u.id, private.two_factor_methods(u.id))), '{}') into v_total, v_missing
     from public.users u where u.role_id = p_role_id and u.entity_id = v_entity and u.status = 'active'
       and (private.has_all_locations() or u.id = any (private.branch_people()));
   return jsonb_build_object('total', v_total, 'set_up', v_total - cardinality(v_missing), 'missing', to_jsonb(v_missing));

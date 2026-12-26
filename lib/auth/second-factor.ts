@@ -12,6 +12,8 @@ export interface TwoFactor {
   mode: "off" | "optional" | "mandatory"; applies: boolean; methods: ("email" | "app")[]; remember_days: number;
   has_app: boolean; backup_codes: boolean; backup_codes_left: number; first_code: boolean;
   set_up: boolean; set_up_by: string | null; mail_reaches: boolean;
+  /** This session was opened with an emailed code and nothing else (D-0287). */
+  mailbox_only?: boolean;
 }
 
 export async function clientIp(): Promise<string> {
@@ -19,8 +21,8 @@ export async function clientIp(): Promise<string> {
   return (h.get("x-forwarded-for") ?? h.get("x-real-ip") ?? "").split(",")[0]!.trim().slice(0, 64);
 }
 
-export async function twoFactorOf(uid: string): Promise<TwoFactor | null> {
-  const { data } = await supabaseAnon().rpc("auth_two_factor_state", { p_secret: serverRpcSecret(), p_user_id: uid });
+export async function twoFactorOf(uid: string, session?: string): Promise<TwoFactor | null> {
+  const { data } = await supabaseAnon().rpc("auth_two_factor_state", { p_secret: serverRpcSecret(), p_user_id: uid, ...(session ? { p_session: session } : {}) });
   return (data ?? null) as TwoFactor | null;
 }
 

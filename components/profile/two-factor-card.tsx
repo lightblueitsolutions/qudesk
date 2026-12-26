@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ActionState } from "@/lib/admin/actions";
 import { confirmAuthenticatorAction, newBackupCodesAction, setMyTwoFactorAction, startAuthenticatorAction, type AuthenticatorStart } from "@/lib/auth/two-factor-actions";
@@ -17,6 +17,7 @@ export interface MyTwoFactor {
 }
 
 const WHY_APP = "An authenticator app opens your account, so setting one up needs a fresh code from you.";
+const WHY_OFF = "This makes signing in to your account weaker, so it needs a fresh code from you.";
 const WHY_CODES = "Backup codes open your account, so making new ones needs a fresh code from you.";
 
 /** Two-factor sign-in in My profile (v6.1 §5.7, D-0197..D-0200). */
@@ -29,9 +30,16 @@ export function TwoFactorCard({ s }: { s: MyTwoFactor }) {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [codesError, setCodesError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  /** The switch-off that waits for the fresh code. */
+  const waiting = useRef<FormData | null>(null);
   const [toggle, toggleAction, togglePending] = useActionState(async (prev: ActionState, f: FormData) => {
     f.set("cid", crypto.randomUUID()); // each change is a new one
-    return setMyTwoFactorAction(prev, f);
+    const r = await setMyTwoFactorAction(prev, f);
+    if (r.code !== "second_step_needed") return r;
+    setProved(false);
+    waiting.current = f;
+    setProve({ why: WHY_OFF });
+    return {};
   }, {} as ActionState);
   const [confirm, confirmAction, confirmPending] = useActionState(async (prev: ActionState, f: FormData) => {
     const r = await confirmAuthenticatorAction(prev, f);
@@ -67,7 +75,7 @@ export function TwoFactorCard({ s }: { s: MyTwoFactor }) {
       </div>
 
       {prove ? (
-        <FreshStep why={prove.why} onDone={() => { const next = prove.then; setProve(null); setProved(true); next?.(); router.refresh(); }} />
+        <FreshStep why={prove.why} onDone={() => { const next = prove.then; setProve(null); setProved(true); next?.(); const f = waiting.current; waiting.current = null; if (f && prove.why === WHY_OFF) startTransition(() => toggleAction(f)); router.refresh(); }} />
       ) : null}
 
       {s.mode !== "off" && !s.set_up && mailAllowed && !prove ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { startTransition, useActionState, useRef, useState } from "react";
 import Link from "next/link";
 import type { ActionState } from "@/lib/admin/actions";
 import { setRoleTwoFactorAction } from "@/lib/auth/two-factor-actions";
@@ -37,7 +37,8 @@ export function SuperAdminTwoFactor() {
 export function RoleTwoFactor({ roleId, value, canEdit, usersWord, setup }: {
   roleId: string; value: RoleTwoFactorValue; canEdit: boolean; usersWord: string; setup: { total: number; set_up: number } | null;
 }) {
-  const form = useRef<HTMLFormElement>(null);
+  /** What was sent last: React empties the form after an answer, so a refused save is sent again from here. */
+  const sent = useRef<FormData | null>(null);
   const [mode, setMode] = useState(value.mode);
   const [methods, setMethods] = useState(value.methods);
   const [days, setDays] = useState(String(value.rememberDays));
@@ -45,6 +46,7 @@ export function RoleTwoFactor({ roleId, value, canEdit, usersWord, setup }: {
   const [grace, setGrace] = useState("7");
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
     f.set("cid", crypto.randomUUID()); // each save is a new one
+    sent.current = f;
     return setRoleTwoFactorAction(prev, f);
   }, {} as ActionState);
   const tick = (m: "email" | "app") => (e: { target: { checked: boolean } }) => setMethods((l) => (e.target.checked ? [...l, m] : l.filter((x) => x !== m)));
@@ -61,7 +63,7 @@ export function RoleTwoFactor({ roleId, value, canEdit, usersWord, setup }: {
         ) : null}
         <p className="text-small text-ink-3">A second step after the password: an emailed code or an authenticator app, never SMS. This role&apos;s setting wins over each person&apos;s own.</p>
       </header>
-      <form ref={form} action={action} className="flex flex-col gap-4 p-4">
+      <form action={action} className="flex flex-col gap-4 p-4">
         <input type="hidden" name="role_id" value={roleId} />
         <fieldset disabled={!canEdit} className="flex flex-col gap-4">
           <div role="radiogroup" aria-label="Two-factor for this role" className="grid grid-cols-1 gap-2 tablet:grid-cols-3">
@@ -115,7 +117,7 @@ export function RoleTwoFactor({ roleId, value, canEdit, usersWord, setup }: {
         ) : null}
       </form>
       {state.code === "second_step_needed" ? (
-        <div className="px-4 pb-4"><FreshStep key={state.at} why="This makes sign-in weaker for the whole role, so it needs a fresh code from you." onDone={() => form.current?.requestSubmit()} /></div>
+        <div className="px-4 pb-4"><FreshStep key={state.at} why="This makes sign-in weaker for the whole role, so it needs a fresh code from you." onDone={() => startTransition(() => { if (sent.current) action(sent.current); })} /></div>
       ) : null}
     </section>
   );

@@ -43,11 +43,20 @@ beforeEach(() => {
 
 describe("the second step inside a session", () => {
   it("offers only what can prove who the person is; a first app is set up here only when nothing else can", async () => {
-    expect(await secondStepOffer()).toEqual({ app: false, email: true, backup: false, enrol: false, setUp: false });
+    expect(await secondStepOffer()).toEqual({ app: false, email: true, backup: false, enrol: false, setUp: false, passwordFirst: false });
     world.state.methods = ["app"];
     expect(await secondStepOffer()).toMatchObject({ email: false, enrol: true });
     world.state.has_app = true;
     expect(await secondStepOffer()).toMatchObject({ app: true, enrol: false });
+  });
+
+  it("after a sign-in with an emailed code the mailbox is no second step, nor is a first app", async () => {
+    world.state.mailbox_only = true;
+    expect(await secondStepOffer()).toMatchObject({ email: false, enrol: false, passwordFirst: true });
+    for (const kind of ["email", "enrol"]) expect(await passSecondStepAction({}, form({ kind, code: "123456" }))).toMatchObject({ ok: false });
+    expect(done()).toEqual([]);
+    world.state.has_app = true;
+    expect(await secondStepOffer()).toMatchObject({ app: true, email: false, passwordFirst: false });
   });
 
   it("a right emailed code is noted on this session, for this person; a wrong one is not", async () => {

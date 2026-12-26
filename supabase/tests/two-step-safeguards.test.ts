@@ -29,7 +29,10 @@ const ownRole = async (keys: string[] = ["visits.view"]) => {
   for (const k of keys) await sql(`insert into public.role_permissions (entity_id, role_id, permission_key) values ($1, $2, $3)`, [org.entityId, r, k]);
   return r;
 };
-const inRole = async (role: string) => { const u = await makeUser(org, "front_desk"); await sql(`update public.users set role_id = $2 where id = $1`, [u, role]); return u; };
+/** A made-up address that could receive mail; the ones makeUser gives cannot (RFC 2606). */
+const reachable = (u: string) => sql(`update public.users set email = $2 where id = $1`, [u, `mail-${u}@fixture-mail.in`]);
+const inRole = async (role: string) => { const u = await makeUser(org, "front_desk"); await sql(`update public.users set role_id = $2 where id = $1`, [u, role]); await reachable(u); return u; };
+const byCode = async (uid: string) => { const s = await rawSession(uid); expect(await anon(`select public.auth_session_complete($1, $2, $3, p_method => 'code', p_second_step => 'none') r`, [SERVER_SECRET, s, uid])).toBe(true); return s; };
 
 beforeAll(async () => {
   org = await makeOrg("stepguard");
@@ -45,9 +48,8 @@ describe("days of grace when a role becomes Mandatory", () => {
     await setRole(role, { mode: "mandatory", grace_days: 7 });
     expect(await shellKind(u, s)).toBe("tenant");
     const me = await inSession<{ user: { two_factor_by: string } }>(u, s, `select public.app_shell_context() r`);
-    const days = (new Date(me.user.two_factor_by).getTime() - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(7); // to the end of the seventh day
-    expect(days).toBeLessThanOrEqual(8);
+    const [{ last }] = await sql(`select ((now() at time zone default_time_zone)::date + 7)::text last from public.entities where id = $1`, [org.entityId]);
+    expect(me.user.two_factor_by).toBe(last); // the seventh day, where the organisation is
     expect(await state(u)).toMatchObject({ mode: "mandatory", applies: false, set_up: false });
     const note = await sql(`select body ->> 'text' t, link from public.notifications where user_id = $1 and kind = 'users.two_factor_required'`, [u]);
     expect(note).toHaveLength(1);
@@ -290,5 +292,102 @@ describe("the right to reset someone's two-factor", () => {
     const [audit] = await sql(`select diff from public.audit_logs where action = 'users.two_factor_reset' and resource_id = $1`, [u]);
     expect(audit.diff).toMatchObject({ identity_checked: true });
     expect(await sql(`select 1 from public.notifications where user_id = $1 and kind = 'users.two_factor_reset'`, [u])).toHaveLength(1);
+  });
+});
+
+describe("the ways around it", () => {
+  const optional = async (p: Record<string, unknown> = {}) => { const r = await ownRole(["visits.view", "users.view", "users.manage", "roles.view"]); await setRole(r, { mode: "optional", self_off: true, ...p }); return r; };
+
+  it("nobody turns their own two-factor off, or unlocks it, without a fresh code", async () => {
+    const u = await inRole(await optional());
+    await sql(`update public.users set two_factor_on = true, two_factor_locked = true where id = $1`, [u]);
+    const old = await session(u, "app");
+    await sql(`update private.app_sessions set second_step_at = now() - interval '6 minutes' where id = $1`, [old]);
+    const off = (s: string) => errorOf(inSession(u, s, `select public.set_my_two_factor($1, false) r`, [cid()], true));
+    const own = (s: string, on: boolean, locked: boolean) => errorOf(inSession(u, s, `select public.set_user_two_factor($1, $2, $3, $4) r`, [cid(), u, on, locked], true));
+    for (const s of [old, await session(u, "remembered")]) {
+      expect(await own(s, true, false)).toBe("second_step_needed");
+      expect(await own(s, false, false)).toBe("second_step_needed");
+    }
+    await sql(`update public.users set two_factor_locked = false where id = $1`, [u]);
+    for (const s of [old, await session(u, "remembered")]) expect(await off(s)).toBe("second_step_needed");
+    expect((await sql(`select two_factor_on o from public.users where id = $1`, [u]))[0].o).toBe(true);
+    expect(await done(old, u, "app")).toBe(true);
+    expect(await off(old)).toBe("no error");
+  });
+
+  it("nor by moving to a role that does not ask for it", async () => {
+    const [from, to] = [await ownRole(["users.view", "users.manage", "roles.view"]), await ownRole(["users.view", "users.manage", "roles.view"])];
+    await setRole(from, { mode: "mandatory", grace_days: 0 });
+    const u = await inRole(from);
+    const s = await session(u, "remembered");
+    const move = () => errorOf(inSession(u, s, `select public.update_user($1, $2, $3) r`, [cid(), u, { role_id: to }], true));
+    expect(await move()).toBe("second_step_needed");
+    await done(s, u, "app");
+    expect(await move()).toBe("no error");
+  });
+
+  it("the mailbox alone is never both steps", async () => {
+    for (const methods of [["email", "app"], ["app"]]) {
+      const role = await ownRole();
+      const u = await inRole(role);
+      const s = await byCode(u);
+      expect(await shellKind(u, s)).toBe("tenant");
+      await setRole(role, { mode: "mandatory", methods, grace_days: 0 });
+      expect(await shellKind(u, s)).toBe("second_step");
+      expect(await errorOf(done(s, u, "email"))).toBe("password_first");
+      expect(await errorOf(anon(`select public.auth_authenticator_save($1, $2, $3, 'v1.sealed-for-test-only-yy', 5) r`, [SERVER_SECRET, s, u]))).toBe("password_first");
+      expect((await anon(`select public.auth_two_factor_state($1, $2, $3) r`, [SERVER_SECRET, u, s])).mailbox_only).toBe(true);
+      expect(await shellKind(u, s)).toBe("second_step");
+      // An app they already have is another factor.
+      await enrol(u);
+      expect(await done(s, u, "app")).toBe(true);
+      expect(await shellKind(u, s)).toBe("tenant");
+      expect(await done(s, u, "email")).toBe(true);
+    }
+  });
+
+  it("a person whose address gets no mail uses the app, whatever the role says", async () => {
+    const role = await ownRole();
+    await setRole(role, { mode: "mandatory", methods: ["email"], grace_days: 0 });
+    const u = await inRole(role);
+    expect((await state(u)).methods).toEqual(["email"]);
+    await sql(`update public.users set email = $2 where id = $1`, [u, `none-${u}@example.invalid`]);
+    expect((await state(u)).methods).toEqual(["app"]);
+    const s = await session(u);
+    expect(await shellKind(u, s)).toBe("second_step");
+    expect(await errorOf(anon(`select public.auth_authenticator_save($1, $2, $3, 'v1.sealed-for-test-only-yy', 5) r`, [SERVER_SECRET, s, u]))).toBe("no error");
+    expect(await shellKind(u, s)).toBe("tenant");
+    const r = (await as(org.adminId, (c) => c.query(`select public.role_two_factor_setup($1) r`, [role]))).rows[0].r;
+    expect(r).toEqual({ total: 1, set_up: 1, missing: [] });
+  });
+
+  it("no password is changed while the second step is due; one that must be chosen comes first and is then the password step", async () => {
+    const role = await ownRole();
+    const u = await inRole(role);
+    const s = await byCode(u);
+    const needs = () => inSession(u, s, `select public.password_change_needs() r`);
+    expect(await needs()).toBe("nothing");
+    await setRole(role, { mode: "mandatory", methods: ["app"], grace_days: 0 });
+    expect(await needs()).toBe("sign_in");
+    await sql(`update public.users set force_password_reset = true where id = $1`, [u]);
+    expect(await needs()).toBe("nothing");
+    await sql(`insert into auth.users (id, email) select id, email from public.users where id = $1 on conflict do nothing`, [u]);
+    expect(await errorOf(inSession(u, s, `select public.password_save($1, $2) r`, [SERVER_SECRET, "$2a$10$" + "a".repeat(53)], true))).toBe("no error");
+    expect(await shellKind(u, s)).toBe("second_step");
+    expect(await errorOf(anon(`select public.auth_authenticator_save($1, $2, $3, 'v1.sealed-for-test-only-yy', 5) r`, [SERVER_SECRET, s, u]))).toBe("no error");
+    expect(await shellKind(u, s)).toBe("tenant");
+  });
+
+  it("a suspended organisation gives the same answer at both doors, so nobody goes round in circles", async () => {
+    const other = await makeOrg("stepgone");
+    const u = await makeUser(other, "front_desk");
+    const s = await session(u);
+    await sql(`update public.roles set two_factor = 'mandatory' where id = (select role_id from public.users where id = $1)`, [u]);
+    const check = () => anon(`select public.auth_session_check($1, $2, $3) r`, [SERVER_SECRET, s, u]);
+    expect(await check()).toBe("second_step");
+    await sql(`update public.entities set status = 'suspended' where id = $1`, [other.entityId]);
+    expect(await check()).toBe("ok");
+    expect(await shellKind(u, s)).toBe("none");
   });
 });
