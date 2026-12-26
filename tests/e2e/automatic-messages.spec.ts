@@ -66,7 +66,7 @@ test("a visitor replies STOP: the next message is not sent and staff see why", a
   const [m] = await query<{ id: string }>(
     `with c as (insert into public.contacts (entity_id, phone_e164) values (${DEMO}, $1) returning id, entity_id),
           k as (insert into public.consents (entity_id, contact_id, given, source, confirmed_at) select entity_id, id, true, 'desk', now() from c)
-     insert into public.outbox (entity_id, kind, channel, contact_id, payload, next_attempt_at)
+     insert into public.outbox (entity_id, kind, channel, contact_id, payload, send_after)
      select entity_id, 'token_issued', 'sms', id, '{"position": 3}', now() + interval '1 hour' from c returning id`, [phone]);
   await openAsOwner(page, "/settings/messaging");
   const replies = page.getByTestId("replies-sms");
