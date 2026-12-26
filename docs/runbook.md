@@ -2,23 +2,38 @@
 
 Operational procedures. Each section is completed in the phase that builds the feature it covers.
 
-## Backups and point-in-time recovery
-- The live database is the Supabase project `qudesk` in Mumbai (`docs/environments.md`). Before every release its latest backup is checked: younger than 24 hours, or the release waits (`CLAUDE.md`, "The only approval rule").
-- To recover from a bad write: find the time just before it in the audit log (Settings, Audit). Restore to that time **into a new project** (Dashboard, Database, Backups, Restore to new project). Compare as in the restore drill, then repoint Vercel only with the owner's yes (approval rule, `CLAUDE.md`). Never restore over production.
-- Migrations reach a database only through the "Migrate database" workflow on merge to `main`, so the schema can always be rebuilt from git.
+## Backups (D-0262)
 
-## Restore drill
-Every 3 months, and once before the first real day. Never over production.
-1. Dashboard, Database, Backups: restore the latest backup (or a PITR time) into a **new** project in Mumbai.
-2. On both projects run:
-   `select (select count(*) from entities) orgs, (select count(*) from users) users, (select count(*) from visits) visits, (select max(created_at) from audit_logs) audit_tail;`
-   The copy must match production as of the backup time.
-3. Run `select * from private.audit_chain_breaks();` on the copy. It must return no rows.
-4. Point a local build at the copy (its URL and publishable key in `.env.local`, never committed). Sign in as the demo super admin and open Today and one report.
-5. Delete the copy project.
-6. Add a decision-log row: the date, the backup time, the counts, and the result.
+- **Our own copy, every night at about 04:15 in India** (`.github/workflows/backup.yml`): the whole database and every uploaded file, locked with `BACKUP_ENCRYPTION_PASSWORD` before it leaves the machine, kept in a private Vercel Blob store in Mumbai. The same job opens the copy, restores it into an empty private database and compares the number of rows of every table. Only then does it report "backup done" to the alarm list. If that report is missing for 28 hours, an alarm email goes out.
+- 30 daily copies and 12 monthly copies are kept. The store removes each copy after its last day.
+- **Without the password no copy can be opened, by anyone.** It is in the owner's password manager. To change it: save the new one there first, then replace it in GitHub. Keep the old one for 12 months: older copies open only with it.
+- **Supabase's own daily backup** is a second copy, but it goes when the Supabase project goes.
+- A visitor whose identity was removed is still in the copies made before that, until those expire (30 days, a monthly copy 12 months). After a restore, removals made since the copy are done again before staff use it: `select resource_id, created_at from public.audit_logs where action = 'privacy.identity_removed' and created_at > '<time of the copy>';` on the old database, or from the organisations when the old database is gone. The nightly cleaning repeats its own part.
+- A new storage bucket that is private stops the backup with a clear error until `scripts/backup/backup.ts` knows how to read it.
 
-The result of each drill goes into the decision log.
+## Restore drill (D-0262)
+
+The nightly job is a drill in itself. Every 3 months, and before the first real day, do it once by hand, from a copy that is at least a day old, and never over the live database:
+
+1. On a machine with Docker, gpg and this repository, set `BACKUP_ENCRYPTION_PASSWORD` and `BLOB_READ_WRITE_TOKEN` in the shell. Then `npx tsx scripts/backup/cli.ts restore`. It takes the newest copy; a name such as `monthly/2027-01.tar.gpg` takes that one. A copy downloaded by hand works too: put it in a folder as `daily/<name>` and set `QD_BACKUP_FOLDER`.
+2. It restores the copy into an empty private database, compares every table and every file, and prints the time it took and where the database runs.
+3. On that database: `select * from private.audit_chain_breaks();` must return no rows.
+4. Remove it with the line the script prints.
+5. Add a decision-log row: the date, the copy, the time it took and the result.
+
+**The live database is lost.** Suspend nothing and overwrite nothing. Restore the newest copy as above to know that it is good, make a new Supabase project in Mumbai, load the copy into it, repeat the removals (see Backups), point Vercel at it, and redeploy, each step with the owner's yes. Loading into a new hosted project has not been practised yet; it is part of milestone 16.
+
+**One bad change, the database itself is well.** Find the time just before it in the audit log (Settings, Audit), restore the copy from before it privately, and bring back only the rows that are wrong, by a reviewed script with its own yes.
+
+## A release (D-0263)
+
+A merge into `main` starts two things at once: the workflow "Release" and the build of the website. Vercel gives the new website to visitors only when the job **Release database** has passed (Vercel, project `qudesk`, Settings, Deployment Checks; without that setting the order is not kept).
+
+1. Backup, locked and stored. 2. The backup is restored privately and compared. 3. The database change runs on that private copy. 4. The database change runs on the live database and is checked. Then the website follows.
+
+- **It failed at 1, 2 or 3.** Nothing live has changed and the website stays on the old version. Repair in a new pull request.
+- **It failed at 4.** The website stays on the old version. A migration that failed left nothing behind (each runs as a whole or not at all), but one before it may be live. Read which one in the job, then repair with a new migration.
+- **The new website is bad.** Vercel, Deployments, the last good one, "Instant Rollback". That needs no approval. Database changes are written so that the version before still works with them.
 
 ## Rotating keys
 - Supabase secret key: create a new secret key in the Supabase dashboard, set `SUPABASE_SECRET_KEY` in Vercel, redeploy, then revoke the old key.

@@ -1,0 +1,39 @@
+name: Release
+
+# The database half of a release, on every change of main (D-0263): backup, its proof, the
+# change tried on the restored copy, the change on the live database, the check. Vercel builds
+# the website at the same time and gives it to visitors only when the job "Release database"
+# has passed (Vercel, project settings, Deployment Checks). A failure leaves the old website up.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  database:
+    name: Release database
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      - name: Backup, proof, change on the copy, change, check
+        env:
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: npx tsx scripts/backup/cli.ts release

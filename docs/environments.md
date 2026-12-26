@@ -33,9 +33,12 @@ Every variable is listed in `.env.example` with an empty value. Values live only
 | `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_DSN` | Vercel, Production | Where errors are reported (D-0153, D-0241). An address, not a key |
 | `SENTRY_AUTH_TOKEN` | Vercel, Production, and GitHub secrets | Uploads source maps at build time; the Sentry poll in GitHub uses its own |
 | `CLAUDE_CODE_OAUTH_TOKEN` | GitHub secrets | The robot that drafts error fixes (D-0253) |
-| `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` | GitHub secrets | The migration workflow |
+| `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` | GitHub secrets | The nightly backup and the release (D-0262, D-0263) |
+| `SUPABASE_ACCESS_TOKEN` | GitHub secrets | The sign-in settings job. It has an end date: see `private.deadlines` |
+| `BACKUP_ENCRYPTION_PASSWORD` | GitHub secrets, and the owner's password manager first | Locks and opens the backups. At least 24 characters. Lost means every copy is lost (D-0262) |
+| `BLOB_READ_WRITE_TOKEN` | GitHub secrets only, not Vercel | Reaches the private backup store |
 | `TV_KEYSTORE_BASE64`, `TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS`, `TV_KEY_PASSWORD` | GitHub secrets | Sign the TV app. Without them the build is a debug build |
 
 ## Migrations
 
-Plain SQL in `supabase/migrations`, applied in file order, each in its own transaction. The `Migrate` workflow applies them to the live database on a merge to `main` and stops at the first failure. Release branches (`release/m1` and so on) apply nothing and build nothing (D-0249).
+Plain SQL in `supabase/migrations`, applied in file order, each in its own transaction. The `Release` workflow applies them on a merge to `main`: after a backup, first on a restored private copy, then on the live database, and it stops at the first failure. The website waits for it (D-0263). Release branches (`release/m1` and so on) apply nothing and build nothing (D-0249).

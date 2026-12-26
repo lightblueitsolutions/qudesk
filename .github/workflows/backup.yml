@@ -1,0 +1,35 @@
+name: Nightly backup
+
+# Every night: the whole database and every uploaded file, locked with the owner's password on
+# this machine, kept in the private store outside Supabase, then restored into an empty private
+# database and compared (D-0262). Nothing of it is kept in GitHub: no artifact, no cache, no log.
+on:
+  schedule:
+    - cron: "43 22 * * *" # 04:13 in India, after the nightly jobs of the database
+  workflow_dispatch:
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Back up, lock, restore and compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Back up, lock, restore and compare
+        env:
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: npx tsx scripts/backup/cli.ts nightly

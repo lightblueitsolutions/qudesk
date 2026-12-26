@@ -209,4 +209,6 @@ Built on `release/m2`; it goes live after the owner's yes.
 - One faulty record no longer stops a nightly job for everyone else (D-0258).
 - One list of alarms, one email per fault, a nightly check of the audit trail (D-0259).
 - The scheduler's log is cleaned every night (D-0260).
+- A locked copy of everything outside Supabase, restored and compared every night (D-0262).
+- A release goes in a safe order, and a failed database change stops the website (D-0263).
 - An emergency script to suspend an organisation or to rescue one without a Super Admin (D-0261).

@@ -127,6 +127,27 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  backup:
+    name: Backup, restore and release tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      - name: Start the local Supabase stack
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,mailpit
+      - name: Lock, open, restore, compare, and a release that fails
+        run: |
+          eval "$(supabase status -o env)"
+          SUPABASE_SECRET_KEY="$SECRET_KEY" npm run test:backup
+
   secret-scan:
     name: Secret scan
     runs-on: ubuntu-latest
