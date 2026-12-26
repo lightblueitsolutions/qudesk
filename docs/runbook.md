@@ -57,7 +57,7 @@ The owner's lawyer confirms these duties and the notice wording before the first
 ## A Super Admin who cannot get in (D-0257)
 
 1. Another Super Admin of the organisation sets a new password for them in Settings, Users, and resets their two-factor there.
-2. If they are the only Super Admin: first make sure it is them, on the phone number the organisation gave at the start, not on a number or address in the request. Then run `select private.restart_super_admin('<user id>');` in the Supabase SQL editor. The old password and backup codes stop working, every device is signed out, and the audit trail records it.
+2. If they are the only Super Admin: first make sure it is them, on the phone number the organisation gave at the start, not on a number or address in the request. Check that the email address on the account is theirs and that they can open it. Then run `select private.restart_super_admin('<user id>');` in the Supabase SQL editor. The old password and backup codes stop working, every device is signed out, and the audit trail records it.
 3. They choose "Sign in another way", enter the emailed code, choose a new password and make new backup codes in My profile.
 
 ## Email provider go-live (D-0200)

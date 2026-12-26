@@ -42,6 +42,88 @@ end;
 $$;
 revoke all on function private.note_no_password() from public, anon, authenticated;
 create trigger note_no_password after insert on private.auth_provisioning for each row execute function private.note_no_password();
+-- The same for a first Super Admin created before this and not signed in yet.
+insert into private.no_password_yet (user_id)
+  select u.id from public.users u join public.roles ro on ro.id = u.role_id
+  where ro.tier = 1 and u.status = 'invited' and u.last_sign_in_at is null
+    and not exists (select 1 from private.auth_provisioning p where p.user_id = u.id and p.password_hash is not null)
+    and not exists (select 1 from public.audit_logs l where l.entity_id = u.entity_id and l.action = 'users.password_set_by_admin' and l.resource_id = u.id::text)
+  on conflict do nothing;
+
+-- ---------------------------------------------------------------- 3. choosing a password
+-- Supabase Auth saves the password a person chooses. Where two-factor applies it is saved only
+-- just after a sign-in that passed it asked for the change (password_change_start).
+create table private.password_changes_open (
+  user_id uuid primary key references public.users (id) on delete cascade,
+  expires_at timestamptz not null
+);
+alter table private.password_changes_open enable row level security;
+revoke all on private.password_changes_open from public, anon, authenticated;
+
+create or replace function public.password_change_start()
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then perform private.fail('not_signed_in'); end if;
+  if (select auth.jwt()) ->> 'client_id' is not null then perform private.fail('forbidden'); end if; -- an AI app
+  if not private.two_factor_applies(v_uid) then return; end if;
+  perform private.require_entity();
+  insert into private.password_changes_open (user_id, expires_at) values (v_uid, now() + interval '1 minute')
+    on conflict (user_id) do update set expires_at = excluded.expires_at;
+end;
+$$;
+revoke all on function public.password_change_start() from public, anon;
+grant execute on function public.password_change_start() to authenticated;
+
+create or replace function private.guard_auth_password()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  -- Only what comes through Supabase Auth itself; the database's own functions check for themselves.
+  if session_user <> 'supabase_auth_admin' then return new; end if;
+  -- The provisioning job hands over the password an administrator set.
+  if exists (select 1 from private.auth_provisioning p where p.user_id = new.id and p.password_hash = new.encrypted_password) then return new; end if;
+  if private.two_factor_applies(new.id) then
+    delete from private.password_changes_open where user_id = new.id and expires_at > now();
+    if not found then perform private.fail('forbidden'); end if;
+  end if;
+  delete from private.no_password_yet where user_id = new.id;
+  return new;
+end;
+$$;
+revoke all on function private.guard_auth_password() from public, anon, authenticated;
+create trigger guard_auth_password before update of encrypted_password on auth.users
+  for each row when (old.encrypted_password is distinct from new.encrypted_password) execute function private.guard_auth_password();
+
+-- A new password of a Super Admin ends their AI connections: the apps ask again (§22.2).
+alter table private.ai_connections drop constraint ai_connections_ended_reason_check;
+alter table private.ai_connections add constraint ai_connections_ended_reason_check
+  check (ended_reason in ('own', 'own_all', 'own_switch', 'admin', 'admin_all', 'tenant_off', 'role_off', 'user_off', 'two_factor_reset', 'password_changed'));
+
+create or replace function private.ai_end_for_super_admin(p_user uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if private.is_super_admin_user(p_user) then
+    perform private.ai_end_where((select entity_id from public.users where id = p_user), p_user, null, 'password_changed', (select auth.uid()));
+  end if;
+end;
+$$;
+revoke all on function private.ai_end_for_super_admin(uuid) from public, anon, authenticated;
+
+-- So does being given the Super Admin role.
+create or replace function private.ai_users_changed()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.status not in ('active', 'invited') and old.status in ('active', 'invited') then
+    perform private.ai_end_where(new.entity_id, new.id, null, 'user_off', (select auth.uid()));
+  elsif new.role_id is distinct from old.role_id
+        and not coalesce((select r.ai_assistant and r.tier <> 1 from public.roles r where r.id = new.role_id), false) then
+    perform private.ai_end_where(new.entity_id, new.id, null, 'role_off', (select auth.uid()));
+  elsif old.ai_access_on and not new.ai_access_on then
+    perform private.ai_end_where(new.entity_id, new.id, null, 'own_switch', (select auth.uid()));
+  end if;
+  return new;
+end;
+$$;
 
 create or replace function private.apply_password_hash(p_user uuid, p_hash text)
 returns void
@@ -52,6 +134,7 @@ as $$
 begin
   if p_hash !~ '^\$2[aby]\$(1[0-4]|0[4-9])\$[./A-Za-z0-9]{53}$' then perform private.fail('invalid_password'); end if;
   delete from private.no_password_yet where user_id = p_user;
+  perform private.ai_end_for_super_admin(p_user);
   if exists (select 1 from auth.users where id = p_user) then
     update auth.users set encrypted_password = p_hash where id = p_user;
     delete from auth.sessions where user_id = p_user;
@@ -75,6 +158,7 @@ begin
   update public.users set force_password_reset = false, status = case when status = 'invited' then 'active' else status end
     where id = (select auth.uid());
   delete from private.no_password_yet where user_id = (select auth.uid());
+  perform private.ai_end_for_super_admin((select auth.uid()));
   delete from private.trusted_devices where user_id = (select auth.uid());
   perform private.audit(v_entity, 'auth.password_changed', 'user', (select auth.uid())::text);
 end;
@@ -106,6 +190,7 @@ declare v_entity uuid;
 begin
   if not private.is_super_admin_user(p_user) then perform private.fail('not_found'); end if;
   select entity_id into v_entity from public.users where id = p_user;
+  perform private.end_sessions(array(select s.id from private.app_sessions s where s.user_id = p_user and s.revoked_at is null), 'admin', null);
   perform private.apply_password_hash(p_user, extensions.crypt(gen_random_uuid()::text || gen_random_uuid()::text, extensions.gen_salt('bf', 10)));
   delete from private.user_totp where user_id = p_user;
   delete from private.backup_codes where user_id = p_user;
@@ -117,7 +202,7 @@ end;
 $$;
 revoke all on function private.restart_super_admin(uuid) from public, anon, authenticated;
 
--- ---------------------------------------------------------------- 3. who it applies to
+-- ---------------------------------------------------------------- 4. who it applies to
 -- An address nobody can receive mail at (RFC 2606) gets no emailed code: the app instead.
 create or replace function private.two_factor_state(p_user uuid)
 returns jsonb
@@ -171,7 +256,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
     where u.id = p_user), false)
 $$;
 
--- ---------------------------------------------------------------- 4. sessions and computers from before
+-- ---------------------------------------------------------------- 5. sessions and computers from before
 -- True when the app vouched for this sign-in under the rule that holds now. Someone who is
 -- handed the Super Admin role signs in again: the session they accepted it with is older.
 create or replace function private.sign_in_counts(p_user uuid, p_complete boolean, p_started timestamptz)
@@ -283,7 +368,7 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------- 5. the Super Admin role's section is fixed
+-- ---------------------------------------------------------------- 6. the Super Admin role's section is fixed
 create or replace function public.set_role_two_factor(p_client_event_id uuid, p_role_id uuid, p jsonb)
 returns jsonb
 language plpgsql

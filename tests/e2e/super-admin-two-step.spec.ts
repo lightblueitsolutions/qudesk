@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { base32Decode, base32Encode, hotp, stepAt } from "../../lib/auth/totp";
+import { hotp, stepAt } from "../../lib/auth/totp";
 import { E2E } from "./env";
 
 /**
@@ -41,7 +41,11 @@ async function typeCode(page: Page, code: string) {
 const inside = (page: Page) => page.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
 
 test.beforeEach(forget);
-test.afterEach(async () => { await setEmail(EMAIL); await forget(); });
+test.afterEach(async () => {
+  await setEmail(EMAIL);
+  await forget();
+  await sql(`update auth.users set encrypted_password = extensions.crypt($1, extensions.gen_salt('bf')) where email = $2`, [E2E.password, EMAIL]);
+});
 
 test("app and backup codes: asked on every new computer, and once only on the same one", async ({ browser }) => {
   test.setTimeout(120_000);
@@ -50,8 +54,7 @@ test("app and backup codes: asked on every new computer, and once only on the sa
   const first = await password(own);
   await expect(first.getByRole("heading", { name: "Set up your authenticator app" })).toBeVisible();
   const key = (await first.locator("p:has-text('Key:') span.font-mono").innerText()).replace(/\s/g, "");
-  const secret = base32Encode(base32Decode(key));
-  await typeCode(first, hotp(secret, stepAt(Date.now())));
+  await typeCode(first, hotp(key, stepAt(Date.now())));
   await first.getByRole("button", { name: "Turn on and sign in" }).click();
   await first.waitForURL(/\/profile/);
   await expect(first.getByText("You have no backup codes.")).toBeVisible();
@@ -113,7 +116,7 @@ test("an emailed code after the password, where the address can receive mail", a
   const spare = await list.first().innerText();
   await context.close();
 
-  // The next new computer: the email does not arrive, a backup code opens the account instead.
+  // The next new computer: a backup code opens the account in place of the emailed one.
   const other = await browser.newContext();
   const next = await password(other);
   await next.getByRole("button", { name: "Use a backup code" }).click();
@@ -121,4 +124,34 @@ test("an emailed code after the password, where the address can receive mail", a
   await next.getByRole("button", { name: "Sign in", exact: true }).click();
   await inside(next);
   await other.close();
+});
+
+test("a new password is saved only by someone who passed the second step", async ({ browser }) => {
+  // Straight at Supabase Auth with the password alone: signed in there, but the new password is refused.
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
+  const auth = (path: string, method: string, body: object, token?: string) => fetch(`${E2E.supabaseUrl}/auth/v1/${path}`, {
+    method, body: JSON.stringify(body), headers: { apikey: key, "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) } });
+  const signedIn = await auth("token?grant_type=password", "POST", { email: EMAIL, password: E2E.password });
+  expect(signedIn.status).toBe(200);
+  const { access_token } = await signedIn.json() as { access_token: string };
+  const other = `${E2E.password}-2`;
+  expect((await auth("user", "PUT", { password: other }, access_token)).ok).toBe(false);
+  expect((await auth("token?grant_type=password", "POST", { email: EMAIL, password: other })).ok).toBe(false);
+
+  // Through the app, after the second step, it is saved.
+  const context = await browser.newContext();
+  const page = await password(context);
+  const typed = (await page.locator("p:has-text('Key:') span.font-mono").innerText()).replace(/\s/g, "");
+  await typeCode(page, hotp(typed, stepAt(Date.now())));
+  await page.getByRole("button", { name: "Turn on and sign in" }).click();
+  await inside(page);
+  for (const next of [other, E2E.password]) {
+    await page.goto("/set-password");
+    await page.getByLabel("New password", { exact: true }).fill(next);
+    await page.getByLabel("Type it again").fill(next);
+    await page.getByRole("button", { name: "Save and continue" }).click();
+    await page.waitForURL((u) => !u.pathname.startsWith("/set-password"));
+    expect((await auth("token?grant_type=password", "POST", { email: EMAIL, password: next })).status).toBe(200);
+  }
+  await context.close();
 });

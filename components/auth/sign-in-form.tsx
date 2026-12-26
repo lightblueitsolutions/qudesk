@@ -62,6 +62,8 @@ export function SignInForm() {
   const [hint, setHint] = useState(METHODS_HINT);
   const [wait, setWait] = useState(0);
   const [sends, setSends] = useState(0);
+  const [sentAt, setSentAt] = useState(0);
+  const [codeError, setCodeError] = useState<string>();
 
   // Second step (v6.1 §5.7): an emailed code, the authenticator app, a backup code, or set up the
   // app. One state holds what the screen shows, so nothing is left over from an earlier attempt.
@@ -75,19 +77,19 @@ export function SignInForm() {
     setNotice(undefined);
     const r = await signInWithPassword(prev, fd);
     if (r.step === "code" || r.step === "app" || r.step === "enrol") { setSecond(r); setBackup(false); setView(r.step); }
-    if (r.step === "code") { setFrom("password"); setSends(1); }
+    if (r.step === "code") { setFrom("password"); setSends(1); setSentAt(Date.now()); }
     return r;
   }, { step: "password" } as SignInState);
   const [reqState, reqAction, reqPending] = useActionState(async (prev: SignInState, fd: FormData) => {
     const r = await requestCode(prev, fd);
-    if (r.step === "code") { setFrom("request"); setView("code"); setSends((n) => n + 1); }
+    if (r.step === "code") { setFrom("request"); setView("code"); setSends((n) => n + 1); setSentAt(Date.now()); setCodeError(undefined); }
     return r;
   }, { step: "request_code" } as SignInState);
   const [codeState, codeAction, codePending] = useActionState(async (prev: SignInState, fd: FormData) => {
     const r = await verifyCode(prev, fd);
     if (r.step === "app") { setSecond(r); setBackup(false); setView("app"); }
     else if (from === "password") { if (r.step === "code") showError(r.error); else toPassword(r.error); }
-    else if (r.step !== "code") setView("request");
+    else { setCodeError(r.error); if (r.step !== "code") setView("request"); }
     return r;
   }, { step: "code" } as SignInState);
   const [, appAction, appPending] = useActionState(async (prev: SignInState, fd: FormData) => {
@@ -97,7 +99,7 @@ export function SignInForm() {
   }, { step: "app" } as SignInState);
   const [, mailAction, mailPending] = useActionState(async () => {
     const r = await emailInstead();
-    if (r.step === "code") { setSecond(r); setFrom("password"); setView("code"); setSends(1); }
+    if (r.step === "code") { setSecond(r); setFrom("password"); setView("code"); setSends(1); setSentAt(Date.now()); }
     else if (r.step === "password") toPassword(r.error);
     else showError(r.error);
     return r;
@@ -105,18 +107,17 @@ export function SignInForm() {
   const [, againAction, againPending] = useActionState(async () => {
     const r = await resendSecondCode();
     if (r.step === "password") toPassword(r.error);
-    else { setSecond((s) => ({ ...r, canBackup: s.canBackup })); setSends((n) => n + 1); }
+    else { setSecond((s) => ({ ...r, canBackup: s.canBackup })); setSends((n) => n + 1); setSentAt(Date.now()); }
     return r;
   }, { step: "code" } as SignInState);
 
   useEffect(() => {
     if (view !== "code") return;
-    const started = Date.now();
-    const tick = () => setWait(Math.max(0, RESEND_AFTER - Math.floor((Date.now() - started) / 1000)));
+    const tick = () => setWait(Math.max(0, RESEND_AFTER - Math.floor((Date.now() - sentAt) / 1000)));
     const id = setInterval(tick, 1000);
     const first = setTimeout(tick, 0);
     return () => { clearInterval(id); clearTimeout(first); };
-  }, [view, sends]);
+  }, [view, sentAt]);
 
   const openMethods = (text: string) => { setHint(text); setView("methods"); };
 
@@ -142,7 +143,7 @@ export function SignInForm() {
   if (view === "code") {
     const afterPassword = from === "password";
     const sent = afterPassword ? second : reqState;
-    const wrong = afterPassword ? second.error : codeState.step === "code" ? codeState.error : undefined;
+    const wrong = afterPassword ? second.error : codeError;
     return (
       <form action={codeAction}>
         <div>
@@ -269,7 +270,7 @@ export function SignInForm() {
 
   if (view === "request") {
     const c = OTP_CHANNELS.find((x) => x.key === channel) ?? OTP_CHANNELS[0];
-    const error = reqState.step === "request_code" ? reqState.error : codeState.step === "request_code" ? codeState.error : undefined;
+    const error = reqState.step === "request_code" ? reqState.error : codeState.step === "request_code" ? codeError : undefined;
     return (
       <form action={reqAction}>
         <div>
@@ -288,7 +289,7 @@ export function SignInForm() {
   return (
     <form action={pwAction}>
       {identifierField()}
-      <SignInField id="password" label="Password" icon={<Lock aria-hidden />} error={notice ?? pwState.error}>
+      <SignInField id="password" label="Password" icon={<Lock aria-hidden />} error={notice ?? (pwState.step === "password" ? pwState.error : undefined)}>
         <Input
           id="password"
           name="password"

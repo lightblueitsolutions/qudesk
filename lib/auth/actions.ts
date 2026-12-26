@@ -110,7 +110,8 @@ async function setPending(p: Pending) {
 async function sendCode(email: string, uid: string, purpose: "second_factor" | "sign_in", extra: Partial<Pending> = {}): Promise<"sent" | "just_now" | "failed"> {
   const { error } = await supabaseAnon().auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
   await setPending({ uid, email, purpose, ...extra });
-  return !error ? "sent" : error.code === "over_email_send_rate_limit" ? "just_now" : "failed";
+  // "... only request this after 40 seconds" is the wait of this one person; the same code without it is a full mailbox limit.
+  return !error ? "sent" : error.code === "over_email_send_rate_limit" && /after \d+ second/i.test(error.message) ? "just_now" : "failed";
 }
 
 /**
@@ -388,6 +389,7 @@ export async function emailInstead(): Promise<SignInState> {
   const pending = await readPayload<Pending>((await cookies()).get(PENDING_COOKIE)?.value, secret);
   if (!pending || pending.purpose !== "app" || pending.first !== "password" || !pending.canEmail) return { step: "password", error: APP_EXPIRED };
   const mailed = await emailSecondStep({ ...pending, canBackup: false, tokens: undefined }, await clientIp());
+  if (!mailed.ok) await setPending(pending); // the app and the backup codes still work
   if (!mailed.ok) return { step: "app", canEmail: pending.canEmail, canBackup: pending.canBackup, error: mailed.error };
   if (pending.canBackup) await setPending({ ...pending, purpose: "second_factor" });
   return { ...mailed.state, canBackup: pending.canBackup };
@@ -409,6 +411,8 @@ export async function setPassword(_: PasswordState, form: FormData): Promise<Pas
   if (!pw.success) return { error: PASSWORD_RULE_TEXT };
   if (form.get("password") !== form.get("confirm")) return { error: "The two entries do not match." };
   const supabase = await supabaseServer();
+  const { error: closed } = await supabase.rpc("password_change_start");
+  if (closed) return { error: "This sign-in has ended. Sign in again to change your password." };
   const { error } = await supabase.auth.updateUser({ password: pw.data });
   if (error) return { error: "The new password could not be saved. Try a different one." };
   await supabase.rpc("password_changed");

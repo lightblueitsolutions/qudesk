@@ -193,7 +193,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `outbox_log` | signed in | permission `messaging.manage` | messaging |
 | `outbox_take` | anon + signed in | server RPC secret | messaging |
 | `overrun_check` | signed in | member; location in scope; read-only advisory figure | visits and tokens |
-| `password_changed` | signed in | audited | organisations users roles |
+| `password_changed` | signed in | audited; ends a Super Admin's AI connections (D-0257) | organisations users roles |
+| `password_change_start` | signed in | own; where two-factor applies only from a sign-in that passed it, never through an AI token; lets Supabase Auth save one new password within a minute (`private.guard_auth_password` on `auth.users`) | D-0257 |
 | `pipeline_view` | signed in | permission `contacts.view`; location in scope | touchpoints pipelines checkout |
 | `workspace_view` | signed in (security invoker) | runs as the caller: `my_counters` scope, then each part's own checks (`counter_view`, `front_desk_view`, `pipeline_view`, `hall_view`, `display_health`) | counter workspace (D-0168) |
 | `platform_create_organisation` | signed in | product admin (tier 0); idempotent (client event id); audited | organisations users roles |
