@@ -186,7 +186,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `accept_super_admin_handover` | signed in | server RPC secret (after the receiver's fresh code); offer open, unexpired, giver still Super Admin; audited; notifies every Super Admin | invites and handover (D-0149) |
 | `cancel_super_admin_handover` | signed in | giver or receiver only; audited | invites and handover (D-0149) |
 | `set_user_location_modules` | signed in | permission `users.edit`; manageable user; location in caller's scope; exclusions only (can never add); audited; nobody with more rights than the caller, refusals recorded (D-0284) | per-location modules (D-0150) |
-| `my_landing_page` | signed in | member; only the caller's own row; returns the page only while their role allows it; a counter only while at it (D-0285) | roles scope and landing |
+| `my_landing_page` | signed in | member; only the caller's own row; returns the page only while their role allows it; a counter or waiting area only while working there (D-0285) | roles scope and landing |
 | `my_halls` | signed in | permission `calls.manage`; location in scope | calling |
 | `my_workspaces` | signed in | permission `calls.manage`, `has counters.manage`; location in scope | touchpoints pipelines checkout |
 | `offline_check_in` | signed in | permission `visits.walk_in`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event | offline desk |
@@ -211,7 +211,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `print_token` | signed in | permission `visits.view`, `has visits.reprint`; location in scope; audited | visits and tokens |
 | `qr_open` | anon + signed in | server RPC secret; 8-character code that expires (30 days, old code kept to its end); 10 wrong codes per IP per 15 min; returns only an https destination; counts scans | visits and tokens, D-0196 |
 | `register_contact` | signed in | permission `contacts.view`, `has contacts.manage`; another location's visitor only with the number that found them (D-0285) | bookings screen and register |
-| `register_search` | signed in | permission `contacts.view`, `has contacts.phone_full`; other locations by the exact number only (D-0285) | bookings screen and register |
+| `register_search` | signed in | permission `contacts.view`, `has contacts.phone_full`; other locations, and those where the register is off for the caller, by the exact number only (D-0285) | bookings screen and register |
 | `rename_person` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event; only a visitor known at one's own locations (D-0285) | bookings screen and register |
 | `report_export_logged` | signed in | permission `reports.export`; idempotent (client event id); audited | reports |
 | `report_run` | signed in | `report_params`: `reports.view`; locations limited to the caller's; `reports.compare_locations` for more than one | reports |
@@ -248,7 +248,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `shift_dates` | signed in | permission `bookings.create`, `has bookings.view`; location in scope | bookings screen and register |
 | `tap` | signed in | permission `touches.create`; idempotent (client event id); event; at that counter (D-0285) | touchpoints pipelines checkout |
 | `today_summary` | signed in | permission `reports.view`; location in scope | reports |
-| `central_dashboard` | signed in | permission `reports.view`; `reports.compare_locations` when the caller sees more than one location; only `my_location_ids()` (first 50) | Central dashboard (D-0230) |
+| `central_dashboard` | signed in | permission `reports.view`; `reports.compare_locations` when the caller sees more than one location; only the caller's locations where reports are on for them (first 50) | Central dashboard (D-0230) |
 | `token_view` | signed in | permission `visits.view`; location in scope; whole number with `contacts.phone_full` only (D-0285) | visits and tokens |
 | `touchpoint_view` | signed in | permission `contacts.view`; location in scope; at that counter (D-0285) | touchpoints pipelines checkout |
 | `transfer` | signed in | permission `transfers.create`; location in scope; idempotent (client event id); audited; event; running the waiting area it leaves, or at its counter (D-0285) | calling |

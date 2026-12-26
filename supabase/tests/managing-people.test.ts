@@ -1,5 +1,6 @@
 /** Who may act on whom (D-0284): never on someone with more rights, and one active Super Admin always stays. */
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, signedIn, type Org } from "./helpers";
@@ -180,6 +181,26 @@ describe("a person with a right the caller lacks", () => {
       expect([t, await refused(m, "force_password_reset", [cid(), await makeUser(org, t)])]).toEqual([t, "no"]);
     }
     expect(await refused(m, "force_password_reset", [cid(), org.adminId])).toBe("person_has_more_rights");
+  });
+
+  it("the three new rights reach a branch manager role nobody changed, and no role a company trimmed itself", async () => {
+    const file = readFileSync("supabase/migrations/20261230000500_branch_manager_rights.sql", "utf8");
+    const NEW = ["direct_tokens.create", "reports.own_stats", "touches.create"];
+    const [plain, trimmed] = [await roleId((await makeOrg("plain")).entityId, "branch_manager"), await roleId((await makeOrg("trimmed")).entityId, "branch_manager")];
+    const c = await db();
+    await c.query("begin");
+    try {
+      // As it was before: the template and both roles without the three; one role also lost a right its company took away.
+      await c.query(`update public.role_templates set permissions = array(select p from unnest(permissions) p where not p = any($1)) where key = 'branch_manager'`, [NEW]);
+      await c.query(`delete from public.role_permissions where role_id = any($1) and permission_key = any($2)`, [[plain, trimmed], NEW]);
+      await c.query(`delete from public.role_permissions where role_id = $1 and permission_key = 'templates.manage'`, [trimmed]);
+      await c.query(file);
+      const has = async (id: string) => (await c.query(`select permission_key k from public.role_permissions where role_id = $1 and permission_key = any($2) order by 1`, [id, NEW])).rows.map((r) => r.k);
+      expect(await has(plain)).toEqual(NEW);
+      expect(await has(trimmed)).toEqual([]);
+    } finally {
+      await c.query("rollback");
+    }
   });
 
   it("someone without the right to manage people at all is refused, and that is recorded as well", async () => {
