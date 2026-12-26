@@ -16,7 +16,7 @@ export class Unreachable extends Error {
 }
 
 /** A call to the database or the sign-in service that takes longer than this is not going to be answered; the database itself stops a statement after 8 seconds. */
-const CALL_TIMEOUT_MS = 15_000;
+const CALL_TIMEOUT_MS = 10_000;
 
 export const fetchWithLimit: typeof fetch = (input, init) => {
   const limit = AbortSignal.timeout(CALL_TIMEOUT_MS);
@@ -24,20 +24,24 @@ export const fetchWithLimit: typeof fetch = (input, init) => {
 };
 
 /**
- * For the check at the door: after two calls without an answer it gives up, says so through
- * `lost`, and calls no more. The sign-in library on its own keeps trying for half a minute.
+ * For the check at the door: after two calls without an answer, or when it all takes too long,
+ * it gives up, says so through `lost`, and calls no more. The sign-in library on its own keeps
+ * trying for half a minute. "Too many calls" (429) is about this website's address, not about
+ * the person, but the library would end their session for it: it is trouble too.
  */
-export function fetchThatGivesUp(timeoutMs = 4_000): { fetch: typeof fetch; lost: Promise<null> } {
+export function fetchThatGivesUp(timeoutMs = 4_000, inAllMs = 2 * timeoutMs + 1_000): { fetch: typeof fetch; lost: Promise<null> } {
   let failures = 0;
   let giveUp: (v: null) => void = () => undefined;
   const lost = new Promise<null>((r) => { giveUp = r; });
   const failed = () => { if (++failures >= 2) giveUp(null); };
+  const end = setTimeout(() => { failures = 2; giveUp(null); }, inAllMs) as unknown as { unref?: () => void };
+  end.unref?.();
   return { lost, fetch: async (input, init) => {
     if (failures >= 2) throw new TypeError("fetch failed");
     try {
       const res = await fetch(input, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-      if (res.status >= 500) failed();
-      return res;
+      if (res.status >= 500 || res.status === 429) failed();
+      return res.status === 429 ? new Response("{}", { status: 503 }) : res;
     } catch (e) {
       failed();
       throw e;
