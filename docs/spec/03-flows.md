@@ -343,7 +343,7 @@ A visit closes one of three ways, and its recorded checkout time is always the l
 
 A visitor who checked in and left silently stays open until the day-end sweep. Incomplete visits are kept out of timing averages and get their own Walked out report: count, wait before leaving, and provider. (Builder's call: a visitor who waited 90 minutes and left is the most expensive event of the day, and dropping them would make the reports look healthiest on the worst days.)
 
-Which shift counts for the close (D-0309): every shift of the line the visitor stands in, at its newest hours. A visitor in no line, or with a job in work, waits for the last shift of the branch. Two hours become longer when the shift's overrun limit is longer. Somebody who came after 11:59 PM has at least 2 hours. Nobody is carried into the next business day: the last moment is one minute before it begins. A close that a manager reversed stays reversed until the next 11:59 PM.
+Which shift counts for the close (D-0309): every shift of the line the visitor stands in, at its newest hours. When the visitor's own shift was changed or cancelled, that provider's other shifts of the day count too, because it may have moved to another counter. A visitor with no such shift, or with a job in work, waits for the last shift of the branch. Two hours become longer when the shift's overrun limit is longer. Somebody who came after 11:59 PM has at least 2 hours. Nobody is carried into the next business day: the last moment is one minute before it begins. A close that a manager reversed stays reversed until the next 11:59 PM.
 
 The day-end sweep also:
 

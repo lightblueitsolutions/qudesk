@@ -383,8 +383,9 @@ $$;
 revoke execute on function private.day_end_due(uuid, text, date, uuid[], timestamptz) from public, anon;
 
 -- The open visits and bookings of a branch that are due now. A visitor who stands in a line waits for every shift of that
--- line, because whoever has the counter calls from it (D-0301). A visitor who stands in none, who has a job in work, or
--- whose shift was cancelled or moved to another counter, waits for the branch.
+-- line, because whoever has the counter calls from it (D-0301). One whose own shift was
+-- cancelled, which every change of a shift does, waits for that provider's other shifts of the day as well: it may have
+-- moved to another counter. A visitor with no such shift, or with a job in work, waits for the branch.
 create function private.day_end_visits(p_location uuid)
 returns table (id uuid, entity_id uuid, last_activity_at timestamptz)
 language sql
@@ -394,11 +395,11 @@ as $$
   select v.id, v.entity_id, v.last_activity_at from public.visits v, (select private.location_tz(p_location) tz, private.day_end_mark(private.location_tz(p_location)) mark) z
   where v.location_id = p_location and v.status = 'open'
     and private.day_end_due(p_location, z.tz, v.business_date, case
-        when exists (select 1 from public.pipeline_orders o where o.visit_id = v.id and o.status = 'open')
-          or exists (select 1 from public.queue_entries q join public.shifts s on s.id = q.shift_id where q.visit_id = v.id and s.status <> 'active'
-            and q.state in ('waiting', 'moved_back', 'called', 'in_service', 'missed')) then '{}'::uuid[]
+        when exists (select 1 from public.pipeline_orders o where o.visit_id = v.id and o.status = 'open') then '{}'::uuid[]
         else array(select s.id from public.queue_entries q
-        join public.shifts s on s.queue_id = q.queue_id and s.business_date = v.business_date and s.status = 'active'
+        left join public.shifts gone on gone.id = q.shift_id and gone.status <> 'active'
+        join public.shifts s on s.entity_id = v.entity_id and s.location_id = v.location_id and s.business_date = v.business_date and s.status = 'active'
+          and (s.queue_id = q.queue_id or s.provider_id = gone.provider_id)
         where q.visit_id = v.id and q.state in ('waiting', 'moved_back', 'called', 'in_service', 'missed')) end, v.checked_in_at) <= now()
     -- A close that a manager reversed stays reversed until the next 11:59 pm.
     and not exists (select 1 from public.events e where e.visit_id = v.id and e.kind = 'visit.checked_out' and e.data ->> 'checkout_kind' = 'day_end'
