@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
-import { buildAuthEmails, verifyHookSignature, type SendEmailHookPayload } from "@/lib/email/auth-hook";
+import { buildAuthEmails, signInCode, verifyHookSignature, type SendEmailHookPayload } from "@/lib/email/auth-hook";
 import { sendStaffEmail } from "@/lib/email/send";
+import { kickOutbox } from "@/lib/jobs/auth";
+import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
 
 /**
  * Supabase Auth "Send Email" hook (D-0243). Supabase calls this instead of sending through
@@ -37,6 +39,12 @@ export async function POST(request: Request) {
     return hookError(400, built.reason);
   }
 
+  const code = signInCode(payload);
+  if (code && await byMobile(code)) {
+    kickOutbox();
+    return NextResponse.json({});
+  }
+
   for (const email of built.emails) {
     const sent = await sendStaffEmail(email);
     if (!sent.ok) {
@@ -45,6 +53,16 @@ export async function POST(request: Request) {
     }
   }
   return NextResponse.json({});
+}
+
+/** Asked for by SMS or WhatsApp, to a confirmed number: the database puts it in the line of messages (D-0444). */
+async function byMobile(c: { user: string; code: string }): Promise<boolean> {
+  try {
+    const { data } = await supabaseAnon().rpc("auth_code_deliver", { p_secret: serverRpcSecret(), p_user_id: c.user, p_code: c.code });
+    return data === "mobile";
+  } catch {
+    return false;
+  }
 }
 
 /** Supabase shows `message` to the caller and treats any non-2xx as a failed send. */

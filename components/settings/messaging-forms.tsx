@@ -122,7 +122,7 @@ export function ChecklistForm({ channel, items, checked }: { channel: string; it
 
 /** #57: the channel for each automatic message; a channel shows only once connected. */
 export function ChannelsForm({ kinds, value, active, canEdit }: {
-  kinds: { id: string; label: string; isNew?: boolean }[]; value: Record<string, string>; active: { sms: boolean; whatsapp: boolean }; canEdit: boolean;
+  kinds: { id: string; label: string; isNew?: boolean; off?: string }[]; value: Record<string, string>; active: { sms: boolean; whatsapp: boolean }; canEdit: boolean;
 }) {
   const [state, save, saving] = useActionState(saveChannelsAction, {} as ActionState);
   const [cid, nextCid] = useCid();
@@ -136,7 +136,7 @@ export function ChannelsForm({ kinds, value, active, canEdit }: {
             {k.isNew ? <span className="inline-flex h-5 items-center rounded-full bg-brand-subtle px-2 text-caption font-semibold text-brand-text">New</span> : null}
           </span>
           <select name={k.id} defaultValue={value[k.id] ?? "off"} className="qd-select" disabled={!canEdit} aria-label={k.label}>
-            <option value="off">Off (wa.me tap only)</option>
+            <option value="off">{k.off ?? "Off (wa.me tap only)"}</option>
             {active.sms || value[k.id] === "sms" ? <option value="sms">SMS</option> : null}
             {active.whatsapp || value[k.id] === "whatsapp" ? <option value="whatsapp">WhatsApp</option> : null}
           </select>

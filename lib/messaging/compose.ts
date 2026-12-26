@@ -45,5 +45,6 @@ export function composeMessage(row: OutboxRow): OutgoingMessage {
     templateLanguage: row.provider_language ?? null,
     variables: templateFields(template).map((f) => values[f] ?? ""),
     language,
+    ...(values.code ? { code: values.code } : {}),
   };
 }

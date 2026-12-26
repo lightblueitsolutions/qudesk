@@ -11,8 +11,8 @@ export const PROVIDED_TEMPLATES = {
   "messages.token_template": "Your {token} at {{organisation}}, {{location}}: {{token}}.",
 } as const;
 
-export type MessageKind = "booking_confirmation" | "token_issued" | "places_away" | "ready_for_pickup" | "link_code" | "tv_offline";
-export const MESSAGE_KINDS: readonly MessageKind[] = ["booking_confirmation", "token_issued", "places_away", "ready_for_pickup", "link_code", "tv_offline"];
+export type MessageKind = "booking_confirmation" | "token_issued" | "places_away" | "ready_for_pickup" | "link_code" | "tv_offline" | "staff_code";
+export const MESSAGE_KINDS: readonly MessageKind[] = ["booking_confirmation", "token_issued", "places_away", "ready_for_pickup", "link_code", "tv_offline", "staff_code"];
 export type MessageLanguage = "en" | "ml";
 
 /**
@@ -40,6 +40,10 @@ export const PROVIDED_MESSAGES: Record<MessageKind, Record<MessageLanguage, stri
   link_code: {
     en: "{{code}} is your code for {{organisation}}. It expires in 10 minutes.",
     ml: "{{organisation}}: നിങ്ങളുടെ കോഡ് {{code}}. 10 മിനിറ്റിനുള്ളിൽ ഉപയോഗിക്കുക.",
+  },
+  staff_code: {
+    en: "{{code}} is your sign-in code for {{organisation}}. It expires in 10 minutes. Never share it.",
+    ml: "{{organisation}}: സൈൻ ഇൻ കോഡ് {{code}}. 10 മിനിറ്റിനുള്ളിൽ ഉപയോഗിക്കുക. ആർക്കും നൽകരുത്.",
   },
   tv_offline: {
     en: "{{organisation}}, {{location}}: {counter_type.display} {{display}} has been offline for 5 minutes.",
@@ -114,6 +118,7 @@ export function smsLength(text: string): { chars: number; segments: number; unic
 export const MESSAGE_KIND_ADDED: Record<MessageKind, string> = {
   booking_confirmation: "2026-12-05", token_issued: "2026-12-05", places_away: "2026-12-05",
   ready_for_pickup: "2026-12-05", link_code: "2026-12-05", tv_offline: "2026-12-05",
+  staff_code: "2026-12-27",
 };
 
 export function isNewKind(kind: MessageKind, now: Date): boolean {

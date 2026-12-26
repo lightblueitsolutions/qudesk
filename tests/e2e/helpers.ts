@@ -94,3 +94,14 @@ export async function codeFromAuth(email: string): Promise<string> {
   }
   throw new Error(`Auth made no code for ${email}`);
 }
+
+/** Connects the pretend SMS company on the open page Settings, Messaging. */
+export async function connectPretendSms(page: Page) {
+  const card = page.locator("details", { has: page.getByText("SMS", { exact: true }) });
+  await card.locator("summary").click();
+  await card.getByLabel("Account type").selectOption("test");
+  await card.getByLabel("Test token").fill("pretend");
+  await card.locator("input[name=test_to]").fill("9810000001");
+  await card.getByRole("button", { name: "Save and test" }).click();
+  await expect(page.getByText("Connected", { exact: true }).first()).toBeVisible();
+}

@@ -9,13 +9,15 @@ vi.mock("@/lib/auth/signed", () => ({ readPayload: async () => world.cookie, sig
 vi.mock("@/lib/supabase/server", () => ({
   serverRpcSecret: () => "s",
   supabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: ME } }) } }),
-  supabaseAnon: () => ({
-    auth: { signInWithOtp: async () => ({}), verifyOtp: async () => ({ data: {}, error: null }), signOut: async () => { world.ended++; return {}; } },
+  // As the real client: once it has checked a code it speaks as that person, and the sign-in functions are closed to them.
+  supabaseAnon: () => { let person = false; return ({
+    auth: { signInWithOtp: async () => ({}), verifyOtp: async () => { person = true; return { data: {}, error: null }; }, signOut: async () => { world.ended++; return {}; } },
     rpc: async (name: string, args: Record<string, unknown>) => {
       world.calls.push([name, args]);
+      if (person) return { data: null, error: { message: `permission denied for function ${name}` } };
       return { data: name === "auth_otp_request" ? { ok: true, user_id: ME.id, request: "r1" } : name === "auth_otp_can_try" ? true : world.result, error: null };
     },
-  }),
+  }); },
 }));
 import { sendStepUpCode, verifyStepUp } from "@/lib/auth/step-up";
 

@@ -17,6 +17,8 @@ export interface OutgoingMessage {
   /** Values in the order the template's {{fields}} appear. */
   variables: string[];
   language: "en" | "ml";
+  /** A one-time code. WhatsApp takes those only in a template with a button that copies the code. */
+  code?: string;
 }
 
 export type SendResult = { ok: true; id: string | null } | { ok: false; error: string; retry: boolean };
@@ -89,7 +91,9 @@ export function whatsappCloudAdapter(keys: Record<string, string>, f: Fetch = fe
             template: {
               name: m.templateId,
               language: { code: m.templateLanguage ?? (m.language === "ml" ? "ml" : "en") },
-              components: m.variables.length ? [{ type: "body", parameters: m.variables.map((text) => ({ type: "text", text })) }] : [],
+              components: m.code
+                ? [{ type: "body", parameters: [{ type: "text", text: m.code }] }, { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: m.code }] }]
+                : m.variables.length ? [{ type: "body", parameters: m.variables.map((text) => ({ type: "text", text })) }] : [],
             },
           }),
           signal: AbortSignal.timeout(TIMEOUT_MS),

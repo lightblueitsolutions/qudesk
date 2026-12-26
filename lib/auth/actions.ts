@@ -48,7 +48,7 @@ export interface SignInState {
 
 const WRONG = "Sign-in details incorrect.";
 const LOCKED = "Too many attempts. Try again in 15 minutes.";
-const CODE_WRONG = "That code is not right. Check the email and try again.";
+const CODE_WRONG = "That code is not right. Check it and try again.";
 const CODE_EXPIRED = "That code has expired or was tried too many times. Start again for a new one.";
 const TOO_MANY_CODES = "Too many codes asked for. Wait 5 minutes and try again.";
 const NOT_SENT = "The code could not be emailed. Try again in a minute.";
@@ -68,7 +68,7 @@ interface Pending {
   request?: string;
   /** second_factor: email code after the password. sign_in: email code first. app / enrol: authenticator after a first step. */
   purpose: "second_factor" | "sign_in" | "app" | "enrol";
-  first?: "password" | "code";
+  first?: "password" | "code" | "mobile_code";
   remember?: number;
   canEmail?: boolean;
   canBackup?: boolean;
@@ -89,7 +89,7 @@ type SecondStep = "app" | "email" | "backup" | "remembered" | "none";
  * sign-in, not as a fresh code.
  * False: the session could not be recorded, so it is ended and nobody is signed in.
  */
-async function finishSignIn(userId: string, method: "password" | "code", ip: string, accessToken: string | null | undefined, step: SecondStep): Promise<boolean> {
+async function finishSignIn(userId: string, method: "password" | "code" | "mobile_code", ip: string, accessToken: string | null | undefined, step: SecondStep): Promise<boolean> {
   const h = await headers();
   const ua = (h.get("user-agent") ?? "").slice(0, 300);
   const anon = supabaseAnon();
@@ -278,12 +278,19 @@ export async function signInWithPassword(_: SignInState, form: FormData): Promis
   redirect(await landing(uid));
 }
 
+/** Does any company send sign-in codes by SMS or WhatsApp? The list of ways says the same to everybody. */
+export async function hasMobileWay(): Promise<boolean> {
+  const { data } = await supabaseAnon().rpc("auth_mobile_way", { p_secret: serverRpcSecret() });
+  return data === true;
+}
+
 export async function requestCode(_: SignInState, form: FormData): Promise<SignInState> {
   const identifier = z.string().trim().min(3).max(254).safeParse(form.get("identifier"));
   if (!identifier.success) return { step: "request_code", error: "Enter your username, email or mobile number." };
   const secret = serverRpcSecret();
   const anon = supabaseAnon();
-  const { data } = await anon.rpc("auth_otp_request", { p_secret: secret, p_identifier: identifier.data, p_purpose: "sign_in", p_ip: await clientIp() });
+  const { data } = await anon.rpc("auth_otp_request", { p_secret: secret, p_identifier: identifier.data, p_purpose: "sign_in", p_ip: await clientIp(),
+    p_by: form.get("way") === "mobile" ? "mobile" : "email" });
   const r = (data ?? {}) as { ok?: boolean; request?: string; user_id?: string; email?: string };
   if (!r.ok) return { step: "request_code", error: data ? TOO_MANY_CODES : NOT_SENT };
   const email = r.email;
@@ -303,7 +310,7 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
   if (!code.success) return { step: "code", error: CODE_WRONG };
   const anon = supabaseAnon();
   const ip = await clientIp();
-  const { data: canTry } = await anon.rpc("auth_otp_can_try", { p_secret: secret, p_user_id: pending.uid || null, p_request: pending.request });
+  const { data: canTry } = await anon.rpc("auth_otp_can_try", { p_secret: secret, p_user_id: pending.uid || null, p_request: pending.request, p_code: code.data });
   // After a password the way back is the password: an emailed code alone is not enough there.
   const back = pending.purpose === "second_factor" ? "password" as const : "request_code" as const;
   if (!canTry) return refuse(since, CODE_EXPIRED, back);
@@ -319,8 +326,9 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
 
   const probe = needsApp ? supabaseAnon() : await supabaseServer();
   const { data: auth, error } = await probe.auth.verifyOtp({ email: pending.email || NOBODY, token: code.data, type: "email" });
-  const { data: res } = await anon.rpc("auth_otp_result", { p_secret: secret, p_user_id: pending.uid || null, p_success: !error, p_ip: ip, p_request: pending.request });
-  const judged = (res ?? {}) as { ok?: boolean; tries_left?: number };
+  const { data: res } = await anon.rpc("auth_otp_result", { p_secret: secret, p_user_id: pending.uid || null, p_success: !error, p_ip: ip, p_request: pending.request, p_code: code.data });
+  const judged = (res ?? {}) as { ok?: boolean; tries_left?: number; by_mobile?: boolean };
+  const first = judged.by_mobile ? "mobile_code" as const : "code" as const;
   // The database has the last word: a right code after the last try, or while the second step is closed, is refused.
   if (error || !pending.uid || judged.ok !== true) {
     if (auth?.session) await probe.auth.signOut({ scope: "local" }).catch(() => null);
@@ -334,7 +342,7 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
       jar.delete(PENDING_COOKIE);
       return { step: "request_code", error: USE_PASSWORD };
     }
-    await setPending({ uid: pending.uid, email: pending.email, purpose: "app", first: "code", remember: tf.remember_days,
+    await setPending({ uid: pending.uid, email: pending.email, purpose: "app", first, remember: tf.remember_days,
       tokens: sealTokens(auth.session), canEmail: false, canBackup });
     return { step: "app", canEmail: false, canBackup };
   }
@@ -344,7 +352,7 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
     await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: pending.uid, p_success: true, p_ip: ip });
     await trustDevice(pending.uid, pending.remember ?? 0);
   }
-  if (!await finishSignIn(pending.uid, pending.purpose === "second_factor" ? "password" : "code", ip, auth.session?.access_token,
+  if (!await finishSignIn(pending.uid, pending.purpose === "second_factor" ? "password" : first, ip, auth.session?.access_token,
     pending.purpose === "second_factor" ? "email" : trusted ? "remembered" : "none")) return { step: back, error: NOT_FINISHED };
   redirect(await landing(pending.uid));
 }
@@ -387,7 +395,7 @@ export async function verifyApp(_: SignInState, form: FormData): Promise<SignInS
   jar.delete(PENDING_COOKIE);
   if (pending.first === "password") await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: pending.uid, p_success: true, p_ip: ip });
   await trustDevice(pending.uid, pending.remember ?? 0);
-  if (!await finishSignIn(pending.uid, pending.first === "code" ? "code" : "password", ip, adopted, backup && pending.purpose !== "enrol" ? "backup" : "app")) return { step: "password", error: NOT_FINISHED };
+  if (!await finishSignIn(pending.uid, pending.first ?? "password", ip, adopted, backup && pending.purpose !== "enrol" ? "backup" : "app")) return { step: "password", error: NOT_FINISHED };
   redirect(await landing(pending.uid));
 }
 

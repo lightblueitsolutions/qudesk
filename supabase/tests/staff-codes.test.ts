@@ -1,0 +1,186 @@
+/** Codes by SMS or WhatsApp: for staff who sign in (#156, D-0444), and before a booking (#107). */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { as, asCommit, cid, closeDb, db, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
+
+let org: Org;
+let n = 0;
+
+const q = async <T = Record<string, unknown>>(sql: string, args: unknown[] = []): Promise<T[]> => (await (await db()).query(sql, args)).rows as T[];
+const call = async <T>(user: string, fn: string, args: unknown[] = []): Promise<T> => {
+  const places = args.map((_, i) => `$${i + 1}`).join(", ");
+  return (await asCommit(user, (c) => c.query(`select public.${fn}(${places}) r`, args))).rows[0].r as T;
+};
+const server = async <T>(fn: string, args: Record<string, unknown> = {}): Promise<T> => {
+  const list = Object.keys(args).map((k, i) => `, ${k} := $${i + 2}`).join("");
+  return (await as(null, (c) => c.query(`select public.${fn}(p_secret := $1${list}) r`, [SERVER_SECRET, ...Object.values(args)]), { role: "anon", commit: true })).rows[0].r as T;
+};
+async function connect(o: Org, channel = "sms") {
+  await call(o.adminId, "save_messaging_connection", [cid(), channel, "test", "x".repeat(40), "••••abcd", null]);
+  await server("messaging_test_result", { p_entity: o.entityId, p_channel: channel, p_ok: true, p_error: null });
+}
+const channels = (value: Record<string, string>, o = org) => call(o.adminId, "set_setting", [cid(), "organisation", null, "messages.channels", value]);
+
+interface Asked { ok: boolean; reason?: string; request: string; user_id: string }
+const ask = (name: string, purpose: string, by?: string) => server<Asked>("auth_otp_request", { p_identifier: name, p_purpose: purpose, p_ip: `198.51.100.${++n % 250}`, ...(by ? { p_by: by } : {}) });
+/** What the app does when Supabase hands it a code to deliver. */
+const deliver = (user: string, code: string) => server<string>("auth_code_deliver", { p_user_id: user, p_code: code });
+const canTry = (a: Asked, code: string) => server<boolean>("auth_otp_can_try", { p_user_id: a.user_id, p_request: a.request, p_code: code });
+const right = (a: Asked, code: string) => server<{ ok: boolean }>("auth_otp_result", { p_user_id: a.user_id, p_success: true, p_ip: "198.51.100.9", p_request: a.request, p_code: code });
+const sent = (user: string) => q<{ channel: string; status: string; payload: { code?: string } }>(`select channel, status, payload from public.outbox where kind = 'staff_code' and user_id = $1 order by created_at`, [user]);
+
+async function person(o = org): Promise<{ id: string; email: string; phone: string }> {
+  const id = await makeUser(o, "front_desk");
+  const phone = `+9197100${String(++n).padStart(5, "0")}`;
+  const [u] = await q<{ email: string }>(`update public.users set phone = $2 where id = $1 returning email`, [id, phone]);
+  return { id, email: u!.email, phone };
+}
+async function confirmed(o = org) {
+  const p = await person(o);
+  const a = await ask(p.email, "mobile", "mobile");
+  expect(await deliver(p.id, "111111")).toBe("mobile");
+  expect(await right(a, "111111")).toMatchObject({ ok: true });
+  await q(`delete from public.outbox where user_id = $1`, [p.id]);
+  await q(`delete from private.otp_requests where user_id = $1`, [p.id]);
+  return p;
+}
+
+beforeAll(async () => {
+  org = await makeOrg("codes");
+  await connect(org);
+  await channels({ staff_code: "sms" });
+});
+afterAll(closeDb);
+
+describe("a staff member gets the sign-in code on the mobile", () => {
+  it("only after confirming the number, and then the code signs them in", async () => {
+    const p = await person();
+    expect(await call(p.id, "my_code_mobile")).toMatchObject({ available: true, confirmed: false });
+    const early = await ask(p.email, "sign_in", "mobile");
+    expect(await deliver(p.id, "222222"), "not confirmed: the email address gets it").toBe("email");
+    expect(early.ok).toBe(true);
+
+    const a = await ask(p.email, "mobile", "mobile");
+    expect(await deliver(p.id, "333333")).toBe("mobile");
+    expect((await sent(p.id))[0]).toMatchObject({ channel: "sms", payload: { code: "333333" } });
+    expect(await right(a, "333333")).toMatchObject({ ok: true });
+    expect(await call(p.id, "my_code_mobile")).toMatchObject({ available: true, confirmed: true });
+
+    const s = await ask(p.phone, "sign_in", "mobile");
+    expect(await deliver(p.id, "444444")).toBe("mobile");
+    expect(await canTry(s, "444444")).toBe(true);
+    // The app writes this down, so that the sign-in never passes for one by email.
+    expect(await right(s, "444444")).toEqual({ ok: true, by_mobile: true });
+  });
+
+  it("goes out first, to the number of the account, and nothing of it stays", async () => {
+    const p = await confirmed();
+    await ask(p.email, "sign_in", "mobile");
+    await deliver(p.id, "555555");
+    const taken = (await server<{ id: string; attempt: number; to: string; values: { code: string } }[]>("outbox_take", { p_limit: 100 })).find((m) => m.to === p.phone)!;
+    expect(taken.values.code).toBe("555555");
+    await server("outbox_done", { p_id: taken.id, p_ok: true, p_provider_message_id: "x", p_error: null, p_attempt: taken.attempt });
+    expect(await sent(p.id)).toEqual([{ channel: "sms", status: "sent", payload: {} }]);
+  });
+
+  it("a changed number has to be confirmed again", async () => {
+    const p = await confirmed();
+    await q(`update public.users set phone = '+919799999001' where id = $1`, [p.id]);
+    expect(await call(p.id, "my_code_mobile")).toMatchObject({ confirmed: false });
+    await ask(p.email, "sign_in", "mobile");
+    expect(await deliver(p.id, "666666")).toBe("email");
+  });
+});
+
+describe("a code by SMS or WhatsApp is never the second step (standard §5.7)", () => {
+  it("is refused there, also when it was asked for in another window", async () => {
+    const p = await confirmed();
+    const second = await ask(p.email, "second_factor");
+    await ask(p.email, "sign_in", "mobile");
+    expect(await deliver(p.id, "777777")).toBe("mobile");
+    expect(await canTry(second, "777777")).toBe(false);
+    expect(await right(second, "777777")).toMatchObject({ ok: false });
+    // The emailed one still works.
+    const again = await ask(p.email, "second_factor");
+    expect(await deliver(p.id, "777778")).toBe("email");
+    expect(await canTry(again, "777778")).toBe(true);
+    expect(await right(again, "777778")).toEqual({ ok: true });
+  });
+  it("a sign-in by it opens no new password without the old one, and no change of the second step", async () => {
+    const p = await confirmed();
+    const needs = async (method: string) => {
+      const id = (await q<{ id: string }>(`insert into auth.sessions (id, user_id) values (gen_random_uuid(), $1) returning id`, [p.id]))[0]!.id;
+      expect(await server("auth_session_complete", { p_session: id, p_user: p.id, p_user_agent: "x", p_ip: "198.51.100.9", p_place: null, p_method: method, p_second_step: "none" })).toBe(true);
+      const c = await db();
+      await c.query("begin");
+      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: p.id, role: "authenticated", session_id: id })]);
+      const r = (await c.query(`select public.password_change_needs() needs, private.mailbox_only($1) mailbox`, [id])).rows[0];
+      await c.query("rollback");
+      return r;
+    };
+    expect(await needs("code")).toEqual({ needs: "nothing", mailbox: true });
+    expect(await needs("mobile_code")).toEqual({ needs: "current", mailbox: true });
+  });
+  it("a caller that does not say which code it was gets no yes either", async () => {
+    const p = await confirmed();
+    const second = await ask(p.email, "step_up");
+    await ask(p.email, "sign_in", "mobile");
+    await deliver(p.id, "787878");
+    expect(await server("auth_otp_result", { p_user_id: p.id, p_success: true, p_ip: "198.51.100.9", p_request: second.request })).toMatchObject({ ok: false });
+  });
+  it("an emailed code does not confirm a mobile number", async () => {
+    const p = await person();
+    const a = await ask(p.email, "mobile", "mobile");
+    await channels({});
+    expect(await deliver(p.id, "888888")).toBe("email");
+    await channels({ staff_code: "sms" });
+    expect(await right(a, "888888")).toMatchObject({ ok: false });
+    expect(await call(p.id, "my_code_mobile")).toMatchObject({ confirmed: false });
+  });
+});
+
+describe("nothing is offered or promised that cannot happen", () => {
+  it("the way shows on the sign-in page only while a company uses it", async () => {
+    expect(await server("auth_mobile_way")).toBe(true);
+    await channels({ token_issued: "sms" });
+    const others = (await q(`select 1 from public.settings where key = 'messages.channels' and value ? 'staff_code'`)).length;
+    if (!others) expect(await server("auth_mobile_way")).toBe(false);
+    const p = await person();
+    expect(await call(p.id, "my_code_mobile")).toMatchObject({ available: false });
+    expect(await ask(p.email, "mobile", "mobile")).toMatchObject({ ok: false, reason: "no_mobile" });
+    await channels({ staff_code: "sms" });
+  });
+  it("the answer to a name is the same whether the mobile is confirmed, not confirmed, or nobody's", async () => {
+    const [yes, no] = [await confirmed(), await person()];
+    const keys = async (name: string) => { const a = await ask(name, "sign_in", "mobile"); return { ok: a.ok, reason: a.reason }; };
+    expect(await keys(yes.email)).toEqual(await keys(no.email));
+    expect(await keys("nobody@example.test")).toEqual({ ok: true, reason: undefined });
+  });
+  it("one organisation's codes stop at 200 a day, and then they go by email", async () => {
+    const p = await confirmed();
+    await q(`select private.rate_hit($1, 200, interval '24 hours') from generate_series(1, 200)`, [`staff_codes_day:${org.entityId}`]);
+    await ask(p.email, "sign_in", "mobile");
+    expect(await deliver(p.id, "999999")).toBe("email");
+    await q(`delete from private.rate_limits where bucket = $1`, [`staff_codes_day:${org.entityId}`]);
+  });
+});
+
+describe("the code before a booking (#107)", () => {
+  const needs = async (o = org) => (await q<{ r: boolean }>(`select private.link_requires_code($1) r`, [o.entityId]))[0]!.r;
+  const code = async (o = org) => (await q<{ id: string | null }>(`select private.enqueue_message($1, $2, 'link_code', null, null, null, null, null, '{"phone": "+919710099999", "code": "123456"}') id`, [o.entityId, o.locationId]))[0]!.id;
+  it("goes by another connected channel when the chosen one stops working, so nobody is shut out", async () => {
+    await connect(org, "whatsapp");
+    await channels({ staff_code: "sms", link_code: "whatsapp" });
+    await call(org.adminId, "set_setting", [cid(), "organisation", null, "booking_links.require_code", true]);
+    await server("messaging_test_result", { p_entity: org.entityId, p_channel: "whatsapp", p_ok: false, p_error: "whatsapp_190" });
+    expect(await needs()).toBe(true);
+    expect(await q(`select channel from public.outbox where id = $1`, [await code()])).toEqual([{ channel: "sms" }]);
+  });
+  it("is not asked for when no channel is left", async () => {
+    const o = await makeOrg("nocode");
+    await connect(o);
+    await call(o.adminId, "set_setting", [cid(), "organisation", null, "booking_links.require_code", true]);
+    expect(await needs(o)).toBe(true);
+    await server("messaging_test_result", { p_entity: o.entityId, p_channel: "sms", p_ok: false, p_error: "msg91_401" });
+    expect(await needs(o)).toBe(false);
+  });
+});

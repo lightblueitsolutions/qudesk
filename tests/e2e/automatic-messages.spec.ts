@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E } from "./env";
-import { query, signIn, trustThisBrowser } from "./helpers";
+import { connectPretendSms, query, signIn, trustThisBrowser } from "./helpers";
 
 /**
  * Automatic messages with the pretend provider (03 §14, M9). The scheduler of the real database
@@ -35,13 +35,7 @@ test("without a connected account the page says what is needed and has no switch
 
 test("a company connects the pretend provider and its test message is accepted", async ({ page }) => {
   await openAsOwner(page, "/settings/messaging");
-  const card = page.locator("details", { has: page.getByText("SMS", { exact: true }) });
-  await card.locator("summary").click();
-  await card.getByLabel("Account type").selectOption("test");
-  await card.getByLabel("Test token").fill("pretend");
-  await card.locator("input[name=test_to]").fill("9810000001");
-  await card.getByRole("button", { name: "Save and test" }).click();
-  await expect(page.getByText("Connected", { exact: true }).first()).toBeVisible();
+  await connectPretendSms(page);
   expect(await query(`select status, provider from public.messaging_connections where entity_id = ${DEMO}`)).toEqual([{ status: "active", provider: "test" }]);
 });
 

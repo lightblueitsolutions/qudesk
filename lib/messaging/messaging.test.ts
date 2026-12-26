@@ -97,6 +97,11 @@ describe("adapters", () => {
     expect(await whatsappCloudAdapter({ access_token: "a", phone_number_id: "123" }, ok as unknown as typeof fetch).send(msg)).toEqual({ ok: true, id: "wamid.1" });
     const body = JSON.parse(String((ok.mock.calls[0] as unknown as [string, RequestInit])[1].body));
     expect(body.template.components[0].parameters).toEqual([{ type: "text", text: "A" }, { type: "text", text: "B" }]);
+    // A code goes with the button that copies it: Meta takes a template for codes in no other form.
+    await whatsappCloudAdapter({ access_token: "a", phone_number_id: "123" }, ok as unknown as typeof fetch).send({ ...msg, code: "482913" });
+    expect(JSON.parse((ok.mock.calls.at(-1) as unknown as [string, { body: string }])[1].body).template.components).toEqual([
+      { type: "body", parameters: [{ type: "text", text: "482913" }] },
+      { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: "482913" }] }]);
     const bad = vi.fn(async () => new Response("{}", { status: 400 }));
     expect(await whatsappCloudAdapter({ access_token: "a", phone_number_id: "123" }, bad as unknown as typeof fetch).send(msg)).toMatchObject({ ok: false, retry: false });
     const down = vi.fn(async () => new Response("{}", { status: 503 }));

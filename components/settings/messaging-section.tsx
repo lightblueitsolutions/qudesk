@@ -52,8 +52,12 @@ export function kindLabels(t: ReturnType<typeof createT>): Record<MessageKind, s
     ready_for_pickup: t("{Ready}"),
     link_code: t("One-time code on {booking} links"),
     tv_offline: t("{Counter_type.display} offline, to managers"),
+    staff_code: "Sign-in code for your team",
   };
 }
+
+/** What happens to a message without a channel. The others can still be sent with one tap. */
+const OFF: Partial<Record<MessageKind, string>> = { link_code: "Any connected channel", staff_code: "Off (email only)" };
 
 const tone = (s: string) => (s === "active" ? "ok" : s === "failed" ? "bad" : "warn") as "ok" | "bad" | "warn";
 
@@ -159,14 +163,14 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
             ]} />
           </div>
           {byChannel ? <ChannelsByChannel kinds={kinds} value={channels} active={active} /> : (
-            <ChannelsForm kinds={MESSAGE_KINDS.map((k) => ({ id: k, label: kinds[k], isNew: isNewKind(k, new Date()) }))} value={channels} active={active} canEdit={manage} />
+            <ChannelsForm kinds={MESSAGE_KINDS.map((k) => ({ id: k, label: kinds[k], isNew: isNewKind(k, new Date()), off: OFF[k] }))} value={channels} active={active} canEdit={manage} />
           )}
         </SettingsCard>
       ) : null}
 
       {anyActive || !manage ? <SettingsCard title="Automatic messages" description={t("Quiet hours 9 PM to 8 AM {location} time; codes ignore them")} flush>
         {chosen("places_away") ? (loc ? <>{setting("messages.places_away_enabled", "location", loc.id)}{setting("messages.places_away_count", "location", loc.id)}</> : null) : choose("places_away")}
-        {chosen("link_code") ? setting("booking_links.require_code", "organisation", null) : choose("link_code")}
+        {setting("booking_links.require_code", "organisation", null)}
       </SettingsCard> : null}
     </SettingsPage>
   );

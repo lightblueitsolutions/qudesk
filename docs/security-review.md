@@ -66,8 +66,10 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_login_lookup` | anon | server RPC secret; rate limited; counts the try under a hash of the name typed and the address before it is judged; the same for a name nobody has (D-0283) | auth support |
 | `auth_login_result` | anon | server RPC secret; audited, a closed name too (D-0283) | auth support |
 | `auth_record_sign_in` | anon | server RPC secret; keeps 50 per user, no names | sign-in history (D-0146) |
-| `auth_otp_can_try` | anon | server RPC secret; answers for one code request, a person's or nobody's (D-0283) | auth support |
-| `auth_otp_request` | anon + signed in | server RPC secret; rate limited; a request for a name nobody has is kept and answered like any other (D-0283) | auth support |
+| `auth_code_deliver` | anon | server RPC secret; called by the app after it proved the signature of the sign-in service; puts a code in the line for a confirmed mobile, or answers "email"; at most 200 a day per organisation (D-0444) | auth support |
+| `auth_mobile_way` | anon | server RPC secret; yes or no for the whole product, never about one name (D-0444) | auth support |
+| `auth_otp_can_try` | anon | server RPC secret; answers for one code request, a person's or nobody's (D-0283); a code that went by SMS or WhatsApp opens a first step only (D-0444) | auth support |
+| `auth_otp_request` | anon | server RPC secret; rate limited; a request for a name nobody has is kept and answered like any other (D-0283) | auth support |
 | `auth_otp_result` | anon | server RPC secret; audited; a wrong second code counts towards the second-step lock (D-0283) | auth support |
 | `auth_resolve_identifier` | anon + signed in | server RPC secret; returns a username only to the server, never says whether a number exists; only an earlier version of the website asks for it (D-0283) | mobile-number sign-in (D-0154) |
 | `auth_session_check` | anon | server RPC secret; answers for a session the end of a sign-in recorded, and refuses any other (D-0280); applies revocation and the organisation auto sign-out (8 hours for a product admin); forced sign-outs audited; says when the second step is still due, and then the database gives the session nothing (D-0287) | sessions (v6.1 §5.5, D-0201) |
@@ -173,6 +175,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `mark_returning` | signed in | permission `returning.create`; location in scope; idempotent (client event id); at the counter it comes from, or running the queue it joins (D-0285) | calling |
 | `merge_persons` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event; only a visitor known at one's own locations (D-0285) | bookings screen and register |
 | `message_operators` | signed in | `require_caller`, and the `provider.can_message_operators` setting; idempotent (client event id); event; an operator only in their own waiting areas (D-0285) | calling |
+| `my_code_mobile` | signed in | own number only: is it confirmed, and does the organisation use such codes (D-0444) | auth support |
 | `messaging_inbound` | anon + signed in | server RPC secret; returns the sealed keys of one connection to check where a reply came from | messaging |
 | `messaging_reply` | anon + signed in | server RPC secret; called after the app proved the sender; writes a withdrawn consent for a known number of that organisation, audited by id; the words of the reply are not stored (D-0443) | messaging |
 | `messaging_keys` | anon + signed in | server RPC secret | messaging |

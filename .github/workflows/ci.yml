@@ -101,6 +101,7 @@ jobs:
             echo "CRON_SECRET=$(openssl rand -hex 32)"
             echo "MESSAGING_KEYS_SECRET=$(openssl rand -base64 32)"
             echo "QD_MESSAGING_TEST_PROVIDER=1"
+            echo "SEND_EMAIL_HOOK_SECRET=v1,whsec_$(openssl rand -base64 32)"
             echo "NEXT_PUBLIC_APP_URL=http://localhost:3100"
             echo "E2E_DB_URL=$DB_URL"
             echo "CONSOLE_HOST=product.admin.console.localhost"
