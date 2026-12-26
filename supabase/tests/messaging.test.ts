@@ -114,7 +114,7 @@ describe("automatic messages", () => {
   it("a visitor 3 places away receives exactly one message", async () => {
     const tokens: { visit_id: string }[] = [];
     for (let i = 0; i < 6; i++) {
-      tokens.push(await call(desk, "walk_in", [cid(), { phone: phone(), name: `Visitor ${i}`, shift_id: shiftToday, source_counter_id: deskCounter, consent: true, override_reason: "Test" }]));
+      tokens.push(await call(desk, "walk_in", [cid(), { phone: phone(), name: `Visitor ${i}`, shift_id: shiftToday, source_counter_id: deskCounter, consent_agreed: true, override_reason: "Test" }]));
     }
     // Each call moves the line up one place; call five times.
     for (let i = 0; i < 5; i++) await call(manager, "call_next", [cid(), c1]);
@@ -146,6 +146,18 @@ describe("automatic messages", () => {
     const t = await call<{ visit_id: string }>(desk, "walk_in", [cid(), { phone: phone(), name: "No consent", shift_id: shiftToday, source_counter_id: deskCounter, override_reason: "Test" }]);
     const r = await (await db()).query(`select count(*)::int n from public.outbox where visit_id = $1`, [t.visit_id]);
     expect(r.rows[0].n).toBe(0);
+  });
+
+  it("a consent nobody ticked sends nothing: the word of an older page, and a row it wrote before", async () => {
+    const to = phone();
+    const walkIn = (extra: Record<string, unknown>) => call<{ visit_id: string }>(desk, "walk_in",
+      [cid(), { phone: to, name: "Older page", shift_id: shiftToday, source_counter_id: deskCounter, override_reason: "Test", ...extra }]);
+    const c = await db();
+    const sent = async (visit: string) => (await c.query(`select count(*)::int n from public.outbox where visit_id = $1`, [visit])).rows[0].n;
+    expect(await sent((await walkIn({ consent: true })).visit_id)).toBe(0);
+    await c.query(`insert into public.consents (entity_id, contact_id, given, source) select entity_id, id, true, 'desk' from public.contacts where phone_e164 = $1`, [to]);
+    expect(await sent((await walkIn({})).visit_id)).toBe(0);
+    expect(await sent((await walkIn({ consent_agreed: true })).visit_id)).toBe(1);
   });
 
   it("the sender takes due rows with the number and values, retries, and never puts names in the log", async () => {

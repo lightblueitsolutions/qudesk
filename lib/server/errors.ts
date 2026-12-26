@@ -123,6 +123,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   invalid_time: "Enter a time like 09:00 or 9 am.",
   invalid_cap: "Enter a whole number up to 999, or leave it blank.",
   invalid_block: "Use hard or soft.",
+  date_needed: "This {booking} reference was used in more than one year. Give the day of the {booking} too.",
   invalid_date: "Enter a date as YYYY-MM-DD.",
   end_before_start: "The end must be after the start. Over midnight, 16 hours at most.",
   shift_past_day_start: "This {shift} runs past the start of the next business day. Nights can run until the day-start hour of the {location} (Settings, {Location_plural}). Set a later hour there, or make two {shift_plural}.",
@@ -212,6 +213,16 @@ export const ERROR_MESSAGES: Record<string, string> = {
   otp_locked: "Too many wrong codes. Ask for a new code.",
   otp_expired: "That code has expired. Ask for a new code.",
   turnstile_failed: "We could not check that you are a person. Try again.",
+  // check-ins made without internet
+  offline_day_over: "This check-in belongs to a day that is over. If the {person} is still here, check them in again.",
+  reservation_unknown: "This {token} number was not kept for this computer. Check the {person} in again to give a new number.",
+  reservation_used: "This {token} number was already used. Check the {person} in again to give a new number.",
+  // faults nobody at a desk can repair
+  client_event_id_required: "Something went wrong on this page. Refresh it and try again.",
+  invalid_request: "The AI app sent something QuDesk does not understand. Try again, or connect it anew from the AI Assistant page.",
+  current_password_needed: "Enter your current password to choose a new one.",
+  org_number_exhausted: "No free {organisation} number was found. Try again, and tell the QuDesk team if it stays.",
+  user_number_exhausted: "No free {user} ID was found. Try again, and tell the QuDesk team if it stays.",
 };
 
 export function messageFor(code: string): string {

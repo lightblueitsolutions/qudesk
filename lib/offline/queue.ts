@@ -69,7 +69,7 @@ export function makeCheckIn(res: Reservation, pending: PendingCheckIn[], input: 
 export function replayPayload(p: PendingCheckIn, deviceKey: string, sourceCounterId: string | null): Record<string, unknown> {
   return {
     device_key: deviceKey, token_number: p.token_number, business_date: p.business_date, occurred_at: p.occurred_at, shift_id: p.shift_id,
-    name: p.name, phone: p.phone, no_mobile: p.phone === null, headcount: p.headcount, consent: p.consent, source_counter_id: sourceCounterId,
+    name: p.name, phone: p.phone, no_mobile: p.phone === null, headcount: p.headcount, consent_agreed: p.consent, source_counter_id: sourceCounterId,
   };
 }
 

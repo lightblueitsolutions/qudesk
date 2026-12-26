@@ -45,7 +45,7 @@ A booking reserves a place on a provider's shift and returns a reference. It nev
 3. **Date, then provider.** Only providers with a shift that date appear, each showing shift times and pre-book places left ("Leena 9:00 AM to 1:00 PM · 12 of 40 left").
 4. **Arrival time (bracket)**: 30-minute brackets inside the shift, each coloured by bracket fill (section 3). A bracket is a preference, not a slot: the visitor still joins the queue by check-in time.
    > **Owner change 2026-12-06 (D-0118):** the desk no longer picks a 30-minute bracket. It picks the provider's shift (a block of a few hours), shown with booked against its pre-book limit and the block's expected fill colour. The engine still stores a bracket start on the booking (the earliest one the same-day buffer allows) for forecasts and the reference message; the desk never chooses it. Only hard caps refuse.
-5. **Read-back pop-up**, centred and medium-sized: mobile, name, date, provider, shift time, bracket. The staff member reads it aloud and taps Confirm. The consent line is shown here (see `07-platform-standards.md`, privacy).
+5. **Read-back pop-up**, centred and medium-sized: mobile, name, date, provider, shift time, bracket. The staff member reads it aloud and taps Confirm. The consent line is shown here with a tick "Read out and agreed" that starts empty and is not needed to go on (see `07-platform-standards.md`, privacy; D-0341).
 6. **Reference shown large**. The primary button is **Send on WhatsApp** (a wa.me link to the visitor's number with the organisation's template filled in). "Send to another number" is secondary. "Don't send" is a small text link. If a messaging provider is connected and the booking confirmation is switched on, the confirmation is also sent automatically.
 
 **Rules**
@@ -409,7 +409,7 @@ wa.me links (a staff tap) and printing work for every organisation out of the bo
 - **Regulation.** SMS in India needs DLT registration of the sender name and every template. WhatsApp API needs Meta business verification and pre-approved templates. Each takes days to weeks per organisation, so the Messaging page shows a checklist for it and a template ID field per message.
 - **Integrations.** Build exactly one SMS provider and Meta's own WhatsApp Cloud API, behind one adapter interface.
 - **Templates.** One per message type, in each visitor language, with the placeholders `{name}`, `{ref}`, `{provider}`, `{date}`, `{bracket}`, `{token}`, `{position}`, `{counter}`, `{organisation}` and `{branch}`. The same templates fill the wa.me links (#5, #54).
-- **Consent and limits.** Automatic messages go only to a mobile with recorded consent. Consent is captured by a tick at booking or check-in, or by the booking-link consent line. Each message kind is sent at most once per booking or visit. Quiet hours run from 9 PM to 8 AM branch time (fixed) and hold non-urgent messages until morning; one-time codes ignore quiet hours.
+- **Consent and limits.** Automatic messages go only to a mobile with recorded consent. Consent is captured by a tick at booking or check-in, or by the tick on the booking link; no screen ticks by itself (D-0341). Each message kind is sent at most once per booking or visit. Quiet hours run from 9 PM to 8 AM branch time (fixed) and hold non-urgent messages until morning; one-time codes ignore quiet hours.
 - Email is used only for staff sign-in codes and staff notifications.
 
 ---

@@ -131,7 +131,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
       <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.pipeline}")}`} title={counter.name}>
         {view.ok ? (
           <PipelineScreen labels={ctx.labels} view={view.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat}
-            countryCode={phoneCodeOf(ctx)} canCreate={can("orders.create")} canOtc={can("orders.otc_token")}
+            countryCode={phoneCodeOf(ctx)} organisationName={ctx.organisation.name} canCreate={can("orders.create")} canOtc={can("orders.otc_token")}
             canAdvance={can("orders.advance")} autoSlip />
         ) : <Panel><p className="text-body text-bad">{t("This {counter} could not load. Refresh to try again.")}</p></Panel>}
       </PageFrame>

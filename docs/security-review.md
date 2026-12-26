@@ -44,7 +44,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `POST /api/jobs/provision` | the app | `CRON_SECRET` bearer. Creates auth accounts for invited users with no password. |
 | `GET /api/jobs/minute` | Vercel Cron | `CRON_SECRET` bearer. The same provisioning, a look at the sign-in page, and the alarm emails to the address in `ALARM_EMAIL`. Service key; no names, phones or record text. |
 | `POST /api/jobs/outbox` | pg_cron or the app | `CRON_SECRET` bearer, or a database kick token checked by `job_kick_ok`. Sends due messages through the organisation's own connection. Uses the server RPC secret, never the service key. |
-| `GET /api/privacy/access/[id]` | Signed in | `data_request_access`: `privacy.manage` and same organisation, audited. |
+| `POST /api/privacy/access/[id]` | Signed in | `data_request_access`: `privacy.manage` and same organisation, audited. |
 | `GET /api/reports/export` | Signed in | `report_run` plus `report_export_logged`: `reports.export`, audited. The CSV has no names or phones, and formula injection is blocked. |
 | `GET /api/tv` | A paired TV | Device secret from the TV's cookie, checked by `display_feed` and `display_heartbeat`. Token numbers only. |
 | `/tv`, `/b/...`, `/q/...` pages | Anyone | Pairing, the public booking link (rate limited, phone code, Turnstile) and the QR redirect. Each calls only the anon functions listed below, with the server secret. |
@@ -95,7 +95,9 @@ These controls apply to every row below. Each one is proved by a database test t
 | `create_user` | signed in | permission `users.create`, `has users.landing_page`; idempotent (client event id); audited; optional first password arrives only as a bcrypt hash (D-0135); a password hash only with the server RPC secret (D-0282) | organisations users roles, admin set password |
 | `data_request_access` | signed in | permission `privacy.manage`; audited; visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
 | `data_request_close` | signed in | permission `privacy.manage`; idempotent (client event id); audited; visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
+| `data_request_correct` | signed in | permission `privacy.manage`; idempotent (client event id); audited; an open correction of a visitor without a mobile, of the caller's locations or taken by the caller (D-0340) | privacy |
 | `data_request_open` | signed in | permission `privacy.manage`; idempotent (client event id); audited | privacy |
+| `data_request_open_for` | signed in | permission `privacy.manage`; idempotent (client event id); audited; a booking or token of the caller's own locations only (D-0340) | privacy |
 | `data_request_remove` | signed in | permission `privacy.manage`; idempotent (client event id); visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
 | `data_requests_list` | signed in | permission `privacy.manage`; visitors of the caller's locations, or a request the caller took (D-0285) | privacy |
 | `decline_switch` | signed in | permission `visits.create`; location in scope; idempotent (client event id); audited; event | visits and tokens |

@@ -4,12 +4,12 @@ Every promise made for QuDesk, one row each: where it came from, its true state,
 
 Checked against the code at commit `2167a75` on 26 December 2026, starting from the full audit of the same commit. All four checks passed on that commit: [test run](https://github.com/lightblueitsolutions/qudesk/actions/runs/49138513292).
 
-The counts below are those of `release/m3`, with rows 241 to 243 and 261 to 263 added by the finish plan.
+The counts below are those of `release/m6`, with rows 241 to 243 and 261 to 263 added by the finish plan.
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 125 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 28 | In the product, and a milestone still completes or changes it. |
+| BUILT | 126 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 27 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 5 | Built inside, but people cannot use it yet. |
 | NOT BUILT | 33 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
@@ -129,7 +129,7 @@ The counts below are those of `release/m3`, with rows 241 to 243 and 261 to 263 
 | 53 | Booking reference | Spec 05 #4 | BUILT | db: `booking` | M15 |  |
 | 54 | Book without a mobile, after 10 seconds | Spec 05 #6 | BUILT | db: `booking`, `components/booking/countdown-confirm.tsx` | M15 |  |
 | 55 | Consent for messages | Spec 07 | SAFETY | Private list | M6 |  |
-| 56 | Merge two records | D-0039 | HALF BUILT | db: `booking` | M6 | M6 keeps names on old visits. |
+| 56 | Merge two records | D-0039, D-0343 | BUILT | db: `booking`, db: `privacy-everyone` | M6 |  |
 | 57 | Cancel or change a booking | Spec 03 | BUILT | db: `booking` | M15 |  |
 | 58 | Book many visitors from an Excel list, then send WhatsApp by click | Chat 6 Dec | NOT BUILT | Not proven | M8 | Upload, check each row, book, then send WhatsApp by a click. |
 | 59 | Who gets the Book button | Spec 05 #1 | BUILT | unit: `permissions/matrix` | M15 | By role permission. |
