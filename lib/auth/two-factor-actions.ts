@@ -67,14 +67,13 @@ const RoleTwoFactor = z.object({
   methods: z.array(z.enum(["email", "app"])).min(1).max(2),
   remember_days: z.coerce.number().int().min(0).max(30),
   self_off: z.boolean(),
-  backup_codes: z.boolean(),
 });
 
 export async function setRoleTwoFactorAction(_: ActionState, f: FormData): Promise<ActionState> {
   const id = uuid.safeParse(f.get("role_id"));
   const p = RoleTwoFactor.safeParse({
     mode: f.get("mode"), methods: f.getAll("methods").map(String), remember_days: f.get("remember_days"),
-    self_off: f.get("self_off") === "on", backup_codes: f.get("backup_codes") === "on",
+    self_off: f.get("self_off") === "on",
   });
   if (!id.success) return failWith("not_found");
   if (!p.success) return failWith(p.error.issues.some((i) => i.path[0] === "methods") ? "two_factor_needs_method" : "invalid_setting");

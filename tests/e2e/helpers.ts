@@ -39,6 +39,7 @@ export async function latestCode(email: string, since: number): Promise<string> 
 /**
  * The local stack cannot mail the second-factor code (D-0099), so this test trusts its own
  * browser for the demo super admin first, exactly as a passed code would (auth_trust_device).
+ * It also leaves one backup code, or the sign-in would stop at My profile to make them (D-0257).
  */
 export async function trustThisBrowser(email: string): Promise<string> {
   const device = randomBytes(32).toString("base64url");
@@ -49,6 +50,9 @@ export async function trustThisBrowser(email: string): Promise<string> {
       `insert into private.trusted_devices (user_id, device_hash, expires_at)
        select id, encode(extensions.digest($2::text, 'sha256'), 'hex'), now() + interval '1 hour' from public.users where email = $1`,
       [email, device]);
+    await c.query(
+      `insert into private.backup_codes (user_id, code_hash) select u.id, encode(extensions.digest($2::text, 'sha256'), 'hex') from public.users u
+       where u.email = $1 and not exists (select 1 from private.backup_codes b where b.user_id = u.id and b.used_at is null)`, [email, device]);
   } finally {
     await c.end();
   }

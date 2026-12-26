@@ -23,6 +23,7 @@ create table if not exists auth.users (
   raw_app_meta_data jsonb default '{}'::jsonb,
   created_at timestamptz default now()
 );
+grant select, update on auth.users to supabase_auth_admin; -- Supabase Auth itself
 create table if not exists auth.sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,

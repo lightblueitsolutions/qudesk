@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import type { ActionState } from "@/lib/admin/actions";
 import { confirmAuthenticatorAction, newBackupCodesAction, setMyTwoFactorAction, startAuthenticatorAction, type AuthenticatorStart } from "@/lib/auth/two-factor-actions";
 import { CodeInput } from "@/components/auth/code-input";
+import { CopyButton } from "@/components/settings/copy-button";
 import { FormStatus } from "@/components/ui/form-status";
 
 export interface MyTwoFactor {
@@ -82,11 +83,18 @@ export function TwoFactorCard({ s }: { s: MyTwoFactor }) {
       {s.backup_codes ? (
         <div className="flex flex-col gap-2 border-t border-line pt-3">
           <p className="font-semibold">Backup codes</p>
+          {s.backup_codes_left === 0 && !codes ? (
+            <p className="qd-banner qd-banner--warn" role="status">You have no backup codes. Make them now: without your phone or email they are the only way in.</p>
+          ) : null}
           <p className="text-ink-2">For when you cannot use your phone. Each works once. {s.backup_codes_left} left. A new set cancels the old one.</p>
           {codes ? (
             <div className="flex flex-col gap-2">
               <p className="text-caption text-warn">Save these now. They are not shown again.</p>
               <ul className="grid w-fit grid-cols-2 gap-x-6 gap-y-1 font-mono" data-testid="backup-codes">{codes.map((c) => <li key={c} className="select-all">{c}</li>)}</ul>
+              <div className="flex flex-wrap items-center gap-2">
+                <CopyButton value={codes.join("\n")} label="Copy the backup codes" />
+                <a className="qd-btn qd-btn--ghost qd-btn--sm" download="qudesk-backup-codes.txt" href={`data:text/plain;charset=utf-8,${encodeURIComponent(`QuDesk backup codes. Each works once.\n\n${codes.join("\n")}\n`)}`}>Download</a>
+              </div>
             </div>
           ) : null}
           <div className="flex flex-wrap items-center gap-3">

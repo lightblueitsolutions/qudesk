@@ -6,7 +6,7 @@ import { setRoleTwoFactorAction } from "@/lib/auth/two-factor-actions";
 import { FormStatus } from "@/components/ui/form-status";
 
 export interface RoleTwoFactorValue {
-  mode: "off" | "optional" | "mandatory"; methods: ("email" | "app")[]; rememberDays: number; selfOff: boolean; backupCodes: boolean;
+  mode: "off" | "optional" | "mandatory"; methods: ("email" | "app")[]; rememberDays: number; selfOff: boolean;
 }
 
 const MODES = [
@@ -15,13 +15,21 @@ const MODES = [
   ["mandatory", "Mandatory", "Everyone on this role must use it."],
 ] as const;
 
-/**
- * A role's two-factor section (v6.1 §5.7, D-0197). Saved on its own. For the Super Admin role
- * this is the one part a Super Admin may change; backup codes are offered only there.
- */
-export function RoleTwoFactor({ roleId, value, superAdminRole, canEdit, usersWord }: {
-  roleId: string; value: RoleTwoFactorValue; superAdminRole: boolean; canEdit: boolean; usersWord: string;
-}) {
+/** The Super Admin role's section: always on, the same everywhere, nothing to set (D-0257). */
+export function SuperAdminTwoFactor() {
+  return (
+    <section className="rounded-panel border border-line bg-surface" data-testid="role-two-factor">
+      <header className="border-b border-line px-4 py-3">
+        <h2 className="text-h3 font-semibold text-ink">Two-factor sign-in</h2>
+        <p className="text-small text-ink-3">Always on for this role. Nobody can turn it off.</p>
+      </header>
+      <p className="p-4 text-table text-ink-2">After the password: an emailed code or the authenticator app, asked once every 30 days on each computer. Each person keeps their own backup codes in My profile.</p>
+    </section>
+  );
+}
+
+/** A role's two-factor section (v6.1 §5.7, D-0197). Saved on its own. */
+export function RoleTwoFactor({ roleId, value, canEdit, usersWord }: { roleId: string; value: RoleTwoFactorValue; canEdit: boolean; usersWord: string }) {
   const [cid] = useState(() => crypto.randomUUID());
   const [mode, setMode] = useState(value.mode);
   const [state, action, pending] = useActionState(setRoleTwoFactorAction, {} as ActionState);
@@ -65,12 +73,6 @@ export function RoleTwoFactor({ roleId, value, superAdminRole, canEdit, usersWor
             <label className="flex items-center gap-2 text-table">
               <input type="checkbox" name="self_off" defaultChecked={value.selfOff} className="qd-check" />
               {usersWord[0]!.toUpperCase() + usersWord.slice(1)} may turn it off themselves (unless locked in on their profile)
-            </label>
-          ) : null}
-          {superAdminRole ? (
-            <label className="flex items-center gap-2 text-table">
-              <input type="checkbox" name="backup_codes" defaultChecked={value.backupCodes} className="qd-check" />
-              Backup codes, so the Super Admin can always get in
             </label>
           ) : null}
         </fieldset>

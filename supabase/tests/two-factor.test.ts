@@ -21,14 +21,13 @@ beforeAll(async () => {
 afterAll(closeDb);
 
 describe("defaults", () => {
-  it("every role starts Off; Super Admin and admin roles remember 0 days, others 7; new organisations ask the Super Admin for a first code", async () => {
+  it("every role's own row starts Off; Super Admin and admin roles remember 0 days, others 7", async () => {
     const c = await db();
     const r = await c.query(`select tier, template_key, two_factor, two_factor_remember_days d from public.roles where entity_id = $1 and deleted_at is null`, [org.entityId]);
     expect(r.rows.every((x) => x.two_factor === "off")).toBe(true);
     expect(r.rows.find((x) => x.tier === 1)!.d).toBe(0);
     expect(r.rows.find((x) => x.template_key === "branch_manager")!.d).toBe(0);
     expect(r.rows.find((x) => x.template_key === "front_desk")!.d).toBe(7);
-    expect(await state(org.adminId)).toMatchObject({ mode: "off", applies: false, first_code: true, backup_codes: true });
     expect(await state(desk)).toMatchObject({ first_code: false, backup_codes: false });
   });
 });
