@@ -248,6 +248,7 @@ Built on `release/m5`; it goes live after milestone 4.
 - A correction of any age is counted again within minutes, and the page says "Updating" until then (D-0324).
 - Report 5 is arrivals against the shift; report 15 and Today compare expected with actual check-ins per hour (D-0325).
 - Report 11 shows the scans of each printed code; the central dashboard reaches every branch (D-0326, D-0327).
+- A list that shows only a part says so, and a company with one branch starts on Today (D-0328, D-0329).
 
 - After three fresh reviews: a visit is lost once, a silent leaver has no made-up waiting time, expected arrivals follow a changed shift, a dead screen keeps its offline time, and the report job works in short steps (D-0331).
 

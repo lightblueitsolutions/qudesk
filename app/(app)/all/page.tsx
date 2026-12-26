@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { chooseLocationAction } from "@/lib/admin/actions";
@@ -58,13 +59,15 @@ export default async function CentralDashboardPage({ searchParams }: PageProps<"
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const title = CENTRAL_TITLE;
-  if (!ctx.user.isSuperAdmin && ctx.locations.length < 2) {
+  // With one location there is nothing to compare (D-0329).
+  if (ctx.locations.length < 2) {
+    if (ctx.user.isSuperAdmin) redirect("/today");
     return <PageFrame ctx={ctx} crumb="" title={title}><Forbidden ctx={ctx} /></PageFrame>;
   }
   const crumb = `${ctx.organisation.name} · ${ctx.locations.length} ${t.word("location", ctx.locations.length !== 1).toLowerCase()}`;
   const period = parseCentralPeriod((await searchParams).period);
   const canReports = ctx.user.isSuperAdmin || ctx.permissions.has("reports.view");
-  const canCompare = ctx.user.isSuperAdmin || ctx.permissions.has("reports.compare_locations") || ctx.locations.length < 2;
+  const canCompare = ctx.user.isSuperAdmin || ctx.permissions.has("reports.compare_locations");
 
   if (!canReports || !canCompare) return <PageFrame ctx={ctx} crumb={crumb} title={title}><PlainList ctx={ctx} t={t} /></PageFrame>;
   const res = await centralDashboard(period);

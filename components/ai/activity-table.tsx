@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { firstOf } from "@/lib/format/shown";
 import { activityText, formatWhen, type ActivityFilterValues, type AiActivityRow } from "@/lib/ai/view";
 import { Badge, Table, Td } from "@/components/ui/panel";
 
@@ -7,10 +8,11 @@ import { Badge, Table, Td } from "@/components/ui/panel";
  * it touched with a link, and done or refused. `people` adds the person and role columns and
  * filters (the organisation-wide list); without it, it is the user's own list.
  */
-export function AiActivityTable({ rows, timeZone, filters, apps, people, roles, personLabel, exportHref }: {
+export function AiActivityTable({ rows: all, timeZone, filters, apps, people, roles, personLabel, exportHref }: {
   rows: AiActivityRow[]; timeZone: string; filters: ActivityFilterValues; apps: string[];
   people?: { id: string; name: string }[]; roles?: { id: string; name: string }[]; personLabel?: string; exportHref?: string;
 }) {
+  const { rows, more } = firstOf(all, 200);
   const head = [
     "Date and time", ...(people ? [personLabel ?? "", "Role"] : []), "AI app", "Action", "Record", "Result",
   ];
@@ -65,6 +67,7 @@ export function AiActivityTable({ rows, timeZone, filters, apps, people, roles, 
           </tr>
         ))}
       </Table>
+      {more ? <p className="border-t border-line px-4 py-3 text-caption text-ink-3" role="status">Showing the newest 200. Choose dates or an AI app to see others.</p> : null}
     </div>
   );
 }

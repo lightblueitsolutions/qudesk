@@ -1,6 +1,7 @@
 "use client";
 
 import { Footprints, Printer, Search } from "lucide-react";
+import { firstOf } from "@/lib/format/shown";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -154,7 +155,7 @@ export function FrontDesk(p: Props) {
   });
 
   const onNow = p.view.providers.filter((x) => x.on_now);
-  const mine = p.view.visits.filter((v) => v.source_counter_id === p.counterId).slice(0, 5);
+  const { rows: mine, more: moreMine } = firstOf(p.view.visits.filter((v) => v.source_counter_id === p.counterId), 5);
   const reprint = (id: string) => printInFrame(tokenPrintUrl(id, true));
 
   return (
@@ -260,7 +261,7 @@ export function FrontDesk(p: Props) {
         </section>
 
         <section className="flex min-w-0 flex-col rounded-panel border border-line bg-surface">
-          <h2 className="flex h-13 items-center border-b border-line px-4 text-h3 font-semibold">Checked in at this desk</h2>
+          <h2 className="flex h-13 items-center border-b border-line px-4 text-h3 font-semibold">Checked in at this desk{moreMine ? <span className="ml-2 text-caption font-normal text-ink-3">last 5</span> : null}</h2>
           <table className="w-full border-collapse text-table">
             <tbody>
               {mine.length === 0 ? <tr><td className="px-3.5 py-4 text-ink-3">None yet today.</td></tr> : mine.map((v) => (

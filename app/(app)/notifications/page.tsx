@@ -4,15 +4,18 @@ import { markNotificationsReadAction } from "@/lib/admin/actions";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
+import { firstOf } from "@/lib/format/shown";
 import { formatText } from "@/lib/labels/format";
 import { listNotifications } from "@/lib/admin/data";
 
 export const metadata: Metadata = { title: "Notifications" };
 
 /** Staff notification centre (07 §3.9): always on, newest first, kept 90 days. */
-export default async function NotificationsPage() {
+export default async function NotificationsPage({ searchParams }: PageProps<"/notifications">) {
   const ctx = await getShellContext();
-  const items = await listNotifications(1);
+  const asked = Number((await searchParams).page);
+  const page = Number.isInteger(asked) && asked > 0 && asked < 10000 ? asked : 1;
+  const { rows: items, more } = firstOf(await listNotifications(page), 50);
   const fmt = (iso: string) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.clock.timeZone }).format(new Date(iso));
   return (
     <PageFrame ctx={ctx} crumb="" title="Notifications">
@@ -43,6 +46,13 @@ export default async function NotificationsPage() {
             </li>
           ))}
         </ul>
+        {page > 1 || more ? (
+          <nav className="flex items-center gap-2 px-4 py-3" aria-label="Pages">
+            <span className="flex-1 text-caption text-ink-3">Page {page}</span>
+            {page > 1 ? <Link className="qd-btn qd-btn--secondary qd-btn--sm" href={`/notifications?page=${page - 1}`}>Newer</Link> : null}
+            {more ? <Link className="qd-btn qd-btn--secondary qd-btn--sm" href={`/notifications?page=${page + 1}`}>Older</Link> : null}
+          </nav>
+        ) : null}
       </Panel>
     </PageFrame>
   );

@@ -3,7 +3,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { GENERIC_LABELS, createT } from "@/lib/labels/format";
 import { REPORTS } from "@/lib/reports/catalogue";
-import { landingAllowed, landingNeed, landingOptions, optionsFor } from "./landing";
+import { landingAllowed, landingNeed, landingOptions, optionsFor, startPage } from "./landing";
+import { centralLink } from "./menu";
 import { settingsSections } from "./settings";
 
 const t = createT(GENERIC_LABELS);
@@ -39,6 +40,23 @@ describe("landing rules", () => {
     expect(landingAllowed("/all", desk)).toBe(false);
     expect(landingAllowed("/all", { ...desk, locationCount: 2 })).toBe(true);
     expect(landingAllowed("/settings/audit", { ...desk, isSuperAdmin: true })).toBe(true);
+  });
+
+  it("comparing locations needs two of them, for a super admin as well", () => {
+    const boss = { permissions: [], isSuperAdmin: true };
+    expect(landingAllowed("/all", { ...boss, locationCount: 1 })).toBe(false);
+    expect(landingAllowed("/all", { ...boss, locationCount: 2 })).toBe(true);
+    expect(centralLink({ locationCount: 1 })).toBeNull();
+    expect(centralLink({ locationCount: 2 })).toMatchObject({ href: "/all" });
+  });
+
+  it("without a page of one's own: the comparison, one's counters, Today, or the profile", () => {
+    const boss = { isSuperAdmin: true, locationCount: 1 };
+    expect(startPage(boss)).toBe("/today");
+    expect(startPage({ ...boss, locationCount: 2 })).toBe("/all");
+    const desk = { isSuperAdmin: false, locationCount: 1 };
+    expect(startPage(desk)).toBe("counters");
+    expect(startPage({ ...desk, locationCount: 2 })).toBe("/all");
   });
 
   it("offer only the pages, counters and halls a user may open", () => {

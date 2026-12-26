@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
+import { allRows } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 
 export interface MyCounter { id: string; name: string; number: number; type: string; assigned: boolean }
@@ -26,13 +27,11 @@ export async function deskHalls(counterId: string, locationId: string): Promise<
   const { data: links } = await db.from("counter_halls").select("hall_id").eq("counter_id", counterId).limit(100);
   const ids = ((links ?? []) as { hall_id: string }[]).map((l) => l.hall_id);
   if (!ids.length) return [];
-  const { data } = await db.from("halls").select("id, name").in("id", ids).eq("location_id", locationId).is("deleted_at", null).order("name").limit(100);
-  return (data ?? []) as { id: string; name: string | null }[];
+  return allRows<{ id: string; name: string | null }>((a, b) => db.from("halls").select("id, name").in("id", ids).eq("location_id", locationId).is("deleted_at", null).order("name").order("id").range(a, b));
 }
 
 /** Every front desk to waiting area link the user can read (their own {location_plural}). */
 export async function deskHallLinks(): Promise<{ counter_id: string; hall_id: string }[]> {
   const db = await supabaseServer();
-  const { data } = await db.from("counter_halls").select("counter_id, hall_id").limit(5000);
-  return (data ?? []) as { counter_id: string; hall_id: string }[];
+  return allRows<{ counter_id: string; hall_id: string }>((a, b) => db.from("counter_halls").select("counter_id, hall_id").order("counter_id").order("hall_id").range(a, b));
 }

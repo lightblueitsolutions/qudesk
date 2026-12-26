@@ -1,5 +1,6 @@
 import type { ShellContext } from "@/lib/context/types";
-import { createT, formatText } from "@/lib/labels/format";
+import { firstOf } from "@/lib/format/shown";
+import { createT, formatText, type T } from "@/lib/labels/format";
 import { isNewKind, MESSAGE_KINDS, PROVIDED_MESSAGES, type MessageKind } from "@/lib/messaging/templates";
 import { listMessageTemplates, outboxLog } from "@/lib/messaging/data";
 import { storedSettings } from "@/lib/admin/data";
@@ -32,7 +33,7 @@ export async function TemplatesSection({ ctx, tab }: { ctx: ShellContext; tab: s
     <SettingsPage title="Template Master" description={t("The words of every automatic message to {person_plural}. Leave a text empty to use the provided one.")}
       scope="Every change is audited">
       {tabs.length > 1 ? <SectionTabs label="Template Master" tabs={tabs} active={active} /> : null}
-      {active === "log" ? <DeliveryLog kinds={kinds} /> : <MessageTexts ctx={ctx} kinds={kinds} canEdit={can("templates.manage")} />}
+      {active === "log" ? <DeliveryLog t={t} kinds={kinds} /> : <MessageTexts ctx={ctx} kinds={kinds} canEdit={can("templates.manage")} />}
     </SettingsPage>
   );
 }
@@ -113,11 +114,12 @@ function ApprovalLine({ row, canEdit }: { row: TemplateRow; canEdit: boolean }) 
   );
 }
 
-async function DeliveryLog({ kinds }: { kinds: Record<MessageKind, string> }) {
-  const log = await outboxLog(100);
+/** The nightly clean-up removes messages after 90 days. */
+async function DeliveryLog({ t, kinds }: { t: T; kinds: Record<MessageKind, string> }) {
+  const { rows: log, more } = firstOf(await outboxLog(101), 100);
   return (
-    <SettingsCard title="Delivery log" description="The last 100 automatic messages. Numbers and names are never shown here."
-      actions={<Badge tone="neutral">{`${log.length} recent`}</Badge>} flush>
+    <SettingsCard title="Delivery log" description={`${more ? "The last 100 automatic messages; older ones are not shown." : t("Every automatic message of the last 90 days at your {location_plural}.")} Numbers and names are never shown here.`}
+      actions={<Badge tone="neutral">{more ? "Last 100" : String(log.length)}</Badge>} flush>
       <Table head={["Queued", "Message", "Status", "Tries", "Sent"]} empty={log.length ? undefined : "Nothing sent yet."}>
         {log.map((r) => (
           <tr key={r.id}>

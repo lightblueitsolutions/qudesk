@@ -8,14 +8,14 @@ The counts below are those of `release/m5`, with rows 241 to 243, 261 to 263 and
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 137 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| BUILT | 139 | Works from start to end in the tests and the code. Every one is walked again in M15. |
 | HALF BUILT | 21 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 4 | Built inside, but people cannot use it yet. |
 | NOT BUILT | 33 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
 | SAFETY | 50 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **250** | |
+| **Total** | **252** | |
 
 **How to read it**
 
@@ -122,7 +122,7 @@ The counts below are those of `release/m5`, with rows 241 to 243, 261 to 263 and
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 48 | Register with name and mobile only | Spec 10 §2 row 5 | BUILT | db: `booking` | M15 |  |
-| 49 | Find a visitor by mobile; several people on one number | D-0117, D-0119 | BUILT | db: `booking`, unit: `derivations/check-in-search` | M5 | M5 says so when a list is longer than what it shows. |
+| 49 | Find a visitor by mobile; several people on one number | D-0117, D-0119 | BUILT | db: `booking`, db: `lists-not-cut`, unit: `derivations/check-in-search` | M5 | A list longer than what it shows says so (D-0328). |
 | 50 | "Relation" field for people on one number | Chat 6 Dec | NOT BUILT | Not proven | Left out | The product keeps a name and a mobile only. |
 | 51 | Book by shift instead of a 30-minute slot | D-0118 | HALF BUILT | db: `booking`, unit: `derivations/shift-block` | M8 | Works at the desk. M8 moves the public link to shifts; M5 moves two reports. |
 | 52 | 30-minute arrival slots at the desk | Spec 03 | DROPPED | Decision | Dropped | Replaced by booking by shift (D-0118). |
@@ -216,7 +216,7 @@ The counts below are those of `release/m5`, with rows 241 to 243, 261 to 263 and
 | 100 | Automatic WhatsApp through Meta | D-0074 | BACKEND ONLY | db: `messaging`, unit: `messaging/messaging` | M9 | As #99. |
 | 101 | "You are 3 places away" message | Spec 05 #55, #56 | BACKEND ONLY | db: `messaging` | M9 | Depends on #99 or #100. |
 | 102 | Message templates with preview, reset and approval | D-0204, D-0209 | BUILT | db: `template-approval`, db: `template-fields` | M15 |  |
-| 103 | Delivery log | D-0156 | BUILT | db: `messaging` | M5 | M5 shows long lists in full. |
+| 103 | Delivery log | D-0156 | BUILT | db: `messaging` | M5 | Says when there are messages older than the last 100 (D-0328). |
 | 104 | Visitor replies STOP | Consent text | NOT BUILT | Not proven | M9 | M9 builds it. |
 | 105 | Email to visitors | Spec 10 | DROPPED | Decision | Dropped | Owner decision (D-0187). |
 
@@ -444,3 +444,5 @@ The counts below are those of `release/m5`, with rows 241 to 243, 261 to 263 and
 | 282 | Old and new days follow one counting rule | Plan M5, D-0320 | BUILT | db: `true-reports`, db: `true-numbers`, db: `counted-day` | M5 |  |
 | 283 | A report says "Updating" while a corrected day is counted again | Plan M5 (R1), D-0324 | BUILT | db: `corrected-days` | M5 |  |
 | 284 | A filter that a report cannot follow is not offered | D-0322 | BUILT | db: `true-reports`, unit: `reports/params` | M5 |  |
+| 285 | A list that shows only a part says so; lists of choices are complete | Plan M5 (R4), D-0328 | BUILT | db: `lists-not-cut`, unit: `supabase/all-rows`, unit: `admin/list-users`, unit: `ai/data`, unit: `format/shown` | M5 |  |
+| 286 | A company with one branch starts on Today | Plan M5 (R7), D-0329 | BUILT | unit: `nav/landing`, db: `users-roles`, browser: `start-page` | M5 |  |
