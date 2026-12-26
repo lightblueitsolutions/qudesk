@@ -1585,7 +1585,7 @@ begin
   end if;
   v_id := private.insert_shift(v_entity, p_location_id, p, v_old.pattern_id, true);
   if v_old.id is not null then
-    if (select provider_id from public.shifts where id = v_id) <> v_old.provider_id
+    if exists (select 1 from public.shifts where id = v_id and (provider_id <> v_old.provider_id or business_date <> v_old.business_date))
        and exists (select 1 from public.bookings where shift_id = v_old.id and status = 'booked') then
       perform private.fail('shift_has_bookings');
     end if;

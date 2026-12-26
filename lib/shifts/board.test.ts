@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FALLBACK_SLOTS, boardSlots, initials, mondayOf, overlaps, pickCounter, usualCounters, slotMinutes } from "./board";
+import { FALLBACK_SLOTS, boardSlots, initials, mondayOf, overlaps, pickCounter, usualCounters, slotMinutes, nextDayNote } from "./board";
 
 describe("boardSlots", () => {
   it("uses the times a location already works, distinct and earliest first, when none are saved", () => {
@@ -81,6 +81,9 @@ describe("nights (D-0309)", () => {
     expect(overlaps(night, { start: "02:00", end: "04:00" }, 4)).toBe(false);
     expect(overlaps(night, { start: "09:00", end: "20:00" }, 4)).toBe(false);
     expect(overlaps({ start: "18:00", end: "00:00" }, { start: "23:00", end: "23:30" }, 0)).toBe(true);
+  });
+  it("says when a time lies on the next day", () => {
+    expect([night, { start: "01:00", end: "04:00" }, { start: "09:00", end: "13:00" }].map((x) => nextDayNote(x, 4))).toEqual([" (ends next day)", " (next day)", ""]);
   });
   it("counts the hours over midnight", () => {
     expect([slotMinutes(night), slotMinutes({ start: "09:00", end: "13:30" }), slotMinutes({ start: "18:00", end: "00:00" })]).toEqual([360, 270, 360]);

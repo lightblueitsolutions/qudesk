@@ -13,7 +13,7 @@ export const one = async <T = Record<string, unknown>>(q: string, args: unknown[
 
 let phoneN = 1000;
 
-/** `atNight`: the branch's clock says between 3 and 4 at night, and its business day began at 4 the day before. */
+/** `atNight`: the branch's clock says between 3 and 4 at night, and its business day began at 5 the day before. */
 export async function openBranch(tag: string, o: { atNight?: boolean } = {}) {
   const org: Org = await makeOrg(tag);
   // eslint-disable-next-line react-hooks/rules-of-hooks -- a test helper, not a React hook
@@ -21,7 +21,7 @@ export async function openBranch(tag: string, o: { atNight?: boolean } = {}) {
   if (o.atNight) {
     const ahead = ((3 - new Date().getUTCHours() + 36) % 24) - 12;
     zone = ahead === 0 ? "Etc/GMT" : `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
-    await rows(`update public.locations set time_zone = $2, day_start_hour = 4 where id = $1`, [org.locationId, zone]);
+    await rows(`update public.locations set time_zone = $2, day_start_hour = 5 where id = $1`, [org.locationId, zone]);
   }
   await rows(`update public.locations set token_start = 1 where id = $1`, [org.locationId]);
   const { today } = await one<{ today: string }>(`select private.business_date($1)::text today`, [org.locationId]);

@@ -8,6 +8,7 @@ import { Table, Td } from "@/components/ui/panel";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { CapField, Select } from "./fields";
 import { RecordSheet } from "./record-sheet";
+import { nextDayNote } from "@/lib/shifts/board";
 import { businessDate } from "@/lib/time/clock";
 import { screenById } from "@/lib/settings/screens";
 import { ClosedDateForm } from "./setup-client";
@@ -99,7 +100,7 @@ async function shiftKit(ctx: ShellContext, loc: Loc, week: string | null) {
   );
 
   const noSetup = !here.length || !service.length;
-  return { t, can, tz, today, monday, sunday, shifts, here, service, counterName, closed, patterns, time, caps, saveShift, cancelShift, savePattern, deletePattern, messages, shiftFields, patternFields, noSetup };
+  return { t, can, tz, today, monday, sunday, shifts, here, service, counterName, closed, patterns, time, hhmm, caps, saveShift, cancelShift, savePattern, deletePattern, messages, shiftFields, patternFields, noSetup };
 }
 
 const dayLabel = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
@@ -114,7 +115,7 @@ export async function ShiftWeekList({ ctx, week }: { ctx: ShellContext; week: st
   const loc = ctx.currentLocation;
   if (!loc) return needLocation(ctx);
   const k = await shiftKit(ctx, loc, week);
-  const { t, monday, today, here, closed, shifts, counterName, time, caps, saveShift, cancelShift, shiftFields, noSetup } = k;
+  const { t, monday, today, here, closed, shifts, counterName, time, hhmm, caps, saveShift, cancelShift, shiftFields, noSetup } = k;
   const canEdit = k.can("shifts.manage");
   const days = DAYS.map((d, i) => ({ label: d, date: addDays(monday, i) }));
   return (
@@ -143,6 +144,7 @@ export async function ShiftWeekList({ ctx, week }: { ctx: ShellContext; week: st
                       <RecordSheet key={s.id} title={`${p.name} · ${d.label} ${dayLabel(d.date)}`} id={s.id} locationId={loc.id} save={saveShift} remove={cancelShift} removeLabel={t("Cancel {shift}")} removeReason canEdit={canEdit}
                         triggerLabel={<>
                           <span className="figures block whitespace-nowrap font-semibold text-ink">{time(s.starts_at)}–{time(s.ends_at)}</span>
+                          <span className="block text-caption text-ink-3">{nextDayNote({ start: hhmm(s.starts_at), end: hhmm(s.ends_at) }, loc.dayStartHour)}</span>
                           <span className="block whitespace-nowrap">{counterName.get(s.counter_id) ?? ""} · <span className="figures">{caps(s.prebook_cap, s.walkin_cap, s.online_cap)}</span></span>
                         </>}
                         triggerClass="w-full rounded-control border border-line bg-surface px-2 py-1 text-left text-caption text-ink-2 hover:border-line-strong hover:bg-hover">
@@ -179,7 +181,7 @@ export async function ShiftPatternsSection({ ctx }: { ctx: ShellContext }) {
             {patterns.map((p) => (
               <tr key={p.id}>
                 <Td><Primary>{here.find((x) => x.id === p.provider_id)?.name ?? "—"}</Primary></Td>
-                <Td nowrap>{DAYS[p.weekday - 1]} <span className="figures text-ink-2">{p.start_time.slice(0, 5)}–{p.end_time.slice(0, 5)}</span></Td>
+                <Td nowrap>{DAYS[p.weekday - 1]} <span className="figures text-ink-2">{p.start_time.slice(0, 5)}–{p.end_time.slice(0, 5)}{nextDayNote({ start: p.start_time, end: p.end_time }, loc.dayStartHour)}</span></Td>
                 <Td className="text-ink-2">{counterName.get(p.counter_id) ?? "—"}</Td>
                 <Td mono>{caps(p.caps.prebook_cap, p.caps.walkin_cap, p.caps.online_cap)}</Td>
                 <Td mono>{p.valid_from}{p.valid_to ? ` to ${p.valid_to}` : ""}</Td>

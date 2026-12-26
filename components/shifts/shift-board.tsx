@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent } from "react";
 import { applyShiftPlanAction, type BoardChange } from "@/lib/shifts/board-actions";
 import { createT, type Labels } from "@/lib/labels/format";
-import { bySlotTime, initials, overlaps, pickCounter, slotKey, slotMinutes, type Placed, type Slot, type SlotCaps } from "@/lib/shifts/board";
+import { bySlotTime, initials, nextDayNote, overlaps, pickCounter, slotKey, slotMinutes, type Placed, type Slot, type SlotCaps } from "@/lib/shifts/board";
 import type { ShiftBoardData } from "@/lib/shifts/board-data";
 import { CalendarCheck, Check, CircleDashed, GripVertical, Info, Lock, MousePointerClick, Move, Plus, Search, Ticket, Undo2, Users, X } from "lucide-react";
 
@@ -374,7 +374,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                     <th scope="row" className="sticky left-0 z-1 bg-surface px-3 py-2.5 text-left font-normal">
                       {slot.name ? <span className="block truncate text-caption font-semibold uppercase tracking-wide text-ink-2">{slot.name}</span> : null}
                       <span className="figures block font-semibold text-ink">{clock(slot.start)}</span>
-                      <span className="figures block text-caption text-ink-3">to {clock(slot.end)}{slot.end <= slot.start ? " (next day)" : ""} · {hours(slot)}</span>
+                      <span className="figures block text-caption text-ink-3">to {clock(slot.end)}{nextDayNote(slot, data.dayStartHour)} · {hours(slot)}</span>
                       {slot.caps ? (
                         <ul className="mt-1.5 flex flex-col gap-0.5" aria-label={t("Default limits: pre-book / {walk_in} / online")} title={t("Default limits: pre-book / {walk_in} / online")}>
                           {capRows(slot.caps).map((c) => (

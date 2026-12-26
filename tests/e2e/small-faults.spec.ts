@@ -4,11 +4,13 @@ import { signIn } from "./helpers";
 /** The logo, the search icon, and what somebody sees after a wrong address (D-0312, D-0313). */
 const WIDTHS = [360, 768, 1366];
 
+/** Everyone but demo-desk works at one counter, and starts there; three of these have a search box. */
 const STAFF = [
-  { username: "demo-desk", counter: "front_desk" },
-  { username: "demo-arjun", counter: "service" },
-  { username: "demo-docs", counter: "touchpoint" },
-  { username: "demo-issue", counter: "pipeline" },
+  { username: "demo-reception", starts: /^\/w\//, search: true },
+  { username: "demo-arjun", starts: /^\/w\//, search: false },
+  { username: "demo-docs", starts: /^\/w\//, search: true },
+  { username: "demo-issue", starts: /^\/w\//, search: true },
+  { username: "demo-desk", starts: /^\/profile$/, search: false },
 ];
 
 /** The text of a search box starts to the right of its icon. */
@@ -26,16 +28,16 @@ for (const s of STAFF) {
   test(`${s.username}: the logo opens their own start page`, async ({ browser }) => {
     const page = await (await browser.newContext()).newPage();
     await signIn(page, s.username, `${s.username}@example.invalid`);
-    await page.waitForURL(/\/(w\/|counter)/);
+    await page.waitForURL((u) => s.starts.test(u.pathname));
     const start = new URL(page.url()).pathname;
-    if (s.counter !== "service" && start.startsWith("/w/")) {
+    if (s.search) {
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 800 });
         await iconIsClear(page);
       }
     }
     await page.setViewportSize({ width: 1366, height: 800 });
-    await page.goto("/profile");
+    await page.goto("/notifications");
     await page.getByTestId("logo").click();
     await page.waitForURL((u) => u.pathname === start);
     await expect(page.getByText("You don't have access to this page")).toHaveCount(0);

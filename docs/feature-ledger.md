@@ -171,7 +171,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 78 | Check out at the desk | Spec 03 §12 | BUILT | db: `finish-and-credit`, db: `onward` | M15 | Called more than 3 minutes earlier counts as served (D-0300). |
 | 79 | Automatic checkout after idle hours | Spec 05 #49 | BUILT | db: `finish-and-credit`, db: `onward` | M15 | Complete only if someone served the visitor (D-0058). |
-| 80 | Clear everyone at 11:59 pm, switch per branch | D-0141, D-0240 | BUILT | db: `day-end`, db: `onward`, db: `job-faults` | M4 | A shift that ends later is left alone; it closes 2 hours after its end (D-0309). |
+| 80 | Clear everyone at 11:59 pm, switch per branch | D-0141, D-0240 | BUILT | db: `day-end`, db: `onward`, db: `job-faults` | M4 | A shift still running then is left alone; its visitors close 2 hours after its end (D-0309). |
 | 81 | Choose the closing time yourself | Chat 12 Dec | DROPPED | Decision | Dropped | The owner kept 11:59 pm. |
 
 ### Front desk

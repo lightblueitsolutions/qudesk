@@ -339,11 +339,11 @@ A visit closes one of three ways, and its recorded checkout time is always the l
 | --- | --- | --- | --- | --- |
 | Manual | Front desk taps Check out | Any open visit, including urgent exits before service | Now | Complete if served, otherwise incomplete ("left before service"). A visitor called more than 3 minutes earlier counts as served (D-0300) |
 | Idle timer | X hours after the last activity (Default 2 h, #49) | Only when the last activity was a touchpoint tap or a pipeline stage. Never while Waiting, Called or In service, and never when the last activity was check-in | The last activity's time | Complete if served, otherwise incomplete (D-0058) |
-| Day-end sweep | Daily at 11:59 PM branch time (fixed time, #51; on by default, each branch has its own switch to turn it off, D-0141, D-0240) | Every visit still open of a business day whose 11:59 PM has passed. A visit whose shift still runs then, or ends later, is left alone and closes 2 hours after that shift ends (D-0309) | The last activity's time | Complete if served at least once, otherwise incomplete |
+| Day-end sweep | Daily at 11:59 PM branch time (fixed time, #51; on by default, each branch has its own switch to turn it off, D-0141, D-0240) | Every visit still open of a business day whose 11:59 PM has passed. A visit whose shift still runs then, its overrun time included, is left alone and closes 2 hours after that shift ends (D-0309) | The last activity's time | Complete if served at least once, otherwise incomplete |
 
 A visitor who checked in and left silently stays open until the day-end sweep. Incomplete visits are kept out of timing averages and get their own Walked out report: count, wait before leaving, and provider. (Builder's call: a visitor who waited 90 minutes and left is the most expensive event of the day, and dropping them would make the reports look healthiest on the worst days.)
 
-Which shift counts for the close (D-0309): the shifts the visitor stands in, at their newest hours. A visitor in no shift waits for the last shift of the branch. Two hours become longer when the shift's overrun limit is longer. Somebody who came after 11:59 PM has at least 2 hours. A close that a manager reversed stays reversed until the next 11:59 PM.
+Which shift counts for the close (D-0309): every shift of the line the visitor stands in, at its newest hours. A visitor in no line, with a job or a stop still open, waits for the last shift of the branch. Two hours become longer when the shift's overrun limit is longer. Somebody who came after 11:59 PM has at least 2 hours. Nobody is carried into the next business day: the last moment is one minute before it begins. A close that a manager reversed stays reversed until the next 11:59 PM.
 
 The day-end sweep also:
 

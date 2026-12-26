@@ -26,6 +26,9 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const minuteOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 /** How long a time lasts. One that ends at or before its start runs over midnight (D-0309). */
 export const slotMinutes = (s: Slot) => ((minuteOf(s.end) - minuteOf(s.start) + 1440) % 1440) || 1440;
+/** For a list of hours: what lies on the calendar day after the business day (D-0311). */
+export const nextDayNote = (s: Slot, dayStartHour: number) =>
+  s.end <= s.start ? " (ends next day)" : minuteOf(s.start) < dayStartHour * 60 ? " (next day)" : "";
 /** Longer than this over midnight is a typing mistake, not a night; the database says the same. */
 const LONGEST_NIGHT = 16 * 60;
 /** Start and end in minutes after the start of the business day, so a night stays in one piece. */

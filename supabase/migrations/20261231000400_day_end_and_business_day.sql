@@ -3,7 +3,8 @@
 -- ---------------------------------------------------------------- 1. shifts past midnight
 -- When a shift of a business day begins and ends. Its hours may run past midnight, up to the start of the next business
 -- day: from 20:00 to 01:00 ends on the next day, and 01:00 to 04:00 is still the day before. Hours that end before they
--- begin and are no such night are a typing mistake.
+-- begin and are no such night are a typing mistake; hours that begin before the day-start hour and end after it belong to
+-- two business days.
 create function private.shift_window(p_location uuid, p_date date, p_start time, p_end time, out starts_at timestamptz, out ends_at timestamptz)
 returns record
 language plpgsql
@@ -13,12 +14,14 @@ as $$
 declare v_day_start time; v_tz text := private.location_tz(p_location); v_night boolean;
 begin
   select make_time(day_start_hour, 0, 0) into v_day_start from public.locations where id = p_location;
-  if p_end <= p_start and not (p_end <= v_day_start and p_start >= v_day_start) then
+  if p_end <= p_start then
     -- 16 hours or less over midnight is meant as a night; more is a mistake.
-    if p_end = p_start or p_end - p_start + interval '24 hours' > interval '16 hours' then perform private.fail('end_before_start', 'end'); end if;
-    perform private.fail('shift_past_day_start', 'end');
+    if p_end - p_start + interval '24 hours' > interval '16 hours' then perform private.fail('end_before_start', 'end'); end if;
+    if p_end > v_day_start or p_start < v_day_start then perform private.fail('shift_past_day_start', 'end'); end if;
+  elsif p_start < v_day_start and p_end > v_day_start then
+    perform private.fail('shift_before_day_start', 'start');
   end if;
-  v_night := p_start < v_day_start and p_end <= v_day_start and p_end > p_start;
+  v_night := p_start < v_day_start and p_end > p_start;
   starts_at := (p_date + v_night::int + p_start) at time zone v_tz;
   ends_at := (p_date + (v_night or p_end <= p_start)::int + p_end) at time zone v_tz;
 end;
@@ -246,32 +249,142 @@ begin
 end;
 $$;
 
+-- Copying a week and uploading a sheet take the branch lock too, like every other change of shifts (D-0304).
+create or replace function public.copy_last_week(p_client_event_id uuid, p_location_id uuid, p_week_start date)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path = ''
+as $$
+declare
+  v_entity uuid := private.require_permission('shifts.manage');
+  v_prior jsonb;
+  s public.shifts;
+  v_tz text := private.location_tz(p_location_id);
+  v_copied int := 0;
+  v_skipped int := 0;
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'copy_last_week');
+  if v_prior is not null then return v_prior; end if;
+  perform private.lock_branch((select id from public.locations where id = p_location_id and entity_id = v_entity));
+  perform private.require_location(p_location_id);
+  if p_week_start is null then perform private.fail('invalid_date'); end if;
+  for s in select * from public.shifts where location_id = p_location_id and status = 'active'
+      and business_date between p_week_start - 7 and p_week_start - 1 order by starts_at loop
+    begin
+      perform private.insert_shift(v_entity, p_location_id, jsonb_build_object(
+        'date', s.business_date + 7, 'start', to_char(s.starts_at at time zone v_tz, 'HH24:MI'), 'end', to_char(s.ends_at at time zone v_tz, 'HH24:MI'),
+        'counter_id', s.counter_id, 'provider_id', s.provider_id, 'hall_id', s.hall_id,
+        'prebook_cap', s.prebook_cap, 'prebook_block', s.prebook_block, 'walkin_cap', s.walkin_cap, 'walkin_block', s.walkin_block,
+        'online_cap', s.online_cap, 'online_block', s.online_block, 'overrun_minutes', s.overrun_minutes), null, true);
+      v_copied := v_copied + 1;
+    exception when others then
+      v_skipped := v_skipped + 1;
+    end;
+  end loop;
+  perform private.audit(v_entity, 'shifts.copied_week', 'location', p_location_id::text,
+    jsonb_build_object('week_start', p_week_start, 'copied', v_copied, 'skipped', v_skipped), p_location_id);
+  return private.receipt_put(v_entity, p_client_event_id, 'copy_last_week', jsonb_build_object('copied', v_copied, 'skipped', v_skipped));
+end;
+$$;
+
+create or replace function public.upload_shifts(p_client_event_id uuid, p_location_id uuid, p_rows jsonb)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path = ''
+as $$
+declare
+  v_entity uuid := private.require_permission('shifts.manage');
+  v_prior jsonb;
+  v_errors jsonb := '[]'::jsonb;
+  v_saved int := 0;
+  v_row jsonb;
+  v_i int := 0;
+  v_r jsonb;
+  v_msg text;
+  v_detail text;
+  v_counter uuid;
+  v_provider uuid;
+  v_hall uuid;
+  v_n int;
+begin
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'upload_shifts');
+  if v_prior is not null then return v_prior; end if;
+  perform private.lock_branch((select id from public.locations where id = p_location_id and entity_id = v_entity));
+  perform private.require_location(p_location_id);
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then perform private.fail('empty_upload'); end if;
+  if jsonb_array_length(p_rows) > 2000 then perform private.fail('upload_too_large'); end if;
+  if private.setting_value(v_entity, 'shifts.spreadsheet_upload', p_location_id) = 'false'::jsonb then perform private.fail('upload_off'); end if;
+
+  begin
+    for v_row in select value from jsonb_array_elements(p_rows) loop
+      v_i := v_i + 1;
+      begin
+        select id into v_counter from public.counters c where c.location_id = p_location_id and c.deleted_at is null
+          and (lower(c.name) = lower(btrim(v_row ->> 'counter')) or c.number::text = btrim(v_row ->> 'counter'))
+          order by (lower(c.name) = lower(btrim(v_row ->> 'counter'))) desc limit 1;
+        if v_counter is null then perform private.fail('unknown_counter', 'counter'); end if;
+        select count(*), min(p.id::text)::uuid into v_n, v_provider from public.providers p join public.provider_locations pl on pl.provider_id = p.id
+          where pl.location_id = p_location_id and p.deleted_at is null and lower(p.name) = lower(btrim(v_row ->> 'provider'));
+        if v_n = 0 then perform private.fail('unknown_provider', 'provider'); end if;
+        if v_n > 1 then perform private.fail('ambiguous_provider', 'provider'); end if;
+        v_hall := null;
+        if nullif(btrim(coalesce(v_row ->> 'hall', '')), '') is not null then
+          select id into v_hall from public.halls h where h.location_id = p_location_id and h.deleted_at is null
+            and lower(coalesce(h.name, '')) = lower(btrim(v_row ->> 'hall')) limit 1;
+          if v_hall is null then perform private.fail('unknown_hall', 'hall'); end if;
+        end if;
+        v_r := v_row || jsonb_build_object('counter_id', v_counter, 'provider_id', v_provider, 'hall_id', v_hall);
+        perform private.insert_shift(v_entity, p_location_id, v_r, null, true);
+        v_saved := v_saved + 1;
+      exception when others then
+        get stacked diagnostics v_msg = message_text, v_detail = pg_exception_detail;
+        v_errors := v_errors || private.error_row(v_i, v_msg, v_detail);
+      end;
+    end loop;
+    if jsonb_array_length(v_errors) > 0 then
+      raise exception 'QD:upload_rejected' using errcode = 'QD001';
+    end if;
+  exception when sqlstate 'QD001' then
+    -- Rolls back every row saved above: all or nothing.
+    return jsonb_build_object('ok', false, 'errors', v_errors);
+  end;
+  perform private.audit(v_entity, 'shifts.uploaded', 'location', p_location_id::text, jsonb_build_object('rows', v_saved), p_location_id);
+  return private.receipt_put(v_entity, p_client_event_id, 'upload_shifts', jsonb_build_object('ok', true, 'saved', v_saved));
+end;
+$$;
+
 -- ---------------------------------------------------------------- 2. the nightly close
--- When an open visit or booking of a business day is closed: at 11:59 pm of that day. If its shift ends later than that,
--- 2 hours after the end of the shift (or after its overrun time, when that is longer). p_shifts are the shifts it stands
--- in; with none, the last shift of the branch counts. Whoever came after 11:59 pm has at least 2 hours.
+-- When an open visit or booking of a business day is closed: at 11:59 pm of that day. If its shift still runs then, its
+-- overrun time included, 2 hours after the end of the shift (or after its overrun time, when that is longer). p_shifts are
+-- the shifts it waits for; with none, the last shift of the branch counts. Whoever came after 11:59 pm has at least 2 hours.
+-- Nobody is carried into the next business day: no screen would show them.
 create function private.day_end_due(p_location uuid, p_tz text, p_date date, p_shifts uuid[], p_arrived timestamptz default null)
 returns timestamptz
 language plpgsql
 stable security definer
 set search_path = ''
 as $$
-declare v_mark timestamptz := (p_date + time '23:59') at time zone p_tz; v_due timestamptz; v_late timestamptz;
+declare v_mark timestamptz := (p_date + time '23:59') at time zone p_tz; v_due timestamptz; v_late timestamptz; v_last timestamptz;
 begin
-  v_due := case when p_arrived >= v_mark then p_arrived + interval '2 hours' else v_mark end;
+  select (p_date + 1 + make_time(l.day_start_hour, 0, 0)) at time zone p_tz - interval '1 minute' into v_last from public.locations l where l.id = p_location;
+  v_due := least(case when p_arrived >= v_mark then p_arrived + interval '2 hours' else v_mark end, v_last);
   if v_due > now() then return v_due; end if;
   select max(s.ends_at + greatest(interval '2 hours', make_interval(mins => coalesce(s.overrun_minutes, 15)))) into v_late
   from public.shifts s
-  where s.location_id = p_location and s.business_date = p_date and s.status = 'active' and s.ends_at > v_mark
+  where s.location_id = p_location and s.business_date = p_date and s.status = 'active'
+    and s.ends_at + make_interval(mins => coalesce(s.overrun_minutes, 15)) > v_mark
     and (cardinality(p_shifts) = 0 or s.id = any (p_shifts)
       -- The hours were changed: another row now stands for the same shift.
       or exists (select 1 from public.shifts o where o.id = any (p_shifts) and o.status <> 'active' and o.queue_id = s.queue_id));
-  return greatest(v_due, v_late);
+  return least(greatest(v_due, v_late), v_last);
 end;
 $$;
 revoke execute on function private.day_end_due(uuid, text, date, uuid[], timestamptz) from public, anon;
 
--- The open visits and bookings of a branch that are due now.
+-- The open visits and bookings of a branch that are due now. A visitor who stands in a line waits for every shift of that
+-- line, because whoever has the counter calls from it (D-0301). A visitor who stands in none waits for the branch.
 create function private.day_end_visits(p_location uuid)
 returns table (id uuid, entity_id uuid, last_activity_at timestamptz)
 language sql
@@ -280,7 +393,9 @@ set search_path = ''
 as $$
   select v.id, v.entity_id, v.last_activity_at from public.visits v, (select private.location_tz(p_location) tz, private.day_end_mark(private.location_tz(p_location)) mark) z
   where v.location_id = p_location and v.status = 'open'
-    and private.day_end_due(p_location, z.tz, v.business_date, array(select q.shift_id from public.queue_entries q where q.visit_id = v.id and q.shift_id is not null and q.state <> 'undone'), v.checked_in_at) <= now()
+    and private.day_end_due(p_location, z.tz, v.business_date, array(select s.id from public.queue_entries q
+        join public.shifts s on s.queue_id = q.queue_id and s.business_date = v.business_date and s.status = 'active'
+        where q.visit_id = v.id and q.state in ('waiting', 'moved_back', 'called', 'in_service', 'missed')), v.checked_in_at) <= now()
     -- A close that a manager reversed stays reversed until the next 11:59 pm.
     and not exists (select 1 from public.events e where e.visit_id = v.id and e.kind = 'visit.checked_out' and e.data ->> 'checkout_kind' = 'day_end'
       and e.occurred_at >= z.mark and exists (select 1 from public.events r where r.reverses_event_id = e.id))
@@ -371,5 +486,49 @@ begin
     end;
   end loop;
   return v_n;
+end;
+$$;
+
+create or replace function private.job_minute()
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_due boolean;
+begin
+  -- Day end: an open visit or a booking after 11:59 pm of its own business day, the earliest it can be due (D-0309).
+  begin
+    v_due := exists (select 1 from public.visits v join public.locations l on l.id = v.location_id
+               where v.status = 'open' and ((v.business_date + time '23:59') at time zone private.location_tz(l.id)) <= now())
+       or exists (select 1 from public.bookings b join public.locations l on l.id = b.location_id
+                  where b.status = 'booked' and b.business_date <= (now() at time zone 'utc')::date + 1
+                    and ((b.business_date + time '23:59') at time zone private.location_tz(l.id)) <= now());
+  exception
+    when query_canceled then
+      insert into private.job_failures (job, error) values ('day_end', sqlstate);
+      perform private.raise_alarm('job', 'day_end', jsonb_build_object('job', 'day_end'));
+      return;
+    when others then v_due := true;
+  end;
+  if v_due then perform private.job_minute_task('day_end', 'select private.job_day_end()'); end if;
+  if private.job_must_end() then return; end if;
+
+  -- Display health: a paired TV silent for 5 minutes and not yet alerted.
+  if exists (select 1 from public.displays d
+             where d.deleted_at is null and d.secret_hash is not null
+               and coalesce(d.last_heartbeat_at, d.paired_at) < now() - interval '5 minutes'
+               and (d.offline_alerted_at is null or d.offline_alerted_at < coalesce(d.last_heartbeat_at, d.paired_at))) then
+    perform private.job_minute_task('display_health', 'select private.job_display_health()');
+  end if;
+  if private.job_must_end() then return; end if;
+
+  -- Outbox: a message due now (job_outbox_kick also needs the app URL to post to).
+  if exists (select 1 from public.outbox o where o.status = 'pending' and o.send_after <= now()) then
+    perform private.job_minute_task('outbox', 'select private.job_outbox_kick()');
+  end if;
+  if private.job_must_end() then return; end if;
+
+  -- Idle checkout: every fifth minute, as before.
+  if extract(minute from now())::int % 5 = 0
+     and exists (select 1 from public.visits v where v.status = 'open') then
+    perform private.job_minute_task('idle_checkout', 'select private.job_idle_checkout()');
+  end if;
 end;
 $$;

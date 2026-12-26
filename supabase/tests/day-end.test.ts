@@ -5,7 +5,8 @@ import { cid, closeDb, errorOf } from "./helpers";
 import { call, one, openBranch, rows, type OpenBranch, type Token } from "./open-branch";
 
 afterAll(closeDb);
-const close = () => rows(`select private.job_day_end()`);
+/** As the scheduler does it, so that the check at its door is tested as well. */
+const close = () => rows(`select private.job_minute()`);
 /** The visitor came this many minutes ago, and nothing happened since. */
 const cameAgo = (t: Token, minutes: number) =>
   rows(`update public.visits set checked_in_at = now() - make_interval(mins => $2), last_activity_at = now() - make_interval(mins => $2) where id = $1`, [t.visit_id, minutes]);
@@ -102,6 +103,67 @@ it("the hours of a shift changed while people wait: the new end counts", async (
   expect((await b.visit(v.visit_id)).status).toBe("open");
 });
 
+it("a visitor left over from the shift before stands in the line of the shift that has the counter now", async () => {
+  const b = await openBranch("leftover", { atNight: true });
+  const before = await b.shift(b.c1, b.leena, -480, 5);
+  const [first, second] = [await b.walkIn(before), await b.walkIn(before)];
+  for (const v of [first, second]) await cameAgo(v, 300);
+  await rows(`update public.shifts set ends_at = now() - interval '260 minutes' where id = $1`, [before]);
+  await b.shift(b.c1, b.arjun, -255, 60);
+  expect((await call<{ called: string }>(b.manager, "call_next", [cid(), b.c1, null])).called).toBe(first.queue_entry_id);
+  await close();
+  expect((await b.visit(first.visit_id)).status).toBe("open");
+  expect((await b.visit(second.visit_id)).status).toBe("open");
+});
+
+it("a visitor who was served and still waits for a job is treated like one who waits for a job only", async () => {
+  const b = await openBranch("servedjob", { atNight: true });
+  const early = await b.shift(b.c1, b.leena, -480, 5);
+  const v = await b.walkIn(early);
+  await call(b.manager, "call_next", [cid(), b.c1, null]);
+  await call(b.manager, "finish_visitor", [cid(), b.c1, null]);
+  await call(b.org.adminId, "create_order", [cid(), b.pipeline, v.visit_id, b.jobs]);
+  const open = await b.shift(b.c2, b.arjun, -480, 90);
+  await cameAgo(v, 300);
+  await endsIn(early, -260);
+  await close();
+  expect((await b.visit(v.visit_id)).status).toBe("open");
+  await endsIn(open, -121);
+  await close();
+  expect(await b.visit(v.visit_id)).toMatchObject({ status: "closed", outcome: "complete" });
+});
+
+it("a shift still in its overrun time at 11:59 pm still runs; one past it does not", async () => {
+  const b = await openBranch("overrunning", { atNight: true });
+  const s = await b.shift(b.c1, b.leena, -500, 60);
+  const v = await b.walkIn(s);
+  await cameAgo(v, 330);
+  const endsAt = (clock: string, overrun: number) =>
+    rows(`update public.shifts set ends_at = ($2::date + $3::time) at time zone $4, overrun_minutes = $5 where id = $1`, [s, b.today, clock, b.zone, overrun]);
+  const due = async () => (await one<{ t: string }>(`select to_char(private.day_end_due($1, $2, $3, array[$4::uuid]) at time zone $2, 'HH24:MI') t`, [b.org.locationId, b.zone, b.today, s])).t;
+  await endsAt("23:50", 15);
+  expect(await due()).toBe("01:50");
+  await endsAt("23:50", 180);
+  expect(await due()).toBe("02:50");
+  await endsAt("23:40", 15);
+  expect(await due()).toBe("23:59");
+  await close();
+  expect((await b.visit(v.visit_id)).status).toBe("closed");
+});
+
+it("nobody is carried into the next business day, where no screen would show them", async () => {
+  const b = await openBranch("daychange", { atNight: true });
+  const s = await b.shift(b.c1, b.leena, -400, 5, 60);
+  const v = await b.walkIn(s);
+  await cameAgo(v, 300);
+  await endsIn(s, -20);
+  await close();
+  expect((await b.visit(v.visit_id)).status).toBe("open");
+  await rows(`update public.locations set day_start_hour = 3 where id = $1`, [b.org.locationId]);
+  await close();
+  expect((await b.visit(v.visit_id)).status).toBe("closed");
+});
+
 it("a visitor without a provider stays while a shift of the branch goes on past midnight", async () => {
   const b = await openBranch("pickup", { atNight: true });
   const s = await b.shift(b.c1, b.leena, -300, 60);
@@ -115,6 +177,9 @@ it("a visitor without a provider stays while a shift of the branch goes on past 
 });
 
 it("somebody who came after 11:59 pm while no shift runs has 2 hours", async () => {
+  // Nothing else is open: the job must find this visit by itself.
+  await rows(`update public.visits set status = 'closed', outcome = 'incomplete', checked_out_at = now() where status = 'open'`);
+  await rows(`update public.bookings set status = 'closed', outcome = 'no_show' where status = 'booked'`);
   const b = await openBranch("aftertime", { atNight: true });
   const v = (await call<Token>(b.org.adminId, "issue_otc_token", [cid(), b.pipeline, b.jobs, { name: "Pickup", phone: "+919823999998" }]));
   await cameAgo(v, 119);
@@ -199,6 +264,25 @@ describe("shifts past midnight", () => {
     const mk = (start: string, end: string) => call(early.org.adminId, "save_shift", [cid(), early.org.locationId, null, { date: day, start, end, counter_id: early.c1, provider_id: early.leena }]);
     expect(await errorOf(mk("20:00", "01:00"))).toBe("shift_past_day_start");
     expect(await mk("18:00", "00:00")).toBeTruthy();
+  });
+
+  it("a night of more than 16 hours is a mistyped end", async () => {
+    for (const [start, end] of [["08:00", "01:00"], ["05:00", "03:00"], ["06:00", "05:00"]] as const) expect(await errorOf(save(start, end, "2027-03-14"))).toBe("end_before_start");
+    expect(await save("09:00", "01:00", "2027-03-14")).toBeTruthy();
+    const mid = await openBranch("wholeday");
+    expect(await errorOf(call(mid.org.adminId, "save_shift", [cid(), mid.org.locationId, null, { date: day, start: "00:00", end: "00:00", counter_id: mid.c1, provider_id: mid.leena }]))).toBe("end_before_start");
+  });
+
+  it("hours that begin before the business day and end in it are refused: nobody could use the first ones", async () => {
+    expect(await errorOf(save("03:00", "09:00", "2027-03-16"))).toBe("shift_before_day_start");
+  });
+
+  it("a shift with bookings keeps its date", async () => {
+    const id = await save("09:00", "12:00", "2027-03-18");
+    await booking(b, id);
+    const move = (date: string, end: string) => call(b.org.adminId, "save_shift", [cid(), b.org.locationId, id, { date, start: "09:00", end, counter_id: b.c1, provider_id: b.leena }]);
+    expect(await errorOf(move("2027-03-19", "12:00"))).toBe("shift_has_bookings");
+    expect(await move("2027-03-18", "13:00")).toBeTruthy();
   });
 
   it("weekly patterns, the named times and the sheet take them too", async () => {

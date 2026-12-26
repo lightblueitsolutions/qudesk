@@ -113,6 +113,15 @@ export function formatTimeOf(iso: string | Date, timeZone: string, timeFormat: T
   return timeFormat === "24h" ? `${p.hour24}:${p.minute}` : `${Number(p.hour12)}:${p.minute} ${p.period}`;
 }
 
+/**
+ * "Sat, 13 Mar": the calendar day of an instant in a location's zone. Whoever reads a time needs
+ * this one: 12:30 AM of Friday's business day is on Saturday (D-0310).
+ */
+export function formatDayOf(iso: string, timeZone: string, withYear = false): string {
+  const p = zonedParts(new Date(iso), timeZone);
+  return `${p.weekday}, ${p.day} ${p.monthShort}${withYear ? ` ${p.year}` : ""}`;
+}
+
 /** "Mon, 07 Dec" for a business date (YYYY-MM-DD), independent of any zone. */
 export function formatBusinessDate(date: string, withYear = false): string {
   const d = new Date(`${date}T12:00:00Z`);

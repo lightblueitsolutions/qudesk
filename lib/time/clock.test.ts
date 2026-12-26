@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { businessDate, isValidTimeZone, readClock, zoneAbbreviation } from "./clock";
+import { businessDate, formatDayOf, isValidTimeZone, readClock, zoneAbbreviation } from "./clock";
 
 // 2026-12-04T03:27:32Z is 08:57:32 in Asia/Kolkata (UTC+05:30) on Fri 04 Dec 2026.
 const instant = new Date("2026-12-04T03:27:32Z");
@@ -48,6 +48,11 @@ describe("the business day (D-0310)", () => {
     expect(businessDate(new Date("2026-03-29T01:30:00Z"), "Europe/Berlin", 4)).toBe("2026-03-28");
     expect(businessDate(new Date("2026-03-29T02:00:00Z"), "Europe/Berlin", 4)).toBe("2026-03-29");
   });
+});
+
+it("an instant is shown with its own calendar day", () => {
+  expect(formatDayOf("2027-03-12T19:00:00Z", "Asia/Kolkata")).toBe("Sat, 13 Mar");
+  expect(formatDayOf("2027-03-12T18:00:00Z", "Asia/Kolkata", true)).toBe("Fri, 12 Mar 2027");
 });
 
 it("no screen works out \"today\" from the calendar (D-0310)", async () => {
