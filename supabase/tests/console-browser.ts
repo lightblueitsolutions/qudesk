@@ -20,23 +20,30 @@ export const deps: Deps = {
   wait: async () => undefined,
   later: (work) => { pending.push(work()); },
   sendEmail: async (m) => { outbox.push(m); return true; },
-  rpc: async <T>(fn: string, args: Record<string, unknown>, from: { ip: string; device: string }) => {
-    const c = await db();
-    await c.query("begin");
-    try {
-      await c.query(`select set_config('request.headers', $1, true)`, [JSON.stringify({ "x-qd-ip": from.ip, "x-qd-device": from.device })]);
-      await c.query("set local role anon");
-      const names = ["p_secret", ...Object.keys(args)];
-      const r = await c.query(`select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(", ")}) r`, [SERVER_SECRET, ...Object.values(args)]);
-      await c.query("commit");
-      return r.rows[0].r as T;
-    } catch (e) {
-      await c.query("rollback");
-      const code = /^QD:([a-z_]+)/.exec((e as Error).message)?.[1];
-      throw code ? new Refused(code) : e;
-    }
+  // A test has one connection, so calls made side by side go one after another.
+  rpc: <T>(fn: string, args: Record<string, unknown>, from: { ip: string; device: string }) => {
+    const next = line.then(() => call<T>(fn, args, from));
+    line = next.catch(() => undefined);
+    return next;
   },
 };
+let line: Promise<unknown> = Promise.resolve();
+async function call<T>(fn: string, args: Record<string, unknown>, from: { ip: string; device: string }): Promise<T> {
+  const c = await db();
+  await c.query("begin");
+  try {
+    await c.query(`select set_config('request.headers', $1, true)`, [JSON.stringify({ "x-qd-ip": from.ip, "x-qd-device": from.device })]);
+    await c.query("set local role anon");
+    const names = ["p_secret", ...Object.keys(args)];
+    const r = await c.query(`select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(", ")}) r`, [SERVER_SECRET, ...Object.values(args)]);
+    await c.query("commit");
+    return r.rows[0].r as T;
+  } catch (e) {
+    await c.query("rollback");
+    const code = /^QD:([a-z_]+)/.exec((e as Error).message)?.[1];
+    throw code ? new Refused(code) : e;
+  }
+}
 const pending: Promise<unknown>[] = [];
 
 export interface Seen { status: number; path: string; text: string; html: string; headers: Headers }

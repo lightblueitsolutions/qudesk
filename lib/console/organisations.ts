@@ -9,7 +9,7 @@ interface Row {
   org_number: string; name: string; status: string; plan: string | null; term_start: string | null; term_end: string | null; renewed_to: string | null;
   days_left: number | null; last_payment: string | null; since: string | null;
 }
-export const STATUS: Record<string, string> = { active: "Active", suspended: "Suspended" };
+export const STATUS: Record<string, string> = { active: "Active", suspended: "Suspended", deleted: "Deleted" };
 export const left = (n: number) => (n < 0 ? `ended ${-n} day${n === -1 ? "" : "s"} ago` : n === 0 ? "ends today" : `${n} day${n === 1 ? "" : "s"} left`);
 const DONE: Record<string, string> = {};
 
@@ -19,14 +19,15 @@ export async function organisationsPage(c: Ctx): Promise<Response> {
   const get = (k: string) => (c.query.get(k) ?? "").slice(0, 120);
   const page = Math.min(Math.max(Math.trunc(Number(get("page"))) || 1, 1), 100_000);
   const p = { q: get("q"), status: get("status"), plan: get("plan"), ending: get("ending") === "1", page };
-  const r = await c.as<{ total: number; page: number; size: number; plans: string[]; rows: Row[] }>("console_organisations", { p });
+  const r = await c.as<{ total: number; deletable: number; page: number; size: number; plans: string[]; rows: Row[] }>("console_organisations", { p });
   const pages = Math.max(Math.ceil(r.total / r.size), 1);
   const to = (n: number) => `/?${new URLSearchParams({ q: p.q, status: p.status, plan: p.plan, ending: p.ending ? "1" : "", page: String(n) })}`;
   const heads = [t("{Organisation}"), t("{Organisation} ID"), "Status", "Current plan", "Subscription term", "End date", "Payment dates", "Subscriber since"];
   return show(c, t("{Organisation_plural}"), html`${said(DONE[get("done")])}
+${r.deletable > 0 && html`<p>${r.deletable} ${t(r.deletable === 1 ? "{organisation}" : "{organisation_plural}")} can be deleted: suspended for 90 days or more. <a href="/?status=deletable">Show</a></p>`}
 <form method="get" action="/" class="inline" role="search">
 <div><label for="q">Name or ID</label><input id="q" name="q" value="${p.q}"></div>
-<div><label for="status">Status</label><select id="status" name="status"><option value="">All</option>${Object.entries(STATUS).map(([k, v]) => html`<option value="${k}"${p.status === k && " selected"}>${v}</option>`)}</select></div>
+<div><label for="status">Status</label><select id="status" name="status"><option value="">All</option>${Object.entries({ ...STATUS, deletable: "Suspended for 90 days" }).map(([k, v]) => html`<option value="${k}"${p.status === k && " selected"}>${v}</option>`)}</select></div>
 <div><label for="plan">Plan</label><select id="plan" name="plan"><option value="">All</option>${r.plans.map((x) => html`<option${p.plan === x && " selected"}>${x}</option>`)}</select></div>
 <label class="tick"><input type="checkbox" name="ending" value="1"${p.ending && " checked"}> Ends within 30 days</label><button>Show</button></form>
 <p><a href="/add">${t("Add {organisation}")}</a></p>

@@ -108,6 +108,9 @@ describe("terms and payments", () => {
     expect((await act("plan", { plan, plan_end: addDays(today, -1) })).text).toContain("end date is before the start");
     expect((await act("plan", { plan, plan_end: termEnd(today, 1) })).text).toContain("The new plan counts from today");
     expect(b.last!.text).toContain(`Plan ${planA}`);
+    // The price for every location, and what is used of the plan (D-0372).
+    expect(b.last!.text).toContain("₹2,700 for each location a month, 1 location: ₹2,700 a month, without GST.");
+    expect(b.last!.text).toMatch(/Users\s+1\s+3\s+Can be added/);
     const terms = await sql(`select status, term_end::text z from public.subscriptions where entity_id = $1 order by created_at`, [org.entityId]);
     expect(terms.at(-1)).toEqual({ status: "active", z: termEnd(today, 1) });
     expect(terms.slice(0, -1).every((x) => x.status !== "active")).toBe(true);

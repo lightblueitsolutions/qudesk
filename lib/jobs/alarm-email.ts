@@ -18,6 +18,7 @@ const JOBS: Record<string, string> = {
   again: "the second turn of the nightly jobs",
   link_codes: "the clean-up of old booking codes",
   app_sessions_sweep: "the clean-up of old sign-ins",
+  delete_organisation: "the deletion of a company",
   clean_logs: "the clean-up of old logs",
 };
 const DEADLINES: Record<string, string> = { supabase_access_token: "the Supabase access token" };

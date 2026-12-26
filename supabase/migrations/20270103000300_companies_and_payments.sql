@@ -184,6 +184,7 @@ begin
   if char_length(btrim(coalesce(p_reason, ''))) < 5 then perform private.fail('reason_required'); end if;
   select * into v from public.entities where org_number::text = p_org_number for update;
   if v.id is null or p_suspend is null then perform private.fail('not_found'); end if;
+  if v.status = 'deleted' then perform private.fail('organisation_deleted'); end if;
   update public.entities set status = v_new, suspended_at = case when p_suspend then now() end where id = v.id;
   update public.subscriptions set status = v_new where entity_id = v.id and status in ('active', 'suspended');
   perform private.audit(null, 'organisations.status_changed', 'entity', v.id::text,
@@ -293,6 +294,7 @@ begin
   if prior is not null or p_org_number is null then return; end if;
   select e.id into entity from public.entities e where e.org_number = p_org_number for update;
   if entity is null then perform private.fail('not_found'); end if;
+  if (select e.status from public.entities e where e.id = entity) = 'deleted' then perform private.fail('organisation_deleted'); end if;
 end;
 $$;
 
@@ -309,7 +311,7 @@ begin
   perform private.console_admin(p_secret, p_session_hash);
   return (
     with row as (
-      select e.org_number, e.name, e.status, c.plan_id, coalesce(c.plan_name, pl.name) as plan, x.term_start, x.term_end,
+      select e.org_number, e.name, e.status, e.status = 'suspended' and e.suspended_at <= now() - interval '90 days' as deletable, c.plan_id, coalesce(c.plan_name, pl.name) as plan, x.term_start, x.term_end,
         (select max(s.term_end) from public.subscriptions s where s.entity_id = e.id and s.status in ('active', 'suspended') and s.term_start > x.term_end) as renewed_to,
         x.term_end - private.today_of(e.id) as days_left,
         (select max(y.paid_on) from public.payments y where y.entity_id = e.id and y.status = 'received') as last_payment,
@@ -321,14 +323,17 @@ begin
     ), hit as (
       select * from row r
       where (v_q = '' or position(v_q in lower(r.name)) > 0 or position(v_q in r.org_number) > 0)
-        and (coalesce(p ->> 'status', '') = '' or r.status = p ->> 'status')
+        and case coalesce(p ->> 'status', '')
+          when '' then r.status <> 'deleted' or v_q = r.org_number
+          when 'deletable' then r.deletable
+          else r.status = p ->> 'status' end
         and (coalesce(p ->> 'plan', '') = '' or r.plan = p ->> 'plan')
         and (not coalesce((p ->> 'ending')::boolean, false) or (r.days_left <= 30 and r.renewed_to is null))
     )
     select jsonb_build_object(
-      'total', (select count(*) from hit), 'page', v_page, 'size', 50,
-      'plans', coalesce((select jsonb_agg(distinct r.plan) filter (where r.plan is not null) from row r), '[]'::jsonb),
-      'rows', coalesce((select jsonb_agg(to_jsonb(h) - 'plan_id' order by h.term_end nulls last, h.name, h.org_number)
+      'total', (select count(*) from hit), 'page', v_page, 'size', 50, 'deletable', (select count(*) from row r where r.deletable),
+      'plans', coalesce((select jsonb_agg(distinct r.plan) filter (where r.plan is not null and r.status <> 'deleted') from row r), '[]'::jsonb),
+      'rows', coalesce((select jsonb_agg(to_jsonb(h) - 'plan_id' - 'deletable' order by h.term_end nulls last, h.name, h.org_number)
         from (select * from hit order by term_end nulls last, name, org_number limit 50 offset (v_page - 1) * 50) h), '[]'::jsonb)));
 end;
 $$;
@@ -348,7 +353,7 @@ begin
   v_today := private.today_of(e.id);
   return jsonb_build_object('org_number', e.org_number, 'name', e.name, 'status', e.status, 'suspended_at', e.suspended_at, 'today', v_today,
     'since', (select min(coalesce(s.term_start, s.started_at::date)) from public.subscriptions s where s.entity_id = e.id),
-    'current', c.id,
+    'current', c.id, 'demo', exists (select 1 from private.app_config a where a.key = 'demo_organisation' and a.value = e.id::text),
     'last_end', (select max(s.term_end) from public.subscriptions s where s.entity_id = e.id and s.status in ('active', 'suspended')),
     'terms', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'plan', coalesce(s.plan_name, pl.name), 'plan_id', s.plan_id,
         'start', coalesce(s.term_start, s.started_at::date), 'end', coalesce(s.term_end, s.ends_at::date), 'status', s.status, 'price', pl.price_per_location_month, 'currency', pl.currency)

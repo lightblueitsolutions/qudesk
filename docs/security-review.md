@@ -14,7 +14,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | Counters and waiting areas | One rule each: `private.at_counter`, `private.runs_hall`. Every function that takes a counter, waiting area or multi-stage job uses them (D-0285). | `walls.test.ts` |
 | Every function with foreign numbers | Each function is called with another organisation's numbers and with numbers that exist nowhere; the answers must be equal. The same is done for another location's numbers. New functions join by themselves. | `walls.test.ts` |
 | Tables | A table no screen reads directly has the policy `…_no_direct_read`. Staff, providers and everything tied to a counter, waiting area, TV or multi-stage job stop at the reader's locations. | `walls.test.ts` |
-| What anon can run | `anon` can execute only the 73 functions listed below as "anon + signed in" or "anon". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
+| What anon can run | `anon` can execute only the 77 functions listed below as "anon + signed in" or "anon". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
 | Private helpers | Nothing in schema `private` can be run by `anon`. `authenticated` can run only the ten policy helpers. | `exposure.test.ts` |
 | Job functions | Only `service_role` can run the provisioning job functions, and only after the route's job secret check. pg_cron jobs run inside the database. | `exposure.test.ts` |
 | Idempotency | Every write takes a client event id. A repeated call returns the first result and writes nothing again. | `receipt` cases in feature tests |
@@ -134,6 +134,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `hall_desk_view` | signed in | permission `calls.manage`, `has contacts.view`; location in scope; running that waiting area (D-0285) | calling |
 | `issue_otc_token` | signed in | permission `orders.otc_token`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event; at that counter (D-0285) | touchpoints pipelines checkout |
 | `job_alarms_emailed` | service role (jobs) | granted to the service role only; marks alarms as emailed | watch |
+| `job_deletion_done` | service role (jobs) | granted to the service role only; marks accounts and files as removed | Deletion of an organisation (D-0373) |
+| `job_deletion_step` | service role (jobs) | granted to the service role only; removes rows only of an organisation a Product Admin deleted | Deletion of an organisation (D-0373) |
 | `job_kick_ok` | anon + signed in | server RPC secret | messaging |
 | `job_provisioning_done` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check | auth support |
 | `job_provisioning_pending` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check; returns an admin-set bcrypt hash, cleared by `job_provisioning_done` | auth support, admin set password |
@@ -171,6 +173,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `my_counters` | signed in | location in scope | branch structure |
 | `my_sign_ins` | signed in | only the caller's own rows (last 20), and none until a due password is chosen | sign-in history (D-0146) |
 | `my_sessions` | signed in | only the caller's own live sessions | sessions (D-0201) |
+| `my_plan_room` | signed in | only the kinds the caller may add, and only when the plan is used up; read only | Note on the Users, Counters and Displays pages (D-0372) |
 | `my_subscription` | signed in | permission `settings.view`; read only | Subscription page (D-0146) |
 | `master_usage` | signed in | the master's own manage permission; location in scope; counts only | mark inactive (D-0147) |
 | `delete_master` | signed in | the master's own manage permission; location in scope; refuses when any record names it; audited | mark inactive (D-0147) |
@@ -220,6 +223,8 @@ These controls apply to every row below. Each one is proved by a database test t
 | `console_confirm_done` | anon | server RPC secret; live console session; each authenticator step and backup code once; five wrong ones end the session; audited | Product Admin Console (v8.1 §24, D-0363) |
 | `console_confirm_try` | anon | server RPC secret; live console session; counted before it is judged | Product Admin Console (v8.1 §24, D-0363) |
 | `console_create_organisation` | anon | server RPC secret; live console session and a second step from the last 5 minutes; once per press; audited in both logs | Product Admin Console (v8.1 §24) |
+| `console_delete_organisation` | anon | server RPC secret; fresh second step, 90 days suspended, a backup from the last 36 hours, the typed ID and a reason; written in the console's log | Product Admin Console (v8.1 §24) |
+| `console_deletion` | anon | server RPC secret; read only: since when a suspended organisation can be deleted, the last backup, and how far a deletion is | Product Admin Console (v8.1 §24) |
 | `console_details_done` | anon | server RPC secret; the try it judges, once; audited | Product Admin Console (v8.1 §24, D-0363) |
 | `console_details_try` | anon | server RPC secret; counted before it is judged; five wrong in 10 minutes close the name and the address for 30 minutes; the same answer for a name nobody has | Product Admin Console (v8.1 §24, D-0363) |
 | `console_email_again` | anon | server RPC secret; step after the authenticator; at most 3 codes in 5 minutes | Product Admin Console (v8.1 §24, D-0363) |
@@ -227,10 +232,12 @@ These controls apply to every row below. Each one is proved by a database test t
 | `console_mails_due` | anon | server RPC secret; which messages are waiting for the Product Admins; no detail of what was typed | Product Admin Console (v8.1 §24, D-0363) |
 | `console_mails_sent` | anon | server RPC secret; marks them as sent | Product Admin Console (v8.1 §24, D-0363) |
 | `console_new_backup_codes` | anon | server RPC secret; live console session and a second step from the last 5 minutes; hashes only; audited | Product Admin Console (v8.1 §24, D-0363) |
+| `console_organisation_use` | anon | server RPC secret; read only: how many users, counters and displays an organisation uses and its plan includes | Product Admin Console (v8.1 §24) |
 | `console_organisation` | anon | server RPC secret; live console session; terms and payments of one organisation | Product Admin Console (v8.1 §24) |
 | `console_organisations` | anon | server RPC secret; live console session; name, number, status, plan, term, last payment of each organisation, nothing else of theirs | Product Admin Console (v8.1 §24) |
 | `console_plans` | anon | server RPC secret; live console session | Product Admin Console (v8.1 §24) |
 | `console_record_payment` | anon | server RPC secret; live console session and a second step from the last 5 minutes; reference only, a card number is refused; once per press; audited in both logs | Product Admin Console (v8.1 §24) |
+| `console_refresh_demo` | anon | server RPC secret; fresh second step; writes made-up visits for the demo organisation only, one day at a time | Product Admin Console (v8.1 §24) |
 | `console_replace_app` | anon | server RPC secret; live console session and a second step from the last 5 minutes; sealed secret only; audited | Product Admin Console (v8.1 §24, D-0363) |
 | `console_rescue_super_admin` | anon | server RPC secret; live console session and a second step from the last 5 minutes; reason; refuses while an active Super Admin exists; audited in both logs | Product Admin Console (v8.1 §24) |
 | `console_reset_admin` | anon | server RPC secret; live console session and a second step from the last 5 minutes; another Product Admin, never one's own; reason; audited | Product Admin Console (v8.1 §24, D-0363) |

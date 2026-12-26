@@ -4,6 +4,7 @@ import { consoleEmail, consoleRpc } from "@/lib/console/live";
 import { sendNotices } from "@/lib/console/mails";
 import { sendStaffEmail } from "@/lib/email/send";
 import { isJobRequest, jobBaseUrl } from "@/lib/jobs/auth";
+import { removeOrganisations } from "@/lib/jobs/deletion";
 import { runMinute, type Alarm } from "@/lib/jobs/minute";
 import { provisionUsers } from "@/lib/jobs/provision";
 import { supabaseService } from "@/lib/supabase/service";
@@ -25,6 +26,7 @@ export async function GET(request: Request) {
   const result = await runMinute({
     provision: () => provisionUsers(db),
     consoleMails: () => sendNotices({ rpc: consoleRpc, sendEmail: consoleEmail }),
+    deletions: () => removeOrganisations(db),
     signInPageAnswers: async () => {
       const base = jobBaseUrl();
       if (!base) return false;

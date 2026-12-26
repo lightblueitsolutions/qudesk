@@ -68,6 +68,8 @@ export async function seedDemo(c: Client, opts: SeedOptions = {}): Promise<SeedR
     `select e.id entity, l.id location, u.id admin from public.entities e join public.locations l on l.entity_id = e.id
      join public.users u on u.entity_id = e.id and u.username = 'demo' where e.slug = 'demo' order by l.created_at limit 1`);
   if (d.rows[0]) {
+    // The one organisation "Refresh the demo" in the Product Admin Console may fill (D-0374).
+    await c.query(`insert into private.app_config (key, value) values ('demo_organisation', $1) on conflict (key) do update set value = excluded.value`, [String(d.rows[0].entity)]);
     const ctx = { entityId: String(d.rows[0].entity), locationId: String(d.rows[0].location), adminId: String(d.rows[0].admin) };
     await demoExtras(c, ctx, log);
     const days = await history(c, ctx, opts.historyDays ?? 45);

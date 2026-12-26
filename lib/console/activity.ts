@@ -22,6 +22,9 @@ export const ACTIONS: Record<string, string> = {
   "organisation.added": "Added",
   "organisation.suspended": "Suspended",
   "organisation.reactivated": "Made active again",
+  "organisation.deleted": "Deleted",
+  "organisation.deletion_done": "Everything is removed",
+  "demo.refreshed": "Refreshed the demo",
   "subscription.plan_changed": "Changed the plan",
   "subscription.term_added": "Added a term",
   "subscription.term_cancelled": "Took a term back",
@@ -37,7 +40,7 @@ export const ACTIONS: Record<string, string> = {
 };
 const STEPS: Record<string, string> = { details: "first screen", app: "authenticator app", email: "emailed code", confirm: "code for a change", set_up: "set-up code" };
 const WORDS: Record<string, string> = { step: "Step", left: "Codes left", reason: "Reason", locked: "Closed for", minutes: "Minutes", plan: "Plan", term_start: "From", term_end: "To", amount: "Amount", currency: "Currency", paid_on: "Paid on", price: "Price",
-  included: "Included for each {location} ({user_plural}, {counter_plural}, {counter_type.display_plural})", active: "Can be chosen" };
+  included: "Included for each {location} ({user_plural}, {counter_plural}, {counter_type.display_plural})", active: "Can be chosen", day: "Day", visits: "{Visit_plural} written" };
 const VALUES: Record<string, string> = { idle: "30 minutes without use", hours: "8 hours were over", removed: "no longer a Product Admin", account: "that name", address: "that address", ip: "that address" };
 
 interface Line { seq: number; at: string; who: string | null; action: string; org_number: string | null; organisation: string | null; detail: Record<string, unknown>; ip: string; device: string }
@@ -51,6 +54,6 @@ export async function activityPage(c: Ctx): Promise<Response> {
   const rows = lines.slice(0, 100);
   return show(c, "Console activity", html`<p>Newest first. Nobody can change or remove a line.</p>
 <div class="box"><table><thead><tr>${["When", "Who", "What", t("{Organisation}"), "Details", "From"].map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>
-${rows.map((l) => html`<tr><td>${formatWhen(l.at, DEFAULT_CLOCK, true)}</td><td>${l.who ?? "Unknown"}</td><td>${ACTIONS[l.action] ?? l.action}</td><td>${l.org_number ? html`${l.organisation ?? "Removed"}<br>${l.org_number}` : "-"}</td><td class="wrap">${details(l) || "-"}</td><td>${l.ip}<br>${describeUserAgent(l.device)}</td></tr>`)}</tbody></table></div>
+${rows.map((l) => html`<tr><td>${formatWhen(l.at, DEFAULT_CLOCK, true)}</td><td>${l.who ?? (l.action === "organisation.deletion_done" ? "By itself" : "Unknown")}</td><td>${ACTIONS[l.action] ?? l.action}</td><td>${l.org_number ? html`${l.organisation ?? "Removed"}<br>${l.org_number}` : "-"}</td><td class="wrap">${details(l) || "-"}</td><td>${l.ip}<br>${describeUserAgent(l.device)}</td></tr>`)}</tbody></table></div>
 ${lines.length > 100 ? html`<p><a href="/activity?before=${rows.at(-1)!.seq}">Older</a></p>` : rows.length === 0 && html`<p>Nothing yet.</p>`}`);
 }

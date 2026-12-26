@@ -8,6 +8,7 @@ function deps(over: Partial<MinuteDeps> = {}, slow: { watch?: number; provision?
   const d = {
     provision: vi.fn(() => (slow.provision ? new Promise<number>(() => {}) : Promise.resolve(0))),
     consoleMails: vi.fn(async () => 0),
+    deletions: vi.fn(async () => 0),
     signInPageAnswers: vi.fn(async () => true),
     watch: vi.fn(async () => { clock += slow.watch ?? 0; return (slow.watch ? null : []) as Alarm[] | null; }),
     markEmailed: vi.fn(async () => {}),
@@ -22,7 +23,7 @@ function deps(over: Partial<MinuteDeps> = {}, slow: { watch?: number; provision?
 describe("the every-minute job", () => {
   it("prepares new sign-ins and tells the watch whether the sign-in page answered", async () => {
     const d = deps({ provision: vi.fn(async () => 2), signInPageAnswers: vi.fn(async () => false) });
-    expect(await runMinute(d)).toEqual({ provisioned: 2, consoleMails: 0, signIn: false, database: true, alarms: 0, emailed: 0 });
+    expect(await runMinute(d)).toEqual({ provisioned: 2, consoleMails: 0, deletions: 0, signIn: false, database: true, alarms: 0, emailed: 0 });
     expect(d.watch).toHaveBeenCalledWith(false);
     expect(d.send).not.toHaveBeenCalled();
   });
@@ -51,6 +52,11 @@ describe("the every-minute job", () => {
   it("sends what waits in the admin console, and a failure there stops nothing", async () => {
     expect(await runMinute(deps({ consoleMails: vi.fn(async () => 3) }))).toMatchObject({ consoleMails: 3, database: true });
     expect(await runMinute(deps({ consoleMails: vi.fn(async () => { throw new Error("x"); }) }))).toMatchObject({ consoleMails: 0, database: true });
+  });
+
+  it("goes on with a deletion, and a failure there stops nothing", async () => {
+    expect(await runMinute(deps({ deletions: vi.fn(async () => 2) }))).toMatchObject({ deletions: 2, database: true });
+    expect(await runMinute(deps({ deletions: vi.fn(async () => { throw new Error("x"); }) }))).toMatchObject({ deletions: 0, database: true });
   });
 
   it("a short database pause sends nothing", async () => {
