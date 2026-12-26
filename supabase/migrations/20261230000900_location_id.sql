@@ -70,6 +70,7 @@ declare
   v_other boolean := p ?| array['name', 'location_code', 'day_start_hour', 'token_start', 'address_line1', 'address_line2', 'city', 'region', 'postal_code', 'address_country', 'phone', 'local_name', 'short_name', 'email', 'head_user_id', 'address_line3'];
   v_phone text;
   v_code text := upper(btrim(coalesce(p ->> 'location_code', '')));
+  v_old_code text;
 begin
   v_prior := private.receipt_get(v_entity, p_client_event_id, 'update_location');
   if v_prior is not null then return v_prior; end if;
@@ -95,6 +96,7 @@ begin
       perform private.fail('location_code_taken');
     end if;
   end if;
+  select location_code into v_old_code from public.locations where id = p_location_id and entity_id = v_entity for update;
   update public.locations set
     name = coalesce(nullif(btrim(p ->> 'name'), ''), name),
     location_code = coalesce(nullif(v_code, ''), location_code),
@@ -120,7 +122,9 @@ begin
     address_line3 = case when p ? 'address_line3' then nullif(btrim(p ->> 'address_line3'), '') else address_line3 end
   where id = p_location_id and entity_id = v_entity;
   perform private.audit(v_entity, 'locations.updated', 'location', p_location_id::text,
-    (p - array['phone', 'email']) || case when p ? 'phone' then jsonb_build_object('phone_changed', true) else '{}'::jsonb end
+    (p - array['phone', 'email', 'location_code'])
+      || case when v_code not in ('', v_old_code) then jsonb_build_object('location_code', jsonb_build_object('from', v_old_code, 'to', v_code)) else '{}'::jsonb end
+      || case when p ? 'phone' then jsonb_build_object('phone_changed', true) else '{}'::jsonb end
       || case when p ? 'email' then jsonb_build_object('email_changed', true) else '{}'::jsonb end, p_location_id);
   return private.receipt_put(v_entity, p_client_event_id, 'update_location', jsonb_build_object('ok', true));
 end;

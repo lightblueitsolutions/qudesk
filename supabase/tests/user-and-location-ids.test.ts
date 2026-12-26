@@ -88,7 +88,10 @@ describe("Location ID", () => {
     expect(await codeOf(id)).toBe("NORTH.7");
     expect(await errorOf(call(org.adminId, "update_location", [cid(), id, { location_code: "A" }]))).toBe("location_code_taken");
     expect(await errorOf(call(org.adminId, "update_location", [cid(), id, { location_code: "NO SPACE" }]))).toBe("invalid_location_code");
-    expect(await sql(`select 1 from public.audit_logs where resource_id = $1 and action = 'locations.updated'`, [id])).toHaveLength(1);
+    expect(await sql(`select diff -> 'location_code' c from public.audit_logs where resource_id = $1 and action = 'locations.updated'`, [id])).toEqual([{ c: { from: "7", to: "NORTH.7" } }]);
+    // Saved without a change of the ID, there is nothing to tell about it.
+    await call(org.adminId, "update_location", [cid(), id, { name: "North", location_code: "NORTH.7" }]);
+    expect(await sql(`select 1 from public.audit_logs where resource_id = $1 and action = 'locations.updated' and diff ? 'location_code'`, [id])).toHaveLength(1);
   });
 
   it("left empty, the next number is taken in the width the numbers already have; without numbers it must be typed", async () => {
