@@ -59,6 +59,13 @@ echo "A build with another key was refused, as Android does."
 adb shell appops set com.qudesk.tv SYSTEM_ALERT_WINDOW allow
 # Android writes such a choice to its disk after 10 seconds.
 sleep 25
+look() { # PROBE
+  echo "-- $1"
+  adb shell appops get com.qudesk.tv SYSTEM_ALERT_WINDOW || true
+  adb shell "ls -l /data/system/appops*; (abx2xml /data/system/appops.xml - 2>/dev/null || cat /data/system/appops.xml) | tr '>' '\\n' | grep -A6 'com.qudesk.tv'; dumpsys package com.qudesk.tv | grep -iE 'userId=|ALERT_WINDOW|stopped='" 2>&1 | head -30 || true
+}
+adb root || true; adb wait-for-device; sleep 5
+look "before"; adb shell appops write-settings || true; look "after write-settings"
 n=$(wc -l < "$seen")
 boot=$(adb shell cat /proc/sys/kernel/random/boot_id)
 adb reboot
@@ -68,5 +75,7 @@ for _ in $(seq 1 100); do
   now=$(timeout 10 adb shell 'cat /proc/sys/kernel/random/boot_id; getprop sys.boot_completed' 2>/dev/null | tr '\r\n' '  ' || true)
   [[ $now == *" 1"* && $now != *"$boot"* ]] && break
 done
+adb root || true; adb wait-for-device; look "after the restart"
+adb logcat -d | grep -iE 'appop|qudesk' | head -60
 [ "$old" = "$(opened "$n")" ] || { echo "After a restart another TV came back"; exit 1; }
 echo "Switched off and on: the app opened by itself as the same TV."
