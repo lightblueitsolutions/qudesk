@@ -51,6 +51,8 @@ The owner's lawyer confirms these duties and the notice wording before the first
 - One every-minute database job, `qudesk-minute` (`private.job_minute()`), runs day end, display health, the outbox kick and (every fifth minute) idle checkout, each only when work is due.
 - The other database jobs keep their own schedules: forecast snapshot (15 min), report facts and link codes (hourly), shifts, retention, usernames, old sign-ins, the audit trail check and the log clean-up (nightly).
 - One every-minute call of the app, `/api/jobs/minute` (Vercel Cron): new sign-ins, the look at the sign-in page, and the alarm emails. An action that adds a user also asks for the sign-in at once.
+- `qudesk-again` (every 5 minutes) goes on with a nightly or hourly job that ran out of time.
+- A job that hangs and holds up staff: find it with `select pid, query_start, left(query, 60) from pg_stat_activity where query like 'select private.job_%';` and end it with `select pg_terminate_backend(<pid>);`. Nothing is half done afterwards; it runs again at its next turn.
 - A faulty record is skipped and written down: `select * from private.job_failures order by failed_at desc limit 20;`
 
 **An alarm email arrived.** It carries an alarm number. Look it up: `select * from private.alarms where id = <number>;`. For a skipped record, `detail` names the job, the organisation number and the record's id. Repair the cause, never the alarm: it closes by itself, except the audit trail alarm. One email can stand for many records of the same job: `select * from private.alarms where cleared_at is null order by id;` shows them all.

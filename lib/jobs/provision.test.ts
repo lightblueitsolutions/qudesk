@@ -38,4 +38,40 @@ describe("preparing a new sign-in", () => {
     await provisionUsers(db);
     expect(calls).toEqual(["job_provisioning_pending"]);
   });
+
+  const people = (n: number, create: (id: string) => Answer, existing: (id: string) => Answer) => {
+    const tried: string[] = [];
+    const ready: string[] = [];
+    const rpc = async (fn: string, args: Record<string, unknown>) => {
+      if (fn === "job_provisioning_done") ready.push(`${args.p_user_id}:${args.p_error}`);
+      return { data: Array.from({ length: n }, (_, i) => ({ user_id: `u${i + 1}`, email: "a@example.test", password_hash: null })), error: null };
+    };
+    const admin = {
+      createUser: async (u: { id: string }) => { tried.push(u.id); return create(u.id); },
+      getUserById: async (id: string) => existing(id),
+      updateUserById: async () => ({ error: null }),
+    };
+    return { db: { rpc, auth: { admin } } as unknown as Parameters<typeof provisionUsers>[0], tried, ready };
+  };
+  const missing: Answer = { error: { status: 404 }, data: { user: null } };
+
+  it("one person Auth cannot handle never holds up the people after them", async () => {
+    const { db, tried, ready } = people(3, (id) => ({ error: id === "u1" ? { status: 500 } : null }), () => missing);
+    expect(await provisionUsers(db)).toBe(2);
+    expect(tried).toEqual(["u1", "u2", "u3"]);
+    expect(ready).toEqual(["u2:null", "u3:null"]);
+  });
+
+  it("an account that exists counts as ready, also behind a broken answer", async () => {
+    const { db, ready } = people(1, () => ({ error: { status: 500 } }), () => ({ error: null, data: { user: {} } }));
+    expect(await provisionUsers(db)).toBe(1);
+    expect(ready).toEqual(["u1:null"]);
+  });
+
+  it("stops after three people when Auth is down", async () => {
+    const { db, tried, ready } = people(20, () => ({ error: {} }), () => ({ error: {} }));
+    expect(await provisionUsers(db)).toBe(0);
+    expect(tried).toHaveLength(3);
+    expect(ready).toEqual([]);
+  });
 });

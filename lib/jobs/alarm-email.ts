@@ -15,6 +15,7 @@ const JOBS: Record<string, string> = {
   free_usernames: "the clean-up of old usernames",
   audit_check: "the nightly tamper check",
   minute: "the every-minute job",
+  again: "the second turn of the nightly jobs",
   link_codes: "the clean-up of old booking codes",
   app_sessions_sweep: "the clean-up of old sign-ins",
   clean_logs: "the clean-up of old logs",
@@ -70,6 +71,6 @@ export function alarmEmail(alarms: Alarm[]): AlarmMail {
 export function databaseSilentEmail(): AlarmMail {
   return {
     subject: "QuDesk: the database does not answer",
-    text: `The database did not answer QuDesk's own check for about 4 minutes. Staff can probably not work now.\nTo have it looked at, tell Claude: "The QuDesk database does not answer".${CLOSE}`,
+    text: `The database did not answer QuDesk's own check, or answered with an error, for about 4 minutes. Staff can probably not work now.\nTo have it looked at, tell Claude: "The QuDesk database does not answer".${CLOSE}`,
   };
 }

@@ -31,9 +31,9 @@ const forget = () => sql(`delete from private.alarms`);
 const wait = (key: string) => sql(`update private.alarms set last_at = now() - interval '16 minutes' where key = $1`, [key]);
 
 /** Makes one row of a table refuse every change, the way a damaged record would. */
-async function damage(table: string, id: string, how = "raise exception ''damaged record of +919811199999''") {
+async function damage(table: string, id: string | string[], how = "raise exception ''damaged record of +919811199999''") {
   await sql(`create or replace function private.test_damage() returns trigger language plpgsql as 'begin ${how}; return new; end'`);
-  await sql(`create trigger test_damage before update on public.${table} for each row when (old.id = '${id}') execute function private.test_damage()`);
+  await sql(`create trigger test_damage before update on public.${table} for each row when (old.id = any ('{${[id].flat().join()}}'::uuid[])) execute function private.test_damage()`);
 }
 const repair = (table: string) => sql(`drop trigger if exists test_damage on public.${table}`);
 
@@ -63,10 +63,10 @@ describe("the nightly close", () => {
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ key, times: 1, emailed_at: null });
     expect(open[0].detail).toMatchObject({ job: "day_end", item: bad, organisation: a.orgNumber });
-    // Written down without the text of the record itself.
+    // Written down without the text of the record itself: only the kind of error.
     const [log] = await sql(`select error from private.job_failures where job = 'day_end' order by id desc limit 1`);
-    expect(log.error).toContain("damaged record");
-    expect(JSON.stringify([open, log])).not.toMatch(/98111/);
+    expect(log.error).toBe(`${bad} P0001`);
+    expect(JSON.stringify([open, log])).not.toMatch(/98111|damaged/);
 
     // The next minute does not try it again, and writes nothing more.
     await sql(`select private.job_minute()`);
@@ -83,22 +83,51 @@ describe("the nightly close", () => {
     expect(await alarms()).toHaveLength(0);
   });
 
-  it("a visit that hangs costs its own turn, not everyone's", async () => {
-    const bad = await leftOpen(a);
+  it("visits that hang cost one run each, and everyone else is closed in the next minute", async () => {
+    const bad = [await leftOpen(a), await leftOpen(a)];
     const other = await leftOpen(b);
-    await damage("visits", bad, "perform pg_sleep(5)");
+    await damage("visits", bad, "perform pg_sleep(3)");
     try {
-      await sql(`set statement_timeout = '1500ms'`);
-      await sql(`select private.job_minute()`);
-      expect([await status(bad), await status(other)]).toEqual(["open", "closed"]);
-      expect(await alarms()).toMatchObject([{ key: `day_end:${bad}`, detail: { wait: true } }]);
+      await sql(`set statement_timeout = '700ms'`);
+      const minutes: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        const t = Date.now();
+        await sql(`select private.job_minute()`);
+        minutes.push(Date.now() - t);
+      }
+      // One time limit for each run: a second slow record never gets a run without a limit.
+      expect(Math.max(...minutes)).toBeLessThan(2500);
+      expect([await status(bad[0]!), await status(bad[1]!), await status(other)]).toEqual(["open", "open", "closed"]);
+      expect((await alarms()).map((x) => x.key).sort()).toEqual(bad.map((x) => `day_end:${x}`).sort());
+      expect((await alarms())[0].detail).toMatchObject({ wait: true });
     } finally {
       await sql(`set statement_timeout = 0`);
       await repair("visits");
       await forget();
     }
     await sql(`select private.job_minute()`);
-    expect(await status(bad)).toBe("closed");
+    expect([await status(bad[0]!), await status(bad[1]!)]).toEqual(["closed", "closed"]);
+  });
+
+  it("a nightly job that ran out of time goes on a few minutes later without the slow record", async () => {
+    const old = [await makeUser(a, "front_desk"), await makeUser(a, "front_desk"), await makeUser(b, "front_desk"), await makeUser(b, "front_desk")];
+    await sql(`update public.users set status = 'deactivated', deactivated_at = now() - interval '13 months' where id = any($1)`, [old]);
+    const freed = async () => (await sql(`select id from public.users where id = any($1) and username like 'freed-%'`, [old])).map((x) => x.id as string);
+    await damage("users", old.slice(0, 3), "perform pg_sleep(3)");
+    try {
+      await sql(`set statement_timeout = '700ms'`);
+      await sql(`select private.job_free_usernames()`);
+      for (let i = 0; i < 4; i++) await sql(`select private.job_again()`);
+      expect(await freed()).toEqual([old[3]]);
+      expect(await sql(`select job from private.jobs_unfinished`)).toEqual([]);
+      expect(await alarms()).toHaveLength(3);
+    } finally {
+      await sql(`set statement_timeout = 0`);
+      await repair("users");
+      await forget();
+    }
+    await sql(`select private.job_free_usernames()`);
+    expect(await freed()).toHaveLength(4);
   });
 
   it("one location with an impossible setting does not stop the others", async () => {
@@ -251,6 +280,41 @@ describe("every other job", () => {
       const made = await sql(`select id from public.shift_patterns where location_id = any($1)`, [[a.locationId, b.locationId]]);
       await sql(`delete from public.shifts where pattern_id = any($1)`, [made.map((x) => x.id)]);
       await sql(`delete from public.shift_patterns where id = any($1)`, [made.map((x) => x.id)]);
+      await forget();
+    }
+  });
+
+  it("a faulty shift pattern is reported, and the other patterns still make their shifts", async () => {
+    const add = (caps: string, start: string) => sql(
+      `insert into public.shift_patterns (entity_id, location_id, provider_id, counter_id, hall_id, weekday, start_time, end_time, valid_from, caps)
+       select entity_id, location_id, provider_id, counter_id, hall_id, 2, $2::time, $2::time + interval '1 hour', current_date, $3::jsonb from public.shifts where location_id = $1 limit 1 returning id`,
+      [a.locationId, start, caps]);
+    const [bad] = await add('{"walkin_cap": "many"}', "05:00");
+    const [good] = await add("{}", "07:00");
+    try {
+      await sql(`select private.job_generate_shifts()`);
+      expect((await alarms()).map((x) => x.key)).toEqual([`generate_shifts:${bad.id}`]);
+      expect(Number((await sql(`select count(*) n from public.shifts where pattern_id = $1`, [good.id]))[0].n)).toBeGreaterThan(8);
+    } finally {
+      await sql(`delete from public.shifts where pattern_id = any($1)`, [[bad.id, good.id]]);
+      await sql(`delete from public.shift_patterns where id = any($1)`, [[bad.id, good.id]]);
+      await forget();
+    }
+  });
+
+  it("the forecast record skips one shift", async () => {
+    await sql(`update public.shifts set starts_at = now() + interval '30 minutes', ends_at = now() + interval '90 minutes'
+      where id in (select distinct on (location_id) id from public.shifts where location_id = any($1) and status = 'active' order by location_id, created_at)`, [[a.locationId, b.locationId]]);
+    const soon = await sql(`select id, location_id from public.shifts where location_id = any($1) and starts_at between now() and now() + interval '60 minutes'`, [[a.locationId, b.locationId]]);
+    const bad = soon.find((x) => x.location_id === a.locationId)!.id;
+    const good = soon.find((x) => x.location_id === b.locationId)!.id;
+    await sql(`create or replace function private.test_damage() returns trigger language plpgsql as 'begin raise exception ''damaged''; end'`);
+    await sql(`create trigger test_damage before insert on public.bracket_forecasts for each row when (new.shift_id = '${bad}') execute function private.test_damage()`);
+    try {
+      await oneBad("forecast_snapshot", bad);
+      expect(await sql(`select 1 from public.bracket_forecasts where shift_id = $1`, [good])).not.toEqual([]);
+    } finally {
+      await repair("bracket_forecasts");
       await forget();
     }
   });

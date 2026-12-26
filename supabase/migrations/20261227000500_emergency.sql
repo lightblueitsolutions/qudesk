@@ -1,6 +1,6 @@
 -- The emergency script (D-0261, plan A1 first part): suspend a company, or give a company
 -- that has no Super Admin left a new one. No screen and no API can call these; they are run by
--- hand in the database console, only after the owner's yes, as docs/runbook.md section 9 says.
+-- hand in the database console, only after the owner's yes, as docs/runbook.md says ("Emergency script").
 -- Removed when the Product Admin app does the same.
 
 create or replace function private.emergency_suspend(p_org_number text, p_suspend boolean, p_reason text)

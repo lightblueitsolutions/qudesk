@@ -77,11 +77,36 @@ returns void language sql security definer set search_path = '' as $$
   on conflict (name) do update set at = now(), max_gap = coalesce(p_max_gap, private.heartbeats.max_gap)
 $$;
 
--- The error without what the record holds: bracketed and quoted values, addresses and long numbers go.
+-- The error without what the record holds: our own codes and the database's own words stay, but
+-- bracketed and quoted values, addresses and long numbers go. Free text from anywhere else goes too.
 create or replace function private.safe_error(p_state text, p_message text)
 returns text language sql immutable set search_path = '' as $$
-  select left(p_state || ' ' || regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(coalesce(p_message, ''),
-    '\(.*\)', '(…)', 'g'), '".*"', '"…"', 'g'), '''.*''', '''…''', 'g'), '\S+@\S+', '…', 'g'), '\+?\d[\d\s-]{4,}', '… ', 'g'), 300)
+  select case when p_state = 'P0001' and p_message not like 'QD:%' then p_state else left(p_state || ' ' || regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(coalesce(p_message, ''),
+    '\(.*\)', '(…)', 'g'), '".*"', '"…"', 'g'), '''.*''', '''…''', 'g'), '\S+@\S+', '…', 'g'), '\+?\d[\d\s-]{4,}', '… ', 'g'), 300) end
+$$;
+
+-- Nightly and hourly jobs that ran out of time and go on in a few minutes (private.job_again).
+create table private.jobs_unfinished (
+  job text primary key,
+  at timestamptz not null default now()
+);
+alter table private.jobs_unfinished enable row level security;
+revoke all on private.jobs_unfinished from public, anon, authenticated;
+
+-- The database gives one run one time limit. Once it is used up nothing stops the rest of the
+-- run any more, so every job ends at its next record and the others get their turn in a new run.
+create or replace function private.job_time_is_up(p_job text)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform set_config('qd.time_is_up', '1', true);
+  if p_job in ('retention', 'generate_shifts', 'report_facts', 'forecast_snapshot', 'free_usernames') then
+    insert into private.jobs_unfinished (job) values (p_job) on conflict (job) do nothing;
+  end if;
+end;
+$$;
+create or replace function private.job_must_end()
+returns boolean language sql stable set search_path = '' as $$
+  select coalesce(current_setting('qd.time_is_up', true), '') = '1'
 $$;
 
 -- One record a job had to skip: written down, and raised as one alarm for that record.
@@ -95,13 +120,14 @@ begin
   perform private.raise_alarm('job_item', p_job || ':' || p_item,
     jsonb_build_object('job', p_job, 'item', p_item, 'organisation', (select org_number from public.entities where id = p_entity),
       'wait', p_state in ('40001', '40P01', '55P03', '57014')), p_quiet);
+  if p_state = '57014' then perform private.job_time_is_up(p_job); end if;
 end;
 $$;
 
--- A skipped record is tried again after 15 minutes, not every minute.
-create or replace function private.job_item_resting(p_job text, p_item text)
+-- A skipped record is tried again after 15 minutes, not every minute; the nightly jobs wait longer.
+create or replace function private.job_item_resting(p_job text, p_item text, p_for interval default interval '15 minutes')
 returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from private.alarms where kind = 'job_item' and key = p_job || ':' || p_item and cleared_at is null and last_at > now() - interval '15 minutes')
+  select exists (select 1 from private.alarms where kind = 'job_item' and key = p_job || ':' || p_item and cleared_at is null and last_at > now() - p_for)
 $$;
 
 create or replace function private.job_item_done(p_job text, p_item text)
@@ -118,10 +144,22 @@ exception when query_canceled or others then
   insert into private.job_failures (job, error) values (p_job, private.safe_error(sqlstate, sqlerrm));
   raise warning 'qudesk job % failed: %', p_job, private.safe_error(sqlstate, sqlerrm);
   perform private.raise_alarm('job', p_job, jsonb_build_object('job', p_job));
+  if sqlstate = '57014' then perform private.job_time_is_up(p_job); end if;
+end;
+$$;
+
+-- Goes on with one job that ran out of time. The record that took too long rests meanwhile.
+create or replace function private.job_again()
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_job text;
+begin
+  delete from private.jobs_unfinished where job = (select u.job from private.jobs_unfinished u order by u.at limit 1 for update skip locked) returning job into v_job;
+  if v_job is not null then perform private.job_minute_task(v_job, format('select private.%I()', 'job_' || v_job)); end if;
 end;
 $$;
 
 revoke all on function private.raise_alarm(text, text, jsonb, interval), private.clear_alarm(text, text),
   private.alarm_while(boolean, text, text, jsonb), private.beat(text, interval), private.safe_error(text, text),
-  private.job_item_failed(text, text, uuid, text, text, interval), private.job_item_resting(text, text),
+  private.job_item_failed(text, text, uuid, text, text, interval), private.job_item_resting(text, text, interval),
+  private.job_time_is_up(text), private.job_must_end(), private.job_again(),
   private.job_item_done(text, text), private.job_minute_task(text, text) from public, anon, authenticated;
