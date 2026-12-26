@@ -3,13 +3,12 @@
 Operational procedures. Each section is completed in the phase that builds the feature it covers.
 
 ## Backups and point-in-time recovery
-- The production Supabase project (Mumbai) must be on a paid plan with daily backups. Point-in-time recovery must be on before the first paying tenant (07 §8). PITR needs compute above Micro. The build project "qudesk" is Micro, with daily backups only.
-- Also before the first paying tenant: Auth, Attack protection, leaked-password protection on; the access token hook on.
+- The live database is the Supabase project `qudesk` in Mumbai (`docs/environments.md`). Before every release its latest backup is checked: younger than 24 hours, or the release waits (`CLAUDE.md`, "The only approval rule").
 - To recover from a bad write: find the time just before it in the audit log (Settings, Audit). Restore to that time **into a new project** (Dashboard, Database, Backups, Restore to new project). Compare as in the restore drill, then repoint Vercel only with the owner's yes (approval rule, `CLAUDE.md`). Never restore over production.
 - Migrations reach a database only through the "Migrate database" workflow on merge to `main`, so the schema can always be rebuilt from git.
 
 ## Restore drill
-Every 3 months, and once before the first paying tenant. Never over production.
+Every 3 months, and once before the first real day. Never over production.
 1. Dashboard, Database, Backups: restore the latest backup (or a PITR time) into a **new** project in Mumbai.
 2. On both projects run:
    `select (select count(*) from entities) orgs, (select count(*) from users) users, (select count(*) from visits) visits, (select max(created_at) from audit_logs) audit_tail;`
@@ -19,7 +18,7 @@ Every 3 months, and once before the first paying tenant. Never over production.
 5. Delete the copy project.
 6. Add a decision-log row: the date, the backup time, the counts, and the result.
 
-The first drill needs the production project, so it waits for the owner (see `docs/progress.md`).
+The result of each drill goes into the decision log.
 
 ## Rotating keys
 - Supabase secret key: create a new secret key in the Supabase dashboard, set `SUPABASE_SECRET_KEY` in Vercel, redeploy, then revoke the old key.
@@ -27,7 +26,7 @@ The first drill needs the production project, so it waits for the owner (see `do
 - `CRON_SECRET` (Vercel): replace it in Vercel and redeploy. The database's own outbox kick uses its Vault token and is not affected.
 - `MESSAGING_KEYS_SECRET` (Vercel): decrypt-and-re-encrypt is needed. Until a rotation tool exists, ask each tenant to re-enter their SMS or WhatsApp keys after the change.
 - TV device secrets: unpair the TV in Settings, Displays (revokes at once), then pair it again.
-- Supabase database password and the GitHub repo secrets (`SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `DEMO_*`): change them in Supabase, then update the GitHub repo secrets. The access token expires about 2027-03-04.
+- Supabase database password and the GitHub repo secrets (`SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`): change them in Supabase, then update the GitHub repo secrets.
 - A staff member who leaves: deactivate the user (Users). Their sessions end at the next request.
 - Any secret that lands in git is rotated at once, then removed from history.
 
@@ -45,7 +44,7 @@ A breach is any access to visitor or staff data by someone who should not have i
 3. **Tell.** Within 24 hours, tell the product owner and the affected organisation's super admin, with what happened, the scope and what is done. Within **72 hours** of becoming aware, the data fiduciary (the tenant) must notify the Data Protection Board of India under the DPDP Act and Rules. QuDesk, as processor, gives the tenant everything it needs for that notice. Where the law requires it, the people affected are told in plain words what happened, what data, and what to do.
 4. **Fix and record.** Fix the cause with a test that would have caught it. Add a decision-log row. Keep the incident notes for 1 year.
 
-The owner's lawyer confirms these duties and the notice wording before the first paying tenant (see `docs/progress.md`).
+The owner's lawyer confirms these duties and the notice wording before the first paying tenant (the owner's list is in the private files).
 
 ## Scheduled jobs (D-0163)
 
@@ -57,14 +56,14 @@ The owner's lawyer confirms these duties and the notice wording before the first
 
 ## Email provider go-live (D-0200)
 
-When the email provider and the sending domain work, set `QD_AUTH_EMAIL_READY=1` in Vercel (production and preview) and redeploy. From then on a new organisation's Super Admin enters an emailed code at their first sign-in. Organisations that existed before 2026-12-12 stay off.
+When the email provider and the sending domain work, set `QD_AUTH_EMAIL_READY=1` in Vercel (Production) and redeploy. From then on a new organisation's Super Admin enters an emailed code at their first sign-in.
 
 ### How staff email is sent (D-0243, was D-0211)
 
 - Every staff code (sign-in, step-up, first Super Admin code) is made by Supabase Auth, which hands it to the app through the **Send Email hook** (Authentication, Hooks, HTTPS, URL `https://www.qudesk.in/api/auth/send-email`). The app checks the hook's signature with `SEND_EMAIL_HOOK_SECRET` and sends a code-only email through Resend with its own key (`RESEND_API_KEY`, `EMAIL_FROM`). Logs show the email type and outcome only.
 - While the hook is on, Supabase does not use its SMTP settings. They stay saved on purpose as the fallback below.
 - If Vercel or the route is down, nobody gets a code. **Fallback, one switch:** Supabase dashboard, Authentication, Hooks, Send Email hook, turn it off. Supabase sends through its saved SMTP settings again at once, with the code-only template. Turn the hook back on when the app is healthy.
-- To rotate the hook secret: in the hook's settings generate a new secret, paste it into Vercel `SEND_EMAIL_HOOK_SECRET` (production and preview), redeploy, then save the hook. Codes fail in between, so do it at a quiet hour or switch to the fallback first.
+- To rotate the hook secret: in the hook's settings generate a new secret, paste it into Vercel `SEND_EMAIL_HOOK_SECRET` (Production), redeploy, then save the hook. Codes fail in between, so do it at a quiet hour or switch to the fallback first.
 - To rotate the app's Resend key: create a new key in Resend, put it in Vercel `RESEND_API_KEY`, redeploy, then delete the old key in Resend.
 
 ### Fallback sender: Supabase SMTP (D-0211)
