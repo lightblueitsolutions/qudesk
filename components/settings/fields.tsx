@@ -2,17 +2,24 @@ import type { ReactNode } from "react";
 
 /** Server-rendered form pieces for setup sheets. */
 
-export function CheckList({ name, options, checked, empty }: { name: string; options: { id: string; label: string }[]; checked: string[]; empty?: ReactNode }) {
+export function CheckList({ name, options, checked, empty, fixed = [], fixedNote }: {
+  name: string; options: { id: string; label: string }[]; checked: string[]; empty?: ReactNode;
+  /** Shown but not to be changed here, with the reason. */
+  fixed?: string[]; fixedNote?: string;
+}) {
   return (
     <div className="flex max-h-60 flex-col gap-1.5 overflow-y-auto">
       <input type="hidden" name={`${name}__present`} value="1" />
       {options.length === 0 ? <span className="text-table text-ink-3">{empty}</span> : null}
       {options.map((o) => (
         <label key={o.id} className="flex items-center gap-2 text-table">
-          <input type="checkbox" name={name} value={o.id} defaultChecked={checked.includes(o.id)} className="qd-check" />
-          {o.label}
+          <input type="checkbox" name={name} value={o.id} defaultChecked={checked.includes(o.id)} disabled={fixed.includes(o.id)} className="qd-check" />
+          {/* A disabled box is not sent, which would take them off. */}
+          {fixed.includes(o.id) && checked.includes(o.id) ? <input type="hidden" name={name} value={o.id} /> : null}
+          <span className={fixed.includes(o.id) ? "text-ink-3" : undefined}>{o.label}</span>
         </label>
       ))}
+      {fixedNote && options.some((o) => fixed.includes(o.id)) ? <span className="qd-help">{fixedNote}</span> : null}
     </div>
   );
 }

@@ -17,7 +17,7 @@ Anything not marked is Decided.
 | 1 | **One build.** Everything in the context files ships together before the first paying tenant. No partial first release. Phases are build order only. |
 | 2 | **Horizontal product.** QuDesk is industry-neutral. Only the `generic` word pack ships. No industry packs, no industry seed data, no industry demo tenant. Tenants rename words in Settings, Words. |
 | 3 | **Five fixed counter types** (front desk, service counter, touchpoint, pipeline, display) that tenants create and name. No hard-coded industry stages; no general workflow engine. |
-| 4 | **Branches.** The person register and reports are shared across the organisation; halls, counters, shifts, queues, tokens, displays and settings are per branch; staff are scoped to assigned branches. |
+| 4 | **Branches.** The person register and reports are shared across the organisation; halls, counters, shifts, queues, tokens, displays and settings are per branch; staff are scoped to assigned branches. Visitors of other branches are found by the exact mobile number and cannot be browsed (D-0285). |
 | 5 | **Visitor data is name + mobile only.** Age, gender, address or any other attribute was rejected. Do not add or re-propose them. |
 | 6 | **Token numbering:** one daily sequence per branch, tenant-set starting number, D-series for direct tokens, optional display-only provider prefix. |
 | 7 | **Transferred tokens** keep their number, are placed by original check-in time, are labelled "Transferred" on operator screens only, and are logged. |

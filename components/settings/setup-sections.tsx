@@ -2,7 +2,7 @@ import { deleteRecordAction, saveRecordAction, savePipelineAction, deletePipelin
 import { InactiveMasters } from "./inactive-masters";
 import type { ShellContext } from "@/lib/context/types";
 import { createT, type T } from "@/lib/labels/format";
-import { listLocations, storedSettings } from "@/lib/admin/data";
+import { linkedPeople, listLocations, storedSettings } from "@/lib/admin/data";
 import {
   counterHalls, counterStaff, listBookingLinks, listCounters, listDisplays, listVoiceClips, listHalls, listPipelines, listProviders, listTags, locationUsers, userHalls,
 } from "@/lib/setup/data";
@@ -10,6 +10,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { Field, TextInput } from "@/components/ui/field";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, OptionalCard, Primary, RowActions, SettingsCard, SettingsPage, Steps } from "./layout";
+import { peopleAbove } from "@/lib/admin/data";
 import { CheckList, Select, Toggle } from "./fields";
 import { CopyLink, PairDisplay } from "./setup-client";
 import { DisplayPreview, VoiceClips, VoiceTest } from "./display-tools";
@@ -45,6 +46,7 @@ export async function HallsSection({ ctx }: { ctx: ShellContext }) {
   const t = createT(ctx.labels);
   const editOps = can(ctx, "users.manage");
   const [halls, counters, displays, users, byUser] = await Promise.all([listHalls(loc.id), listCounters(loc.id), listDisplays(loc.id), locationUsers(loc.id), userHalls()]);
+  const fixed = editOps ? [...await peopleAbove(users.map((u) => u.id))] : [];
   const hallName = (h: { name: string | null }) => h.name ?? t.word("hall");
   const userOpts = users.map((u) => ({ id: u.id, label: u.full_name }));
   const opsOf = (hallId: string) => users.filter((u) => (byUser.get(u.id) ?? []).includes(hallId));
@@ -56,7 +58,7 @@ export async function HallsSection({ ctx }: { ctx: ShellContext }) {
       <Field label="Seats"><TextInput name="seats" type="number" min={1} max={2000} defaultValue={h?.seats ?? 30} required className="figures" /></Field>
       {editOps ? (
         <Field label={t("{Queue_operator_plural}")} help={t("Who may call {person_plural} into this {hall} from its desk. None ticked means everyone at this {location} who can call. A person ticked here sees only the {hall_plural} they are ticked for.")}>
-          <CheckList name="operator_ids" options={userOpts} checked={h ? opsOf(h.id).map((u) => u.id) : []} empty={t("No {user_plural} at this {location} yet.")} />
+          <CheckList name="operator_ids" options={userOpts} checked={h ? opsOf(h.id).map((u) => u.id) : []} fixed={fixed} fixedNote={FIXED_NOTE} empty={t("No {user_plural} at this {location} yet.")} />
         </Field>
       ) : null}
     </>
@@ -91,11 +93,15 @@ export async function HallsSection({ ctx }: { ctx: ShellContext }) {
 
 // ---------------------------------------------------------------- counters
 
+/** Why some names cannot be ticked or unticked (D-0284). */
+const FIXED_NOTE = "Names in grey have rights you do not have, so only a Super Admin can change them.";
+
 export async function CountersSection({ ctx }: { ctx: ShellContext }) {
   const loc = ctx.currentLocation;
   if (!loc) return <NoLocation ctx={ctx} />;
   const t = createT(ctx.labels);
   const [halls, counters, staff, users, displays, deskHalls] = await Promise.all([listHalls(loc.id), listCounters(loc.id), counterStaff(), locationUsers(loc.id), listDisplays(loc.id), counterHalls()]);
+  const fixed = [...await peopleAbove(users.map((u) => u.id))];
   const hallOpts = halls.map((h) => ({ id: h.id, label: h.name ?? t.word("hall") }));
   const userOpts = users.map((u) => ({ id: u.id, label: u.full_name }));
   const userName = new Map(users.map((u) => [u.id, u.full_name]));
@@ -123,7 +129,7 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
         </Field>
       ) : null}
       <Field label="Who may work here" help={t("None on means everyone at this {location}.")}>
-        <CheckList name="user_ids" options={userOpts} checked={c ? staff.get(c.id) ?? [] : []} empty={t("No {user_plural} at this {location} yet.")} />
+        <CheckList name="user_ids" options={userOpts} checked={c ? staff.get(c.id) ?? [] : []} fixed={fixed} fixedNote={FIXED_NOTE} empty={t("No {user_plural} at this {location} yet.")} />
       </Field>
     </>
   );
@@ -229,11 +235,14 @@ export async function PipelinesSection({ ctx }: { ctx: ShellContext }) {
 export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
   const t = createT(ctx.labels);
   const db = await supabaseServer();
-  const [{ rows, locations: provLocs }, locations, users] = await Promise.all([
-    listProviders(), listLocations(),
+  const [{ rows, locations: provLocs }, locations, linked, users] = await Promise.all([
+    listProviders(), listLocations(), linkedPeople(),
     db.from("users").select("id, full_name").neq("status", "deactivated").order("full_name").limit(5000),
   ]);
   const userOpts = ((users.data ?? []) as { id: string; full_name: string }[]).map((u) => ({ id: u.id, label: u.full_name }));
+  // The {user} a {provider} is linked to keeps their name and their place, also when the list no longer shows them (D-0292).
+  const linkedName = new Map<string, string>([...linked.map((x) => [x.id, x.name] as const), ...userOpts.map((x) => [x.id, x.label] as const)]);
+  const optsFor = (id?: string | null) => (id && !userOpts.some((o) => o.id === id) ? [{ id, label: linkedName.get(id) ?? t("Someone you cannot see") }, ...userOpts] : userOpts);
   const locOpts = locations.map((l) => ({ id: l.id, label: `${l.location_code} · ${l.name}` }));
   const locCode = new Map(locations.map((l) => [l.id, l.location_code]));
   const save = saveRecordAction.bind(null, "provider");
@@ -245,7 +254,7 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
       <Field label={t("{Token} prefix (optional)")} help={t("One letter shown before this {provider}'s {token} numbers. D and P are kept for direct and pickup {token_plural}.")}>
         <TextInput name="display_prefix" defaultValue={p?.display_prefix ?? ""} maxLength={1} pattern="[A-Za-z]?" className="figures w-16" />
       </Field>
-      <Field label={t("Linked {user}")} help={t("Link a sign-in if this {provider} will use the {provider} screen.")}><Select name="user_id" options={userOpts} value={p?.user_id} blank="None" /></Field>
+      <Field label={t("Linked {user}")} help={t("Link a sign-in if this {provider} will use the {provider} screen.")}><Select name="user_id" options={optsFor(p?.user_id)} value={p?.user_id} blank="None" /></Field>
       <Field label={t("{Location_plural}")}><CheckList name="location_ids" options={locOpts} checked={p ? provLocs.get(p.id) ?? [] : ctx.currentLocation ? [ctx.currentLocation.id] : []} /></Field>
     </>
   );
@@ -260,7 +269,7 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
             <Td mono>{p.target_minutes} min</Td>
             <Td mono>{p.display_prefix ?? "—"}</Td>
             <Td mono>{(provLocs.get(p.id) ?? []).map((l) => locCode.get(l)).filter(Boolean).join(", ") || "—"}</Td>
-            <Td className="text-ink-2">{userOpts.find((u) => u.id === p.user_id)?.label ?? "—"}</Td>
+            <Td className="text-ink-2">{p.user_id ? linkedName.get(p.user_id) ?? t("Someone you cannot see") : "—"}</Td>
             <Td><RowActions><RecordSheet title={p.name} triggerLabel="Edit" id={p.id} save={save} master="provider" remove={remove}>{fields(p)}</RecordSheet></RowActions></Td>
           </tr>
         ))}

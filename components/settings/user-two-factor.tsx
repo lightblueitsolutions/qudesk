@@ -33,16 +33,20 @@ export function UserTwoFactorFields({ mode, on, locked, disabled }: { mode: "off
   );
 }
 
-/** Super Admin only: reset two-factor for someone who lost access. */
+/** Reset two-factor for someone who lost access: the right users.reset_2fa, never for oneself (D-0287). */
 export function ResetTwoFactor({ userId }: { userId: string }) {
   const [cid] = useState(() => crypto.randomUUID());
   const [state, action, pending] = useActionState(resetUserTwoFactorAction, {} as ActionState);
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form action={action} className="flex flex-col items-start gap-2">
       <input type="hidden" name="cid" value={cid} />
       <input type="hidden" name="user_id" value={userId} />
-      <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={pending}>Reset</button>
-      <FormStatus state={state} savedText="Reset. They set it up again at their next sign-in." />
+      <label className="flex items-start gap-2 text-table">
+        <input type="checkbox" name="identity_checked" required className="qd-check mt-0.5" />
+        I checked who they are, in person or on a phone number I know
+      </label>
+      <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={pending}>Reset two-factor</button>
+      <FormStatus state={state} savedText="Reset. They are signed out everywhere and set it up again at their next sign-in." />
     </form>
   );
 }

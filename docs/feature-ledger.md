@@ -4,16 +4,18 @@ Every promise made for QuDesk, one row each: where it came from, its true state,
 
 Checked against the code at commit `2167a75` on 26 December 2026, starting from the full audit of the same commit. All four checks passed on that commit: [test run](https://github.com/lightblueitsolutions/qudesk/actions/runs/49138513292).
 
+The counts below are those of `release/m3`, with rows 241 to 243 and 261 to 263 added by the finish plan.
+
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 110 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| BUILT | 113 | Works from start to end in the tests and the code. Every one is walked again in M15. |
 | HALF BUILT | 39 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 2 | A screen with nothing behind it. |
 | BACKEND ONLY | 5 | Built inside, but people cannot use it yet. |
-| NOT BUILT | 36 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
-| SAFETY | 45 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
+| NOT BUILT | 34 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
+| SAFETY | 50 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **240** | |
+| **Total** | **246** | |
 
 **How to read it**
 
@@ -49,7 +51,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | New company set-up (organisation, first branch, Super Admin, plan) | Spec 07, D-0096 | HALF BUILT | db: `users-roles`, `app/platform/onboarding/page.tsx` | M7 | Function and page exist; M7 adds the first plan. |
 | 2 | First sign-in set-up wizard, 3 steps | D-0148 | BUILT | db: `setup-wizard` | M11 | M11 adds an off switch. |
-| 3 | Branch record: name, short name, local name, ID, address, phone, email, head | Spec 07, D-0126, D-0127 | BUILT | db: `v41-profile`, db: `location-inactive` | M15 |  |
+| 3 | Branch record: name, short name, local name, ID, address, phone, email, head | Spec 07, D-0126, D-0291 | BUILT | db: `v41-profile`, db: `location-inactive` | M15 |  |
 | 4 | Branch logo for TV and prints | D-0102, D-0126 | BUILT | db: `displays`, `components/settings/location-logo.tsx` | M15 |  |
 | 5 | Different time zone, currency and formats per branch | Spec 02, D-0014 | BUILT | db: `v41-profile`, db: `organisation-settings`, unit: `time/clock` | M8 | M8 removes a second Country box that does nothing. |
 | 6 | Choose the word for "location" | Spec 07, D-0205 | BUILT | db: `organisation-settings`, unit: `settings/location-words` | M15 |  |
@@ -308,7 +310,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 154 | Sign in by username, email or mobile with password | Spec 07, D-0154 | SAFETY | Private list | M1 to M3 |  |
 | 155 | 6-digit code by email | D-0243 | SAFETY | Private list | M1 to M3 |  |
 | 156 | 6-digit code by SMS or WhatsApp for staff | Chat, D-0205 | SAFETY | Private list | M9 |  |
-| 157 | Two-step sign-in with app, email and backup codes | D-0197 to D-0200, D-0257 | SAFETY | Private list | M1 to M3 |  |
+| 157 | Two-step sign-in with app, email and backup codes; days of grace, a fresh code to weaken it, a right of its own to reset it | D-0197 to D-0200, D-0257, D-0287 | SAFETY | Private list | M1 to M3 |  |
 | 158 | Device list, sign out devices | D-0201 | SAFETY | Private list | M1 to M3 |  |
 
 ### Audit trail
@@ -399,8 +401,8 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 210 | Nightly backup kept outside the database company | Plan M2, spec 07 §8 | SAFETY | Private list | M1 to M3 |  |
 | 211 | Restore drill, repeated every 3 months | Spec 07 §8 | SAFETY | Private list | M1 to M3 |  |
 | 212 | An email to the owner when a job fails or is late | v8.1 §23 | SAFETY | Private list | M1 to M3 |  |
-| 213 | An 8-digit User ID for every person | v8.1 | NOT BUILT | Not proven | M3 |  |
-| 214 | Location ID of 1 to 15 characters with "-" and "." | v8.1 §3.6 | NOT BUILT | Not proven | M3 | 2 to 10 letters and digits today (D-0127). |
+| 213 | An 8-digit User ID for every person | v8.1 §7.3, D-0290 | BUILT | db: `user-and-location-ids` | M3 | People from before get theirs after a separate yes. |
+| 214 | Location ID of 1 to 15 characters with "-" and "." | v8.1 §3.6, D-0291 | BUILT | db: `user-and-location-ids` | M3 |  |
 | 215 | Security emails: password changed, new device, two-step sign-in changed | v8.1 §11.3 | SAFETY | Private list | M9 |  |
 | 216 | Holidays for one or many branches | v8.1 §8.11 | HALF BUILT | db: `shifts` | M11 | One date and one branch at a time today. |
 | 217 | Reason Master | v8.1 §8.13 | NOT BUILT | Not proven | M11 |  |
@@ -432,3 +434,9 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 | 238 | Automatic booking, token and ready messages, held back in quiet hours | Spec 03 §14 | BACKEND ONLY | db: `messaging` | M9 | Depends on #99 or #100. |
 | 239 | Which languages visitors get (English, Malayalam) | Spec 05 §2 | BUILT | unit: `settings/controls`, db: `displays` | M15 |  |
 | 240 | Front desk lists: booked, waiting, in service, incomplete, checked out, missed, last seen at | Spec 03 §15 | BUILT | `components/arrival/front-desk.tsx`, db: `onward` | M15 | M4 re-checks who lands in Incomplete. |
+| 241 | Suspend an organisation, or give one without a Super Admin a new one, by a tested script | Plan M2 (A1) | SAFETY | Private list | M1 to M3 |  |
+| 242 | A reminder before a key or token ends | Plan M2 (P9) | SAFETY | Private list | M1 to M3 |  |
+| 243 | A release in a safe order; a failed database change stops the website | Plan M2 (P6) | SAFETY | Private list | M1 to M3 |  |
+| 261 | A clear page that tries again when the database has trouble | Plan M3 (S17, S18), D-0288 | SAFETY | Private list | M1 to M3 |  |
+| 262 | Codes from a secure source, and failed tries counted | Plan M3 (S19), D-0289 | SAFETY | Private list | M1 to M3 |  |
+| 263 | Old records keep the names of staff who left, moved or changed role | Plan rule 4, D-0292 | BUILT | db: `user-and-location-ids` | M3 |  |

@@ -5,7 +5,7 @@ import { AddLocation } from "@/components/settings/add-location";
 import { LocationForm } from "@/components/settings/location-form";
 import { OrganisationForm } from "@/components/settings/organisation-form";
 import { FinishSetup } from "@/components/setup/finish-setup";
-import { loadShell } from "@/lib/context/shell";
+import { openShell } from "@/lib/context/shell";
 import { phoneCodeOf } from "@/lib/context/types";
 import { createT } from "@/lib/labels/format";
 import { getOrganisation, listLocations, listUserNames } from "@/lib/admin/data";
@@ -34,9 +34,8 @@ function Step({ n, done, title, note }: { n: number; done: boolean; title: strin
  * Finish is open once nothing is missing.
  */
 export default async function SetupPage() {
-  const shell = await loadShell();
+  const shell = await openShell();
   if (shell.kind !== "tenant") redirect("/");
-  if (shell.mustSetPassword) redirect("/set-password");
   const ctx = shell.ctx;
   if (!ctx.user.isSuperAdmin || ctx.organisation.setupCompleted) redirect("/");
   const t = createT(ctx.labels);
@@ -68,7 +67,7 @@ export default async function SetupPage() {
         <section className="flex flex-col gap-4" data-testid="setup-organisation">
           <Step n={1} done={orgDone} title={t("{Organisation}, address and support desk")}
             note={t("Your name, what you call a {location}, regional defaults, registered address and who your team calls for help.")} />
-          <OrganisationForm labels={ctx.labels} org={org} hasLocations={locations.length > 0} canEdit />
+          <OrganisationForm labels={ctx.labels} org={org} canEdit />
         </section>
 
         <section className="flex flex-col gap-4" data-testid="setup-location">
