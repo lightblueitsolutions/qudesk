@@ -118,7 +118,8 @@ test("a call or a move shows on reception and on the receiving counter within 5 
   const shifts = Object.fromEntries((await db.query(
     `select counter_id, id from public.shifts where counter_id = any($1) and status = 'active' and now() between starts_at and ends_at`, [[desk1, desk2]])).rows
     .map((r) => [r.counter_id as string, r.id as string]));
-  test.skip(!shifts[desk1] || !shifts[desk2], "the demo day has no open shift on Desk 1 and Desk 2 right now");
+  // global-setup.ts opens one on every service counter, at any hour.
+  expect([shifts[desk1], shifts[desk2]], "an open shift on Desk 1 and Desk 2").toEqual([expect.any(String), expect.any(String)]);
 
   const asDemo = async (sql: string, args: unknown[]) => {
     await db.query("begin");

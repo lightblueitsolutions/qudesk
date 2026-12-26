@@ -61,6 +61,27 @@ describe("workflow guard", () => {
     expect(workflowProblems("x.yml", "# a person merges it: gh pr merge\n")).toEqual([]);
   });
 
+  it("wants every action and image pinned by content", () => {
+    const sha = "a".repeat(40);
+    expect(workflowProblems("x.yml", `      - uses: actions/checkout@${sha} # v7.0.1\n`)).toEqual([]);
+    expect(workflowProblems("x.yml", `        image: postgres:17@sha256:${"b".repeat(64)}\n`)).toEqual([]);
+    for (const bad of ["      - uses: actions/checkout@v7", "      - uses: actions/checkout@v7.0.1 # v7.0.1", `      - uses: actions/checkout@${sha}`, "        image: postgres:17",
+      '      - "uses": actions/checkout@main', "      - {uses: actions/checkout@main}", "      - uses : actions/checkout@main", "    container: node:20", '        "image": postgres:17',
+      "      db: { image: postgres:17 }", "      - run: docker run --rm x:latest", "      - run: curl -sSf https://example.com/i.sh | bash"])
+      expect(workflowProblems("x.yml", `${bad}\n`), bad).not.toEqual([]);
+  });
+
+  it("keeps the keys of the live project for main", () => {
+    const job = (line: string) => `jobs:\n  a:\n    name: A\n${line}    steps:\n      - run: x\n        env:\n          P: \${{ secrets.SUPABASE_DB_PASSWORD }}\n`;
+    expect(workflowProblems("x.yml", job(""))).toHaveLength(1);
+    expect(workflowProblems("x.yml", job("    if: github.ref != 'refs/heads/main'\n"))).toHaveLength(1);
+    const good = job("    if: github.ref == 'refs/heads/main'\n");
+    expect(workflowProblems("x.yml", good)).toEqual([]);
+    expect(workflowProblems("x.yml", good + job("").replace("jobs:\n  a:", "  b: # note"))).toHaveLength(1);
+    expect(workflowProblems("x.yml", "env:\n  P: ${{ secrets.SUPABASE_DB_PASSWORD }}\njobs:\n  a:\n    name: A\n")).toHaveLength(1);
+    for (const all of ["${{ secrets['SUPABASE_DB_PASSWORD'] }}", "${{ toJSON(secrets) }}"]) expect(workflowProblems("x.yml", `jobs:\n  a:\n    env:\n      P: ${all}\n`), all).toHaveLength(1);
+  });
+
   it("no workflow in this repository, and no script it runs with a token, publishes by itself", () => {
     expect(files.length).toBeGreaterThan(0);
     expect(files.flatMap((f) => workflowProblems(f, read(f)))).toEqual([]);
@@ -102,6 +123,10 @@ describe("the error-fixing robot", () => {
       expect(jobs[name], name).not.toMatch(/\b(npm|npx|node|tsx)\b/);
       expect(permissionsOf(jobs[name]!).actions, name).toBeUndefined();
     }
+  });
+
+  it("tells the owner by assigning them, for a draft and for an error it could not fix", () => {
+    for (const name of ["draft", "report"]) expect(jobs[name], name).toContain('assignees" -f "assignees[]=$GITHUB_REPOSITORY_OWNER"');
   });
 
   it("always opens a draft", () => {

@@ -12,7 +12,46 @@ function url(db?: string) {
   return u.toString();
 }
 
+/**
+ * Tests act as people signed in through QuDesk: a Supabase session that QuDesk recorded (D-0280).
+ */
+const SESSIONS = `
+  create schema if not exists qd_test;
+  create or replace function qd_test.session_of(p_user uuid) returns uuid language plpgsql as $$
+  declare v uuid;
+  begin
+    select s.id into v from private.app_sessions s join auth.sessions a on a.id = s.id
+      where s.user_id = p_user and s.revoked_at is null and private.sign_in_counts(p_user, s.sign_in_complete, s.created_at)
+      order by s.created_at desc limit 1;
+    if v is null then
+      -- Supabase's own table wants the sign-in account first; the made-up people have none.
+      insert into auth.users (id, email) values (p_user, p_user || '@example.invalid') on conflict do nothing;
+      insert into auth.sessions (id, user_id) values (gen_random_uuid(), p_user) returning id into v;
+      insert into private.app_sessions (id, entity_id, user_id, sign_in_complete)
+        values (v, (select entity_id from public.users where id = p_user), p_user, true);
+    end if;
+    return v;
+  end $$;
+`;
+
+/**
+ * QD_TEST_ON_SUPABASE=1 runs the tests inside the database of a local Supabase stack, on its own
+ * roles, sign-in tables and rights instead of the stand-in of shim.sql (D-0268). The stack has
+ * the migrations already. Local only: the company-wall tests write made-up organisations.
+ */
+async function onSupabase() {
+  if (!/^(localhost|127\.0\.0\.1)$/.test(new URL(url()).hostname)) throw new Error("QD_TEST_ON_SUPABASE is for a local stack only");
+  const db = new Client({ connectionString: url() });
+  await db.connect();
+  await db.query(`insert into private.server_secrets (name, hash) values ('server_rpc', encode(extensions.digest($1, 'sha256'), 'hex'))
+    on conflict (name) do update set hash = excluded.hash`, [SERVER_SECRET]);
+  await db.query(SESSIONS);
+  await db.end();
+  process.env.QD_TEST_DATABASE_URL = url();
+}
+
 export default async function setup() {
+  if (process.env.QD_TEST_ON_SUPABASE === "1") return onSupabase();
   const admin = new Client({ connectionString: url() });
   await admin.connect();
   await admin.query(`drop database if exists ${TEST_DB} with (force)`);
@@ -37,23 +76,7 @@ export default async function setup() {
   // Seed twice to prove the catalogue seed is re-runnable (07 §4 rule 6).
   await db.query(fs.readFileSync(path.join(ROOT, "supabase", "seed", "catalogues.sql"), "utf8"));
   await db.query(`insert into private.server_secrets (name, hash) values ('server_rpc', encode(extensions.digest($1, 'sha256'), 'hex'))`, [SERVER_SECRET]);
-  // Tests act as people signed in through QuDesk: a Supabase session that QuDesk recorded (D-0280).
-  await db.query(`
-    create schema qd_test;
-    create function qd_test.session_of(p_user uuid) returns uuid language plpgsql as $$
-    declare v uuid;
-    begin
-      select s.id into v from private.app_sessions s join auth.sessions a on a.id = s.id
-        where s.user_id = p_user and s.revoked_at is null and private.sign_in_counts(p_user, s.sign_in_complete, s.created_at)
-        order by s.created_at desc limit 1;
-      if v is null then
-        insert into auth.sessions (user_id) values (p_user) returning id into v;
-        insert into private.app_sessions (id, entity_id, user_id, sign_in_complete)
-          values (v, (select entity_id from public.users where id = p_user), p_user, true);
-      end if;
-      return v;
-    end $$;
-  `);
+  await db.query(SESSIONS);
   await db.end();
   process.env.QD_TEST_DATABASE_URL = url(TEST_DB);
 }

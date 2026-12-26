@@ -1,4 +1,4 @@
-# Minimal Supabase CLI config. Used by the migrate workflow (`supabase db push`) and by
+# Minimal Supabase CLI config. Used by a release (`supabase db push`, scripts/backup/release.ts) and by
 # `supabase start` for end-to-end tests. Remote Auth settings are set in the dashboard
 # (see docs/environments.md).
 project_id = "qudesk"
