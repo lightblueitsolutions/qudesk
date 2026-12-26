@@ -9,6 +9,7 @@ import { DEVICE_COOKIE, IDLE_COOKIE, IDLE_LIMIT_SECONDS, PENDING_COOKIE, PENDING
 import { sign } from "@/lib/auth/signed";
 import { PASSWORD_RULE_TEXT, PasswordRule } from "@/lib/validation/password";
 import { hashPassword } from "@/lib/auth/hash-password";
+import { appCode, BACKUP_CODE, backupCode, clientIp, landing, type TwoFactor } from "@/lib/auth/second-factor";
 import { seal, unseal } from "@/lib/auth/seal";
 import { groupKey, newTotpSecret, otpauthUri, verifyTotp } from "@/lib/auth/totp";
 import { qrSvg } from "@/lib/print/qr";
@@ -59,10 +60,6 @@ const NOT_FINISHED = "QuDesk could not finish your sign-in. Try again in a minut
 const APP_EXPIRED = "This sign-in has timed out. Start again.";
 const USE_PASSWORD = "Your account needs your password and a second step. Sign in with your password. If you forgot it, ask your administrator or support to reset it.";
 
-interface TwoFactor {
-  mode: "off" | "optional" | "mandatory"; applies: boolean; methods: ("email" | "app")[]; remember_days: number;
-  has_app: boolean; backup_codes: boolean; backup_codes_left: number; first_code: boolean;
-}
 interface Pending {
   /** Empty while a code is asked for under a name nobody has (D-0283). */
   uid: string; email: string;
@@ -80,24 +77,23 @@ interface Pending {
   enrol?: string;
 }
 
-async function clientIp(): Promise<string> {
-  const h = await headers();
-  return (h.get("x-forwarded-for") ?? h.get("x-real-ip") ?? "").split(",")[0]!.trim().slice(0, 64);
-}
-
 const maskEmail = (e: string) => e.replace(/^(.)[^@]*(@.*)$/, "$1•••$2");
+
+type SecondStep = "app" | "email" | "backup" | "remembered" | "none";
 
 /**
  * Ends a sign-in: records the new session, without which the database refuses it everywhere
  * (D-0280), then keeps the sign-in for the user's own history on their profile (v4.1 §10.3).
+ * The record says how the second step was passed (D-0287): a remembered computer counts for the
+ * sign-in, not as a fresh code.
  * False: the session could not be recorded, so it is ended and nobody is signed in.
  */
-async function finishSignIn(userId: string, method: "password" | "code", ip: string, accessToken: string | null | undefined): Promise<boolean> {
+async function finishSignIn(userId: string, method: "password" | "code", ip: string, accessToken: string | null | undefined, step: SecondStep): Promise<boolean> {
   const h = await headers();
   const ua = (h.get("user-agent") ?? "").slice(0, 300);
   const anon = supabaseAnon();
   const { data: recorded } = await anon.rpc("auth_session_complete", { p_secret: serverRpcSecret(), p_session: sessionIdOf(accessToken), p_user: userId,
-    p_user_agent: ua, p_ip: ip, p_place: placeFromHeaders(h), p_method: method });
+    p_user_agent: ua, p_ip: ip, p_place: placeFromHeaders(h), p_method: method, p_second_step: step });
   if (recorded !== true) {
     await (await supabaseServer()).auth.signOut({ scope: "local" }).catch(() => null);
     return false;
@@ -185,13 +181,6 @@ async function deviceTrusted(uid: string): Promise<boolean> {
   return !!device && isTrusted(uid, device);
 }
 
-/** Where a sign-in lands: a Super Admin without backup codes makes them first. */
-async function landing(uid: string): Promise<string> {
-  const { data } = await supabaseAnon().rpc("auth_two_factor_state", { p_secret: serverRpcSecret(), p_user_id: uid });
-  const tf = data as TwoFactor | null;
-  return tf?.backup_codes && tf.backup_codes_left === 0 ? "/profile#two-factor" : "/";
-}
-
 /** Sets the session kept from the first step, once the second step passed. Answers its access token. */
 async function adoptTokens(sealed: string | undefined): Promise<string | null> {
   const plain = sealed ? unseal(sealed, serverRpcSecret()) : null;
@@ -250,7 +239,8 @@ export async function signInWithPassword(_: SignInState, form: FormData): Promis
   }
   const uid = lookup.user_id;
   const tf = lookup.two_factor ?? undefined;
-  const next = secondStep(tf, tf?.applies ? await deviceTrusted(uid) : false);
+  const trusted = tf?.applies ? await deviceTrusted(uid) : false;
+  const next = secondStep(tf, trusted);
 
   if (next) {
     // Check the password without giving the browser a session yet.
@@ -283,7 +273,7 @@ export async function signInWithPassword(_: SignInState, form: FormData): Promis
   if (error) return no(error, uid);
   await taken(true);
   await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: uid, p_success: true, p_ip: ip });
-  if (!await finishSignIn(uid, "password", ip, signed.session?.access_token)) return { step: "password", error: NOT_FINISHED };
+  if (!await finishSignIn(uid, "password", ip, signed.session?.access_token, trusted ? "remembered" : "none")) return { step: "password", error: NOT_FINISHED };
   redirect(await landing(uid));
 }
 
@@ -323,7 +313,8 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
     const { data } = await anon.rpc("auth_two_factor_state", { p_secret: secret, p_user_id: pending.uid || null });
     tf = (data ?? null) as TwoFactor | null;
   }
-  const needsApp = !!tf?.applies && !(await deviceTrusted(pending.uid));
+  const trusted = !!tf?.applies && await deviceTrusted(pending.uid);
+  const needsApp = !!tf?.applies && !trusted;
 
   const probe = needsApp ? supabaseAnon() : await supabaseServer();
   const { data: auth, error } = await probe.auth.verifyOtp({ email: pending.email || NOBODY, token: code.data, type: "email" });
@@ -352,7 +343,8 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
     await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: pending.uid, p_success: true, p_ip: ip });
     await trustDevice(pending.uid, pending.remember ?? 0);
   }
-  if (!await finishSignIn(pending.uid, pending.purpose === "second_factor" ? "password" : "code", ip, auth.session?.access_token)) return { step: back, error: NOT_FINISHED };
+  if (!await finishSignIn(pending.uid, pending.purpose === "second_factor" ? "password" : "code", ip, auth.session?.access_token,
+    pending.purpose === "second_factor" ? "email" : trusted ? "remembered" : "none")) return { step: back, error: NOT_FINISHED };
   redirect(await landing(pending.uid));
 }
 
@@ -381,18 +373,12 @@ export async function verifyApp(_: SignInState, form: FormData): Promise<SignInS
     const { error } = await anon.rpc("auth_totp_enrol", { p_secret: secret, p_user_id: pending.uid, p_secret_enc: pending.enrol, p_step: step });
     if (error) { jar.delete(PENDING_COOKIE); return { step: "password", error: APP_EXPIRED }; } // set up meanwhile, elsewhere
   } else if (backup) {
-    if (!pending.canBackup || !/^[a-z0-9]{10}$/i.test(raw)) return { ...again, error: "That backup code is not right." };
-    const { data: ok } = await anon.rpc("auth_backup_code_use", { p_secret: secret, p_user_id: pending.uid,
-      p_code_hash: createHash("sha256").update(raw.toLowerCase()).digest("hex"), p_ip: ip });
-    if (ok !== true) return { ...again, error: "That backup code is not right, or was used already." };
+    if (!pending.canBackup || !BACKUP_CODE.test(raw)) return { ...again, error: "That backup code is not right." };
+    if (!await backupCode(pending.uid, raw, ip)) return { ...again, error: "That backup code is not right, or was used already." };
   } else {
-    const { data } = await anon.rpc("auth_totp_get", { p_secret: secret, p_user_id: pending.uid });
-    const t = (data ?? {}) as { ok?: boolean; reason?: string; secret_enc?: string; last_step?: number; confirmed?: boolean };
-    if (t.reason === "locked") { jar.delete(PENDING_COOKIE); return { step: "password", error: LOCKED }; }
-    const key = t.ok && t.confirmed && t.secret_enc ? unseal(t.secret_enc, secret) : null;
-    const step = key ? verifyTotp(key, raw, Date.now(), Number(t.last_step ?? 0)) : null;
-    const { data: ok } = await anon.rpc("auth_totp_result", { p_secret: secret, p_user_id: pending.uid, p_step: step, p_ip: ip });
-    if (ok !== true) return { ...again, error: APP_WRONG };
+    const answer = await appCode(pending.uid, raw, ip);
+    if (answer === "locked") { jar.delete(PENDING_COOKIE); return { step: "password", error: LOCKED }; }
+    if (answer === "wrong") return { ...again, error: APP_WRONG };
   }
 
   const adopted = await adoptTokens(pending.tokens);
@@ -400,7 +386,7 @@ export async function verifyApp(_: SignInState, form: FormData): Promise<SignInS
   jar.delete(PENDING_COOKIE);
   if (pending.first === "password") await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: pending.uid, p_success: true, p_ip: ip });
   await trustDevice(pending.uid, pending.remember ?? 0);
-  if (!await finishSignIn(pending.uid, pending.first === "code" ? "code" : "password", ip, adopted)) return { step: "password", error: NOT_FINISHED };
+  if (!await finishSignIn(pending.uid, pending.first === "code" ? "code" : "password", ip, adopted, backup && pending.purpose !== "enrol" ? "backup" : "app")) return { step: "password", error: NOT_FINISHED };
   redirect(await landing(pending.uid));
 }
 

@@ -48,6 +48,8 @@ interface Props {
   canLanding: boolean;
   canAllScope: boolean;
   isSuperAdmin: boolean;
+  /** Not for oneself, nor for someone with more rights. */
+  canResetTwoFactor?: boolean;
   /** v6.1 §5.2 limits on the person using the sheet. */
   noAdminSetPassword: boolean;
   noSkipForcedChange: boolean;
@@ -427,7 +429,7 @@ export function UserSheet(p: Props) {
           </div>
         </form>
 
-        {u && step === "signin" && (p.canStatus || p.canEdit) ? (
+        {u && step === "signin" && (p.canStatus || p.canEdit || p.canResetTwoFactor) ? (
           <div className="mt-4 flex flex-col gap-4">
             {p.canEdit ? (
               <section className="rounded-panel border border-line">
@@ -492,11 +494,13 @@ export function UserSheet(p: Props) {
                 ))}
               </section>
             ) : null}
-            {p.isSuperAdmin ? (
-              <section className="rounded-panel border border-line">
-                <ActionRow title="Reset two-factor" text="For someone who lost their phone or codes. Removes their authenticator, backup codes and remembered computers; they set it up again at their next sign-in.">
-                  <ResetTwoFactor userId={u.id} />
-                </ActionRow>
+            {p.canResetTwoFactor ? (
+              <section className="flex flex-col gap-3 rounded-panel border border-line p-4" data-testid="reset-two-factor">
+                <div>
+                  <p className="text-table font-semibold text-ink">Reset two-factor</p>
+                  <p className="text-caption text-ink-3">For someone who lost their phone or codes. Removes their authenticator, backup codes and remembered computers and signs them out everywhere; they set it up again at their next sign-in.</p>
+                </div>
+                <ResetTwoFactor userId={u.id} />
               </section>
             ) : null}
             {p.isSuperAdmin && u.status === "active" && p.roles.find((r) => r.id === u.role_id)?.tier !== 1 ? (

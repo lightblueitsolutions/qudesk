@@ -35,6 +35,7 @@ export async function checkSession(request: NextRequest, response: NextResponse)
   if (signedIn) {
     const seen = Number(await unsign(request.cookies.get(IDLE_COOKIE)?.value, secret));
     const sessionId = typeof data?.claims?.session_id === "string" ? data.claims.session_id : null;
+    let secondStep = false;
     let ended = !seen || now - seen > IDLE_LIMIT_SECONDS;
     if (!ended && sessionId) {
       const nowMs = Date.now();
@@ -45,6 +46,7 @@ export async function checkSession(request: NextRequest, response: NextResponse)
           ip: ipFromHeaders(request.headers), place: placeFromHeaders(request.headers),
         });
         if (answer === "ok") rememberOk(sessionId, nowMs);
+        else if (answer === "second_step") { forget(sessionId); secondStep = true; }
         else if (answer) {
           forget(sessionId);
           ended = true;
@@ -60,6 +62,11 @@ export async function checkSession(request: NextRequest, response: NextResponse)
       return to;
     }
     if (now - seen > IDLE_REFRESH_SECONDS) out.cookies.set(IDLE_COOKIE, await sign(String(now), secret), secureCookie(IDLE_LIMIT_SECONDS));
+    if (secondStep && path !== "/two-factor" && !isPublicPath(path)) {
+      const to = NextResponse.redirect(new URL("/two-factor", request.url));
+      for (const c of out.cookies.getAll()) to.cookies.set(c);
+      return to;
+    }
     // Back to the AI connect page after signing in (§22.2), once.
     const next = path === "/" ? request.cookies.get(NEXT_COOKIE)?.value : undefined;
     const nextUrl = next ? new URL(next, request.url) : null;

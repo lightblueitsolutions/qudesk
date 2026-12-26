@@ -6,7 +6,7 @@ import { PERMISSIONS } from "@/lib/permissions/catalogue";
 import { PERMISSION_GROUPS, PERMISSION_HELP, SENSITIVE, summarise, type LocationScope } from "@/lib/permissions/groups";
 import { REPORT_GROUPS, expandReports, reportTitle } from "@/lib/permissions/reports";
 import { ROLE_TEMPLATES } from "@/lib/permissions/templates";
-import { catalogueAddedAt, listRoles, rolePermissions, seesAllLocations, usersByRole, type RoleRow } from "@/lib/admin/data";
+import { catalogueAddedAt, listRoles, rolePermissions, seesAllLocations, usersByRole, type RoleRow, roleTwoFactorSetup } from "@/lib/admin/data";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { PeopleTabs } from "./people-tabs";
@@ -52,6 +52,7 @@ export async function RolesSection({ ctx, view }: {
         : template
           ? { id: null, name: name(template.name), rawName: "", description: name(template.description), rawDescription: "", tier: 2, scope: "assigned", templateKey: template.key, permissions: [...template.permissions], newKeys: [] }
           : { id: null, name: "", rawName: "", description: "", rawDescription: "", tier: 2, scope: "assigned", templateKey: null, permissions: [], newKeys: [] };
+    const setup = existing && existing.tier !== 1 && can("users.view") ? await roleTwoFactorSetup(existing.id) : null;
     const basedOn = existing
       ? existing.tier === 1 ? null : existing.template_key ? `Started from the template "${name(ROLE_TEMPLATES.find((x) => x.key === existing.template_key)?.name ?? existing.template_key)}"` : "Custom role"
       : from ? `Copy of ${name(from.name)}` : template ? `From the template "${name(template.name)}"` : "New role from scratch";
@@ -68,7 +69,7 @@ export async function RolesSection({ ctx, view }: {
         />
         {existing?.tier === 1 ? <SuperAdminTwoFactor /> : existing ? (
           <RoleTwoFactor
-            roleId={existing.id} usersWord={t("{user_plural}")} canEdit={can("roles.manage")}
+            roleId={existing.id} usersWord={t("{user_plural}")} canEdit={can("roles.manage")} setup={setup}
             value={{ mode: existing.two_factor, methods: existing.two_factor_methods, rememberDays: existing.two_factor_remember_days,
               selfOff: existing.two_factor_self_off }}
           />
