@@ -178,6 +178,20 @@ describe("whom we expect, when the shift changes", () => {
     expect(await report(b)).toEqual([7, 7]);
   });
 
+  it("another counter just before a shift at half past keeps the early hour that is over", async () => {
+    const b = await openBranch("expecthalf");
+    const s = await b.shift(b.c1, b.leena, 20, 200);
+    await written(b, s, b.leena, ["11:00", "12:00", "13:00"], 6);
+    const h = await one<{ f: string; t: string }>(`select to_char(starts_at at time zone $2, 'HH24:MI') f, to_char(ends_at at time zone $2, 'HH24:MI') t from public.shifts where id = $1`, [s, b.zone]);
+    // The screen knows whole minutes: the start stays exactly as it was.
+    await rows(`update public.shifts set starts_at = date_trunc('minute', starts_at), ends_at = date_trunc('minute', ends_at) where id = $1`, [s]);
+    const moved = await shift(b, s, h.f, h.t, b.c2);
+    expect((await report(b))[0]).toBe(6);
+    // To another time: whoever comes early then comes early for that time.
+    await shift(b, moved, "17:00", "19:00", b.c2);
+    expect(await report(b)).toEqual([]);
+  });
+
   describe("a weekly pattern whose coming shifts somebody already used", () => {
     const make = async (tag: string) => {
       const b = await openBranch(tag);
@@ -200,6 +214,16 @@ describe("whom we expect, when the shift changes", () => {
       await call(b.org.adminId, "delete_shift_pattern", [cid(), id]);
       expect([await of(b.today), await of(await back(b, -7))]).toEqual([[{ id: s, h: 3 }], []]);
       expect(await b.entry(v.queue_entry_id)).toMatchObject({ state: "waiting", closed_at: null });
+    });
+
+    it("a shift can be moved to a day that has one of the same pattern", async () => {
+      const { b, id, of } = await make("patternmove");
+      const [from, to] = [await back(b, -7), await back(b, -14)];
+      const s = (await of(from))[0]!.id;
+      await call(b.org.adminId, "save_shift", [cid(), b.org.locationId, s, { date: to, start: "08:00", end: "10:00", counter_id: b.c2, provider_id: b.arjun, walkin_cap: 12 }]);
+      expect((await of(to)).map((x) => x.h).sort()).toEqual([2, 3]);
+      // Gone again, so the nightly planning of other tests has nothing left to make here.
+      await call(b.org.adminId, "delete_shift_pattern", [cid(), id]);
     });
 
     it("a shift whose only booking was cancelled follows the pattern, and the booking keeps its history", async () => {

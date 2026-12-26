@@ -551,7 +551,8 @@ $$;
 /*
  * A changed shift is a new one in place of the old. Expected arrivals go with it (D-0325). A shift that runs keeps what was written
  * down before it began, up to its new end; when it is given to another provider, or begins later now, only for the hours that have
- * begun, under the provider they were expected for, however often it is moved after that. A shift that begins within the hour, or has begun, is counted here; a later one waits for the job.
+ * begun, under the provider they were expected for, however often it is moved after that. A shift that has not begun and keeps its
+ * start and provider keeps the early hours that are over. A shift that begins within the hour, or has begun, is counted here; a later one waits for the job.
  */
 create or replace function public.save_shift(p_client_event_id uuid, p_location_id uuid, p_shift_id uuid, p jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -566,7 +567,9 @@ begin
     if v_old.id is null then perform private.fail('not_found'); end if;
     update public.shifts set status = 'cancelled', cancel_reason = 'edited', pattern_id = null where id = v_old.id;
   end if;
-  v_id := private.insert_shift(v_entity, p_location_id, p, v_old.pattern_id, true);
+  -- A pattern has one shift a day: moved to a day that has its own, this one stands by itself.
+  v_id := private.insert_shift(v_entity, p_location_id, p, case when not exists (select 1 from public.shifts
+    where pattern_id = v_old.pattern_id and business_date::text = p ->> 'date') then v_old.pattern_id end, true);
   if v_old.id is not null then
     if exists (select 1 from public.shifts where id = v_id and (provider_id <> v_old.provider_id or business_date <> v_old.business_date))
        and exists (select 1 from public.bookings where shift_id = v_old.id and status = 'booked') then
@@ -576,7 +579,9 @@ begin
   end if;
   select * into v_new from public.shifts where id = v_id;
   update public.arrival_forecasts set shift_id = v_id, begun = begun or (v_old.starts_at <= now() and hour_start <= now())
-  where shift_id = v_old.id and (begun or (v_old.starts_at <= now() and (hour_start <= now()
+  where shift_id = v_old.id and (begun
+    or (hour_start + interval '1 hour' <= now() and v_new.starts_at = v_old.starts_at and v_new.provider_id = v_old.provider_id)
+    or (v_old.starts_at <= now() and (hour_start <= now()
     or (hour_start < v_new.ends_at and v_new.starts_at <= now() and v_new.provider_id = v_old.provider_id and v_new.business_date = v_old.business_date))));
   if v_new.starts_at <= now() + interval '60 minutes' then perform private.write_arrivals(v_id); end if;
   perform private.audit(v_entity, case when p_shift_id is null then 'shifts.created' else 'shifts.updated' end, 'shift', v_id::text,
