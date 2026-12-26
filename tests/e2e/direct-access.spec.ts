@@ -98,3 +98,24 @@ test("a person whose email was changed signs in with the new one", async ({ page
   await other.context().close();
   await change("demo-docs@example.invalid");
 });
+
+test("a press on Edit counts, also while the form is still loading", async ({ page, context }) => {
+  const email = "demo-owner@example.invalid";
+  await context.addCookies([{ name: "qd_device", value: await trustThisBrowser(email), url: E2E.appUrl }]);
+  await signIn(page, "demo", email);
+  const url = "/settings/users?q=demo-docs";
+  const html = await (await page.request.get(url)).text();
+  let late = 0;
+  // What the page does not load itself comes two seconds later, as on a slow line.
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    if (!html.includes(new URL(route.request().url()).pathname)) { late++; await new Promise((r) => setTimeout(r, 2_000)); }
+    await route.continue();
+  });
+  await page.goto(url);
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: "Edit" }).first().click();
+  await expect(page.locator("dialog[open]").getByLabel("Sign-in email")).toBeVisible();
+  expect(late).toBeGreaterThan(0);
+  await page.locator("dialog[open]").getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "Edit" }).first()).toBeFocused();
+});

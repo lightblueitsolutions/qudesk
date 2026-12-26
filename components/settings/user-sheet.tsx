@@ -59,6 +59,8 @@ interface Props {
   viewOnly?: string;
   triggerLabel: string;
   triggerClass: string;
+  /** The button was pressed before this form had loaded. */
+  startOpen?: boolean;
   title: string;
 }
 
@@ -83,10 +85,12 @@ type Step = "details" | "where" | "modules" | "signin";
  *    role already allows; it never adds to it.
  * 4. Sign-in: password (when adding), start page and account actions.
  */
+const freshCids = () => ({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid(), rename: newCid() });
+
 export function UserSheet(p: Props) {
   const t = createT(p.labels);
   const u = p.user;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(p.startOpen ?? false);
   const [step, setStep] = useState<Step>("details");
   const [roleId, setRoleId] = useState(u?.role_id ?? "");
   const initialLocs = u ? u.location_ids : p.locations.length === 1 ? [p.locations[0]!.id] : [];
@@ -95,7 +99,7 @@ export function UserSheet(p: Props) {
   const [hallIds, setHallIds] = useState<string[]>(u?.hall_ids ?? []);
   const [excl, setExcl] = useState<Record<string, string[]>>(u ? u.exclusions : {});
   const [landing, setLanding] = useState(u?.landing_page ?? "");
-  const [cids, setCids] = useState<Record<string, string>>({});
+  const [cids, setCids] = useState<Record<string, string>>(() => (p.startOpen ? freshCids() : {}));
   const [newLink, setNewLink] = useState<{ link: string; name?: string } | null>(null);
   /** Making two-factor weaker for oneself waits for a fresh code; then the same save is sent again (D-0287). */
   const sent = useRef<FormData | null>(null);
@@ -158,7 +162,7 @@ export function UserSheet(p: Props) {
   const emailFixed = !!u && (!p.isSuperAdmin || wasSuperAdmin);
 
   const reset = () => {
-    setCids({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid(), rename: newCid() });
+    setCids(freshCids());
     setRoleId(u?.role_id ?? ""); setLocIds(initialLocs); setExcl(u ? u.exclusions : {});
     setDeskIds(u ? p.desks.filter((d) => d.assignees.includes(u.id)).map((d) => d.id) : []); setHallIds(u?.hall_ids ?? []);
     setLanding(u?.landing_page ?? ""); setStep("details"); setPwOpen(false); setNewLink(null); setOpen(true);
@@ -166,7 +170,7 @@ export function UserSheet(p: Props) {
 
   return (
     <>
-      <button type="button" className={p.triggerClass} onClick={reset}>{p.triggerLabel}</button>
+      <button type="button" className={p.triggerClass} autoFocus={p.startOpen} onClick={reset}>{p.triggerLabel}</button>
       <SideSheet
         open={open}
         wide
