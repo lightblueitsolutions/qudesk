@@ -3,9 +3,9 @@ import { Globe, House } from "lucide-react";
 import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { landingOptions } from "@/lib/nav/landing";
-import { BEHAVIOUR_LIMITS, hasLimit, PERMISSIONS } from "@/lib/permissions/catalogue";
+import { hasLimit, PERMISSIONS } from "@/lib/permissions/catalogue";
 import { PERMISSION_GROUPS, ROLE_ONLY_GROUP, SENSITIVE } from "@/lib/permissions/groups";
-import { landingRecords, listLocations, listRoles, listUsers, rolePermissions, seesAllLocations, userStatusCounts } from "@/lib/admin/data";
+import { landingRecords, peopleAbove, listLocations, listRoles, listUsers, rolePermissions, seesAllLocations, userStatusCounts } from "@/lib/admin/data";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { UserSheet, type SheetGroup, type SheetRole } from "./user-sheet";
@@ -32,7 +32,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
     listUsers(page, q, { roleId: roleFilter || undefined, status: statusFilter || undefined, locationId: atFilter || undefined }), listRoles(), rolePermissions(), listLocations(),
     userHalls(), landingRecords(), seesAllLocations(ctx.user.id), userStatusCounts(),
   ]);
-  const exclByUser = await userExclusions(rows.map((u) => u.id));
+  const [exclByUser, aboveMe] = await Promise.all([userExclusions(rows.map((u) => u.id)), ctx.user.isSuperAdmin ? new Set<string>() : peopleAbove(rows.map((u) => u.id))]);
   const name = (n: string) => formatText(n, ctx.labels);
   const locName = new Map(locations.map((l) => [l.id, l.name]));
   const locCode = new Map(locations.map((l) => [l.id, l.short_name ?? l.location_code]));
@@ -66,10 +66,6 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
     noAdminSetPassword: hasLimit(ctx.permissions, ctx.user.isSuperAdmin, "users.no_admin_set_password"),
     noSkipForcedChange: hasLimit(ctx.permissions, ctx.user.isSuperAdmin, "users.no_skip_forced_change"),
   };
-  // Someone with a right the viewer lacks can be looked at, not changed (D-0284). The database decides; this only hides the buttons.
-  const mine = new Set(ctx.permissions);
-  const isAbove = (r: (typeof roles)[number] | undefined) => !ctx.user.isSuperAdmin && !!r
-    && (r.tier === 1 || (r.location_scope === "all" && !allScope) || (perms.get(r.id) ?? []).some((k) => !BEHAVIOUR_LIMITS.has(k) && !mine.has(k)));
   const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.clock.timeZone }).format(new Date(iso)) : "Never");
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const link = (o: { status?: string; page?: number }) => {
@@ -131,7 +127,8 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
           {rows.map((u) => {
             const r = roleById.get(u.role_id);
             const everywhere = !!r && (r.tier === 1 || r.location_scope === "all");
-            const above = isAbove(r);
+            // Someone with a right the viewer lacks can be looked at, not changed (D-0284).
+            const above = aboveMe.has(u.id);
             return (
               <tr key={u.id}>
                 <Td nowrap>

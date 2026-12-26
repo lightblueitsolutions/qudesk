@@ -145,7 +145,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `new_my_backup_codes` | signed in | own; Super Admins only; 10 hashes; cancels the old set; audited | D-0199 |
 | `set_role_two_factor` | signed in | roles.manage; the role's keys and scope grantable; refused for the Super Admin role, where two-factor is always on (D-0257); audited with before and after | D-0197 |
 | `set_user_two_factor` | signed in | users.manage; user manageable by the caller; audited; nobody with more rights than the caller, refusals recorded (D-0284) | D-0197 |
-| `reset_user_two_factor` | signed in | Super Admin only; removes authenticator, backup codes, trusted devices; audited; user notified | D-0200 |
+| `reset_user_two_factor` | signed in | Super Admin only; removes authenticator, backup codes, trusted devices; audited; user notified; refusals recorded (D-0284) | D-0200 |
 | `link_request_code` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `link_verify_code` | anon + signed in | server RPC secret; rate limited | booking links public |
 | `live_view` | signed in | permission `live.view`; location in scope | reports |
@@ -177,7 +177,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_invite_info` | anon | server RPC secret; unused, unexpired link only; returns name, username, organisation | invites and handover (D-0149) |
 | `auth_invite_accept` | anon | server RPC secret; single use, 72 hours; bcrypt hash only; audited | invites and handover (D-0149) |
 | `sign_out_my_sessions` | signed in | only the caller's own sessions, never the current one; idempotent (client event id); audited | sessions (D-0201) |
-| `sign_out_sessions` | signed in | Super Admin only; own organisation; ends the Supabase session; idempotent (client event id); audited | sessions (D-0201) |
+| `sign_out_sessions` | signed in | Super Admin only; own organisation; ends the Supabase session; idempotent (client event id); audited; refusals about a named person recorded (D-0284) | sessions (D-0201) |
 | `start_super_admin_handover` | signed in | server RPC secret (sent only after the caller's fresh code is checked); Super Admin only; same organisation; audited; notifies | invites and handover (D-0149) |
 | `my_super_admin_offer` | signed in | only the caller's own open offer | invites and handover (D-0149) |
 | `accept_super_admin_handover` | signed in | server RPC secret (after the receiver's fresh code); offer open, unexpired, giver still Super Admin; audited; notifies every Super Admin | invites and handover (D-0149) |
@@ -195,6 +195,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `outbox_take` | anon + signed in | server RPC secret | messaging |
 | `overrun_check` | signed in | member; location in scope; read-only advisory figure | visits and tokens |
 | `password_change_needs` | signed in | own; says what QuDesk asks for before a new password: the current one, nothing, or a new sign-in. Holds no data | D-0282 |
+| `people_above` | signed in | users.view, counters.manage or halls.manage; own organisation; answers only which of the given people the caller may not change; read only | who may act on whom (D-0284) |
 | `password_save` | signed in | server RPC secret; own; from a recorded session only, never through an AI token; needs the current password checked unless `password_change_needs` says otherwise; takes only a bcrypt hash (checked); clears the forced change, signs out other devices, ends a Super Admin's AI connections; audited. Supabase Auth itself saves no password (`private.guard_auth_password` on `auth.users`, for everyone) | D-0257, D-0282 |
 | `pipeline_view` | signed in | permission `contacts.view`; location in scope | touchpoints pipelines checkout |
 | `workspace_view` | signed in (security invoker) | runs as the caller: `my_counters` scope, then each part's own checks (`counter_view`, `front_desk_view`, `pipeline_view`, `hall_view`, `display_health`) | counter workspace (D-0168) |
@@ -225,7 +226,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `save_messaging_checklist` | signed in | permission `messaging.manage`; idempotent (client event id) | messaging |
 | `save_messaging_connection` | signed in | permission `messaging.manage`; idempotent (client event id); audited | messaging |
 | `save_pipeline` | signed in | permission `pipelines.manage`; location in scope; idempotent (client event id); audited | branch structure |
-| `save_provider` | signed in | permission `providers.manage`; location in scope; idempotent (client event id); audited | branch structure |
+| `save_provider` | signed in | permission `providers.manage`; location in scope; idempotent (client event id); audited; links or unlinks nobody with more rights than the caller, recorded (D-0284) | branch structure |
 | `save_role` | signed in | permission `roles.manage`; can grant only own permissions; an all-{location} role only by someone who sees every {location}; idempotent (client event id); audited | roles scope and landing |
 | `save_shift` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | register and booking |
 | `save_shift_pattern` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shifts |

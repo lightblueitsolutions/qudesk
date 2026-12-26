@@ -162,3 +162,10 @@ export const listUserNames = cache(async (): Promise<{ id: string; full_name: st
   const { data } = await db.from("users").select("id, full_name").in("status", ["active", "invited"]).order("full_name").limit(1000);
   return (data ?? []) as { id: string; full_name: string }[];
 });
+
+/** Which of these people hold a right the viewer lacks, so they can only be looked at (D-0284). */
+export const peopleAbove = async (ids: string[]): Promise<Set<string>> => {
+  if (!ids.length) return new Set();
+  const { data } = await (await supabaseServer()).rpc("people_above", { p_ids: ids });
+  return new Set((data ?? []) as string[]);
+};

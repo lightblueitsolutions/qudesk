@@ -13,16 +13,61 @@ language plpgsql
 stable security definer
 set search_path = ''
 as $$
-declare v_role uuid;
+declare v_me uuid := (select auth.uid()); r public.roles; v_theirs text[]; v_mine text[];
 begin
-  if private.is_super_admin() then return false; end if;
-  select u.role_id into v_role from public.users u where u.id = p_user;
-  return exists (select 1 from public.roles r where r.id = v_role and (r.tier = 1 or (r.location_scope = 'all' and not private.has_all_locations())))
-    or exists (select 1 from unnest(private.role_permission_keys(v_role)) k
-      where k not in ('users.no_admin_set_password', 'users.no_skip_forced_change') and not (k = any (private.my_permissions())));
+  if p_user = v_me or private.is_super_admin() then return false; end if;
+  select x.* into r from public.users u join public.roles x on x.id = u.role_id where u.id = p_user;
+  if r.tier = 1 or (r.location_scope = 'all' and not private.has_all_locations()) then return true; end if;
+  select array_agg(k) into v_theirs from unnest(private.role_permission_keys(r.id)) k
+    where k not in ('users.no_admin_set_password', 'users.no_skip_forced_change');
+  select private.role_permission_keys(u.role_id) into v_mine from public.users u where u.id = v_me;
+  if not (coalesce(v_theirs, '{}') <@ coalesce(v_mine, '{}')) then return true; end if;
+  -- A module that is off for the caller at a branch, and on for the other person there.
+  return exists (select 1 from public.user_location_module_exclusions x
+    where x.user_id = v_me and not private.module_excluded(p_user, x.location_id, x.module_key)
+      and (r.location_scope = 'all' or exists (select 1 from public.user_locations ul where ul.user_id = p_user and ul.location_id = x.location_id))
+      and exists (select 1 from unnest(v_theirs) k where private.permission_module(k) = x.module_key));
 end;
 $$;
 revoke all on function private.has_more_rights(uuid) from public, anon, authenticated;
+
+-- For the screens: which of these people can only be looked at. The same rule as above decides.
+create function public.people_above(p_ids uuid[])
+returns uuid[]
+language plpgsql
+stable security definer
+set search_path = ''
+as $$
+declare v_entity uuid := private.require_entity();
+begin
+  if not (private.has_permission('users.view') or private.has_permission('counters.manage') or private.has_permission('halls.manage')) then
+    perform private.fail('forbidden');
+  end if;
+  return coalesce((select array_agg(u.id) from public.users u where u.entity_id = v_entity and u.id = any (p_ids[1:1000]) and private.has_more_rights(u.id)), '{}');
+end;
+$$;
+revoke all on function public.people_above(uuid[]) from public, anon;
+grant execute on function public.people_above(uuid[]) to authenticated;
+
+-- Who is given a branch starts there with the modules off that are off for whoever gives it.
+create function private.inherit_module_exclusions()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_me uuid := (select auth.uid());
+begin
+  if v_me is not null and v_me <> new.user_id and not private.is_super_admin() then
+    insert into public.user_location_module_exclusions (entity_id, user_id, location_id, module_key)
+      select new.entity_id, new.user_id, new.location_id, x.module_key from public.user_location_module_exclusions x
+      where x.user_id = v_me and x.location_id = new.location_id and x.entity_id = new.entity_id on conflict do nothing;
+  end if;
+  return null;
+end;
+$$;
+revoke all on function private.inherit_module_exclusions() from public, anon, authenticated;
+create trigger inherit_module_exclusions after insert on public.user_locations for each row execute function private.inherit_module_exclusions();
 
 create or replace function private.require_manageable_user(p_entity uuid, p_user uuid)
 returns public.users
@@ -43,8 +88,10 @@ begin
 end;
 $$;
 
--- People put on or taken off a counter or a waiting area from its own page. Those who stay are not touched.
-create function private.require_assignable(p_before uuid[], p_after uuid[])
+-- People put on or taken off a counter, a waiting area or a provider from its own page. Those who
+-- stay are not touched, and nobody is protected by an old row: one who is deactivated or no longer
+-- at that branch may be taken off by anyone who may save the page.
+create function private.require_assignable(p_before uuid[], p_after uuid[], p_location uuid default null)
 returns void
 language plpgsql
 stable security definer
@@ -53,14 +100,16 @@ as $$
 declare v_user uuid;
 begin
   for v_user in
-    (select unnest(coalesce(p_before, '{}')) except select unnest(coalesce(p_after, '{}')))
+    (select b.id from unnest(coalesce(p_before, '{}')) b (id) join public.users u on u.id = b.id
+      where not (b.id = any (coalesce(p_after, '{}'))) and u.status <> 'deactivated'
+        and (p_location is null or exists (select 1 from public.user_locations ul where ul.user_id = b.id and ul.location_id = p_location)))
     union (select unnest(coalesce(p_after, '{}')) except select unnest(coalesce(p_before, '{}')))
   loop
-    if private.has_more_rights(v_user) then perform private.fail('person_has_more_rights'); end if;
+    if private.has_more_rights(v_user) then perform private.fail('person_has_more_rights', v_user::text); end if;
   end loop;
 end;
 $$;
-revoke all on function private.require_assignable(uuid[], uuid[]) from public, anon, authenticated;
+revoke all on function private.require_assignable(uuid[], uuid[], uuid) from public, anon, authenticated;
 
 -- Keeps a refusal in the audit trail. A failed call would take the audit row away with it, so the
 -- functions below undo their own work and answer the refusal instead: with status 403 and the same
@@ -88,7 +137,16 @@ $$;
 revoke all on function private.person_refused(uuid, text, text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- 2. the last active Super Admin
--- Holds the organisation's row, so two of these wait for each other and the second sees what the first did.
+-- Whatever changes a role or a status holds the organisation's row before it reads anything about
+-- the person, so two of them wait for each other and the second sees what the first did.
+create function private.hold_super_admins(p_entity uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$ select 1 from public.entities where id = p_entity for no key update $$;
+revoke all on function private.hold_super_admins(uuid) from public, anon, authenticated;
+
 create function private.require_other_super_admin(p_entity uuid, p_user uuid)
 returns void
 language plpgsql
@@ -96,7 +154,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  perform 1 from public.entities where id = p_entity for no key update;
+  perform private.hold_super_admins(p_entity);
   if not exists (select 1 from public.users u join public.roles r on r.id = u.role_id
       where u.entity_id = p_entity and r.tier = 1 and u.status = 'active' and u.id <> p_user) then
     perform private.fail('last_super_admin');
@@ -284,6 +342,10 @@ begin
     perform private.fail('location_forbidden');
   end if;
   if exists (select 1 from unnest(v_off) m where not (m = any (private.module_keys()))) then perform private.fail('invalid_setting'); end if;
+  -- What is off for the caller here stays off: nobody switches on more than they have.
+  if not private.is_super_admin() then
+    v_off := array(select unnest(v_off) union select x.module_key from public.user_location_module_exclusions x where x.user_id = (select auth.uid()) and x.location_id = p_location_id);
+  end if;
   delete from public.user_location_module_exclusions where user_id = p_user_id and location_id = p_location_id and not (module_key = any (v_off));
   insert into public.user_location_module_exclusions (entity_id, user_id, location_id, module_key)
   select v_entity, p_user_id, p_location_id, m from unnest(v_off) m on conflict do nothing;
@@ -318,6 +380,122 @@ begin
   return private.receipt_put(v_entity, p_client_event_id, 'set_user_two_factor', jsonb_build_object('ok', true));
 exception when sqlstate 'P0001' then
   if private.person_refused(p_user_id, 'set_user_two_factor', sqlerrm) then return jsonb_build_object('refused', substr(sqlerrm, 4), 'message', sqlerrm); end if;
+  raise;
+end;
+$$;
+
+create or replace function public.save_provider(p_client_event_id uuid, p_provider_id uuid, p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_entity uuid;
+  v_prior jsonb;
+  v_id uuid := p_provider_id;
+  v_name text := btrim(coalesce(p ->> 'name', ''));
+  v_target int;
+  v_prefix text := nullif(upper(btrim(coalesce(p ->> 'display_prefix', ''))), '');
+  v_user uuid := nullif(p ->> 'user_id', '')::uuid;
+  v_locs uuid[];
+  v_old_locs uuid[];
+  v_about text;
+begin
+  v_entity := private.require_permission('providers.manage');
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'save_provider');
+  if v_prior is not null then return v_prior; end if;
+  if char_length(v_name) not between 1 and 80 then perform private.fail('invalid_name'); end if;
+  begin v_target := coalesce((p ->> 'target_minutes')::int, 10); exception when others then perform private.fail('invalid_target'); end;
+  if v_target not between 1 and 240 then perform private.fail('invalid_target'); end if;
+  if v_prefix is not null and v_prefix !~ '^[A-Z]$' then perform private.fail('invalid_prefix'); end if;
+  if v_prefix in ('D', 'P') then perform private.fail('prefix_reserved'); end if;
+  if v_user is not null and not exists (select 1 from public.users where id = v_user and entity_id = v_entity and status <> 'deactivated') then
+    perform private.fail('invalid_user');
+  end if;
+  select coalesce(array_agg(x::uuid), '{}') into v_locs from jsonb_array_elements_text(coalesce(p -> 'location_ids', '[]')) x;
+  if cardinality(v_locs) = 0 then perform private.fail('location_required'); end if;
+  perform private.require_locations(v_locs);
+
+  perform private.require_assignable(array(select pr.user_id from public.providers pr where pr.id = v_id and pr.entity_id = v_entity and pr.user_id is not null), array_remove(array[v_user], null));
+
+  if v_id is null then
+    insert into public.providers (entity_id, name, target_minutes, display_prefix, user_id)
+    values (v_entity, v_name, v_target, v_prefix, v_user) returning id into v_id;
+  else
+    if not exists (select 1 from public.providers where id = v_id and entity_id = v_entity and deleted_at is null) then perform private.fail('not_found'); end if;
+    select coalesce(array_agg(location_id), '{}') into v_old_locs from public.provider_locations where provider_id = v_id;
+    -- A branch the caller cannot see stays as it is.
+    perform private.require_locations(array(select unnest(v_old_locs) except select unnest(v_locs)));
+    update public.providers set name = v_name, target_minutes = v_target, display_prefix = v_prefix, user_id = v_user where id = v_id;
+  end if;
+  delete from public.provider_locations where provider_id = v_id and not (location_id = any (v_locs));
+  insert into public.provider_locations (entity_id, provider_id, location_id) select v_entity, v_id, l from unnest(v_locs) l on conflict do nothing;
+  perform private.audit(v_entity, case when p_provider_id is null then 'providers.created' else 'providers.updated' end, 'provider', v_id::text,
+    jsonb_build_object('target_minutes', v_target, 'display_prefix', v_prefix, 'user_id', v_user, 'location_ids', to_jsonb(v_locs)));
+  return private.receipt_put(v_entity, p_client_event_id, 'save_provider', jsonb_build_object('id', v_id));
+exception when unique_violation then
+  perform private.fail('provider_user_taken');
+  return null;
+when sqlstate 'P0001' then
+  get stacked diagnostics v_about = pg_exception_detail;
+  if private.person_refused(case when sqlerrm = 'QD:person_has_more_rights' then v_about::uuid end, 'save_provider', sqlerrm) then return jsonb_build_object('refused', substr(sqlerrm, 4), 'message', sqlerrm); end if;
+  raise;
+end;
+$$;
+
+create or replace function public.reset_user_two_factor(p_client_event_id uuid, p_user_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_entity uuid; v_prior jsonb;
+begin
+  v_entity := private.require_entity();
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'reset_user_two_factor');
+  if v_prior is not null then return v_prior; end if;
+  if not (select private.is_super_admin()) then perform private.fail('forbidden'); end if;
+  if not exists (select 1 from public.users where id = p_user_id and entity_id = v_entity) then perform private.fail('not_found'); end if;
+  delete from private.user_totp where user_id = p_user_id;
+  delete from private.backup_codes where user_id = p_user_id;
+  delete from private.trusted_devices where user_id = p_user_id;
+  perform private.ai_end_where(v_entity, p_user_id, null, 'two_factor_reset', (select auth.uid()));
+  perform private.audit(v_entity, 'users.two_factor_reset', 'user', p_user_id::text, '{}'::jsonb);
+  perform private.notify(v_entity, array[p_user_id], 'users.two_factor_reset',
+    jsonb_build_object('text', 'Your two-factor sign-in was reset by an administrator. Set up your authenticator again from My profile if you use one.'), '/profile');
+  return private.receipt_put(v_entity, p_client_event_id, 'reset_user_two_factor', jsonb_build_object('ok', true));
+exception when sqlstate 'P0001' then
+  if private.person_refused(p_user_id, 'reset_user_two_factor', sqlerrm) then return jsonb_build_object('refused', substr(sqlerrm, 4), 'message', sqlerrm); end if;
+  raise;
+end;
+$$;
+
+create or replace function public.sign_out_sessions(p_client_event_id uuid, p_ids uuid[] DEFAULT NULL::uuid[], p_user uuid DEFAULT NULL::uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_entity uuid;
+  v_ids uuid[];
+  v_prior jsonb;
+  v_out jsonb;
+begin
+  v_entity := private.require_entity();
+  if not (select private.is_super_admin()) then perform private.fail('forbidden'); end if;
+  v_prior := private.receipt_get(v_entity, p_client_event_id, 'sign_out_sessions');
+  if v_prior is not null then return v_prior; end if;
+  if p_ids is null and p_user is null then perform private.fail('no_sessions_ticked'); end if;
+  select array_agg(s.id) into v_ids from private.app_sessions s
+    where s.entity_id = v_entity and s.revoked_at is null
+      and (p_ids is null or s.id = any(p_ids))
+      and (p_user is null or s.user_id = p_user);
+  v_out := jsonb_build_object('signed_out', private.end_sessions(coalesce(v_ids, '{}'), 'admin', (select auth.uid())));
+  return private.receipt_put(v_entity, p_client_event_id, 'sign_out_sessions', v_out);
+exception when sqlstate 'P0001' then
+  if private.person_refused(p_user, 'sign_out_sessions', sqlerrm) then return jsonb_build_object('refused', substr(sqlerrm, 4), 'message', sqlerrm); end if;
   raise;
 end;
 $$;
@@ -362,6 +540,8 @@ begin
   if v_prior is not null then return v_prior; end if;
   if p_status not in ('active', 'suspended', 'deactivated') then perform private.fail('invalid_status'); end if;
   if p_user_id = (select auth.uid()) then perform private.fail('cannot_change_self'); end if;
+  perform private.hold_super_admins(v_entity);
+  perform private.require_permission('users.delete'); -- again: the caller may have been suspended during the wait
   u := private.require_manageable_user(v_entity, p_user_id);
   select tier into v_tier from public.roles where id = u.role_id;
   if v_tier = 1 and p_status <> 'active' then perform private.require_other_super_admin(v_entity, p_user_id); end if;
@@ -396,6 +576,8 @@ begin
   v_entity := private.require_permission('users.manage');
   v_prior := private.receipt_get(v_entity, p_client_event_id, 'update_user');
   if v_prior is not null then return v_prior; end if;
+  perform private.hold_super_admins(v_entity);
+  perform private.require_permission('users.manage'); -- again: the caller may have been suspended during the wait
   u := private.require_manageable_user(v_entity, p_user_id);
   if p ? 'location_ids' then
     v_locations := (select coalesce(array_agg(x::uuid), '{}') from jsonb_array_elements_text(p -> 'location_ids') x);
@@ -469,6 +651,7 @@ declare
   v_call_by text := coalesce(nullif(p ->> 'call_by', ''), 'both');
   v_users uuid[];
   v_queue uuid;
+  v_about text;
 begin
   v_entity := private.require_permission('counters.manage');
   v_prior := private.receipt_get(v_entity, p_client_event_id, 'save_counter');
@@ -529,7 +712,7 @@ begin
   end if;
 
   if v_users is not null then
-    perform private.require_assignable(array(select uc.user_id from public.user_counters uc where uc.counter_id = v_id), v_users);
+    perform private.require_assignable(array(select uc.user_id from public.user_counters uc where uc.counter_id = v_id), v_users, p_location_id);
     delete from public.user_counters where counter_id = v_id and not (user_id = any (v_users));
     insert into public.user_counters (entity_id, user_id, counter_id)
     select v_entity, u, v_id from unnest(v_users) u on conflict do nothing;
@@ -537,7 +720,8 @@ begin
   end if;
   return private.receipt_put(v_entity, p_client_event_id, 'save_counter', jsonb_build_object('id', v_id));
 exception when sqlstate 'P0001' then
-  if private.person_refused(null, 'save_counter', sqlerrm) then return jsonb_build_object('refused', substr(sqlerrm, 4), 'message', sqlerrm); end if;
+  get stacked diagnostics v_about = pg_exception_detail;
+  if private.person_refused(case when sqlerrm = 'QD:person_has_more_rights' then v_about::uuid end, 'save_counter', sqlerrm) then return jsonb_build_object('refused', substr(sqlerrm, 4), 'message', sqlerrm); end if;
   raise;
 end;
 $$;
@@ -555,6 +739,7 @@ declare
   v_name text := nullif(btrim(coalesce(p ->> 'name', '')), '');
   v_seats int;
   v_ops uuid[];
+  v_about text;
 begin
   v_entity := private.require_permission('halls.manage');
   v_prior := private.receipt_get(v_entity, p_client_event_id, 'save_hall');
@@ -578,14 +763,15 @@ begin
         select 1 from public.user_locations ul where ul.user_id = u and ul.location_id = p_location_id and ul.entity_id = v_entity)) then
       perform private.fail('invalid_user');
     end if;
-    perform private.require_assignable(array(select uh.user_id from public.user_halls uh where uh.hall_id = v_id), v_ops);
+    perform private.require_assignable(array(select uh.user_id from public.user_halls uh where uh.hall_id = v_id), v_ops, p_location_id);
     delete from public.user_halls where hall_id = v_id and not (user_id = any (v_ops));
     insert into public.user_halls (entity_id, user_id, hall_id) select v_entity, u, v_id from unnest(v_ops) u on conflict do nothing;
     perform private.audit(v_entity, 'halls.operators_set', 'hall', v_id::text, jsonb_build_object('user_ids', to_jsonb(v_ops)), p_location_id);
   end if;
   return private.receipt_put(v_entity, p_client_event_id, 'save_hall', jsonb_build_object('id', v_id));
 exception when sqlstate 'P0001' then
-  if private.person_refused(null, 'save_hall', sqlerrm) then return jsonb_build_object('refused', substr(sqlerrm, 4), 'message', sqlerrm); end if;
+  get stacked diagnostics v_about = pg_exception_detail;
+  if private.person_refused(case when sqlerrm = 'QD:person_has_more_rights' then v_about::uuid end, 'save_hall', sqlerrm) then return jsonb_build_object('refused', substr(sqlerrm, 4), 'message', sqlerrm); end if;
   raise;
 end;
 $$;
@@ -607,7 +793,7 @@ begin
   if h.id is null or h.to_user <> v_me or h.accepted_at is not null or h.cancelled_at is not null or h.expires_at <= now() then
     perform private.fail('handover_expired');
   end if;
-  perform 1 from public.entities where id = h.entity_id for no key update; -- one change of Super Admins at a time (D-0284)
+  perform private.hold_super_admins(h.entity_id); -- one change of role or status at a time (D-0284)
   -- The offer stands only while the person who made it is still an active Super Admin.
   if not (h.from_user = any (private.super_admin_ids(h.entity_id))) then perform private.fail('handover_expired'); end if;
   if not exists (select 1 from public.users where id = v_me and status = 'active') then perform private.fail('handover_expired'); end if;

@@ -96,6 +96,57 @@ describe("a person with a right the caller lacks", () => {
     await sql(`delete from public.user_counters where user_id = $1`, [above]);
   });
 
+  it("the refusal on a counter's page says about whom; one who has left it or the location does not hold the page back", async () => {
+    const save = async (fn: string, id: string | null, p: object) => (await call(org.adminId, fn, [cid(), org.locationId, id, p])).id as string;
+    const counter = await save("save_counter", null, { name: "Far desk", type: "front_desk", user_ids: [above] });
+    const had = (await recorded(manager, above)).length;
+    const rename = (users: string[]) => refused(manager, "save_counter", [cid(), org.locationId, counter, { name: "Far desk 2", user_ids: users }]);
+    expect(await rename([])).toBe("person_has_more_rights");
+    expect((await recorded(manager, above)).slice(had).map((r) => r.diff)).toEqual([{ action: "save_counter", code: "person_has_more_rights" }]);
+    await sql(`update public.users set status = 'deactivated' where id = $1`, [above]);
+    expect(await rename([])).toBe("no");
+    await sql(`update public.users set status = 'active' where id = $1`, [above]);
+  });
+
+  it("cannot be linked to a provider or unlinked from one", async () => {
+    const save = (who: string, id: string | null, user: string | null) => call(who, "save_provider", [cid(), id, { name: "Meera", user_id: user, location_ids: [org.locationId] }]);
+    expect((await save(manager, null, above)).refused).toBe("person_has_more_rights");
+    const { id } = await save(org.adminId, null, above);
+    expect((await save(manager, id as string, null)).refused).toBe("person_has_more_rights");
+    expect((await save(manager, id as string, above)).refused).toBeUndefined();
+    await save(org.adminId, id as string, null);
+  });
+
+  it("two-factor reset and signing out someone's devices: refused for all but a Super Admin, and recorded", async () => {
+    const [m, u] = [await makeUser(org, "branch_manager"), await makeUser(org, "viewer")];
+    expect(await refused(m, "reset_user_two_factor", [cid(), u])).toBe("forbidden");
+    expect(await refused(m, "sign_out_sessions", [cid(), null, u])).toBe("forbidden");
+    expect((await recorded(m, u)).map((r) => r.diff.action)).toEqual(["reset_user_two_factor", "sign_out_sessions"]);
+  });
+
+  it("a module switched off for the caller at a location counts there, and they switch it on for nobody", async () => {
+    const [{ id: second }] = await sql(`insert into public.locations (entity_id, location_code, name) values ($1, '77', 'Second') returning id`, [org.entityId]);
+    const [m, peer] = [await makeUser(org, "branch_manager", [org.locationId, second]), await makeUser(org, "branch_manager")];
+    const off = (who: string, whom: string, modules: string[]) => refused(who, "set_user_location_modules", [cid(), whom, org.locationId, modules]);
+    const above_ = async (ids: string[]) => as(m, async (c) => (await c.query(`select public.people_above($1) r`, [ids])).rows[0].r);
+    expect(await above_([peer, m, org.adminId])).toEqual([org.adminId]);
+    expect(await off(org.adminId, m, ["bookings"])).toBe("no");
+    expect(await refused(m, "force_password_reset", [cid(), peer])).toBe("person_has_more_rights");
+    expect(await above_([peer, m])).toEqual([peer]);
+    const isOff = async (whom: string) => (await sql(`select array_agg(module_key order by module_key) m from public.user_location_module_exclusions where user_id = $1`, [whom]))[0].m;
+    await off(m, m, []);
+    expect(await isOff(m)).toEqual(["bookings"]);
+    await off(m, m, ["stops"]);
+    expect(await isOff(m)).toEqual(["bookings", "stops"]);
+    await off(org.adminId, peer, ["bookings", "stops"]);
+    expect(await refused(m, "force_password_reset", [cid(), peer])).toBe("no");
+    await off(m, peer, []);
+    expect(await isOff(peer)).toEqual(["bookings", "stops"]);
+    // Someone they add starts the same way.
+    const added = await call(m, "create_user", [cid(), { username: `add_${randomUUID().slice(0, 8)}`, full_name: "Test Person", email: `${randomUUID()}@example.test`, role_id: await roleId(org.entityId, "front_desk"), location_ids: [org.locationId] }]);
+    expect(await isOff(added.id as string)).toEqual(["bookings", "stops"]);
+  });
+
   it("someone without the right to manage people at all is refused, and that is recorded as well", async () => {
     const desk = await makeUser(org, "front_desk");
     expect(await refused(desk, "set_user_password", [cid(), manager, HASH, true, SERVER_SECRET])).toBe("forbidden");
@@ -107,6 +158,20 @@ describe("a person with a right the caller lacks", () => {
     expect(await errorOf(as(manager, (c) => c.query(`select public.force_password_reset($1, $2)`, [cid(), other.adminId])))).toBe("not_found");
   });
 });
+
+/** A request of its own, held open until it is committed. */
+const open = async (who: string) => {
+  const url = new URL(process.env.DATABASE_URL ?? "postgres://postgres@localhost:5432/postgres");
+  const [{ name }] = await sql(`select current_database() name`);
+  url.pathname = `/${name}`;
+  const claims = await signedIn(who);
+  const c = new Client({ connectionString: url.toString() });
+  await c.connect();
+  await c.query("begin");
+  await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
+  await c.query("set local role authenticated");
+  return c;
+};
 
 describe("the last active Super Admin", () => {
   const superAdmin = async (o: Org, status = "active") => {
@@ -145,28 +210,44 @@ describe("the last active Super Admin", () => {
   it("two who suspend each other in the same second: one stays active", async () => {
     const o = await makeOrg("samesec");
     const second = await superAdmin(o);
-    const url = new URL(process.env.DATABASE_URL ?? "postgres://postgres@localhost:5432/postgres");
-    const [{ name }] = await sql(`select current_database() name`);
-    url.pathname = `/${name}`;
-    const open = async (who: string) => {
-      const claims = await signedIn(who);
-      const c = new Client({ connectionString: url.toString() });
-      await c.connect();
-      await c.query("begin");
-      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
-      await c.query("set local role authenticated");
-      return c;
-    };
     const [a, b] = [await open(o.adminId), await open(second)];
     try {
       await a.query(`select public.set_user_status($1, $2, 'suspended')`, [cid(), second]);
       const later = b.query(`select public.set_user_status($1, $2, 'suspended') r`, [cid(), o.adminId]).then(() => "no error", (e: Error) => e.message);
       await new Promise((r) => setTimeout(r, 300));
       await a.query("commit");
-      expect(await later).toContain("last_super_admin");
+      expect(await later).toMatch(/^QD:/);
       await b.query("rollback");
     } finally { await a.end(); await b.end(); }
     expect(await sql(`select id from public.users where entity_id = $1 and status = 'active'`, [o.entityId])).toEqual([{ id: o.adminId }]);
+  });
+
+  it("stays when the role is handed to someone who is suspended or moved in the same second, whichever comes first", async () => {
+    for (const other of ["suspend", "move"]) for (const handoverFirst of [true, false]) {
+      const o = await makeOrg("handsec");
+      const to = await makeUser(o, "viewer");
+      const m = await makeUser(o, "branch_manager");
+      await sql(`insert into public.role_permissions (entity_id, role_id, permission_key) values ($1, $2, 'users.delete') on conflict do nothing`, [o.entityId, await roleId(o.entityId, "branch_manager")]);
+      const [{ id: offer }] = await sql(`insert into private.super_admin_handovers (entity_id, from_user, to_user, mode, from_role_after, expires_at)
+        values ($1, $2, $3, 'transfer', $4, now() + interval '1 hour') returning id`, [o.entityId, o.adminId, to, await roleId(o.entityId, "viewer")]);
+      const [a, b] = [await open(to), await open(m)];
+      const accept = () => a.query(`select public.accept_super_admin_handover($1, $2)`, [SERVER_SECRET, offer]);
+      const act = () => other === "suspend" ? b.query(`select public.set_user_status($1, $2, 'suspended')`, [cid(), to])
+        : b.query(`select public.update_user($1, $2, $3)`, [cid(), to, { role_id: roleOther }]);
+      const roleOther = await roleId(o.entityId, "viewer");
+      const settle = (p: Promise<unknown>) => p.then(() => "commit", () => "rollback");
+      const [first, second, one, two] = handoverFirst ? [accept, act, a, b] as const : [act, accept, b, a] as const;
+      try {
+        await one.query("select 1");
+        await first();
+        const later = settle(second());
+        await new Promise((r) => setTimeout(r, 200));
+        await one.query("commit");
+        await two.query(await later);
+      } finally { await a.end(); await b.end(); }
+      const [{ n }] = await sql(`select count(*)::int n from public.users u join public.roles r on r.id = u.role_id where u.entity_id = $1 and r.tier = 1 and u.status = 'active'`, [o.entityId]);
+      expect([other, handoverFirst, n]).toEqual([other, handoverFirst, 1]);
+    }
   });
 });
 
