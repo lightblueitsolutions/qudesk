@@ -32,7 +32,7 @@ export async function signedIn(sub: string): Promise<{ sub: string; role: "authe
 
 /** A Supabase session made without QuDesk: what a right username and password alone give. */
 export async function rawSession(sub: string): Promise<string> {
-  return (await (await db()).query(`insert into auth.sessions (user_id) values ($1) returning id`, [sub])).rows[0].id;
+  return (await (await db()).query(`insert into auth.sessions (id, user_id) values (gen_random_uuid(), $1) returning id`, [sub])).rows[0].id;
 }
 
 /** The proof QuDesk's server adds to every call it makes with an AI app's token (D-0281). */
