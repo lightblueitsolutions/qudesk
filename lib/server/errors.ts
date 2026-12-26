@@ -117,6 +117,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   invalid_pairing_code: "That code is wrong or has expired. Check the TV and try again.",
   rate_limited: "Too many tries. Wait a few minutes.",
   try_again: "Something went wrong. Try again.",
+  unreachable: "QuDesk cannot be reached right now. Wait a moment and try again.",
   invalid_colour: "Choose a colour.",
   tag_name_taken: "A {tag} with that name exists.",
   setting_on_record: "This value is edited on its own record.",

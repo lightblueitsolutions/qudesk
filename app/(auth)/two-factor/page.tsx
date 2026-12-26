@@ -4,13 +4,13 @@ import { BareCard } from "@/components/auth/bare-card";
 import { SecondStepForm } from "@/components/auth/second-step-form";
 import { signOutAction } from "@/lib/auth/actions";
 import { secondStepOffer } from "@/lib/auth/second-step-actions";
-import { loadShell } from "@/lib/context/shell";
+import { openShell } from "@/lib/context/shell";
 
 export const metadata: Metadata = { title: "Two-factor sign-in" };
 
 /** Everything waits behind this page while two-factor applies and this sign-in has no second step yet (D-0287). */
 export default async function TwoFactorPage() {
-  const shell = await loadShell();
+  const shell = await openShell();
   if (shell.kind !== "second_step") redirect("/");
   const offer = await secondStepOffer();
   if (!offer) redirect("/sign-in");

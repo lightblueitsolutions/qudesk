@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { PrintFit } from "@/components/print/print-fit";
 import { ReceiptHead } from "@/components/print/receipt-head";
-import { loadShell } from "@/lib/context/shell";
+import { openShell } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { qrSvg } from "@/lib/print/qr";
 import { tokenFieldsOf, type HeadData } from "@/lib/print/token-fields";
@@ -28,7 +28,7 @@ interface PrintData {
  * the times (booked for, checked in, approximate wait), and the tenant's QR and text last. Never a visitor's name or phone (non-negotiable 12).
  */
 export default async function PrintTokenPage({ params, searchParams }: PageProps<"/print/token/[visitId]">) {
-  const shell = await loadShell();
+  const shell = await openShell();
   if (shell.kind !== "tenant") redirect("/sign-in");
   const ctx = shell.ctx;
   const t = createT(ctx.labels);

@@ -3,6 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { GENERIC_LABELS, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
+import { isSignedOut, Unreachable } from "@/lib/server/trouble";
 import { hasSupabase } from "@/lib/supabase/env";
 import { supabaseServer } from "@/lib/supabase/server";
 import { DEFAULT_CLOCK, type DateFormat, type TimeFormat } from "@/lib/time/clock";
@@ -30,6 +31,8 @@ interface DbShell {
 
 export type ShellResult =
   | { kind: "signed_out" }
+  /** The database did not answer: not a sign-out (D-0288). */
+  | { kind: "unavailable" }
   | { kind: "no_access" }
   /** The database gives this person nothing until they have chosen a password (D-0280). */
   | { kind: "set_password" }
@@ -62,6 +65,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
   const supabase = await supabaseServer();
   const wanted = jar.get("qd_location")?.value ?? null;
   const { data, error } = await supabase.rpc("app_shell_context", { p_location_id: wanted });
+  if (error && !isSignedOut(error)) return { kind: "unavailable" };
   if (error || !data) return { kind: "signed_out" };
   const s = data as DbShell;
   if (s.kind === "none") return { kind: "no_access" };
@@ -131,9 +135,16 @@ function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
   };
 }
 
+/** For a page or layout: like loadShell, but no answer from the database shows the page that says so and tries again (D-0288). */
+export async function openShell(): Promise<Exclude<ShellResult, { kind: "unavailable" }>> {
+  const r = await loadShell();
+  if (r.kind === "unavailable") throw new Unreachable();
+  return r;
+}
+
 /** For pages inside the signed-in layout, which has already redirected every other case. */
 export async function getShellContext(): Promise<ShellContext> {
-  const r = await loadShell();
+  const r = await openShell();
   if (r.kind !== "tenant") throw new Error("getShellContext called outside the tenant shell");
   return r.ctx;
 }

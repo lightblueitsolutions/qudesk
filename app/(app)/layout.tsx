@@ -1,7 +1,7 @@
 import { Sidebar } from "@/components/shell/sidebar";
 import { SettingsLive } from "@/components/shell/settings-live";
 import { redirect } from "next/navigation";
-import { loadShell } from "@/lib/context/shell";
+import { openShell } from "@/lib/context/shell";
 import { createT, formatText } from "@/lib/labels/format";
 import { buildTenantMenu, canOpenSettings, centralLink } from "@/lib/nav/menu";
 import { canSee, settingsSections } from "@/lib/nav/settings";
@@ -11,7 +11,7 @@ import { deskHallLinks } from "@/lib/calling/data";
 
 /** Signed-in shell (ux-spec §3.1): sidebar plus the page column, as a full-height grid. */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const shell = await loadShell();
+  const shell = await openShell();
   if (shell.kind === "signed_out") redirect("/sign-in");
   if (shell.kind === "no_access") redirect("/suspended");
   if (shell.kind === "set_password") redirect("/set-password");

@@ -59,8 +59,23 @@ export function ipFromHeaders(headers: Headers): string | null {
   return (fwd || headers.get("x-real-ip") || "").slice(0, 64) || null;
 }
 
-/** Asks the database (server-secret function). Any failure answers null: the caller lets the read through; writes are still checked in the database. */
-export async function askDatabase(
+/** A database that has not answered in this time is not going to. */
+const ASK_TIMEOUT_MS = 5_000;
+const ASK_AGAIN_MS = 250;
+
+/**
+ * Asks the database (server-secret function), and once more when the first call is lost.
+ * Null: no answer. The caller then opens a page only for a device checked in the last minute
+ * (D-0288).
+ */
+export async function askDatabase(...args: Parameters<typeof askOnce>): Promise<SessionAnswer | null> {
+  const first = await askOnce(...args);
+  if (first) return first;
+  await new Promise((r) => setTimeout(r, ASK_AGAIN_MS));
+  return askOnce(...args);
+}
+
+async function askOnce(
   url: string, key: string, secret: string,
   args: { sessionId: string; userId: string; userAgent: string | null; ip: string | null; place: string | null },
 ): Promise<SessionAnswer | null> {
@@ -73,6 +88,7 @@ export async function askDatabase(
         p_user_agent: args.userAgent, p_ip: args.ip, p_place: args.place,
       }),
       cache: "no-store",
+      signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
     });
     if (!res.ok) return null;
     const v = (await res.json()) as unknown;
