@@ -14,9 +14,9 @@ interface DbLocation {
 }
 
 interface DbShell {
-  kind: "tenant" | "product_admin" | "none";
+  kind: "tenant" | "product_admin" | "set_password" | "none";
   user: { id: string; full_name: string; username: string; employee_id: string | null; avatar_path: string | null;
-    theme: Theme | null; landing_page: string | null; status: string; force_password_reset: boolean; role_name?: string; ai_assistant?: boolean };
+    theme: Theme | null; landing_page: string | null; status: string; role_name?: string; ai_assistant?: boolean };
   entity: { id: string; org_number: string; slug: string; name: string; setup_completed?: boolean; location_word: string; location_word_plural: string;
     theme_colour: string | null; logo_path: string | null; default_country: string; default_country_code: string };
   is_super_admin: boolean;
@@ -31,8 +31,10 @@ interface DbShell {
 export type ShellResult =
   | { kind: "signed_out" }
   | { kind: "no_access" }
+  /** The database gives this person nothing until they have chosen a password (D-0280). */
+  | { kind: "set_password" }
   | { kind: "product_admin"; fullName: string; username: string; labels: ShellContext["labels"] }
-  | { kind: "tenant"; ctx: ShellContext; mustSetPassword: boolean; landingPage: string | null };
+  | { kind: "tenant"; ctx: ShellContext; landingPage: string | null };
 
 const toLocation = (l: DbLocation): ShellLocation => ({ id: l.id, code: l.code, name: l.name, shortName: l.short_name?.trim() || l.name, timeZone: l.time_zone, countryCode: l.country_code, country: l.country });
 
@@ -61,6 +63,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
   if (error || !data) return { kind: "signed_out" };
   const s = data as DbShell;
   if (s.kind === "none") return { kind: "no_access" };
+  if (s.kind === "set_password") return { kind: "set_password" };
   if (s.kind === "product_admin") return { kind: "product_admin", fullName: s.user.full_name, username: s.user.username, labels: labelsFrom(s.labels) };
 
   // An org-level location-word override in labels wins over the organisation column.
@@ -68,7 +71,6 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
   const current = s.locations.find((l) => l.id === s.location_id) ?? null;
   return {
     kind: "tenant",
-    mustSetPassword: s.user.force_password_reset,
     landingPage: s.user.landing_page,
     ctx: {
       organisation: { id: s.entity.id, orgNumber: s.entity.org_number, name: s.entity.name, slug: s.entity.slug, country: s.entity.default_country, countryCode: s.entity.default_country_code, setupCompleted: s.entity.setup_completed !== false },
@@ -108,7 +110,6 @@ function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
   const location = { id: "00000000-0000-0000-0000-000000000001", code: "01", name: "Location A", shortName: "Location A", timeZone: "Asia/Kolkata", countryCode: "+91" };
   return {
     kind: "tenant",
-    mustSetPassword: false,
     landingPage: null,
     ctx: {
       organisation: { id: "00000000-0000-0000-0000-000000000000", orgNumber: "0000000000", name: "Preview", slug: "preview", country: "IN", countryCode: "+91", setupCompleted: true },

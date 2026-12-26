@@ -36,7 +36,6 @@ function Step({ n, done, title, note }: { n: number; done: boolean; title: strin
 export default async function SetupPage() {
   const shell = await loadShell();
   if (shell.kind !== "tenant") redirect("/");
-  if (shell.mustSetPassword) redirect("/set-password");
   const ctx = shell.ctx;
   if (!ctx.user.isSuperAdmin || ctx.organisation.setupCompleted) redirect("/");
   const t = createT(ctx.labels);

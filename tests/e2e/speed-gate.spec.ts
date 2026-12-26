@@ -124,7 +124,10 @@ test("a call or a move shows on reception and on the receiving counter within 5 
     await db.query("begin");
     try {
       const u = (await db.query(`select id from public.users where username = 'demo' limit 1`)).rows[0].id;
-      await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: u, role: "authenticated" })]);
+      // A session of its own, recorded like a sign-in through QuDesk (D-0280).
+      const session = (await db.query(`insert into auth.sessions (id, user_id) values (gen_random_uuid(), $1) returning id`, [u])).rows[0].id;
+      await db.query(`insert into private.app_sessions (id, entity_id, user_id, sign_in_complete) select $1, entity_id, id, true from public.users where id = $2`, [session, u]);
+      await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: u, role: "authenticated", session_id: session })]);
       await db.query("set local role authenticated");
       const r = await db.query(sql, args);
       await db.query("commit");

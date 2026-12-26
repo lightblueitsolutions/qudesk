@@ -6,7 +6,7 @@
  * The old definitions are copied verbatim below as session-temporary functions.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { closeDb, db, makeOrg, makeUser, type Org } from "./helpers";
+import { closeDb, db, makeOrg, makeUser, signedIn, type Org } from "./helpers";
 
 const OLD = `
 create function pg_temp.current_entity_id() returns uuid language sql stable as $f$
@@ -97,7 +97,7 @@ describe("policy helpers in plpgsql", () => {
     expect(users.length).toBeGreaterThan(12);
     const bad: string[] = [];
     for (const sub of [...users, null]) {
-      await c.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(sub ? { sub, role: "authenticated" } : { role: "anon" })]);
+      await c.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(sub ? await signedIn(sub) : { role: "anon" })]);
       const row = (await c.query(COMPARE)).rows[0] as Record<string, boolean>;
       for (const [k, ok] of Object.entries(row)) if (!ok) bad.push(`${sub ?? "anon"}:${k}`);
     }

@@ -37,6 +37,23 @@ export default async function setup() {
   // Seed twice to prove the catalogue seed is re-runnable (07 §4 rule 6).
   await db.query(fs.readFileSync(path.join(ROOT, "supabase", "seed", "catalogues.sql"), "utf8"));
   await db.query(`insert into private.server_secrets (name, hash) values ('server_rpc', encode(extensions.digest($1, 'sha256'), 'hex'))`, [SERVER_SECRET]);
+  // Tests act as people signed in through QuDesk: a Supabase session that QuDesk recorded (D-0280).
+  await db.query(`
+    create schema qd_test;
+    create function qd_test.session_of(p_user uuid) returns uuid language plpgsql as $$
+    declare v uuid;
+    begin
+      select s.id into v from private.app_sessions s join auth.sessions a on a.id = s.id
+        where s.user_id = p_user and s.revoked_at is null and private.sign_in_counts(p_user, s.sign_in_complete, s.created_at)
+        order by s.created_at desc limit 1;
+      if v is null then
+        insert into auth.sessions (user_id) values (p_user) returning id into v;
+        insert into private.app_sessions (id, entity_id, user_id, sign_in_complete)
+          values (v, (select entity_id from public.users where id = p_user), p_user, true);
+      end if;
+      return v;
+    end $$;
+  `);
   await db.end();
   process.env.QD_TEST_DATABASE_URL = url(TEST_DB);
 }
