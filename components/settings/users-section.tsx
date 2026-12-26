@@ -8,7 +8,8 @@ import { PERMISSION_GROUPS, ROLE_ONLY_GROUP, SENSITIVE } from "@/lib/permissions
 import { landingRecords, peopleAbove, listLocations, listRoles, listUsers, rolePermissions, roleTwoFactorSetup, seesAllLocations, userStatusCounts } from "@/lib/admin/data";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
-import { UserSheet, type SheetGroup, type SheetRole } from "./user-sheet";
+import { UserSheet } from "./heavy-forms";
+import type { SheetGroup, SheetRole } from "./user-sheet";
 import { userExclusions, userHalls } from "@/lib/setup/data";
 import { PeopleTabs } from "./people-tabs";
 
