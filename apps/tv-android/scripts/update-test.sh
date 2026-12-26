@@ -3,6 +3,7 @@
 # Android device or emulator reachable by adb. It builds the app twice with one test key, lets
 # the first pair, installs the second over it and looks whether the same TV comes back. Then it
 # tries one signed with another key, which the TV must refuse: that is why there is one key.
+# Last, the device is switched off and on, and the app must come back by itself.
 set -euo pipefail
 app=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -53,3 +54,13 @@ echo "Updated from 101 to 102: the same TV came back."
 
 if adb install -r "$work/stranger.apk"; then echo "A build with another key was taken"; exit 1; fi
 echo "A build with another key was refused, as Android does."
+
+# What a person allows on the page that the app opens on its first start (TV set-up guide).
+adb shell appops set com.qudesk.tv SYSTEM_ALERT_WINDOW allow
+sleep 8
+n=$(wc -l < "$seen")
+adb reboot
+sleep 5
+timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+[ "$old" = "$(opened "$n")" ] || { echo "After a restart another TV came back"; exit 1; }
+echo "Switched off and on: the app opened by itself as the same TV."

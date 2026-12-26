@@ -2,11 +2,16 @@ package com.qudesk.tv
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -51,13 +56,30 @@ class MainActivity : Activity() {
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 // Stay on QuDesk: other links never open on the TV.
-                return request.url.host != android.net.Uri.parse(BuildConfig.TV_URL).host
+                return request.url.host != Uri.parse(BuildConfig.TV_URL).host
             }
         }
         setContentView(web)
         hideSystemUi()
         web.loadUrl(BuildConfig.TV_URL)
         getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
+        askToOpenByItself()
+    }
+
+    /**
+     * Android 10 and later let an app open itself after the TV starts only when a person allowed
+     * "Display over other apps". The page for it opens once, on the first start; a TV without that
+     * page goes on without it (TV set-up guide, step 4).
+     */
+    private fun askToOpenByItself() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Settings.canDrawOverlays(this)) return
+        val asked = getPreferences(MODE_PRIVATE)
+        if (asked.getBoolean("asked_overlay", false)) return
+        asked.edit().putBoolean("asked_overlay", true).apply()
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (_: ActivityNotFoundException) {
+        }
     }
 
     @Suppress("DEPRECATION")

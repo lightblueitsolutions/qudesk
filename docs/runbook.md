@@ -48,8 +48,8 @@ A merge into `main` starts two things at once: the workflow "Release" and the bu
 - A staff member who leaves: deactivate the user (Users). Their sessions end at the next request.
 - Any secret that lands in git is rotated at once, then removed from history.
 
-## Counter PC print setup
-Completed in phase 4.
+## Counter PC print set-up
+One page, for a person who never saw QuDesk: [sop/counter-pc-printing.md](sop/counter-pc-printing.md).
 
 ## When the internet is down at a branch (D-0344 to D-0347)
 
@@ -61,8 +61,18 @@ Completed in phase 4.
 
 For a computer to work this way, open its front desk page once with internet, in the same browser. The list of bookings stays as long as the sign-in lasts (the setting "Sign out after this many hours without activity", 8 at first). After that, or after Sign out, new visitors can still be checked in offline, without bookings and without the consent tick. Never clear the browser's data while check-ins wait.
 
-## TV setup
-Completed in phase 7.
+## TV set-up
+One page, for a person who never saw QuDesk: [sop/tv-setup.md](sop/tv-setup.md).
+
+## The built-in voice and the TV app (D-0401 to D-0403)
+
+Both live in the public Storage bucket `app-files`, named by their content or version. The workflow "App files" adds what is missing after every merge into `main` and never replaces a file. If it failed, start it again: GitHub, Actions, App files, Run workflow.
+
+- **Change what the voice says.** Change the words in `scripts/voice/clips.py` in a pull request. The workflow "Voice clips" makes only the changed clips and writes the new names into `lib/app-files/voice.json`. A native speaker hears them before the merge. TVs fetch the new voice by themselves and speak the old one until it is complete.
+- **A new version of the TV app.** Change it, raise `code` and `name` in `apps/tv-android/version.json`, merge. Minutes later `/tv.apk` leads to it. Every TV takes it by step 3 of the TV guide and stays paired.
+- **The signing key** is made once, with `apps/tv-android/scripts/make-key.sh`, on the owner's own computer. It lives in the owner's password manager and in four GitHub secrets (`TV_KEYSTORE_BASE64`, `TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS`, `TV_KEY_PASSWORD`). Its fingerprint, which is no secret, stands in `apps/tv-android/signing-certificate.txt`. **A lost key can't be made again:** every TV would need the app removed, installed and paired once more.
+- **A TV that was stolen or given away:** Settings, Displays, Unpair. It stops at once.
+- **After a restore into a new Supabase project** the list of files is there but the files are not (they are left out of the backup, because the code can always bring them back). Remove those rows first (`delete from storage.objects where bucket_id = 'app-files';`, with `set local storage.allow_delete_query = 'true';` in the same transaction), then run "App files".
 
 ## Breach response
 A breach is any access to visitor or staff data by someone who should not have it: a leaked key, a cross-tenant read, a lost device that is still signed in, or an export sent to the wrong person.

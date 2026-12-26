@@ -37,7 +37,7 @@ Every variable is listed in `.env.example` with an empty value. Values live only
 | `SUPABASE_ACCESS_TOKEN` | GitHub secrets | The sign-in settings job. It has an end date: see `private.deadlines` |
 | `BACKUP_ENCRYPTION_PASSWORD` | GitHub secrets, and the owner's password manager first | Locks and opens the backups. At least 24 characters. Lost means every copy is lost (D-0262) |
 | `BLOB_READ_WRITE_TOKEN` | GitHub secrets only, not Vercel | Reaches the private backup store |
-| `TV_KEYSTORE_BASE64`, `TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS`, `TV_KEY_PASSWORD` | GitHub secrets | Sign the TV app. Without them the build is a debug build |
+| `TV_KEYSTORE_BASE64`, `TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS`, `TV_KEY_PASSWORD` | GitHub secrets | Sign the TV app (D-0403). Without them no TV app is offered for download |
 
 ## Migrations
 
