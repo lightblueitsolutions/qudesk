@@ -37,7 +37,8 @@ export interface HallColumn {
   shift_id: string; queue_id: string; provider_id: string; provider_name: string; counter_id: string; counter_name: string; call_by: "provider" | "operator" | "both";
   starts_at: string; ends_at: string; overrun_minutes: number | null; median_minutes: number; typical_source: TypicalSource;
   /** Two shifts may follow each other at one counter; only one of them has it now. */
-  calls_now: boolean;
+  calls_now: boolean; /** Missed visitors of a shift still open can be called, also while the other one has the counter. */
+  missed_now: boolean;
   current: QueueRow | null; waiting: QueueRow[]; missed: QueueRow[];
 }
 export interface HallView {

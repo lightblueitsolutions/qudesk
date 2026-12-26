@@ -342,7 +342,8 @@ begin
     'waiting', coalesce((select jsonb_agg(private.queue_row(q, v_names) order by q.sort_key) from public.queue_entries q
       where q.queue_id = s.queue_id and q.shift_id = any (v_line) and q.closed_at is null and q.state in ('waiting', 'moved_back')), '[]'::jsonb),
     'missed', coalesce((select jsonb_agg(private.queue_row(q, v_names) order by q.sort_key) from public.queue_entries q
-      where q.queue_id = s.queue_id and q.shift_id = any (v_line) and q.closed_at is null and q.state = 'missed'), '[]'::jsonb),
+      where q.queue_id = s.queue_id and q.closed_at is null and q.state = 'missed'
+        and (q.shift_id = any (v_line) or exists (select 1 from public.shifts x where x.id = q.shift_id and private.shift_running(x)))), '[]'::jsonb),
     'served', coalesce((select jsonb_agg(y.x order by y.ts desc) from (
       select private.queue_row(q, v_names) || jsonb_build_object('served_at', e.occurred_at,
         'service_seconds', (e.data ->> 'service_seconds')::int, 'called_at', e.data -> 'before' ->> 'last_called_at',
@@ -396,7 +397,7 @@ begin
         'starts_at', s.starts_at, 'ends_at', s.ends_at, 'overrun_minutes', s.overrun_minutes,
         'median_minutes', tt.minutes, 'typical_source', tt.source,
         -- Two shifts may follow each other at one counter: one of them has it now.
-        'calls_now', h2.id = s.id, 'queue_id', s.queue_id,
+        'calls_now', h2.id = s.id, 'missed_now', h2.id = s.id or private.shift_running(s), 'queue_id', s.queue_id,
         'current', (select private.queue_row(q, v_names) from public.queue_entries q where h2.id = s.id and q.called_by_counter_id = c.id and q.closed_at is null
                     and q.state in ('called', 'in_service') order by q.last_called_at desc limit 1),
         'waiting', coalesce((select jsonb_agg(private.queue_row(q, v_names) order by q.sort_key) from public.queue_entries q
@@ -595,6 +596,7 @@ begin
       'providers', coalesce((select jsonb_agg(jsonb_build_object('provider_id', s.provider_id, 'provider', s.provider, 'counter', private.counter_name(s.counter_id),
           'served', (select count(*) from f where fact = 'served_visit' and f.provider_id = s.provider_id),
           'waiting', s.waiting,
+          'serving', exists (select 1 from public.queue_entries q where q.queue_id = s.queue_id and q.shift_id = s.id and q.closed_at is null and q.state = 'called'),
           'median_min', (select private.r_min(percentile_cont(0.5) within group (order by seconds)) from f where fact = 'service' and flag and f.provider_id = s.provider_id),
           'mean_min', (select private.r_min(avg(seconds)) from f where fact = 'service' and flag and f.provider_id = s.provider_id),
           'median_30d_min', round(s.median_30, 1), 'typical_min', round(s.typical, 1)::float, 'typical_source', s.typical_source, 'target_min', s.target_minutes, 'ends_at', s.ends_at,

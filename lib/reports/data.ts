@@ -22,7 +22,7 @@ export const reportProviders = cache(async (): Promise<{ id: string; name: strin
 export interface TodayProvider {
   provider_id: string; provider: string; counter: string | null; served: number; waiting: number;
   median_min: number | null; mean_min: number | null; median_30d_min: number | null; target_min: number;
-  typical_min: number; typical_source: TypicalSource; ends_at: string; projected_finish: string | null; over_minutes: number;
+  serving: boolean; typical_min: number; typical_source: TypicalSource; ends_at: string; projected_finish: string | null; over_minutes: number;
 }
 export interface TodayOnward { provider_id: string; provider: string; served: number; any: number; any_pct: number | null; targets: Record<string, { n: number; pct: number }> }
 export interface TodaySummary {

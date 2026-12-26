@@ -72,6 +72,26 @@ describe("the typical service time", () => {
   });
 });
 
+it("counts the services of both branches of a provider, but only this branch for today, with a day that begins at 4", async () => {
+  const b = await openBranch("twobranches");
+  await rows(`update public.locations set day_start_hour = 4 where id = $1`, [b.org.locationId]);
+  const { today } = await one<{ today: string }>(`select private.business_date($1)::text today`, [b.org.locationId]);
+  const other = await one<{ id: string }>(`insert into public.locations (entity_id, name, location_code, day_start_hour) values ($1, 'Second', 'SEC', 4) returning id`, [b.org.entityId]);
+  const there = { ...b, today, org: { ...b.org, locationId: other.id } };
+  await b.shift(b.c1, b.leena, -60, 240);
+  await history({ ...b, today }, 20, 300, 2);
+  await history(there, 10, 300, 2);
+  await history(there, 8, 60, 0);
+  expect(await stats(b)).toMatchObject({ typical_minutes: 5, typical_source: "days30", median_today: null });
+  await history({ ...b, today }, 5, 420, 0);
+  expect(await stats(b)).toMatchObject({ typical_minutes: 7, typical_source: "today" });
+  // A service that was undone no longer counts.
+  await rows(`insert into public.events (entity_id, location_id, kind, client_event_id, reverses_event_id, data)
+    select entity_id, location_id, 'event.undone', gen_random_uuid(), id, '{}' from public.events
+    where location_id = $1 and kind = 'queue.served' and data ->> 'business_date' = $2 limit 1`, [b.org.locationId, today]);
+  expect((await stats(b)).typical_source).toBe("days30");
+});
+
 describe("overrun", () => {
   type P = { provider: string; over_minutes: number; projected_finish: string | null; waiting: number };
   const both = async (b: OpenBranch) => [
@@ -82,6 +102,16 @@ describe("overrun", () => {
     const b = await openBranch("noover");
     await b.shift(b.c1, b.leena, -400, -200);
     for (const p of await both(b)) expect(p).toMatchObject({ waiting: 0, over_minutes: 0, projected_finish: null });
+  });
+  it("a visitor still at the counter keeps an ended shift from reading as finished", async () => {
+    const b = await openBranch("stillthere");
+    const s = await b.shift(b.c1, b.leena, -400, 5);
+    await b.walkIn(s);
+    const serving = async () => (await call<{ providers: { serving: boolean }[] }>(b.org.adminId, "today_summary", [b.org.locationId])).providers[0]!.serving;
+    expect(await serving()).toBe(false);
+    await call(b.manager, "call_next", [cid(), b.c1, null]);
+    await rows(`update public.shifts set ends_at = now() - interval '5 minutes' where id = $1`, [s]);
+    expect(await serving()).toBe(true);
   });
   it("somebody still waiting for it does", async () => {
     const b = await openBranch("stillover");

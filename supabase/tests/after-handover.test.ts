@@ -133,3 +133,68 @@ it("the message 'you are X away' goes out when a left-over visitor is called", a
   });
   expect(sent).toContain("places_away");
 });
+
+describe("the next shift started early, and a visitor of the first one comes late", () => {
+  /** Leena's line was empty, so Arjun began before his time and serves b1. Then a late visitor of Leena came, and b2 for Arjun. Leena's shift has now ended. */
+  async function early(tag: string, withB2: boolean) {
+    const b = await openBranch(tag);
+    const first = await b.shift(b.c1, b.leena, -240, 12);
+    const second = await b.shift(b.c1, b.arjun, 20, 240);
+    const provider = await makeUser(b.org, "provider");
+    await rows(`update public.providers set user_id = $1 where id = $2`, [provider, b.arjun]);
+    const b1 = await b.walkIn(second);
+    expect((await call<{ called: string }>(provider, "call_next", [cid(), b.c1, null])).called).toBe(b1.queue_entry_id);
+    const late = await b.walkIn(first);
+    const b2 = withB2 ? await b.walkIn(second) : null;
+    await move(first, "ends_at", -1);
+    const v = await call<{ current: { id: string }; waiting: { id: string }[] }>(provider, "counter_view", [b.c1]);
+    expect(v.waiting[0]?.id).toBe(late.queue_entry_id);
+    return { b, provider, b1, late, b2, seen: { current: v.current.id, next: v.waiting[0]!.id } };
+  }
+
+  it("the button calls the visitor it showed, and the same provider goes on", async () => {
+    for (const withB2 of [true, false]) {
+      const x = await early(`early${withB2}`, withB2);
+      expect((await call<{ called: string }>(x.provider, "call_next", [cid(), x.b.c1, x.seen])).called).toBe(x.late.queue_entry_id);
+      expect((await call<{ called: string | null }>(x.provider, "call_next", [cid(), x.b.c1, null])).called).toBe(x.b2?.queue_entry_id ?? null);
+    }
+  });
+
+  it("also after moving the present visitor back", async () => {
+    const x = await early("earlyback", false);
+    await rows(`update public.queue_entries set recall_count = 9 where id = $1`, [x.b1.queue_entry_id]);
+    expect((await call<{ called: string }>(x.provider, "move_back_and_call_next", [cid(), x.b.c1, x.seen])).called).toBe(x.late.queue_entry_id);
+  });
+
+  it("the provider who began early keeps the counter after Finish, with only the late visitor waiting", async () => {
+    const x = await early("earlyfinish", false);
+    await call(x.provider, "finish_visitor", [cid(), x.b.c1, x.seen]);
+    expect((await call<{ called: string }>(x.provider, "call_next", [cid(), x.b.c1, null])).called).toBe(x.late.queue_entry_id);
+  });
+});
+
+it("a missed visitor of the running shift can still be called after the next one has started early", async () => {
+  const b = await openBranch("missedearly");
+  const first = await b.shift(b.c1, b.leena, -240, 25);
+  const second = await b.shift(b.c1, b.arjun, 28, 240);
+  const gone = await b.walkIn(first);
+  await rows(`update public.queue_entries set state = 'missed' where id = $1`, [gone.queue_entry_id]);
+  await b.walkIn(second);
+  const v = await call<{ shift: { id: string }; missed: { id: string }[] }>(b.manager, "counter_view", [b.c1]);
+  expect(v.shift.id).toBe(second);
+  expect(v.missed.map((m) => m.id)).toEqual([gone.queue_entry_id]);
+  await call(b.manager, "call_token", [cid(), b.c1, gone.queue_entry_id, null]);
+  await finish(b);
+  // The visitor came for the first provider, who is still on shift.
+  expect(await one(`select data ->> 'provider_id' p from public.events where kind = 'queue.served' and queue_entry_id = $1`, [gone.queue_entry_id])).toEqual({ p: b.leena });
+});
+
+it("finding the events of one action uses an index, however long the history is", async () => {
+  const c = await one<{ id: string }>(`select id from public.entities limit 1`);
+  const plan = await as(null, async (x) => {
+    await x.query("reset role");
+    await x.query("set local enable_seqscan = off");
+    return (await x.query(`explain select e.id from public.events e where e.entity_id = '${c.id}' and coalesce(e.data ->> 'group', e.client_event_id::text) = '${cid()}'`)).rows.map((r) => r["QUERY PLAN"] as string).join("\n");
+  });
+  expect(plan).toContain("events_group_idx");
+});

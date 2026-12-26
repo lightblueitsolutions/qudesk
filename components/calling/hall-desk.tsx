@@ -253,7 +253,7 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                         <Badge tone="bad">{r.moveback_cycles} cycles</Badge>
                       </div>
                     ))}
-                    {c.call_by !== "provider" && c.calls_now ? (
+                    {c.call_by !== "provider" && c.missed_now ? (
                       <form className="flex gap-2 px-4 py-2" onSubmit={(e) => { e.preventDefault(); callByNumber(c); }}>
                         <input className="qd-input h-8 min-w-0 flex-1" placeholder="Call by number" aria-label={`Call by number for ${c.provider_name}`}
                           value={byNumber[c.shift_id] ?? ""} onChange={(e) => setByNumber((b) => ({ ...b, [c.shift_id]: e.target.value }))} inputMode="numeric" />

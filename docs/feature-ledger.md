@@ -105,7 +105,7 @@ Checked against the code at commit `2167a75` on 26 December 2026, starting from 
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 39 | Provider list with prefix, target and typical time | Spec 04 | BUILT | db: `typical-time`, db: `demo-seed` | M15 | The typical time comes from 30 real services and says when it is the target (D-0306). |
+| 39 | Provider list with prefix, target and typical time | Spec 04 | BUILT | db: `typical-time`, `components/settings/setup-sections.tsx`, `app/(app)/live/page.tsx` | M15 | Prefix and target stand in Settings; the typical time stands on the live view, Today, the counter and the hall desk, from 30 real services, and says when it is the target (D-0306). |
 | 40 | Shift board, day and week, drag to move | D-0122, D-0133 | BUILT | browser: `shift-board`, unit: `shifts/board` | M15 |  |
 | 41 | Named shift times per branch | D-0123 | BUILT | db: `shifts` | M15 |  |
 | 42 | Weekly patterns that create shifts ahead | Spec 05 | BUILT | db: `shifts` | M15 |  |
