@@ -66,6 +66,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   landing_page_not_allowed: "That page is not one this role can open. Pick another or leave it automatic.",
   super_admin_role_locked: "The super admin role cannot be changed.",
   role_in_use: "Move the {user_plural} on this role to another role first.",
+  person_has_more_rights: "This person has rights you do not have. Ask a Super Admin.",
+  super_admin_email_fixed: "The email of a Super Admin cannot be changed. Make someone else Super Admin instead.",
   last_super_admin: "The organisation needs at least one active super admin.",
   cannot_change_self: "You cannot change your own status.",
   invalid_status: "That status is not allowed.",

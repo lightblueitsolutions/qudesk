@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { hasLimit } from "@/lib/permissions/catalogue";
 import { Globe, House } from "lucide-react";
 import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { landingOptions } from "@/lib/nav/landing";
-import { PERMISSIONS } from "@/lib/permissions/catalogue";
+import { BEHAVIOUR_LIMITS, hasLimit, PERMISSIONS } from "@/lib/permissions/catalogue";
 import { PERMISSION_GROUPS, ROLE_ONLY_GROUP, SENSITIVE } from "@/lib/permissions/groups";
 import { landingRecords, listLocations, listRoles, listUsers, rolePermissions, seesAllLocations, userStatusCounts } from "@/lib/admin/data";
 import { Badge, Table, Td } from "@/components/ui/panel";
@@ -67,6 +66,10 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
     noAdminSetPassword: hasLimit(ctx.permissions, ctx.user.isSuperAdmin, "users.no_admin_set_password"),
     noSkipForcedChange: hasLimit(ctx.permissions, ctx.user.isSuperAdmin, "users.no_skip_forced_change"),
   };
+  // Someone with a right the viewer lacks can be looked at, not changed (D-0284). The database decides; this only hides the buttons.
+  const mine = new Set(ctx.permissions);
+  const isAbove = (r: (typeof roles)[number] | undefined) => !ctx.user.isSuperAdmin && !!r
+    && (r.tier === 1 || (r.location_scope === "all" && !allScope) || (perms.get(r.id) ?? []).some((k) => !BEHAVIOUR_LIMITS.has(k) && !mine.has(k)));
   const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: ctx.clock.timeZone }).format(new Date(iso)) : "Never");
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const link = (o: { status?: string; page?: number }) => {
@@ -128,6 +131,7 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
           {rows.map((u) => {
             const r = roleById.get(u.role_id);
             const everywhere = !!r && (r.tier === 1 || r.location_scope === "all");
+            const above = isAbove(r);
             return (
               <tr key={u.id}>
                 <Td nowrap>
@@ -158,9 +162,10 @@ export async function UsersSection({ ctx, page, q, role, status, at }: { ctx: Sh
                 <Td><RowActions>
                   <UserSheet
                     {...common}
+                    {...(above ? { canEdit: false, canStatus: false, canLanding: false, viewOnly: "They have rights you do not have, so only a Super Admin can change them." } : {})}
                     user={{ ...u, location_ids: userLocs.get(u.id) ?? [], exclusions: exclByUser.get(u.id) ?? {}, hall_ids: hallsByUser.get(u.id) ?? [] }}
                     title={u.full_name}
-                    triggerLabel={can("users.manage") ? "Edit" : "View"}
+                    triggerLabel={can("users.manage") && !above ? "Edit" : "View"}
                     triggerClass="qd-btn qd-btn--ghost qd-btn--sm"
                   />
                   {can("audit.view") ? <Link href={`/settings/audit?about_user=${u.id}`} className="qd-btn qd-btn--ghost qd-btn--sm" data-testid="user-activity">Activity</Link> : null}

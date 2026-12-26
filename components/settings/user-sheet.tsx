@@ -51,6 +51,8 @@ interface Props {
   /** v6.1 §5.2 limits on the person using the sheet. */
   noAdminSetPassword: boolean;
   noSkipForcedChange: boolean;
+  /** Why nothing can be changed here, when that is about the person and not the viewer. */
+  viewOnly?: string;
   triggerLabel: string;
   triggerClass: string;
   title: string;
@@ -144,6 +146,8 @@ export function UserSheet(p: Props) {
   const toggle = (list: string[], id: string, on: boolean) => (on ? [...new Set([...list, id])] : list.filter((x) => x !== id));
   const formId = `user-${u?.id ?? "new"}`;
   const editable = p.canEdit || !u;
+  const wasSuperAdmin = !!u && p.roles.find((r) => r.id === u.role_id)?.tier === 1;
+  const emailFixed = !!u && (!p.isSuperAdmin || wasSuperAdmin);
 
   const reset = () => {
     setCids({ save: newCid(), active: newCid(), suspended: newCid(), deactivated: newCid(), reset: newCid(), password: newCid(), rename: newCid() });
@@ -175,6 +179,7 @@ export function UserSheet(p: Props) {
           </>
         }
       >
+        {p.viewOnly ? <p className="mb-5 flex items-center gap-2 rounded-control bg-sunken px-3 py-2 text-small text-ink-2"><Lock size={14} aria-hidden />{p.viewOnly}</p> : null}
         {newLink ? <div className="mb-5"><InviteLinkPanel link={newLink.link} name={newLink.name} /></div> : null}
         <ol className="mb-5 grid grid-cols-4 gap-2" aria-label="Steps" hidden={!!newLink}>
           {steps.map((s, i) => {
@@ -215,10 +220,10 @@ export function UserSheet(p: Props) {
             <div className="grid gap-4 tablet:grid-cols-2">
               <Field label="Full name"><TextInput name="full_name" defaultValue={u?.full_name} required maxLength={120} /></Field>
               <UsernameField key={`${u?.id ?? "new"}-${u?.username ?? ""}`} was={u?.username} disabled={!!u && !p.canEdit} error={state.field === "username" ? state.error : undefined} />
-              <Field label="Sign-in email" help={u && !p.isSuperAdmin ? "Only the super admin can change the email." : undefined}>
-                <TextInput name="email" type="email" defaultValue={u?.email} required disabled={!!u && !p.isSuperAdmin} />
+              <Field label="Sign-in email" help={!u || !emailFixed ? undefined : wasSuperAdmin ? "Fixed for a Super Admin. To hand over, make someone else Super Admin." : "Only a Super Admin can change the email."}>
+                <TextInput name="email" type="email" defaultValue={u?.email} required disabled={emailFixed} />
               </Field>
-              {u && !p.isSuperAdmin ? <input type="hidden" name="email" value={u.email} /> : null}
+              {u && emailFixed ? <input type="hidden" name="email" value={u.email} /> : null}
               <Field label="Employee ID (optional)"><TextInput name="employee_id" defaultValue={u?.employee_id ?? ""} maxLength={30} className="figures" /></Field>
             </div>
             <Field label="Phone (optional)"><PhoneInput defaultValue={u?.phone} defaultCode={p.countryCode} /></Field>
