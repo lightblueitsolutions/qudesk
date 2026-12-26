@@ -41,7 +41,7 @@ The internal concept is always `location`. Each organisation chooses its own dis
 
 ### 2.1 Branch rules
 
-- The person register (contacts and persons) and reports are **shared across the organisation**. A visitor who visits two branches has one history, so last-visit checks work across branches.
+- The person register (contacts and persons) and reports are **shared across the organisation**. A visitor who visits two branches has one history, so last-visit checks work across branches. Staff list and search the visitors of their own branches; a visitor of another branch is found by the full mobile number only (D-0285).
 - Halls, counters, shifts, queues, token numbers, displays and settings **belong to each branch**. Organisation settings are defaults that a branch can override where `05-settings-registry.md` says so.
 - Staff see only the branches they are assigned to. An org super-admin sees all branches.
 - The booking consent line tells the visitor that the register is shared across the organisation's branches.

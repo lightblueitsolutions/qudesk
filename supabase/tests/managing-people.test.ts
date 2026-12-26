@@ -1,5 +1,6 @@
 /** Who may act on whom (D-0284): never on someone with more rights, and one active Super Admin always stays. */
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, signedIn, type Org } from "./helpers";
@@ -145,6 +146,61 @@ describe("a person with a right the caller lacks", () => {
     // Someone they add starts the same way.
     const added = await call(m, "create_user", [cid(), { username: `add_${randomUUID().slice(0, 8)}`, full_name: "Test Person", email: `${randomUUID()}@example.test`, role_id: await roleId(org.entityId, "front_desk"), location_ids: [org.locationId] }]);
     expect(await isOff(added.id as string)).toEqual(["bookings", "stops"]);
+  });
+
+  it("a new role brings no module that is off for whoever gives the role", async () => {
+    const [{ id: second }] = await sql(`insert into public.locations (entity_id, location_code, name) values ($1, '78', 'Third') returning id`, [org.entityId]);
+    const [m, u] = [await makeUser(org, "branch_manager", [org.locationId, second]), await makeUser(org, "viewer", [org.locationId, second])];
+    await sql(`insert into public.user_location_module_exclusions (entity_id, user_id, location_id, module_key) values ($1, $2, $3, 'arrival')`, [org.entityId, m, org.locationId]);
+    expect(await refused(m, "update_user", [cid(), u, { role_id: await roleId(org.entityId, "front_desk") }])).toBe("no");
+    expect(await sql(`select location_id, module_key from public.user_location_module_exclusions where user_id = $1`, [u])).toEqual([{ location_id: org.locationId, module_key: "arrival" }]);
+    // A Super Admin gives the whole role.
+    const w = await makeUser(org, "viewer", [org.locationId]);
+    await call(org.adminId, "update_user", [cid(), w, { role_id: await roleId(org.entityId, "front_desk") }]);
+    expect(await sql(`select 1 from public.user_location_module_exclusions where user_id = $1`, [w])).toEqual([]);
+  });
+
+  it("the right to every report stands for each single one", async () => {
+    const role = async (name: string, keys: string[]) => {
+      const [{ id }] = await sql(`insert into public.roles (entity_id, name, tier, location_scope) values ($1, $2, 2, 'assigned') returning id`, [org.entityId, name]);
+      await sql(`insert into public.role_permissions (entity_id, role_id, permission_key) select $1, $2, unnest($3::text[])`, [org.entityId, id, keys]);
+      const u = await makeUser(org, "viewer");
+      await sql(`update public.users set role_id = $2 where id = $1`, [u, id]);
+      return u;
+    };
+    const boss = await role("All reports", ["users.view", "users.manage", "reports.view", "reports.all"]);
+    const clerk = await role("One report", ["reports.view", "reports.wait.view"]);
+    expect(await refused(boss, "force_password_reset", [cid(), clerk])).toBe("no");
+    const some = await role("Some reports", ["users.view", "users.manage", "reports.view", "reports.wait.view"]);
+    expect(await refused(some, "force_password_reset", [cid(), boss])).toBe("person_has_more_rights");
+  });
+
+  it("the ready-made roles: a branch manager runs everybody who works in the branch", async () => {
+    const m = await makeUser(org, "branch_manager");
+    for (const t of ["front_desk", "front_desk_queue", "provider", "touchpoint", "pipeline_entry", "pipeline_stage", "viewer"]) {
+      expect([t, await refused(m, "force_password_reset", [cid(), await makeUser(org, t)])]).toEqual([t, "no"]);
+    }
+    expect(await refused(m, "force_password_reset", [cid(), org.adminId])).toBe("person_has_more_rights");
+  });
+
+  it("the three new rights reach a branch manager role nobody changed, and no role a company trimmed itself", async () => {
+    const file = readFileSync("supabase/migrations/20261230000500_branch_manager_rights.sql", "utf8");
+    const NEW = ["direct_tokens.create", "reports.own_stats", "touches.create"];
+    const [plain, trimmed] = [await roleId((await makeOrg("plain")).entityId, "branch_manager"), await roleId((await makeOrg("trimmed")).entityId, "branch_manager")];
+    const c = await db();
+    await c.query("begin");
+    try {
+      // As it was before: the template and both roles without the three; one role also lost a right its company took away.
+      await c.query(`update public.role_templates set permissions = array(select p from unnest(permissions) p where not p = any($1)) where key = 'branch_manager'`, [NEW]);
+      await c.query(`delete from public.role_permissions where role_id = any($1) and permission_key = any($2)`, [[plain, trimmed], NEW]);
+      await c.query(`delete from public.role_permissions where role_id = $1 and permission_key = 'templates.manage'`, [trimmed]);
+      await c.query(file);
+      const has = async (id: string) => (await c.query(`select permission_key k from public.role_permissions where role_id = $1 and permission_key = any($2) order by 1`, [id, NEW])).rows.map((r) => r.k);
+      expect(await has(plain)).toEqual(NEW);
+      expect(await has(trimmed)).toEqual([]);
+    } finally {
+      await c.query("rollback");
+    }
   });
 
   it("someone without the right to manage people at all is refused, and that is recorded as well", async () => {

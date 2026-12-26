@@ -1064,7 +1064,7 @@ The owner's remote summary (`04` 5.1 owner summary). Built phone-first.
 
 ### 10.13 Visitors register (template D)
 
-Filter panel: search field (mobile or name) and a 12 px note "Register shared by all {location_plural} · name and mobile only". Table (grow): {person} (600) · Mobile · {household} size · Visits · Last visit (date) · Last {provider} · {location}. Row click opens a side sheet: persons under this contact, visit history (date, location, route), message consent history, and (for `contacts.manage`) buttons "Merge", "Edit name", "Data request" (opens the export or removal flow from `07`, irreversible removal confirms). Viewer role cannot open this screen.
+Filter panel: search field (mobile or name) and a 12 px note "{Person_plural} of your {location_plural}. Type the full mobile number to find someone from another {location}.". Table (grow): {person} (600) · Mobile · {household} size · Visits · Last visit (date) · Last {provider} · {location}. Row click opens a side sheet: persons under this contact, visit history (date, location, route), message consent history, and (for `contacts.manage`) buttons "Merge", "Edit name", "Data request" (opens the export or removal flow from `07`, irreversible removal confirms). Viewer role cannot open this screen.
 
 ### 10.14 Reports (template E)
 

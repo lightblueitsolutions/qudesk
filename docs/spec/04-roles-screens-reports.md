@@ -66,8 +66,8 @@ live.view  reports.view  reports.export  audit.view  audit.export  privacy.manag
 | Call Next, Call Again | – | halls | own | – | – | – | ✓ | – |
 | Call out of order | – | halls | per user (#58) | – | – | – | ✓ | – |
 | Transfer, returning | – | halls | – | – | – | – | ✓ | – |
-| Direct token | – | – | own | – | – | – | – | – |
-| Tap a token | – | – | – | own | – | – | – | – |
+| Direct token | – | – | own | – | – | – | ✓ | – |
+| Tap a token | – | – | – | own | – | – | ✓ | – |
 | Create or advance a pipeline order | – | – | – | – | own | own | ✓ | – |
 | Issue P-series token | – | – | – | – | own | – | ✓ | – |
 | See names | ✓ | ✓ | own queue | ✓ | ✓ | ✓ | ✓ | – |

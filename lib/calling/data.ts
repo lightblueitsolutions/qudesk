@@ -30,7 +30,7 @@ export async function deskHalls(counterId: string, locationId: string): Promise<
   return (data ?? []) as { id: string; name: string | null }[];
 }
 
-/** Every front desk to waiting area link the user can read (their organisation). */
+/** Every front desk to waiting area link the user can read (their own {location_plural}). */
 export async function deskHallLinks(): Promise<{ counter_id: string; hall_id: string }[]> {
   const db = await supabaseServer();
   const { data } = await db.from("counter_halls").select("counter_id, hall_id").limit(5000);
