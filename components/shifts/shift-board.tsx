@@ -9,6 +9,8 @@ import type { ShiftBoardData } from "@/lib/shifts/board-data";
 import { CalendarCheck, Check, CircleDashed, GripVertical, Info, Lock, MousePointerClick, Move, Plus, Search, Ticket, Undo2, Users, X } from "lucide-react";
 import { formatBusinessDate, formatDayMonth } from "@/lib/time/clock";
 import { useDateStyle } from "@/components/ui/date-style";
+import { ReasonPick, useReasons } from "@/components/ui/reason-pick";
+import { NOTHING, pickedOk } from "@/lib/reasons/types";
 
 /**
  * The Shifts board (D-0122). Rows are the location's shift times, columns are days. A
@@ -52,7 +54,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
   const [pending, setPending] = useState<Pending[]>([]);
   const [held, setHeld] = useState<Held | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(NOTHING);
   const [saving, startSaving] = useTransition();
   const [saved, setSaved] = useState<number | null>(null);
   const [query, setQuery] = useState("");
@@ -187,6 +189,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
 
   // ------------------------------------------------------------ confirm
   const cancels = pending.filter((p) => p.op === "cancel").length;
+  const reasons = useReasons("cancel_shift", locationId, cancels > 0);
   const bookedLost = pending.reduce((n, p) => n + (p.op === "cancel" ? shiftById.get(p.shiftId)?.booked ?? 0 : 0), 0);
   const confirm = () => {
     setNotice(null);
@@ -206,7 +209,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
       // A failed change keeps its place on the board with a fresh id, so trying again is a new attempt.
       setPending((ps) => ps.filter((p) => bad.has(p.cid)).map((p) => ({ ...p, cid: uid(), error: bad.get(p.cid) })));
       setSaved(r.results.length - bad.size);
-      if (!bad.size) setReason("");
+      if (!bad.size) setReason(NOTHING);
       setHeld(null);
       router.refresh();
     });
@@ -528,14 +531,14 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                 {pending.length === 1 ? "1 change not saved yet" : `${pending.length} changes not saved yet`}
               </span>
               {cancels ? (
-                <label className="flex min-w-60 flex-1 items-center gap-2 text-caption text-ink-2">
-                  <span className="whitespace-nowrap">{t("Why remove {n} {shift}?", { n: cancels })}</span>
-                  <input className="qd-input h-9 flex-1" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="At least 5 characters" data-testid="board-reason" />
-                </label>
+                <div className="flex min-w-60 flex-1 flex-col gap-2 text-caption text-ink-2">
+                  <span>{t("Why remove {n} {shift}?", { n: cancels })}</span>
+                  <ReasonPick reasons={reasons} value={reason} onChange={setReason} testId="board-reason" />
+                </div>
               ) : <span className="flex-1" />}
               {bookedLost ? <span className="basis-full text-caption text-bad">{t("Removing cancels {n} {booking_plural}. They go on the call list.", { n: bookedLost })}</span> : null}
               <button type="button" className="qd-btn qd-btn--ghost" onClick={() => { setPending([]); setNotice(null); }} disabled={saving}>Discard</button>
-              <button type="button" className="qd-btn qd-btn--primary" onClick={confirm} disabled={saving || (cancels > 0 && reason.trim().length < 5)} data-testid="board-confirm">
+              <button type="button" className="qd-btn qd-btn--primary" onClick={confirm} disabled={saving || (cancels > 0 && !pickedOk(reason, reasons))} data-testid="board-confirm">
                 {saving ? "Saving…" : "Confirm"}
               </button>
             </div>

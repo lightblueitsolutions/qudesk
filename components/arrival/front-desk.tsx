@@ -18,6 +18,8 @@ import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "@/co
 import { LiveStrip, VisitSheet, type DeskLists } from "@/components/onward/desk-extras";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";
+import { ReasonPick, useReasons } from "@/components/ui/reason-pick";
+import { NOTHING, pickedOk, type Picked } from "@/lib/reasons/types";
 import { createT, type Labels } from "@/lib/labels/format";
 import { printInFrame, tokenPrintUrl } from "@/lib/print/print-frame";
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
@@ -65,7 +67,6 @@ type Flow =
   | { step: "token"; token: TokenView }
   | null;
 
-const SOFT_REASONS = ["Comes regularly", "Came back as asked", "Urgent", "Manager approved"];
 const digits = (s: string) => s.replace(/\D/g, "");
 
 /** Front desk (ux-spec 10.1): tabs of today's visitors, check-in as the big action, walk-in, the token screen. */
@@ -400,7 +401,7 @@ export function FrontDesk(p: Props) {
 
 function WalkInDialog(p: Props & {
   t: ReturnType<typeof createT>; providers: DeskProvider[]; time: (iso: string) => string; onClose: () => void;
-  issue: (input: { cid: string; locationId: string; shiftId: string; personId?: string; phone?: string; name?: string; personName: string; noMobile: boolean; overrideReason?: string; consentAgreed: boolean; headcount: number }) => Promise<string | null>;
+  issue: (input: { cid: string; locationId: string; shiftId: string; personId?: string; phone?: string; name?: string; personName: string; noMobile: boolean; override?: Picked; consentAgreed: boolean; headcount: number }) => Promise<string | null>;
 }) {
   const { t } = p;
   const [cid] = useState(() => crypto.randomUUID());
@@ -410,7 +411,7 @@ function WalkInDialog(p: Props & {
   const [countdown, setCountdown] = useState(false);
   const [name, setName] = useState("");
   const [shiftId, setShiftId] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(NOTHING);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [headcount, setHeadcount] = useState(1);
@@ -418,8 +419,9 @@ function WalkInDialog(p: Props & {
   const shift = p.providers.find((x) => x.shift_id === shiftId);
   const over = !!shift && shift.walkin_cap !== null && shift.walkins >= shift.walkin_cap;
   const needsReason = over && shift?.walkin_block === "soft";
+  const reasons = useReasons("over_limit", p.locationId, needsReason && p.canOverride);
   const personOk = noMobile || m.personOk;
-  const ready = personOk && !!shift && !(over && shift.walkin_block === "hard") && (!needsReason || (p.canOverride && reason.trim().length >= 3));
+  const ready = personOk && !!shift && !(over && shift.walkin_block === "hard") && (!needsReason || (p.canOverride && pickedOk(reason, reasons)));
 
   async function issue() {
     if (!ready || !shift) return;
@@ -431,7 +433,7 @@ function WalkInDialog(p: Props & {
       personId: !noMobile && m.person?.kind === "existing" ? m.person.id : undefined,
       phone: noMobile ? undefined : m.mobile ?? undefined,
       name: noMobile ? name.trim() || undefined : m.person?.kind === "new" ? m.name.trim() || undefined : undefined,
-      overrideReason: needsReason ? reason.trim() : undefined,
+      override: needsReason ? reason : undefined,
     }); } catch { err = LINE_LOST; }
     setPending(false);
     if (err) setError(err);
@@ -489,7 +491,7 @@ function WalkInDialog(p: Props & {
               const hard = x.walkin_cap !== null && x.walkins >= x.walkin_cap && x.walkin_block === "hard";
               const left = x.walkin_cap === null ? `${x.waiting} waiting` : `${Math.max(0, x.walkin_cap - x.walkins)} of ${x.walkin_cap} left · ${x.waiting} waiting`;
               return (
-                <button key={x.shift_id} type="button" className="qd-opt" disabled={hard} aria-pressed={x.shift_id === shiftId} onClick={() => { setShiftId(x.shift_id); setReason(""); }} data-testid="walkin-provider">
+                <button key={x.shift_id} type="button" className="qd-opt" disabled={hard} aria-pressed={x.shift_id === shiftId} onClick={() => { setShiftId(x.shift_id); setReason(NOTHING); }} data-testid="walkin-provider">
                   <span>{x.provider_name}</span>
                   <span className="qd-opt__sub figures">{hard ? "Limit reached" : left}</span>
                 </button>
@@ -500,10 +502,7 @@ function WalkInDialog(p: Props & {
             p.canOverride ? (
               <div className="flex flex-col gap-2 rounded-md border border-warn bg-warn-bg p-3">
                 <span className="text-body">{t("This {shift} is over its limit. Give a reason to issue anyway.")}</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {SOFT_REASONS.map((r) => <button key={r} type="button" className="qd-opt" aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>)}
-                </div>
-                <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} className="qd-input" aria-label="Reason" placeholder="Reason" />
+                <ReasonPick reasons={reasons} value={reason} onChange={setReason} />
               </div>
             ) : <p className="text-body text-bad">{t("This {shift} is over its limit. Ask someone who may override limits.")}</p>
           ) : null}

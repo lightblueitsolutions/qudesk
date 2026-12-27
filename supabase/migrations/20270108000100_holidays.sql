@@ -304,7 +304,7 @@ end;
 $$;
 
 -- Making shifts asks the one helper.
-CREATE OR REPLACE FUNCTION private.generate_shifts(p_location uuid, p_from date, p_to date, p_pattern uuid DEFAULT NULL::uuid)
+create or replace function private.generate_shifts(p_location uuid, p_from date, p_to date, p_pattern uuid DEFAULT NULL::uuid)
  RETURNS integer
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -348,7 +348,7 @@ begin
 end;
 $function$;
 
-CREATE OR REPLACE FUNCTION private.insert_shift(p_entity uuid, p_location uuid, r jsonb, p_pattern uuid DEFAULT NULL::uuid, p_edited boolean DEFAULT true)
+create or replace function private.insert_shift(p_entity uuid, p_location uuid, r jsonb, p_pattern uuid DEFAULT NULL::uuid, p_edited boolean DEFAULT true)
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER

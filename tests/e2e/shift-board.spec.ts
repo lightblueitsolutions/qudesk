@@ -45,7 +45,11 @@ test("place a provider on a shift time and remove it again", async ({ page }) =>
   await expect(board.getByTestId("board-shift")).toHaveCount(before + 1);
 
   await board.getByTestId("board-shift").last().getByRole("button", { name: /^Remove / }).click();
-  await page.getByTestId("board-reason").fill("Test clean-up");
+  // A reason is picked, not typed (D-0462); "Other" asks for a note as well.
+  await expect(page.getByTestId("board-confirm")).toBeDisabled();
+  await page.getByTestId("board-reason").getByRole("button", { name: "Other" }).click();
+  await expect(page.getByTestId("board-confirm")).toBeDisabled();
+  await page.getByTestId("board-reason").getByLabel("Note").fill("Test clean-up");
   await page.getByTestId("board-confirm").click();
   await expect(board.getByTestId("board-shift")).toHaveCount(before);
 });

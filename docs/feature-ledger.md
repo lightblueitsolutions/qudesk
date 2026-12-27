@@ -405,9 +405,9 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 214 | Location ID of 1 to 15 characters with "-" and "." | v8.1 §3.6, D-0291 | BUILT | db: `user-and-location-ids` | M3 |  |
 | 215 | Security emails: password changed, new device, two-step sign-in changed | v8.1 §11.3 | SAFETY | Private list | M9 |  |
 | 216 | Holidays for one or many branches | v8.1 §8.11, D-0460 | BUILT | db: `holidays`, unit: `holidays/sheet`, browser: `settings-lists` | M11 |  |
-| 217 | Reason Master | v8.1 §8.13 | NOT BUILT | Not proven | M11 |  |
+| 217 | Reasons as a list to pick from | v8.1 §8.13, D-0462 | BUILT | db: `reasons`, unit: `reasons/types`, browser: `settings-lists` | M11 |  |
 | 218 | Letterheads as their own list | v8.1 §8.14 | NOT BUILT | Not proven | M11 | One receipt head per branch today. |
-| 219 | "Applies to all or selected branches" on lists | v8.1 §8.10 | NOT BUILT | Not proven | M11 |  |
+| 219 | "Applies to all or selected branches" on lists | v8.1 §8.10, D-0460, D-0462 | BUILT | db: `holidays`, db: `reasons`, browser: `settings-lists` | M11 | Holidays, reasons and tags. |
 | 220 | First, last and preferred name | v8.1 §7.2, §7.4 | NOT BUILT | Not proven | M11 | One full-name field today. |
 | 221 | Remaining company and branch fields | v8.1 §2.3, §3.3 | HALF BUILT | db: `v41-profile` | M11 |  |
 | 222 | Shared loading, list, button and message parts | v8.1 §25.8 | HALF BUILT | `components/ui/panel.tsx` | M11 | Built plain in M11, styled in M13. |

@@ -141,7 +141,7 @@ export async function ShiftWeekList({ ctx, week }: { ctx: ShellContext; week: st
                   <div className="flex flex-col gap-1">
                     {closed.some((c) => c.date === d.date) ? <span className="text-caption text-ink-3">Closed</span> : null}
                     {shifts.filter((s) => s.provider_id === p.id && s.business_date === d.date).map((s) => (
-                      <RecordSheet key={s.id} title={`${p.name} · ${d.label} ${formatDayMonth(d.date, ctx.clock.dateFormat)}`} id={s.id} locationId={loc.id} save={saveShift} remove={cancelShift} removeLabel={t("Cancel {shift}")} removeReason canEdit={canEdit}
+                      <RecordSheet key={s.id} title={`${p.name} · ${d.label} ${formatDayMonth(d.date, ctx.clock.dateFormat)}`} id={s.id} locationId={loc.id} save={saveShift} remove={cancelShift} removeLabel={t("Cancel {shift}")} removeReason="cancel_shift" canEdit={canEdit}
                         triggerLabel={<>
                           <span className="figures block whitespace-nowrap font-semibold text-ink">{time(s.starts_at)}–{time(s.ends_at)}</span>
                           <span className="block text-caption text-ink-3">{nextDayNote({ start: hhmm(s.starts_at), end: hhmm(s.ends_at) }, loc.dayStartHour)}</span>

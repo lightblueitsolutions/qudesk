@@ -10,6 +10,8 @@ import {
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";
 import { SideSheet } from "@/components/ui/side-sheet";
+import { ReasonPick, useReasons } from "@/components/ui/reason-pick";
+import { NOTHING, pickedOk } from "@/lib/reasons/types";
 import { computeBracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";
 import { blockFill } from "@/lib/derivations/shift-block";
 import { createT, type Labels } from "@/lib/labels/format";
@@ -98,7 +100,8 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
   const router = useRouter();
   const [mode, setMode] = useState<"view" | "move" | "cancel">("view");
   const [cid] = useState(() => crypto.randomUUID());
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(NOTHING);
+  const reasons = useReasons("cancel_booking", locationId, mode === "cancel");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -107,7 +110,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
   const [wrongDate, setWrongDate] = useState(false);
   const [shifts, setShifts] = useState<DayShift[] | null>(null);
   const [shiftId, setShiftId] = useState("");
-  const [override, setOverride] = useState("");
+  const [override, setOverride] = useState(NOTHING);
   useEffect(() => {
     if (mode !== "move") return;
     let alive = true;
@@ -116,6 +119,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
   }, [mode, day, locationId]);
   const shift = shifts?.find((s) => s.shift_id === shiftId);
   const overCap = !!shift && shift.prebook_cap !== null && shift.booked >= shift.prebook_cap;
+  const overReasons = useReasons("over_limit", locationId, overCap && canOverride);
 
   async function run(fn: () => Promise<{ ok: boolean; error?: string }>) {
     setPending(true);
@@ -133,15 +137,15 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
   ) : mode === "cancel" ? (
     <>
       <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setMode("view")}>Back</button>
-      <button type="button" className="qd-btn qd-btn--danger" disabled={pending || reason.trim().length < 3}
+      <button type="button" className="qd-btn qd-btn--danger" disabled={pending || !pickedOk(reason, reasons)}
         onClick={() => run(() => cancelBookingAction(booking.id, reason, cid))}>{t("Cancel {booking}")}</button>
     </>
   ) : (
     <>
       <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setMode("view")}>Back</button>
       <button type="button" className="qd-btn qd-btn--primary"
-        disabled={pending || wrongDate || !shift || shift.too_late || (overCap && (shift.prebook_block === "hard" || !canOverride || override.trim().length < 3))}
-        onClick={() => run(() => moveBookingAction(booking.id, { shiftId, overrideReason: overCap ? override : undefined }, cid))}>
+        disabled={pending || wrongDate || !shift || shift.too_late || (overCap && (shift.prebook_block === "hard" || !canOverride || !pickedOk(override, overReasons)))}
+        onClick={() => run(() => moveBookingAction(booking.id, { shiftId, override: overCap ? override : undefined }, cid))}>
         Move
       </button>
     </>
@@ -158,11 +162,11 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
           <dt className="text-ink-3">Booked by</dt><dd>{booking.booked_by ?? (booking.source_kind === "link" ? "Online" : "—")}</dd>
         </dl>
         {mode === "cancel" ? (
-          <label className="qd-field">
+          <div className="qd-field">
             <span className="qd-label">Reason</span>
-            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} className="qd-input" autoFocus />
+            <ReasonPick reasons={reasons} value={reason} onChange={setReason} />
             <span className="qd-help">{t("The {person} is not told automatically. Send them a message if needed.")}</span>
-          </label>
+          </div>
         ) : null}
         {mode === "move" ? (
           <div className="flex flex-col gap-3">
@@ -183,10 +187,10 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
             {shift?.too_late ? <p className="text-body text-ink-3">{t("Too late to book this {shift} today.")}</p> : null}
             {overCap && shift?.prebook_block === "soft" ? (
               canOverride ? (
-                <label className="qd-field">
+                <div className="qd-field">
                   <span className="qd-label">{t("Reason to go over the {shift} limit")}</span>
-                  <input value={override} onChange={(e) => setOverride(e.target.value)} maxLength={200} className="qd-input" />
-                </label>
+                  <ReasonPick reasons={overReasons} value={override} onChange={setOverride} label={t("Reason to go over the {shift} limit")} />
+                </div>
               ) : <p className="text-body text-bad">{t("This {shift} is over its limit. Ask someone who may override limits.")}</p>
             ) : null}
           </div>

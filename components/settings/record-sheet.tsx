@@ -1,11 +1,15 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useActionState, useEffect, useState, type ReactNode } from "react";
+import type { ReasonType } from "@/lib/reasons/types";
 import type { ActionState } from "@/lib/admin/actions";
 import { deleteMasterAction, masterUsageAction, type MasterKind } from "@/lib/setup/master-actions";
 import { FormStatus } from "@/components/ui/form-status";
 import { LinkReady } from "./link-ready";
 import { SideSheet } from "@/components/ui/side-sheet";
+
+const ReasonField = dynamic(() => import("@/components/ui/reason-field"));
 
 type Action = (prev: ActionState, f: FormData) => Promise<ActionState>;
 
@@ -19,10 +23,10 @@ type Action = (prev: ActionState, f: FormData) => Promise<ActionState>;
  */
 export function RecordSheet({
   title, triggerLabel, triggerClass = "qd-btn qd-btn--ghost qd-btn--sm", id, locationId, save, remove, removeLabel = "Remove",
-  removeReason = false, canEdit = true, master, saveLabel = "Save", share, children,
+  removeReason, canEdit = true, master, saveLabel = "Save", share, children,
 }: {
   title: string; triggerLabel: ReactNode; triggerClass?: string; id?: string | null; locationId?: string | null;
-  save: Action; remove?: Action; removeLabel?: string; removeReason?: boolean; canEdit?: boolean; master?: MasterKind;
+  save: Action; remove?: Action; removeLabel?: string; /** The kind of reason the remove action asks for. */ removeReason?: ReasonType; canEdit?: boolean; master?: MasterKind;
   saveLabel?: string; /** The words before an address that Save makes, when shared. */ share?: string; children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -91,8 +95,8 @@ export function RecordSheet({
               <form action={delAction} className="contents">
                 <input type="hidden" name="cid" value={cids.del} />
                 <input type="hidden" name="id" value={id} />
-                {removeReason ? <input name="reason" className="qd-input" placeholder="Reason" required minLength={3} maxLength={200} aria-label="Reason" /> : null}
-                <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={delPending}>{label}</button>
+                {removeReason && locationId ? <ReasonField type={removeReason} locationId={locationId} label={label} pending={delPending} className="qd-btn qd-btn--secondary qd-btn--sm" />
+                  : <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={delPending}>{label}</button>}
               </form>
               {master && usage === 0 ? (
                 <form action={goneAction} className="contents">

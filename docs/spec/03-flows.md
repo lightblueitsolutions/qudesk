@@ -30,7 +30,7 @@ A tenant sets up in this order. Everything the front desk touches daily hangs of
 9. **Displays**: pair a TV (section 12) and bind it to counters.
 10. **Messaging** (optional): connect SMS or WhatsApp API in Settings, Messaging (section 14).
 
-**Blocks.** A **hard** block disables the issue button once the cap is reached. A **soft** block shows a warning that asks for a reason, and the override is logged against the user. Who may press Call Next is set per service counter: provider only, queue operator only, or either (#26).
+**Blocks.** A **hard** block disables the issue button once the cap is reached. A **soft** block shows a warning that asks for a reason from the list in Settings, Reasons, and the override is logged against the user. Who may press Call Next is set per service counter: provider only, queue operator only, or either (#26).
 
 **Queue operators.** A queue operator is a front-desk user with call permission, scoped to one or more halls. One operator can run many halls, and a hall can have many operators.
 
@@ -53,7 +53,7 @@ A booking reserves a place on a provider's shift and returns a reference. It nev
 - **Source.** Every booking records its source counter and user (or booking link), so a booking made at a touchpoint counts as that touchpoint's lead.
 - **Same-day buffer.** Same-day bookings of a shift close B minutes before it ends (Default 30, #34; D-0380). After that the screen says to issue a walk-in instead. This stops walk-ins being disguised as pre-bookings.
 - **Caps.** The shift's pre-book cap decides whether a booking is allowed at all (hard or soft). Bracket fill never blocks.
-- **Cancel or move.** Front desk can cancel a booking (reason required) or move its date or provider. Both are logged. A cancelled shift cancels its bookings and opens a call list of the affected people (name, masked mobile, a wa.me button, a "reached" tick).
+- **Cancel or move.** Front desk can cancel a booking (with a reason from the list) or move its date or provider. Both are logged. A cancelled shift cancels its bookings and opens a call list of the affected people (name, masked mobile, a wa.me button, a "reached" tick).
 
 ### 2.1 Bookings from a list (#58, D-0387)
 

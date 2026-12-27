@@ -12,7 +12,10 @@ import { Field, TextInput } from "@/components/ui/field";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { EmptyNote, OptionalCard, Primary, RowActions, SettingsCard, SettingsPage, Steps } from "./layout";
 import { PlanRoom } from "./plan-room";
-import { peopleAbove } from "@/lib/admin/data";
+import { peopleAbove, seesAllLocations } from "@/lib/admin/data";
+import { appliesText } from "@/lib/settings/applies";
+import { AppliesTo } from "./applies-to";
+import { ACTIVE_OR_NOT, ListSearch } from "./list-search";
 import { CheckList, Select, SettingToggle, Toggle } from "./fields";
 import { recordSettings } from "@/lib/setup/record-settings";
 import { SLIP_SWITCHES, slipFieldsOf } from "@/lib/print/slip-fields";
@@ -489,31 +492,39 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
 const COLOURS = ["red", "amber", "blue", "green", "violet", "teal", "brown", "grey"] as const;
 const SWATCH: Record<string, string> = { red: "bg-tag-red", amber: "bg-tag-amber", blue: "bg-tag-blue", green: "bg-tag-green", violet: "bg-tag-violet", teal: "bg-tag-teal", brown: "bg-tag-brown", grey: "bg-tag-grey" };
 
-export async function TagsSection({ ctx }: { ctx: ShellContext }) {
+export async function TagsSection({ ctx, q, show }: { ctx: ShellContext; q: string; show: string }) {
   const t = createT(ctx.labels);
-  const tags = await listTags();
+  const [all, mayAll] = await Promise.all([listTags(), ctx.user.isSuperAdmin || seesAllLocations(ctx.user.id)]);
+  const words = q.trim().toLowerCase();
+  const inactive = show === "inactive";
+  const tags = words ? all.filter((g) => g.name.toLowerCase().includes(words)) : all;
+  const names = new Map(ctx.locations.map((l) => [l.id, l.shortName]));
   const save = saveRecordAction.bind(null, "tag");
   const remove = deleteRecordAction.bind(null, "tag");
+  const mayChange = (g: (typeof tags)[number]) => mayAll || (!!g.location_ids && g.location_ids.every((id) => names.has(id)));
   const fields = (g?: (typeof tags)[number]) => (
     <>
       <Field label="Name" help={t("Internal only: {tag_plural} never show on a TV, a print or a message.")}><TextInput name="name" defaultValue={g?.name ?? ""} required maxLength={30} /></Field>
       <Field label="Colour"><Select name="colour" options={COLOURS.map((c) => ({ id: c, label: c[0]!.toUpperCase() + c.slice(1) }))} value={g?.colour ?? "grey"} /></Field>
+      <AppliesTo ctx={ctx} all={g ? !g.location_ids : mayAll} ids={g?.location_ids ?? []} mayAll={mayAll} />
     </>
   );
   return (
     <SettingsPage title={t("{Tag_plural}")} description={t("Short internal notes staff can put on a {visit}. They never show on a TV, a print or a message.")} scope={ORG_NOTE}
       actions={can(ctx, "tags.manage") ? <RecordSheet title={t("Add {tag}")} triggerLabel={t("Add {tag}")} triggerClass={ADD} save={save}>{fields()}</RecordSheet> : null}>
       <SettingsCard flush>
-      <Table head={["Name", "Used today", ""]} empty={tags.length ? undefined : t("No {tag_plural} yet.")}>
-        {tags.map((g) => (
-          <tr key={g.id}>
-            <Td><span className="flex items-center gap-2.5"><span className={`block size-3 shrink-0 rounded-xs ${SWATCH[g.colour] ?? "bg-tag-grey"}`} aria-hidden /><Primary>{g.name}</Primary></span></Td>
-            <Td mono>—</Td>
-            <Td><RowActions><RecordSheet title={g.name} triggerLabel="Edit" id={g.id} save={save} master="tag" remove={remove}>{fields(g)}</RecordSheet></RowActions></Td>
-          </tr>
-        ))}
-      </Table>
-      <InactiveMasters ctx={ctx} kind="tag" />
+      <ListSearch path="/settings/tags" q={q} show={inactive ? "inactive" : ""} label={t("Search {tag_plural}")} options={ACTIVE_OR_NOT} />
+      {inactive ? <InactiveMasters ctx={ctx} kind="tag" q={q} open empty={<EmptyNote>{t("No inactive {tag_plural}.")}</EmptyNote>} /> : (
+        <Table head={["Name", "Applies to", ""]} empty={tags.length ? undefined : words ? "Nothing found." : t("No {tag_plural} yet.")}>
+          {tags.map((g) => (
+            <tr key={g.id}>
+              <Td><span className="flex items-center gap-2.5"><span className={`block size-3 shrink-0 rounded-xs ${SWATCH[g.colour] ?? "bg-tag-grey"}`} aria-hidden /><Primary>{g.name}</Primary></span></Td>
+              <Td className="text-ink-2">{appliesText(g.location_ids, names, t("All {location_plural}"), t("other {location_plural}"))}</Td>
+              <Td><RowActions>{mayChange(g) ? <RecordSheet title={g.name} triggerLabel="Edit" id={g.id} save={save} master="tag" remove={remove}>{fields(g)}</RecordSheet> : null}</RowActions></Td>
+            </tr>
+          ))}
+        </Table>
+      )}
       </SettingsCard>
     </SettingsPage>
   );

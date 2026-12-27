@@ -62,7 +62,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
       "halls.view", "halls.manage", "halls.delete", "counters.view", "counters.manage", "counters.delete", "queues.manage",
       "providers.view", "providers.manage", "providers.delete", "shifts.view", "shifts.manage",
       "pipelines.view", "pipelines.manage", "pipelines.delete", "displays.view", "displays.manage", "displays.delete",
-      "booking_links.view", "booking_links.manage", "booking_links.delete", "holidays.view", "holidays.manage", "holidays.delete",
+      "booking_links.view", "booking_links.manage", "booking_links.delete", "holidays.view", "holidays.manage", "holidays.delete", "reasons.view", "reasons.manage", "reasons.delete",
       "shift_patterns.view", "shift_patterns.manage", "shift_patterns.delete",
       "messaging.view", "messaging.manage", "templates.view", "templates.manage",
     ],

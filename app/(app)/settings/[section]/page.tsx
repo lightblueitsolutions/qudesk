@@ -12,6 +12,7 @@ import { PrivacySection } from "@/components/settings/privacy-section";
 import { RolesSection } from "@/components/settings/roles-section";
 import { BookingLinksSection, CountersSection, DisplaysSection, HallsSection, PipelinesSection, ProvidersSection, TagsSection } from "@/components/settings/setup-sections";
 import { HolidaysSection } from "@/components/settings/holidays-section";
+import { ReasonsSection } from "@/components/settings/reasons-section";
 import { ShiftPatternsSection } from "@/components/settings/shifts-section";
 import { TemplatesSection } from "@/components/settings/templates-section";
 import { SectionTabs } from "@/components/settings/layout";
@@ -79,7 +80,8 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   else if (section === "booking-links") body = <BookingLinksSection ctx={ctx} />;
   else if (section === "messaging") body = <MessagingSection ctx={ctx} view={one(sp.view).slice(0, 20)} />;
   else if (section === "templates") body = <TemplatesSection ctx={ctx} tab={one(sp.tab)} />;
-  else if (section === "tags") body = <TagsSection ctx={ctx} />;
+  else if (section === "tags") body = <TagsSection ctx={ctx} q={one(sp.q).slice(0, 60)} show={one(sp.show).slice(0, 10)} />;
+  else if (section === "reasons") body = <ReasonsSection ctx={ctx} q={one(sp.q).slice(0, 60)} show={one(sp.show).slice(0, 10)} />;
   else if (section === "subscription") body = <SubscriptionSection ctx={ctx} />;
   else if (section === "words") body = <WordsSection ctx={ctx} scope={one(sp.scope) === "location" ? "location" : "organisation"} q={one(sp.q).slice(0, 40)} />;
   else if (section === "audit") {

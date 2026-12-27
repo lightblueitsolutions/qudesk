@@ -22,7 +22,7 @@ export type ScreenIcon =
   | "building-2" | "users" | "languages" | "list" | "megaphone" | "calendar-clock" | "sliders-horizontal" | "message-square"
   | "shield-check" | "landmark" | "credit-card" | "map-pin" | "user" | "type" | "file-text" | "link" | "calendar-x" | "tag"
   | "armchair" | "layout-grid" | "user-round" | "workflow" | "monitor" | "repeat" | "archive" | "list-ordered" | "bell-ring"
-  | "log-out" | "calendar-check" | "scroll-text" | "bot";
+  | "log-out" | "calendar-check" | "scroll-text" | "bot" | "list-checks";
 
 /** The icons a group tile may use: the Settings menu ships only these to the browser. */
 export type GroupIcon = Extract<ScreenIcon,
@@ -74,7 +74,7 @@ const VE = ["view", "manage"] as const;
 const VED = ["view", "manage", "delete"] as const;
 
 export const SETTINGS_SCREENS: readonly SettingsScreen[] = [
-  // Master Settings, in the v6 §8.3 order.
+  // Master Settings, in the v8.1 §8.3 order.
   { id: "organisation", name: "Organisation Profile", group: "organisation", icon: "landmark", prefix: "organisation", actions: VE, extras: [], organisationLevel: true,
     description: "Who you are: your name, logo, colour, support contact and regional defaults." },
   { id: "subscription", name: "Subscription", group: "organisation", icon: "credit-card", prefix: "subscription", actions: ["view"], extras: [], organisationLevel: true,
@@ -85,14 +85,16 @@ export const SETTINGS_SCREENS: readonly SettingsScreen[] = [
     description: "Everyone who signs in: their role, {location_plural}, {counter_plural} and modules." },
   { id: "roles", name: "Role Master", group: "people", icon: "shield-check", prefix: "roles", actions: VED, extras: [], organisationLevel: true,
     description: "What each role may do. Template roles are built in: use one as it is, or copy it and adjust the copy." },
-  { id: "words", name: "Terminology", group: "words", icon: "type", prefix: "terminology", actions: VE, extras: [], organisationLevel: true,
-    description: "Rename the words your {person_plural} and {user_plural} see. QuDesk fixes the keys; you change the words." },
   { id: "templates", name: "Template Master", group: "words", icon: "file-text", prefix: "templates", actions: VE, extras: [], organisationLevel: true,
     description: "Every message text, filtered by type. The delivery log is a tab here." },
+  { id: "words", name: "Terminology Master", group: "words", icon: "type", prefix: "terminology", actions: VE, extras: [], organisationLevel: true,
+    description: "Rename the words your {person_plural} and {user_plural} see. QuDesk fixes the keys; you change the words." },
   { id: "booking-links", name: "Booking Links", group: "lists", icon: "link", prefix: "booking_links", actions: VED, extras: [], organisationLevel: true,
     description: "Public links where {person_plural} book a {token} themselves." },
   { id: "holidays", name: "Holidays", group: "lists", icon: "calendar-x", prefix: "holidays", actions: VED, extras: [], organisationLevel: true,
     description: "Days one, some or all {location_plural} are closed. No {shift_plural} are made on them." },
+  { id: "reasons", name: "Reasons", group: "lists", icon: "list-checks", prefix: "reasons", actions: VED, extras: [], organisationLevel: true,
+    description: "What your {user_plural} pick when they cancel something or go past a limit." },
   { id: "tags", name: "Tags", group: "lists", icon: "tag", prefix: "tags", actions: VED, extras: [], organisationLevel: true,
     description: "The {tag_plural} everyone can pick from." },
   { id: "halls", name: "Waiting Areas", group: "queue", icon: "armchair", prefix: "halls", actions: VED, extras: [], organisationLevel: false,

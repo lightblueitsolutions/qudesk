@@ -5,6 +5,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { pickedSchema } from "@/lib/reasons/schema";
+import { overrideOf, type Picked } from "@/lib/reasons/types";
 import { readPayload, signPayload } from "@/lib/auth/signed";
 import { loadShell } from "@/lib/context/shell";
 import type { BracketInputs } from "@/lib/derivations/bracket-fill";
@@ -117,7 +119,7 @@ const bookInput = z.object({
   name: z.string().trim().max(80).optional(),
   noMobile: z.boolean().default(false),
   shiftId: uuid,
-  overrideReason: z.string().trim().max(200).optional(),
+  override: pickedSchema.optional(),
   /** Somebody ticked "read out and agreed" (D-0341). Nothing else records a consent. */
   consentAgreed: z.boolean().default(false),
   quieter: z.object({ offered: z.string(), taken: z.boolean() }).optional(),
@@ -144,7 +146,7 @@ export async function bookAction(input: BookInput): Promise<Result<Booked>> {
       no_mobile: i.noMobile,
       shift_id: i.shiftId,
       source_counter_id: await sourceCounter(i.locationId),
-      override_reason: i.overrideReason || null,
+      ...overrideOf(i.override),
       consent_agreed: i.consentAgreed,
       quieter: i.quieter ?? null,
       prompt: i.prompt ?? null,
@@ -166,22 +168,25 @@ export async function bookAction(input: BookInput): Promise<Result<Booked>> {
   return r;
 }
 
-export async function cancelBookingAction(bookingId: string, reason: string, clientEventId?: string): Promise<Result<{ ok: true }>> {
+export async function cancelBookingAction(bookingId: string, reason: Picked, clientEventId?: string): Promise<Result<{ ok: true }>> {
+  const why = pickedSchema.safeParse(reason);
   if (!uuid.safeParse(bookingId).success) return fail("not_found");
-  const r = await call<{ ok: true }>("cancel_booking", { p_client_event_id: clientEventId ?? cid(), p_booking_id: bookingId, p_reason: reason.trim() });
+  if (!why.success) return fail("reason_required");
+  const r = await call<{ ok: true }>("cancel_booking", { p_client_event_id: clientEventId ?? cid(), p_booking_id: bookingId, p_reason: why.data.note, p_reason_id: why.data.id });
   if (r.ok) revalidatePath("/bookings");
   return r;
 }
 
 export async function moveBookingAction(
-  bookingId: string, to: { shiftId: string; overrideReason?: string; prompt?: Prompt }, clientEventId?: string,
+  bookingId: string, to: { shiftId: string; override?: Picked; prompt?: Prompt }, clientEventId?: string,
 ): Promise<Result<Booked>> {
   if (!uuid.safeParse(bookingId).success || !uuid.safeParse(to.shiftId).success) return fail("invalid_shift");
   const prompt = promptSchema.safeParse(to.prompt);
-  if (!prompt.success) return fail("invalid_value");
+  const override = pickedSchema.optional().safeParse(to.override);
+  if (!prompt.success || !override.success) return fail("invalid_value");
   const r = await call<Booked>("move_booking", {
     p_client_event_id: clientEventId ?? cid(), p_booking_id: bookingId,
-    p: { shift_id: to.shiftId, prompt: prompt.data ?? null, override_reason: to.overrideReason?.trim() || null },
+    p: { shift_id: to.shiftId, prompt: prompt.data ?? null, ...overrideOf(override.data) },
   });
   if (r.ok) revalidatePath("/bookings");
   return r;

@@ -22,11 +22,11 @@ function Row({ kind, row, when }: { kind: MasterKind; row: InactiveRow; when: st
 }
 
 /** The inactive records of one master, folded away under the active list (D-0147). */
-export function InactiveList({ kind, rows: all, dates }: { kind: MasterKind; rows: InactiveRow[]; dates: Record<string, string> }) {
+export function InactiveList({ kind, rows: all, dates, open = false }: { kind: MasterKind; rows: InactiveRow[]; dates: Record<string, string>; open?: boolean }) {
   const { rows, more } = firstOf(all, 200);
   if (!rows.length) return null;
   return (
-    <details className="border-t border-line" data-testid="inactive-list">
+    <details open={open} className="border-t border-line" data-testid="inactive-list">
       <summary className="cursor-pointer px-4 py-3 text-small text-ink-2">Inactive ({rows.length}{more ? "+" : ""})</summary>
       <ul className="divide-y divide-line">
         {rows.map((r) => <Row key={r.id} kind={kind} row={r} when={dates[r.id] ?? ""} />)}

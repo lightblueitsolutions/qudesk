@@ -62,3 +62,50 @@ test("Holidays: add one for a chosen branch, find it, upload a list after a look
   await page.getByRole("button", { name: "Remove holiday" }).click();
   await expect(list).not.toContainText("Spring Day");
 });
+
+test("Reasons: one added in Settings is offered where a booking is cancelled, and is put out of use (D-0462)", async ({ page }) => {
+  await owner(page);
+  await page.goto("/settings/reasons");
+  const list = page.getByTestId("reasons-cancel_booking");
+  await expect(list.getByRole("row").last()).toContainText("Other");
+  await expect(async () => {
+    await page.getByRole("button", { name: "Add reason" }).click();
+    await expect(page.getByLabel("Used for")).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.getByLabel("Used for").selectOption({ label: "Cancel a booking" });
+  await page.getByRole("textbox", { name: /^Reason/ }).fill("Moved to another town");
+  await page.screenshot({ path: "test-results/screens/reason-add.png" });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const row = list.getByRole("row", { name: /Moved to another town/ });
+  await expect(row).toContainText("All ");
+  await page.screenshot({ path: "test-results/screens/reasons.png", fullPage: true });
+
+  await page.goto("/bookings");
+  const booking = page.getByTestId("bookings-table").getByRole("row").filter({ hasText: "Desk" }).filter({ hasNotText: "Arrived" }).first();
+  // The first day in the coming two weeks with a booking that has not arrived.
+  for (let i = 1; i < 15 && !(await booking.isVisible()); i++) await page.goto(`/bookings?date=${new Date(Date.now() + i * 86_400_000).toISOString().slice(0, 10)}`);
+  await expect(async () => {
+    await booking.click();
+    await expect(page.getByRole("button", { name: "Cancel booking" })).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.getByRole("button", { name: "Cancel booking" }).click();
+  const pick = page.getByTestId("reason-pick");
+  await expect(pick.getByRole("button").last()).toHaveText("Other");
+  const go = page.getByRole("button", { name: "Cancel booking" }).last();
+  await expect(go).toBeDisabled();
+  await pick.getByRole("button", { name: "Moved to another town" }).click();
+  await expect(go).toBeEnabled();
+  await page.screenshot({ path: "test-results/screens/reason-pick.png" });
+
+  await page.goto("/settings/reasons?q=moved");
+  await expect(async () => {
+    await row.getByRole("button", { name: "Edit" }).click();
+    await expect(page.getByRole("button", { name: /inactive/i })).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.getByRole("button", { name: /inactive/i }).click();
+  await expect(row).toHaveCount(0);
+  await page.goto("/settings/reasons?show=inactive");
+  await expect(page.getByTestId("inactive-list")).toContainText("Moved to another town");
+  await page.getByTestId("inactive-list").getByRole("listitem").filter({ hasText: "Moved to another town" }).getByRole("button", { name: "Delete for good" }).click();
+  await expect(page.getByText("Moved to another town")).toHaveCount(0);
+});

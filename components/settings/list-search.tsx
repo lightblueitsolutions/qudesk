@@ -1,5 +1,8 @@
 import Link from "next/link";
 
+/** The "which ones" choice of a list whose records are put out of use, not deleted. */
+export const ACTIVE_OR_NOT = [{ id: "", label: "Active" }, { id: "inactive", label: "Inactive" }];
+
 /** Search and the "which ones" choice of a Settings list (v8.1 §8.10). A plain form: it works before the page's script is there. */
 export function ListSearch({ path, q, show, label, options }: { path: string; q: string; show: string; label: string; options: { id: string; label: string }[] }) {
   return (

@@ -39,7 +39,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
       "counters.view", "counters.manage", "counters.delete", "queues.manage", "providers.view", "providers.manage", "providers.delete",
       "shifts.manage", "pipelines.view", "pipelines.manage", "pipelines.delete", "displays.view", "displays.manage", "displays.delete",
       "booking_links.view", "booking_links.manage", "booking_links.delete", "holidays.view", "holidays.manage", "holidays.delete",
-      "shift_patterns.view", "shift_patterns.manage", "shift_patterns.delete", "tags.view", "tags.delete",
+      "shift_patterns.view", "shift_patterns.manage", "shift_patterns.delete", "tags.view", "tags.delete", "reasons.view", "reasons.manage", "reasons.delete",
       "templates.view", "templates.manage", "users.view", "users.manage", "users.delete", "users.landing_page",
       "roles.view", "terminology.view", "terminology.manage",
       "general_rules.view", "general_rules.manage", "retention.view", "queue_rules.view", "queue_rules.manage",

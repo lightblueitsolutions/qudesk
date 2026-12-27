@@ -18,6 +18,8 @@ import { blockFill } from "@/lib/derivations/shift-block";
 import { createT, type Labels } from "@/lib/labels/format";
 import { formatBusinessDate, formatDayOf, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { Modal } from "@/components/ui/modal";
+import { ReasonPick, useReasons } from "@/components/ui/reason-pick";
+import { NOTHING, pickedOk, type Picked, type Reason } from "@/lib/reasons/types";
 import { CountdownConfirm } from "./countdown-confirm";
 import { BAND_CLASS } from "./band-class";
 import { BookedLater } from "./booked-later";
@@ -48,7 +50,6 @@ export interface BookTokenProps {
 }
 
 type Mode = "walk_in" | "book";
-const SOFT_REASONS = ["Comes regularly", "Came back as asked", "Urgent", "Manager approved"];
 
 /** Book token (ux-spec 10.2, 03 §2) with Walk-in (03 §5.2) on top: numbered steps, all visible, then read-back. */
 export function BookToken(props: BookTokenProps) {
@@ -130,7 +131,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
 
   // The chosen shift's expected fill (advisory).
   const [inputs, setInputs] = useState<BracketInputs | null>(null);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(NOTHING);
 
   // Confirm
   const [error, setError] = useState<string | null>(null);
@@ -153,12 +154,12 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
     void walkInSetupAction(p.locationId).then((r) => (r.ok ? setSetup(r.data) : setError(r.error)));
   }, [walk, p.canWalkIn, p.locationId]);
 
-  function chooseShift(id: string | null) { setInputs(null); setReason(""); setShiftId(id); }
+  function chooseShift(id: string | null) { setInputs(null); setReason(NOTHING); setShiftId(id); }
   useEffect(() => {
     if (!shiftId) return;
     void bracketInputsAction(shiftId).then((r) => (r.ok ? setInputs(r.data) : setError(r.error)));
   }, [shiftId]);
-  function switchMode(next: Mode) { if (next === mode) return; setMode(next); setReason(""); setError(null); }
+  function switchMode(next: Mode) { if (next === mode) return; setMode(next); setReason(NOTHING); setError(null); }
 
   const fills = useMemo<BracketFill[]>(() => (inputs ? computeBracketFill(inputs) : []), [inputs]);
   const block = blockFill(fills);
@@ -169,7 +170,8 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   const walkShift = setup?.providers.find((x) => x.shift_id === walkShiftId) ?? null;
   const walkOver = !!walkShift && walkShift.walkin_cap !== null && walkShift.walkins >= walkShift.walkin_cap;
   const needsReason = walk ? walkOver && walkShift?.walkin_block === "soft" : overCap && shift?.prebook_block === "soft";
-  const reasonOk = !needsReason || (p.canOverride && reason.trim().length >= 3);
+  const reasons = useReasons("over_limit", p.locationId, needsReason && p.canOverride);
+  const reasonOk = !needsReason || (p.canOverride && pickedOk(reason, reasons));
   const personName = noMobile ? noMobileName.trim() : m.personName;
 
   const step1 = noMobile || !!m.mobile;
@@ -204,7 +206,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
     setPending(true);
     const r = await bookAction({
       cid, locationId: p.locationId, shiftId: chosenShift, noMobile, ...personFields,
-      overrideReason: !prompt && needsReason ? reason.trim() : undefined, consentAgreed: consent.agreed, prompt,
+      override: !prompt && needsReason ? reason : undefined, consentAgreed: consent.agreed, prompt,
     }).catch(() => ({ ok: false as const, error: LINE_LOST }));
     setPending(false);
     if (r.ok) setDone(r.data); else setError(r.error);
@@ -214,7 +216,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
     setPending(true);
     const r = await walkInAction({
       cid, locationId: p.locationId, shiftId: chosenShift, outsideDesk: true, headcount, noMobile, consentAgreed: consent.agreed, ...personFields,
-      overrideReason: needsReason ? reason.trim() : undefined, prompt,
+      override: needsReason ? reason : undefined, prompt,
     }).catch(() => ({ ok: false as const, error: LINE_LOST }));
     setPending(false);
     if (r.ok) setToken(r.data); else setError(r.error);
@@ -325,7 +327,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                     const left = x.walkin_cap === null ? `${x.waiting} waiting` : `${Math.max(0, x.walkin_cap - x.walkins)} of ${x.walkin_cap} left · ${x.waiting} waiting`;
                     return (
                       <button key={x.shift_id} type="button" className="qd-opt" disabled={hard} aria-pressed={x.shift_id === walkShiftId}
-                        onClick={() => { setWalkShiftId(x.shift_id); setReason(""); }} data-testid="walkin-provider">
+                        onClick={() => { setWalkShiftId(x.shift_id); setReason(NOTHING); }} data-testid="walkin-provider">
                         <span>{x.provider_name}</span>
                         <span className="qd-opt__sub figures">{hard ? "Limit reached" : left}</span>
                       </button>
@@ -333,7 +335,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                   })}
                 </div>
               )}
-              {needsReason ? <ReasonBox t={t} canOverride={p.canOverride} reason={reason} setReason={setReason} verb="issue" /> : null}
+              {needsReason ? <ReasonBox t={t} canOverride={p.canOverride} reasons={reasons} reason={reason} setReason={setReason} verb="issue" /> : null}
             </div>
           </Step>
         ) : (
@@ -377,7 +379,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                     {Number.isFinite(block.fill) ? t("About {n}% full expected for the rest of this {shift}.", { n: block.percent }) : t("This {shift} looks full. You can still book.")}
                   </span>
                 ) : null}
-                {needsReason ? <ReasonBox t={t} canOverride={p.canOverride} reason={reason} setReason={setReason} verb="book" /> : null}
+                {needsReason ? <ReasonBox t={t} canOverride={p.canOverride} reasons={reasons} reason={reason} setReason={setReason} verb="book" /> : null}
               </div>
             </Step>
           </>
@@ -407,17 +409,12 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   );
 }
 
-function ReasonBox({ t, canOverride, reason, setReason, verb }: { t: T; canOverride: boolean; reason: string; setReason: (s: string) => void; verb: "book" | "issue" }) {
+function ReasonBox({ t, canOverride, reasons, reason, setReason, verb }: { t: T; canOverride: boolean; reasons: readonly Reason[] | null; reason: Picked; setReason: (p: Picked) => void; verb: "book" | "issue" }) {
   if (!canOverride) return <span className="text-body text-bad">{t("This {shift} is over its limit. Ask someone who may override limits.")}</span>;
   return (
     <div className="flex flex-col gap-2 rounded-md border border-warn bg-warn-bg p-3" data-testid="soft-cap">
       <span className="text-body">{verb === "book" ? t("This {shift} is over its limit. Give a reason to book anyway.") : t("This {shift} is over its limit. Give a reason to issue anyway.")}</span>
-      <div className="flex flex-wrap gap-1.5">
-        {SOFT_REASONS.map((r) => (
-          <button key={r} type="button" className="qd-opt" aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
-        ))}
-      </div>
-      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} className="qd-input" aria-label="Reason" placeholder="Reason" />
+      <ReasonPick reasons={reasons} value={reason} onChange={setReason} />
     </div>
   );
 }
