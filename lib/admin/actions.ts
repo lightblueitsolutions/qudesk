@@ -59,9 +59,12 @@ const phoneOf = (f: FormData, name = "phone") => {
 
 // ---------------------------------------------------------------- users
 
+const NAMES = { first_name: z.string().min(1).max(50), last_name: z.string().max(50), preferred_name: z.string().max(30) };
+const namesIn = (f: FormData) => ({ first_name: str(f, "first_name"), last_name: str(f, "last_name"), preferred_name: str(f, "preferred_name") });
+
 const UserForm = z.object({
   username: z.string().regex(USERNAME_RE),
-  full_name: z.string().min(1).max(120),
+  ...NAMES,
   email: z.email().max(254),
   employee_id: z.string().max(30),
   role_id: uuid,
@@ -74,7 +77,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
   // A sheet that cannot edit sends no username; a fixed valid placeholder keeps the check.
   const parsed = UserForm.safeParse({
     username: id && !f.has("username") ? "unchanged" : str(f, "username").toLowerCase(),
-    full_name: str(f, "full_name"),
+    ...namesIn(f),
     email: str(f, "email").toLowerCase(),
     employee_id: str(f, "employee_id"),
     role_id: str(f, "role_id"),
@@ -83,7 +86,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
   });
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
-    const code = { username: "invalid_username", email: "invalid_email", full_name: "invalid_name", role_id: "invalid_role" }[field] ?? "invalid_setting";
+    const code = { username: "invalid_username", email: "invalid_email", first_name: "invalid_name", last_name: "invalid_name", preferred_name: "invalid_name", role_id: "invalid_role" }[field] ?? "invalid_setting";
     return failed(code, field);
   }
   const { landing_page: landing, ...fields } = parsed.data;
@@ -124,7 +127,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
   if (route === "invite" && newId) {
     const link = await makeInviteLink(newId);
     if (!link.ok) return link;
-    return { ...done("/settings/users"), link: link.link, linkFor: p.full_name ? String(p.full_name) : undefined, id: newId };
+    return { ...done("/settings/users"), link: link.link, linkFor: [p.first_name, p.last_name].filter(Boolean).join(" "), id: newId };
   }
   return done("/settings/users");
 }
@@ -419,9 +422,9 @@ export async function saveLocationAction(_: ActionState, f: FormData): Promise<A
 // ---------------------------------------------------------------- me
 
 export async function saveProfileAction(_: ActionState, f: FormData): Promise<ActionState> {
-  const name = z.string().min(1).max(120).safeParse(str(f, "full_name"));
-  if (!name.success) return failed("invalid_name", "full_name");
-  const r = await rpc("update_my_profile", { p: { full_name: name.data, employee_id: str(f, "employee_id").slice(0, 30), phone: phoneOf(f) || null } });
+  const names = z.object(NAMES).safeParse(namesIn(f));
+  if (!names.success) return failed("invalid_name", String(names.error.issues[0]?.path[0] ?? ""));
+  const r = await rpc("update_my_profile", { p: { ...names.data, employee_id: str(f, "employee_id").slice(0, 30), phone: phoneOf(f) || null } });
   if (!r.ok) return failed(r.code);
   revalidatePath("/", "layout");
   return { ok: true, at: Date.now() };

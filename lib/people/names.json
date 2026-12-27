@@ -1,0 +1,10 @@
+[
+  { "why": "first name and employee ID", "user": { "full_name": "Ravi Kumar", "first_name": "Ravi", "last_name": "Kumar", "preferred_name": null, "employee_id": "1042" }, "shown": "Ravi · 1042" },
+  { "why": "no employee ID", "user": { "full_name": "Ravi Kumar", "first_name": "Ravi", "last_name": "Kumar", "preferred_name": null, "employee_id": null }, "shown": "Ravi" },
+  { "why": "the preferred name goes first", "user": { "full_name": "Samuel Thomas", "first_name": "Samuel", "last_name": "Thomas", "preferred_name": "Sam", "employee_id": "EMP-07" }, "shown": "Sam · EMP-07" },
+  { "why": "a first name of two words stays whole", "user": { "full_name": "Anna Maria Roy", "first_name": "Anna Maria", "last_name": "Roy", "preferred_name": null, "employee_id": null }, "shown": "Anna Maria" },
+  { "why": "someone from before first and last names: the first word of the full name", "user": { "full_name": "Divya Menon", "first_name": null, "last_name": null, "preferred_name": null, "employee_id": "7" }, "shown": "Divya · 7" },
+  { "why": "an initial is not a name", "user": { "full_name": "K. V. Arun", "first_name": null, "last_name": null, "preferred_name": null, "employee_id": null }, "shown": "Arun" },
+  { "why": "only initials: the whole name", "user": { "full_name": "A B", "first_name": null, "last_name": null, "preferred_name": null, "employee_id": null }, "shown": "A B" },
+  { "why": "another script", "user": { "full_name": "അരുൺ കുമാർ", "first_name": null, "last_name": null, "preferred_name": null, "employee_id": null }, "shown": "അരുൺ" }
+]

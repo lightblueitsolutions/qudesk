@@ -87,7 +87,7 @@ Default: 12-hour with seconds and no date. The organisation can change show/hide
 ### 3.7 Users
 
 - Lifecycle: invited, active, suspended, deactivated. A user is never hard-deleted, except with their whole organisation (D-0373), and a deactivated username is freed after 12 months.
-- Profile: username, full name, email (only the org super-admin can change it), optional phone in E.164, role, assigned locations, optional employee ID, avatar, force-reset flag and status.
+- Profile: username, first name, last name (optional), preferred name (optional), email (only the org super-admin can change it), optional phone in E.164, role, assigned locations, optional employee ID, photo, force-reset flag and status. Screens and "done by" lines show the display name: the preferred or first name, then the employee ID when there is one. The User Master, the audit trail and documents show the full name (D-0464).
 
 ### 3.8 Audit
 

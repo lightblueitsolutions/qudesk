@@ -41,10 +41,14 @@ These controls apply to every row below. Each one is proved by a database test t
 | `closed_days` | signed in | location in scope | holidays |
 | `copy_holidays` | signed in | permission `holidays.manage`; only holidays of locations in scope; idempotent (client event id); audited | holidays |
 | `import_holidays` | signed in | permission `holidays.manage`; every location in scope; at most 300 rows; idempotent (client event id); audited | holidays |
+| `job_unused_files` | service role (jobs) | granted to the service role only; lists files no record names | Unused uploads (D-0466) |
+| `job_unused_files_done` | service role (jobs) | granted to the service role only; writes a count to the audit trail | Unused uploads (D-0466) |
 | `list_holidays` | signed in | permission `holidays.view`; only holidays of locations in scope | holidays |
 | `my_ai_state` | signed in | the caller's own AI access and connections | connect page, AI Assistant page |
+| `my_photo` | signed in | own photo only (own row, own organisation) | Profile photo (D-0465) |
 | `remove_holiday` | signed in | permission `holidays.delete`; every location it applies to in scope; idempotent (client event id); audited | holidays |
 | `save_holiday` | signed in | permission `holidays.manage`; every location before and after in scope; idempotent (client event id); audited | holidays |
+| `save_my_photo` | signed in | own photo only; a JPEG of at most 150 KB | Profile photo (D-0465) |
 | `set_my_ai_access` | signed in | the caller only; Off ends their connections; audited; refused through an AI token | §22.6 |
 | `set_role_ai_assistant` | signed in | permission `roles.manage`; the Super Admin role is locked; grantable check like role edits; Yes only while the plan includes it and AI is open for the organisation; No ends that role's connections; audited; refused through an AI token | Role Master (§22.5) |
 | `GET /api/version` | Anyone | Returns the build commit only. No session, no data. |

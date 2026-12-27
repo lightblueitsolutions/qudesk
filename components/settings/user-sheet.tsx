@@ -16,13 +16,14 @@ import { FreshStep } from "@/components/auth/second-step-form";
 import { FormStatus } from "@/components/ui/form-status";
 import { IdLine } from "@/components/ui/id-line";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { NameFields } from "@/components/people/name-fields";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { createT, type Labels } from "@/lib/labels/format";
 import { optionsFor, startPage, type LandingOption } from "@/lib/nav/landing";
 import type { GroupIcon, LocationScope } from "@/lib/permissions/groups";
 
 export interface UserSheetUser {
-  id: string; username: string; full_name: string; email: string; phone: string | null; employee_id: string | null;
+  id: string; username: string; full_name: string; first_name: string | null; last_name: string | null; preferred_name: string | null; email: string; phone: string | null; employee_id: string | null;
   role_id: string; status: string; landing_page: string | null; location_ids: string[];
   two_factor_on?: boolean; two_factor_locked?: boolean; user_number?: string | null;
   /** Modules switched off for them, per {location} id (D-0150). */
@@ -233,7 +234,7 @@ export function UserSheet(p: Props) {
           {/* ------------------------------------------------ 1. Details */}
           <div hidden={step !== "details"} className="flex flex-col gap-4">
             <div className="grid gap-4 tablet:grid-cols-2">
-              <Field label="Full name"><TextInput name="full_name" defaultValue={u?.full_name} required maxLength={120} /></Field>
+              <NameFields of={u} error={state} />
               <UsernameField key={`${u?.id ?? "new"}-${u?.username ?? ""}`} was={u?.username} disabled={!!u && !p.canEdit} error={state.field === "username" ? state.error : undefined} />
               <Field label="Sign-in email" help={!u || !emailFixed ? undefined : wasSuperAdmin ? "Fixed for a Super Admin. To hand over, make someone else Super Admin." : "Only a Super Admin can change the email."}>
                 <TextInput name="email" type="email" defaultValue={u?.email} required disabled={emailFixed} />

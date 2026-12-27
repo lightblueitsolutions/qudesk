@@ -36,7 +36,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const settingsOpen = canOpenSettings(ctx.permissions, ctx.user.isSuperAdmin);
   // Link straight to the first section the user may open, so a click is one round trip, not a redirect and a second one.
   const firstSection = settingsOpen ? settingsSections(t).find((s) => canSee(s, can)) : undefined;
-  const initials = ctx.user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
   return (
     <DateStyleProvider format={ctx.clock.dateFormat}>
@@ -55,11 +54,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             : { href: "/profile", label: "My profile", icon: "user", segment: "profile" }
         }
         profile={{
-          firstName: ctx.user.firstName,
-          secondLine: ctx.user.employeeId ?? formatText(ctx.user.roleName, ctx.labels),
-          secondLineIsId: !!ctx.user.employeeId,
+          name: ctx.user.displayName,
+          role: formatText(ctx.user.roleName, ctx.labels),
           avatarUrl: ctx.user.avatarUrl,
-          initials,
+          fullName: ctx.user.fullName,
         }}
         initialCollapsed={ctx.navCollapsed}
       />

@@ -308,7 +308,7 @@ async function demoExtras(c: Client, ctx: Ctx, log: (m: string) => void) {
   const A = ctx.adminId;
   const L = ctx.locationId;
   for (const [username, name] of Object.entries(STAFF_NAMES)) {
-    await c.query(`update public.users set full_name = $3 where entity_id = $1 and username = $2 and full_name is distinct from $3`, [ctx.entityId, username, name]);
+    await c.query(`update public.users set full_name = $3, first_name = null, last_name = null where entity_id = $1 and username = $2 and full_name is distinct from $3`, [ctx.entityId, username, name]);
   }
   // Visitors made by earlier runs carry a first name only; give each a surname.
   const renamed = await c.query(

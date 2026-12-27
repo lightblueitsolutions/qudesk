@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PhotoRow } from "@/components/profile/photo-row";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { CodeMobileCard, type CodeMobile } from "@/components/profile/code-mobile-card";
 import { TwoFactorCard, type MyTwoFactor } from "@/components/profile/two-factor-card";
@@ -45,6 +46,7 @@ export default async function ProfilePage() {
     <PageFrame ctx={ctx} crumb="" title="My profile">
       <div className="grid grid-cols-1 gap-4 narrow:grid-cols-12">
         <Panel title="My profile" meta="Shown at the bottom of the menu" className="narrow:col-span-8">
+          <PhotoRow url={ctx.user.avatarUrl} name={ctx.user.fullName} />
           {me ? (
             <ProfileForm
               me={me}

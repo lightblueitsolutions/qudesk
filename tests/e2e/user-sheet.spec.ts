@@ -22,7 +22,8 @@ test("add a user step by step, with a module switched off", async ({ page }) => 
   const sheet = page.locator("dialog[open]");
   await expect(sheet.getByRole("button", { name: /Details/ })).toBeVisible();
   const username = `e2e_${Date.now().toString(36)}`;
-  await sheet.getByLabel("Full name").fill("Test Person");
+  await sheet.getByLabel("First name").fill("Test");
+  await sheet.getByLabel("Last name (optional)").fill("Person");
   await sheet.locator('input[name="username"]').fill(username);
   await expect(sheet.getByText("Available")).toBeVisible();
   await sheet.getByLabel("Sign-in email").fill(`${username}@example.invalid`);

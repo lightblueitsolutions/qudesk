@@ -9,7 +9,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 export interface RoleRow { id: string; name: string; tier: number; template_key: string | null; description: string; updated_at: string; location_scope: "assigned" | "all"; permissions_saved_at: string;
   two_factor: "off" | "optional" | "mandatory"; two_factor_methods: ("email" | "app")[]; two_factor_remember_days: number; two_factor_self_off: boolean; two_factor_backup_codes: boolean; ai_assistant: boolean }
 export interface UserRow {
-  id: string; username: string; full_name: string; email: string; phone: string | null; employee_id: string | null;
+  id: string; username: string; full_name: string; first_name: string | null; last_name: string | null; preferred_name: string | null; email: string; phone: string | null; employee_id: string | null;
   role_id: string; status: string; landing_page: string | null; last_sign_in_at: string | null;
   two_factor_on: boolean; two_factor_locked: boolean;
   /** The User ID (D-0290); empty for people from before until theirs is given. */
@@ -58,10 +58,10 @@ const byName = <P extends { id: string; full_name: string }>(rows: P[]) => rows.
 export async function listUsers(page: number, q: string, filter: UserFilter = {}): Promise<{ rows: UserRow[]; more: boolean; locations: Map<string, string[]> }> {
   const db = await supabaseServer();
   const people = () => {
-    let query = db.from("users").select("id, username, full_name, email, phone, employee_id, role_id, status, landing_page, last_sign_in_at, two_factor_on, two_factor_locked, user_number");
+    let query = db.from("users").select("id, username, full_name, first_name, last_name, preferred_name, email, phone, employee_id, role_id, status, landing_page, last_sign_in_at, two_factor_on, two_factor_locked, user_number");
     if (filter.roleId) query = query.eq("role_id", filter.roleId);
     if (filter.status) query = query.eq("status", filter.status);
-    if (q) query = query.or(`full_name.ilike.%${q.replace(/[%,()]/g, "")}%,username.ilike.%${q.replace(/[%,()]/g, "")}%`);
+    if (q) query = query.or(`full_name.ilike.%${q.replace(/[%,()]/g, "")}%,preferred_name.ilike.%${q.replace(/[%,()]/g, "")}%,username.ilike.%${q.replace(/[%,()]/g, "")}%`);
     return query.order("full_name").order("id");
   };
   const [first, last] = [(page - 1) * 50, page * 50];

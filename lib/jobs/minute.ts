@@ -16,6 +16,8 @@ export type MinuteDeps = {
   consoleMails: () => Promise<number>;
   /** Goes on with the deletion of an organisation (D-0373). */
   deletions: () => Promise<number>;
+  /** Removes uploads nobody uses (D-0466). */
+  unusedFiles: () => Promise<number>;
   /** Sends the automatic messages that are due (D-0440). Answers how many went out. */
   messages: () => Promise<number>;
   /** Emails the notices to staff that wait (D-0445). Answers how many went out. */
@@ -45,12 +47,12 @@ const keyOf = (ids: number[]) => `alarms-${createHash("sha256").update(ids.join(
  */
 export async function runMinute(d: MinuteDeps) {
   const started = d.now();
-  const beside = Promise.all([d.provision().catch(() => 0), d.consoleMails().catch(() => 0), d.deletions().catch(() => 0), d.messages().catch(() => 0), d.notices().catch(() => 0)]);
+  const beside = Promise.all([d.provision().catch(() => 0), d.consoleMails().catch(() => 0), d.deletions().catch(() => 0), d.unusedFiles().catch(() => 0), d.messages().catch(() => 0), d.notices().catch(() => 0)]);
   const signIn = await d.signInPageAnswers().catch(() => false);
   const seen = await watchAndMail(d, signIn, started);
   const left = Math.max(PROVISION_MS - (d.now() - started), 0);
-  const [provisioned, consoleMails, deletions, messages, notices] = await Promise.race([beside, d.wait(left).then(() => [0, 0, 0, 0, 0] as const)]);
-  return { provisioned, consoleMails, deletions, messages, notices, signIn, ...seen };
+  const [provisioned, consoleMails, deletions, unusedFiles, messages, notices] = await Promise.race([beside, d.wait(left).then(() => [0, 0, 0, 0, 0, 0] as const)]);
+  return { provisioned, consoleMails, deletions, unusedFiles, messages, notices, signIn, ...seen };
 }
 
 async function watchAndMail(d: MinuteDeps, signIn: boolean, started: number) {

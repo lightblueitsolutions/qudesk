@@ -32,10 +32,10 @@ export const placeSuffix = (ctx: { currentLocation: ShellLocation | null }) => (
 
 export interface ShellUser {
   id: string;
+  /** First and last name: for documents and initials. */
   fullName: string;
-  /** The name the sidebar shows: the user's full name, never cut at a space or a dot. */
-  firstName: string;
-  employeeId: string | null;
+  /** Everywhere on screen: the preferred or first name, then the employee ID (v8.1 §7.4, D-0464). */
+  displayName: string;
   roleName: string;
   avatarUrl: string | null;
   isSuperAdmin: boolean;

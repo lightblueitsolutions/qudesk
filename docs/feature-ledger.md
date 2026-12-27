@@ -378,7 +378,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 192 | Calls missed while a TV was offline are not replayed | Spec 03 §12 | BUILT | db: `displays` | M15 |  |
 | 193 | Number of QR scans per branch | Spec 03 §13 | BUILT | db: `counted-day` | M5 | In report 11 (D-0326). |
 | 194 | Notification centre in the app (bell, unread count) | Spec 07 §3.9 | BUILT | db: `staff-notices`, browser: `codes-by-mobile` | M9 | List of events in code, notices end after 90 days (D-0445). |
-| 195 | Profile photo | Spec 07 §3.7, D-0004 | NOT BUILT | Not proven | M11 | Initials show today. There is no upload. |
+| 195 | Profile photo | Spec 07 §3.7, D-0465 | BUILT | db: `photo-and-files`, unit: `people/photo`, browser: `profile` | M11 | Seen by its owner only. Cut from the middle; the crop window comes with the prototype. |
 | 196 | Company colour and logo | Spec 05 §2 | BUILT | `components/settings/organisation-form.tsx`, `lib/theme/brand-colour.ts` | M15 |  |
 | 197 | Clock settings: show, 12 or 24 hours, seconds, date | Spec 07 §3.5 | BUILT | unit: `time/clock`, `components/shell/clock.tsx` | M15 |  |
 | 198 | A suspended company sees only a "suspended" page | Spec 07 §3.6 | SAFETY | Private list | M11 |  |
@@ -408,7 +408,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 217 | Reasons as a list to pick from | v8.1 §8.13, D-0462 | BUILT | db: `reasons`, unit: `reasons/types`, browser: `settings-lists` | M11 |  |
 | 218 | Letterheads as their own list | v8.1 §8.14, D-0463 | BUILT | db: `letterhead`, unit: `print/token-fields`, browser: `settings-lists`, `prints` | M11 | 80 mm paper only, because nothing prints on another size. |
 | 219 | "Applies to all or selected branches" on lists | v8.1 §8.10, D-0460, D-0462 | BUILT | db: `holidays`, db: `reasons`, browser: `settings-lists` | M11 | Holidays, reasons and tags. |
-| 220 | First, last and preferred name | v8.1 §7.2, §7.4 | NOT BUILT | Not proven | M11 | One full-name field today. |
+| 220 | First, last and preferred name | v8.1 §7.2, §7.4, D-0464 | BUILT | db: `names`, unit: `people/names`, browser: `user-sheet`, `profile` | M11 |  |
 | 221 | Remaining company and branch fields | v8.1 §2.3, §3.3 | HALF BUILT | db: `v41-profile` | M11 |  |
 | 222 | Shared loading, list, button and message parts | v8.1 §25.8 | HALF BUILT | `components/ui/panel.tsx` | M11 | Built plain in M11, styled in M13. |
 | 223 | A page a person may not open leads to one they may | v8.1 §8.4 | NOT BUILT | Not proven | M11 | A "no access" page shows today. |
