@@ -15,6 +15,9 @@ export class Unreachable extends Error {
   constructor() { super("The database cannot be reached"); }
 }
 
+/** A list that a page needs and that was not answered: the page says why and opens again by itself, never an empty list. */
+export const listFailed = (code: string) => (code === "unreachable" ? new Unreachable() : new Error(`A list could not be read (${code}).`));
+
 /** A call to the database or the sign-in service that takes longer than this is not going to be answered; the database itself stops a statement after 8 seconds. */
 const CALL_TIMEOUT_MS = 10_000;
 

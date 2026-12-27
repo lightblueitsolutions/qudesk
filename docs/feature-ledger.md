@@ -404,7 +404,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 213 | An 8-digit User ID for every person | v8.1 §7.3, D-0290 | BUILT | db: `user-and-location-ids` | M3 | People from before get theirs after a separate yes. |
 | 214 | Location ID of 1 to 15 characters with "-" and "." | v8.1 §3.6, D-0291 | BUILT | db: `user-and-location-ids` | M3 |  |
 | 215 | Security emails: password changed, new device, two-step sign-in changed | v8.1 §11.3 | SAFETY | Private list | M9 |  |
-| 216 | Holidays for one or many branches | v8.1 §8.11 | HALF BUILT | db: `shifts` | M11 | One date and one branch at a time today. |
+| 216 | Holidays for one or many branches | v8.1 §8.11, D-0460 | BUILT | db: `holidays`, unit: `holidays/sheet`, browser: `settings-lists` | M11 |  |
 | 217 | Reason Master | v8.1 §8.13 | NOT BUILT | Not proven | M11 |  |
 | 218 | Letterheads as their own list | v8.1 §8.14 | NOT BUILT | Not proven | M11 | One receipt head per branch today. |
 | 219 | "Applies to all or selected branches" on lists | v8.1 §8.10 | NOT BUILT | Not proven | M11 |  |

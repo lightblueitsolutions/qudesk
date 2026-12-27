@@ -222,19 +222,6 @@ export async function copyLastWeekAction(_: CopyState, f: FormData): Promise<Cop
   return { ok: true, at: Date.now(), ...r.data };
 }
 
-export async function setClosedDateAction(_: ActionState, f: FormData): Promise<ActionState> {
-  const date = z.iso.date().safeParse(str(f, "date"));
-  if (!date.success) return failed("invalid_date");
-  const r = await rpc("set_closed_date", {
-    p_client_event_id: cidOf(f), p_location_id: str(f, "location_id"), p_date: date.data,
-    p_closed: str(f, "closed") !== "false", p_reason: str(f, "reason").slice(0, 120),
-  });
-  if (!r.ok) return failed(r.code);
-  revalidatePath("/settings/holidays");
-  revalidatePath("/shifts");
-  return { ok: true, at: Date.now() };
-}
-
 // ---------------------------------------------------------------- staff assignments and today's counter
 
 export async function setAssignmentsAction(_: ActionState, f: FormData): Promise<ActionState> {

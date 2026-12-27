@@ -38,7 +38,13 @@ These controls apply to every row below. Each one is proved by a database test t
 | `ai_tool_begin` | signed in (AI token) | AI gate; called once for every request, and for each further message of a batch; rate limited per user (60/min) and per organisation (300/min) | /connect-ai endpoint (§22.3) |
 | `ai_tool_log` | signed in (AI token) | writes one AI Activity row for the caller's own connection, only through QuDesk's AI address (D-0281); plain words built by QuDesk, scrubbed | /connect-ai endpoint (§22.7) |
 | `ai_refused` | signed in (AI token) | writes one AI Activity line for the caller's own connection, at most one in ten minutes, only through QuDesk's AI address (D-0281); the reason is found by the database | /connect-ai endpoint (§22.7) |
+| `closed_days` | signed in | location in scope | holidays |
+| `copy_holidays` | signed in | permission `holidays.manage`; only holidays of locations in scope; idempotent (client event id); audited | holidays |
+| `import_holidays` | signed in | permission `holidays.manage`; every location in scope; at most 300 rows; idempotent (client event id); audited | holidays |
+| `list_holidays` | signed in | permission `holidays.view`; only holidays of locations in scope | holidays |
 | `my_ai_state` | signed in | the caller's own AI access and connections | connect page, AI Assistant page |
+| `remove_holiday` | signed in | permission `holidays.delete`; every location it applies to in scope; idempotent (client event id); audited | holidays |
+| `save_holiday` | signed in | permission `holidays.manage`; every location before and after in scope; idempotent (client event id); audited | holidays |
 | `set_my_ai_access` | signed in | the caller only; Off ends their connections; audited; refused through an AI token | §22.6 |
 | `set_role_ai_assistant` | signed in | permission `roles.manage`; the Super Admin role is locked; grantable check like role edits; Yes only while the plan includes it and AI is open for the organisation; No ends that role's connections; audited; refused through an AI token | Role Master (§22.5) |
 | `GET /api/version` | Anyone | Returns the build commit only. No session, no data. |
@@ -301,7 +307,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `save_tag` | signed in | permission `tags.manage`; idempotent (client event id); audited | tag colours |
 | `save_voice_clip` | signed in | permission `displays.manage`; idempotent (client event id); audited; a counter of the caller's locations (D-0285) | displays voice |
 | `search_bookings` | signed in | permission `bookings.view`, `has contacts.view`; location in scope | register and booking |
-| `set_closed_date` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | shifts |
+| `set_closed_date` | signed in | permission `holidays.manage` to close and `holidays.delete` to open; location in scope; idempotent (client event id); audited | shifts |
 | `set_headcount` | signed in | permission `visits.create`; location in scope; idempotent (client event id); audited; event | visits and tokens |
 | `set_label` | signed in | permission `labels.manage`; location in scope; idempotent (client event id); audited | labels settings notifications |
 | `set_my_preferences` | signed in | member; only the caller's own row | organisations users roles |

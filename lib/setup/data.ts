@@ -132,11 +132,6 @@ export async function listPatterns(location: string): Promise<PatternRow[]> {
     .eq("location_id", location).is("deleted_at", null).order("weekday").order("start_time").order("id").range(a, b));
 }
 
-export async function listClosedDates(location: string, from: string): Promise<{ date: string; reason: string }[]> {
-  const db = await supabaseServer();
-  return allRows<{ date: string; reason: string }>((a, b) => db.from("closed_dates").select("date, reason").eq("location_id", location).gte("date", from).order("date").range(a, b));
-}
-
 /** Modules switched off per user and {location} (D-0150), for the given users: user → location → modules. */
 export async function userExclusions(ids: string[]): Promise<Map<string, Record<string, string[]>>> {
   const m = new Map<string, Record<string, string[]>>();

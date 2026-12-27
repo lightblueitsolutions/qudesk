@@ -11,7 +11,8 @@ import { MessagingSection } from "@/components/settings/messaging-section";
 import { PrivacySection } from "@/components/settings/privacy-section";
 import { RolesSection } from "@/components/settings/roles-section";
 import { BookingLinksSection, CountersSection, DisplaysSection, HallsSection, PipelinesSection, ProvidersSection, TagsSection } from "@/components/settings/setup-sections";
-import { HolidaysSection, ShiftPatternsSection } from "@/components/settings/shifts-section";
+import { HolidaysSection } from "@/components/settings/holidays-section";
+import { ShiftPatternsSection } from "@/components/settings/shifts-section";
 import { TemplatesSection } from "@/components/settings/templates-section";
 import { SectionTabs } from "@/components/settings/layout";
 import { UsersSection } from "@/components/settings/users-section";
@@ -73,7 +74,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   else if (section === "pipelines") body = <PipelinesSection ctx={ctx} />;
   else if (section === "providers") body = <ProvidersSection ctx={ctx} />;
   else if (section === "shift-patterns") body = <ShiftPatternsSection ctx={ctx} />;
-  else if (section === "holidays") body = <HolidaysSection ctx={ctx} />;
+  else if (section === "holidays") body = <HolidaysSection ctx={ctx} q={one(sp.q).slice(0, 60)} show={one(sp.show).slice(0, 10)} />;
   else if (section === "displays") body = <DisplaysSection ctx={ctx} checkedAt={new Date().getTime()} />;
   else if (section === "booking-links") body = <BookingLinksSection ctx={ctx} />;
   else if (section === "messaging") body = <MessagingSection ctx={ctx} view={one(sp.view).slice(0, 20)} />;

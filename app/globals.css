@@ -6,6 +6,7 @@
 @import "./styles/tv.css";
 @import "./styles/update-pill.css";
 @import "./styles/sign-in.css";
+@import "./styles/blocks.css";
 
 /* Dark theme is chosen by data-theme on <html>, rendered by the server (no flash). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
