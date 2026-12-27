@@ -385,7 +385,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 199 | Operator support access, always written to the audit trail | Spec 07 §3.3 | SAFETY | Private list | M7 |  |
 | 200 | A left user's username is freed after 12 months | Spec 07 §3.7 | BUILT | db: `v41-profile` | M15 |  |
 | 201 | Every menu link, setting and report opens | Chat 5 Dec (404s) | BUILT | browser: `every-nav-link`, browser: `nav-per-role` | M15 |  |
-| 202 | Pages load fast (server answer under half a second) | Chat 5 Dec, spec 07 §4 | HALF BUILT | db: `screens-load`, db: `reports-load`, browser: `speed-gate` | M11 | Proven in tests. Not measured with real staff use. |
+| 202 | Pages load fast (server answer under half a second) | Chat 5 Dec, spec 07 §4, D-0474 | HALF BUILT | db: `screens-load`, db: `reports-load`, browser: `speed-gate` | M15 | Proven in tests, for every settings screen too. Not proven with real staff use: it is measured in the demo company once this is live. |
 | 203 | Reports grouped by branch | Spec 04 §5.1 | BUILT | db: `reports`, unit: `reports/params` | M15 |  |
 | 204 | Nightly totals without names | Spec 04 §5.1 | BUILT | db: `reports` | M15 |  |
 | 205 | Second made-up company with other words | Spec 09 §1 | BUILT | db: `demo-seed`, browser: `relabelled-organisation` | M15 |  |
@@ -410,7 +410,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 219 | "Applies to all or selected branches" on lists | v8.1 §8.10, D-0460, D-0462 | BUILT | db: `holidays`, db: `reasons`, browser: `settings-lists` | M11 | Holidays, reasons and tags. |
 | 220 | First, last and preferred name | v8.1 §7.2, §7.4, D-0464 | BUILT | db: `names`, unit: `people/names`, browser: `user-sheet`, `profile` | M11 |  |
 | 221 | Remaining company and branch fields | v8.1 §2.3, §3.3, D-0467 | BUILT | db: `organisation-fields`, unit: `regions/financial-year`, browser: `organisation` | M11 |  |
-| 222 | Shared loading, list, button and message parts | v8.1 §25.8 | HALF BUILT | `components/ui/panel.tsx` | M11 | Built plain in M11, styled in M13. |
+| 222 | Shared loading, list, button and message parts | v8.1 §25.8, D-0461, D-0473 | BUILT | `components/ui/blocks.test.ts`, browser: `settings-lists` | M11, M13 | Plain until the new design; styled in M13. |
 | 223 | A page a person may not open leads to one they may | v8.1 §8.4, D-0470 | BUILT | unit: `nav/allowed`, browser: `small-faults` | M11 |  |
 | 224 | Every page works on a phone from 360 px | v8.1 §9.7 | HALF BUILT | browser: `phone-and-a11y` | M13 | Provider, touchpoint and monitoring pages do today (D-0188). |
 | 225 | Final screens from a frozen prototype | Plan M13 | NOT BUILT | Not proven | M13 | Starts only when the owner says "frozen". |

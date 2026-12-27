@@ -26,7 +26,7 @@ v6.1 §13.4 (D-0207). Each main screen lists, in order, what one page load does 
 | `/shifts` | `shift_times`, then `bookings` (one query over all the shift ids) | |
 | `/notifications` | `notifications` | |
 | `/profile` | `my_two_factor`, `my_sessions`, `my_sign_ins`, in parallel | |
-| `/settings/[section]` | One loader per section, e.g. `storedSettings` and `listMessageTemplates` | Settings sections are separate server components. Only the open section reads. |
+| `/settings/<screen>`, a folder each; `/settings/[section]` for the rule screens | One loader per section, e.g. `storedSettings` and `listMessageTemplates` | Settings sections are separate server components. Only the open section reads. |
 | `/displays/preview` | `counters` and `displays` (both cached) | |
 
 ## Devices and public pages

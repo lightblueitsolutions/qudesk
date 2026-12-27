@@ -14,6 +14,7 @@ import { messageFor } from "@/lib/server/errors";
 import { liveView } from "@/lib/reports/data";
 import { rpc } from "@/lib/server/rpc";
 import { ReviewButton } from "@/components/reports/offline-review";
+import { eventText } from "@/lib/live/event-text";
 import { formatTimeOf } from "@/lib/time/clock";
 import { placeSuffix } from "@/lib/context/types";
 
@@ -22,16 +23,6 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: `Live view${placeSuffix(ctx)}` };
 }
 
-/** Event kinds in plain words for the log; unknown kinds show their key. */
-const EVENT_TEXT: Record<string, string> = {
-  "visit.checked_in": "Checked in", "visit.checked_out": "{Checkout}", "queue.called": "Called", "queue.recalled": "Called again",
-  "queue.served": "Served", "queue.missed": "{Missed}", "queue.moved_back": "Moved back", "queue.transferred_out": "{Transferred} out",
-  "queue.transferred_in": "{Transferred} in", "queue.left": "Walked out", "queue.returned": "{Returning}", "touch.tapped": "Tapped",
-  "pipeline.opened": "{Order} opened", "pipeline.started": "{Order} started", "pipeline.ready": "{Ready}", "pipeline.collected": "Collected",
-  "booking.created": "{Booking} made", "booking.cancelled": "{Booking} cancelled", "booking.moved": "{Booking} moved",
-  "booking.refused": "{Booking} refused by the buffer", "prompt.shown": "Prompt raised", "prompt.answered": "Prompt answered",
-  "event.undone": "Undone", "guard.override": "Guard overridden", "no_mobile.used": "No-mobile {booking}",
-};
 const HALL_BAND = (pct: number) => (pct >= 100 ? "bg-fill-black" : pct >= 90 ? "bg-fill-red" : pct >= 70 ? "bg-fill-amber" : pct >= 40 ? "bg-fill-blue" : "bg-fill-green");
 
 const OFFLINE_REASON: Record<string, string> = {
@@ -60,6 +51,8 @@ export default async function LivePage() {
     );
   }
   const d = res.data;
+  /** Somebody with two shifts today has two rows; the hours tell them apart. */
+  const shiftsOf = (id: string) => d.providers.filter((x) => x.provider_id === id).length;
   const time = (iso: string) => formatTimeOf(iso, loc.timeZone, ctx.clock.timeFormat);
   const seconds = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: loc.timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: ctx.clock.timeFormat === "12h" }).format(new Date(iso));
   const heartbeatAgo = d.last_heartbeat ? Math.max(0, Math.round((Date.parse(d.now) - Date.parse(d.last_heartbeat)) / 1000)) : null;
@@ -91,7 +84,7 @@ export default async function LivePage() {
               <tbody>
                 {d.providers.map((p) => (
                   <tr key={p.shift_id} className="border-b border-line">
-                    <td className="h-11.5 px-3.5 font-semibold">{p.provider}</td>
+                    <td className="h-11.5 px-3.5 font-semibold">{p.provider}{shiftsOf(p.provider_id) > 1 ? <span className="figures block text-caption font-normal text-ink-3">{time(p.starts_at)} to {time(p.ends_at)}</span> : null}</td>
                     <td className="px-3.5 text-ink-2">{p.counter ?? "—"}</td>
                     <td className="figures px-3.5 text-right">{p.waiting}</td>
                     <td className="figures px-3.5 text-right">{formatCell("min", p.projected_wait_min)}</td>
@@ -158,7 +151,7 @@ export default async function LivePage() {
                 {d.events.map((e) => (
                   <tr key={e.id} className="border-b border-line">
                     <td className="figures h-11.5 px-3.5 text-ink-2">{seconds(e.at)}</td>
-                    <td className="px-3.5">{t(EVENT_TEXT[e.kind] ?? e.kind)}</td>
+                    <td className="px-3.5">{t(eventText(e.kind))}</td>
                     <td className="figures px-3.5 font-semibold">{e.token ?? "—"}</td>
                     <td className="px-3.5 text-ink-2">{e.counter ?? "—"}</td>
                     <td className="px-3.5 text-ink-2">{e.by ?? "—"}</td>

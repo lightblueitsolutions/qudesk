@@ -46,9 +46,10 @@ describe("the organisation's own page", () => {
   });
   it("lists every Super Admin with name, email and phone, live, for whoever may see the page", async () => {
     await sql(`update public.users set phone = '+919847000001' where id = $1`, [org.adminId]);
-    const seen = await call<{ name: string; email: string; phone: string }[]>(org.adminId, "organisation_super_admins");
+    const seen = await call<{ people: { name: string; email: string; phone: string }[]; locations: number }>(org.adminId, "organisation_super_admins");
     const [u] = await sql(`select full_name as name, email, phone from public.users where id = $1`, [org.adminId]);
-    expect(seen).toEqual([u]);
+    const [n] = await sql(`select count(*)::int as n from public.locations where entity_id = $1 and deleted_at is null`, [org.entityId]);
+    expect(seen).toEqual({ people: [u], locations: n.n });
     expect(await errorOf(call(await makeUser(org, "front_desk"), "organisation_super_admins"))).toBe("forbidden");
   });
   it("names the head of a location with its own word", async () => {

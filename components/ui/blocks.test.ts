@@ -1,4 +1,5 @@
 /** The shared blocks of v8.1 §25.8 (D-0461). */
+import { readdirSync, readFileSync } from "node:fs";
 import { createElement as h, isValidElement } from "react";
 import { renderToStaticMarkup as html } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -6,6 +7,7 @@ import { ActionButton } from "./action-button";
 import { DataList, DataTable } from "./data-table";
 import { ReservedImage } from "./reserved-image";
 import { SkeletonAvatar, SkeletonCard, SkeletonChart, SkeletonRows, SkeletonText } from "./skeleton";
+import { PageSkeleton, type PageShape } from "@/components/shell/page-skeleton";
 import { runOptimistic, NEVER_EARLY } from "@/lib/ui/optimistic";
 import { dismissToast, readToasts, toast } from "@/lib/ui/toast";
 
@@ -19,6 +21,25 @@ describe("skeleton", () => {
   });
   it("rows have the columns of the table they stand for", () => {
     expect(html(h("table", {}, h("tbody", {}, h(SkeletonRows, { rows: 3, columns: 4 })))).match(/<td/g)).toHaveLength(12);
+  });
+});
+
+describe("loading screens (D-0473)", () => {
+  const areas = readdirSync("app/(app)", { recursive: true, encoding: "utf8" });
+  it("every area of the menu has its own", () => {
+    const own = areas.filter((f) => f.endsWith("loading.tsx")).map((f) => f.slice(0, -"loading.tsx".length));
+    expect(areas.filter((f) => f.endsWith("page.tsx") && !own.some((o) => f.startsWith(o)))).toEqual([]);
+    // One for everything would show first on a full load, in the wrong shape.
+    expect(own).not.toContain("");
+  });
+  it("each says once that it is loading, and nothing else", () => {
+    for (const f of areas.filter((x) => x.endsWith("loading.tsx"))) {
+      const shape = readFileSync(`app/(app)/${f}`, "utf8").match(/shape="(\w+)"/)?.[1];
+      const s = html(h(PageSkeleton, { shape: shape as PageShape }));
+      expect(s.replace(/<[^>]*>/g, "")).toBe("Loading…");
+      expect(s).toContain('aria-busy="true"');
+      expect(s.match(/qd-skeleton/g)!.length).toBeGreaterThan(8);
+    }
   });
 });
 

@@ -1,7 +1,7 @@
 import { Lock } from "lucide-react";
 import type { ShellContext } from "@/lib/context/types";
 import { createT } from "@/lib/labels/format";
-import { getOrganisation, listLocations } from "@/lib/admin/data";
+import { getOrganisation } from "@/lib/admin/data";
 import { logoUrl } from "@/lib/tv/brand";
 import { CopyButton } from "./copy-button";
 import { SettingsCard, SettingsPage } from "./layout";
@@ -23,8 +23,9 @@ const spaced = (id: string) => id.replace(/(\d{4})(\d{4})(\d+)/, "$1 $2 $3");
 export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
   const t = createT(ctx.labels);
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
-  const [org, locations, admins] = await Promise.all([getOrganisation(), listLocations(), rpc<{ name: string; email: string; phone: string | null }[]>("organisation_super_admins")]);
+  const [org, admins] = await Promise.all([getOrganisation(), rpc<{ people: { name: string; email: string; phone: string | null }[]; locations: number }>("organisation_super_admins")]);
   if (!org) return null;
+  const count = admins.ok ? admins.data.locations : ctx.locations.length;
   const canEdit = can("organisation.manage");
   const logo = logoUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", org.logo_path);
   const initials = org.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
@@ -40,7 +41,7 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-h2 font-semibold text-ink">{org.name}</p>
-          <p className="text-small text-ink-3">{locations.length} {t.word("location", locations.length !== 1).toLowerCase()} · {org.default_time_zone}</p>
+          <p className="text-small text-ink-3">{count} {t.word("location", count !== 1).toLowerCase()} · {org.default_time_zone}</p>
         </div>
         <div className="flex items-center gap-1 rounded-control border border-line bg-sunken py-1 pl-3 pr-1" title="Assigned by the platform. It never changes.">
           <Lock size={14} aria-hidden className="text-ink-4" />
@@ -60,7 +61,7 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
       <SettingsCard title="Super Admin" description={t("From their own {user} record. To change who it is, open {User_plural} and hand the role over.")}>
         {admins.ok ? (
           <ul className="flex flex-col gap-3 text-table" data-testid="super-admins">
-            {admins.data.map((a) => (
+            {admins.data.people.map((a) => (
               <li key={a.email} className="flex flex-wrap gap-x-4 gap-y-1">
                 <span className="font-semibold text-ink">{a.name}</span>
                 <a href={`mailto:${a.email}`} className="text-brand underline">{a.email}</a>

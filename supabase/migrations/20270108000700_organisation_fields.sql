@@ -221,13 +221,14 @@ begin
   return private.receipt_put(v_entity, p_client_event_id, 'update_organisation', jsonb_build_object('ok', true));
 end;
 $function$;
-/** Name, email and phone of each Super Admin, from their own user records. */
+/** Name, email and phone of each Super Admin, from their own user records, and how many locations there are: one trip for the page (D-0474). */
 create function public.organisation_super_admins() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare v_entity uuid := private.require_any_permission(array['organisation.view', 'organisation.manage']);
 begin
-  return coalesce((select jsonb_agg(jsonb_build_object('name', u.full_name, 'email', u.email, 'phone', u.phone) order by u.full_name, u.id)
-    from public.users u join public.roles r on r.id = u.role_id where u.entity_id = v_entity and r.tier = 1 and u.status in ('active', 'invited')), '[]'::jsonb);
+  return jsonb_build_object('people', coalesce((select jsonb_agg(jsonb_build_object('name', u.full_name, 'email', u.email, 'phone', u.phone) order by u.full_name, u.id)
+      from public.users u join public.roles r on r.id = u.role_id where u.entity_id = v_entity and r.tier = 1 and u.status in ('active', 'invited')), '[]'::jsonb),
+    'locations', (select count(*) from public.locations l where l.entity_id = v_entity and l.deleted_at is null));
 end;
 $$;
 create or replace function public.app_shell_context(p_location_id uuid DEFAULT NULL::uuid)
