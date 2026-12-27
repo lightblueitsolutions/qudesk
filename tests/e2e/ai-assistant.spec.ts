@@ -216,3 +216,29 @@ test("two AI apps connect with only the link, get no visitor's name or number, a
   await owner.context().close();
   await manager.context().close();
 });
+
+/** On a slow device somebody presses before the page's script runs. The switch must never show what is not saved. */
+test("a role's AI switch pressed while the page still loads shows what is saved", async ({ browser }) => {
+  const owner = await person(browser, "demo", "demo-owner@example.invalid", true);
+  const [{ role }] = await query<{ role: string }>(`select role_id role from public.users where username = 'demo-manager'`) as [{ role: string }];
+  const saved = async () => (await query<{ on: boolean }>(`select ai_assistant "on" from public.roles where id = $1`, [role]))[0]!.on;
+  const before = await saved();
+
+  let letScriptsRun = () => {};
+  const pressed = new Promise<void>((resolve) => { letScriptsRun = resolve; });
+  await owner.route("**/_next/static/**/*.js", async (route) => { await pressed; await route.continue(); });
+  await owner.goto(`/settings/roles?role=${role}`, { waitUntil: "commit" });
+  const tick = owner.getByRole("checkbox", { name: /Allow AI assistant \(MCP\)/ });
+  await tick.waitFor();
+  await tick.click({ force: true });
+  letScriptsRun();
+  await expect(tick).toBeEnabled();
+  await owner.waitForLoadState("networkidle");
+  expect({ shown: await tick.isChecked(), saved: await saved() }).toEqual({ shown: before, saved: before });
+
+  await tick.setChecked(!before);
+  await expect.poll(saved).toBe(!before);
+  await owner.reload();
+  await tick.setChecked(before);
+  await expect.poll(saved).toBe(before);
+});
