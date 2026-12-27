@@ -500,7 +500,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                               </div>
                             ) : open ? (
                               <button type="button" data-testid="board-cell-add"
-                                className={`flex items-center justify-center gap-1 rounded-control border border-dashed border-line-strong px-2 text-caption text-ink-3 hover:border-brand hover:bg-brand-subtle/40 hover:text-brand-text focus-visible:opacity-100 ${empty ? "min-h-9 flex-1 opacity-70" : "h-7 opacity-0 group-hover/cell:opacity-100"}`}
+                                className={`flex items-center justify-center gap-1 rounded-control border border-dashed border-line-strong px-2 text-caption text-ink-3 hover:border-brand hover:bg-brand-subtle/40 hover:text-brand-text focus-visible:opacity-100 ${empty ? "min-h-9 flex-1" : "h-7 opacity-0 group-hover/cell:opacity-100"}`}
                                 onClick={() => { setMenu(key); setNotice(null); }} aria-label={t("Add a {provider} on {day} at {time}", { day: dayLabel(date), time: clock(slot.start) })}>
                                 <Plus className="size-3.5" aria-hidden />{empty ? "Add" : null}
                               </button>

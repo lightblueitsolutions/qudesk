@@ -4,18 +4,18 @@ Every promise made for QuDesk, one row each: where it came from, its true state,
 
 Checked against the code at commit `2167a75` on 26 December 2026, starting from the full audit of the same commit. All four checks passed on that commit: [test run](https://github.com/lightblueitsolutions/qudesk/actions/runs/49138513292).
 
-The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 281 to 287, 321 to 326, 361 to 363, 381, 382 and 401 to 403 added by the finish plan.
+The counts below are those of `release/m11`, with rows 241 to 243, 261 to 263, 281 to 287, 321 to 326, 361 to 363, 381, 382, 401 to 403 and 421 to 424 added by the finish plan.
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 175 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 8 | In the product, and a milestone still completes or changes it. |
+| BUILT | 187 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 6 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 0 | A screen with nothing behind it. |
 | BACKEND ONLY | 0 | Built inside, but people cannot use it yet. |
-| NOT BUILT | 24 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
+| NOT BUILT | 18 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
 | SAFETY | 57 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **267** | |
+| **Total** | **271** | |
 
 **How to read it**
 

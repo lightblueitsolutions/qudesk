@@ -327,3 +327,17 @@ Not proven: a real TV, a real 80 mm printer, a new employee with the guides, and
 - The address speaks the newest protocol and the three before it, every request counts against the limits, and refused calls are in AI Activity (D-0423).
 
 Checks: `ai-assistant` and `ai-answers` in `supabase/tests`, `lib/mcp/protocol.test.ts`, `app/connect-ai/route.test.ts`, and `tests/e2e/ai-assistant.spec.ts`, in which two test apps find their way in with nothing but the link and stop at once when the role loses its tick.
+
+## Milestone 11 of the finish plan: remaining rules and tidy-up (2026-12-27)
+
+Built on `release/m11`; it goes live after milestone 9.
+
+- One holiday for several {location_plural}, once or every year; no shift, booking or message is made on it. Reasons are a list that each organisation keeps (D-0460 to D-0462).
+- A letterhead for A4 pages; first, last and preferred names; a photo; uploads made smaller on the device (D-0463 to D-0466).
+- The missing organisation and {location} details, the switch for the set-up steps, and one page for a suspended organisation (D-0467 to D-0469).
+- A page that a person may not open sends them to their own start page; letter keys can be switched off; colours that can be read (D-0470 to D-0472).
+- Shared building blocks, one loading outline for each page, lighter settings pages, and an address that keeps the filter (D-0473, D-0474).
+- Six settings that no screen could change stand on their own record; last visits at the entry counter; a manager's correction on Live view; the audit trail as a file; bookings counted for each public link (D-0475 to D-0477).
+- A booking reference is never given twice; every growing table has its indexes; unused code is gone; the records check themselves (D-0478 to D-0481).
+
+Checks: `holidays`, `reasons`, `letterhead`, `names`, `photo-and-files`, `organisation-fields`, `log-and-links`, `booking-reference` and `growing-tables` in `supabase/tests`, unit tests beside the code, and the browser tests `holidays`, `record-settings` and `log-and-links`. Not proven: page speed in the live demo company, which can be measured only after the release.

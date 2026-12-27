@@ -93,4 +93,14 @@ describe("policy audit", () => {
     const missing = r.rows.map((x) => x.proname as string).filter((n) => !review.includes(`| \`${n}\` |`));
     expect(missing).toEqual([]);
   });
+
+  it("the security review says how many functions work without a sign-in, and each asks for the server's secret", async () => {
+    const said = Number(/`anon` can execute only the (\d+) functions/.exec(readFileSync("docs/security-review.md", "utf8"))![1]);
+    const r = await (await db()).query(`
+      select p.proname, p.prosrc ~ 'check_server_secret|console_(admin|writer|begin)[(]' as asks from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prokind = 'f' and has_function_privilege('anon', p.oid, 'execute')
+        and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')`);
+    expect(r.rows.length).toBe(said);
+    expect(r.rows.filter((x) => !x.asks).map((x) => x.proname)).toEqual([]);
+  });
 });
