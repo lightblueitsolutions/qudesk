@@ -1,4 +1,5 @@
 /** Codes by SMS or WhatsApp: for staff who sign in (#156, D-0444), and before a booking (#107). */
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, asCommit, cid, closeDb, db, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
 
@@ -59,6 +60,7 @@ describe("a staff member gets the sign-in code on the mobile", () => {
     const early = await ask(p.email, "sign_in", "mobile");
     expect(await deliver(p.id, "222222"), "not confirmed: the email address gets it").toBe("email");
     expect(early.ok).toBe(true);
+    await q(`update private.otp_requests set created_at = created_at - interval '61 seconds' where user_id = $1`, [p.id]);
 
     const a = await ask(p.email, "mobile", "mobile");
     expect(await deliver(p.id, "333333")).toBe("mobile");
@@ -134,16 +136,41 @@ describe("a number becomes a way in only with the password, and goes when the pa
     const p = await confirmed();
     await q(`update private.mobile_codes set sent_at = sent_at - interval '61 seconds' where user_id = $1`, [p.id]);
     const second = await ask(p.email, "second_factor");
+    await q(`update private.otp_requests set created_at = created_at - interval '9 minutes' where request = $1`, [second.request]);
     const stranger = await ask(p.email, "sign_in", "mobile");
-    expect({ ok: stranger.ok, user: stranger.user_id }, "the same answer as for a name nobody has: nothing is sent").toEqual({ ok: true, user: undefined });
-    expect(await deliver(p.id, "191919"), "the code Supabase made is the emailed one").toBe("email");
+    expect(stranger.ok).toBe(true);
+    expect(await deliver(p.id, "191919"), "the newest code comes by email, so the person who waits there can use it").toBe("email");
+    expect(await canTry(second, "191919")).toBe(true);
     expect(await right(second, "191919")).toEqual({ ok: true });
   });
   it("the right code that came by email instead is no wrong try", async () => {
     const p = await person();
     const a = await ask(p.email, "mobile", "mobile");
     expect(await right(a, "202020")).toEqual({ ok: false });
+    expect(await server("auth_otp_result", { p_user_id: p.id, p_success: true, p_ip: "198.51.100.9", p_request: a.request }), "nor is one nobody named a yes").toEqual({ ok: false });
     expect(await q(`select wrong_tries from private.otp_requests where request = $1`, [a.request])).toEqual([{ wrong_tries: 0 }]);
+  });
+  it("a confirmation that is judged while the password changes does not outlive it", async () => {
+    const p = await person();
+    const a = await ask(p.email, "mobile", "mobile");
+    await deliver(p.id, "212121");
+    const slow = new Client({ connectionString: process.env.QD_TEST_DATABASE_URL });
+    await slow.connect();
+    try {
+      await slow.query("begin");
+      expect((await slow.query(`select public.auth_otp_result($1, $2, true, '198.51.100.9', $3, '212121') r`, [SERVER_SECRET, p.id, a.request])).rows[0].r).toEqual({ ok: true });
+      const change = call(p.id, "password_save", [SERVER_SECRET, HASH, true]);
+      await new Promise((r) => setTimeout(r, 300));
+      await slow.query("commit");
+      await change;
+    } finally { await slow.end(); }
+    expect(await q(`select 1 from private.code_mobiles where user_id = $1`, [p.id])).toEqual([]);
+  });
+  it("says to wait when the last code fell back to email, not that one went to the mobile", async () => {
+    const p = await person();
+    await ask(p.email, "sign_in", "mobile");
+    expect(await deliver(p.id, "222223")).toBe("email");
+    expect(await ask(p.email, "mobile", "mobile")).toEqual({ ok: false, reason: "wait" });
   });
   it("tells the person by a notice of its own", async () => {
     const p = await confirmed();
@@ -193,10 +220,10 @@ describe("a code by SMS or WhatsApp is never the second step (standard §5.7)", 
     const p = await confirmed();
     const later = () => q(`update private.mobile_codes set sent_at = sent_at - interval '61 seconds' where user_id = $1`, [p.id]);
     await later();
-    const second = await ask(p.email, "second_factor");
-    await q(`update private.otp_requests set created_at = created_at - interval '3 minutes' where request = $1`, [second.request]);
     await ask(p.email, "sign_in", "mobile");
     expect(await deliver(p.id, "777777")).toBe("mobile");
+    await later();
+    const second = await ask(p.email, "second_factor");
     expect(await canTry(second, "777777")).toBe(false);
     expect(await right(second, "777777")).toMatchObject({ ok: false });
     // The emailed one still works.
@@ -229,7 +256,7 @@ describe("a code by SMS or WhatsApp is never the second step (standard §5.7)", 
     const p = await confirmed();
     await q(`update private.mobile_codes set sent_at = sent_at - interval '61 seconds' where user_id = $1`, [p.id]);
     const second = await ask(p.email, "step_up");
-    await q(`update private.otp_requests set created_at = created_at - interval '3 minutes' where request = $1`, [second.request]);
+    await q(`update private.otp_requests set created_at = created_at - interval '11 minutes' where request = $1`, [second.request]);
     await ask(p.email, "sign_in", "mobile");
     await deliver(p.id, "787878");
     expect(await server("auth_otp_result", { p_user_id: p.id, p_success: true, p_ip: "198.51.100.9", p_request: second.request })).toMatchObject({ ok: false });

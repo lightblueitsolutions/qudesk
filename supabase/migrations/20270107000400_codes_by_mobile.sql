@@ -239,7 +239,7 @@ create function private.code_fits(o private.otp_requests, p_code text) returns b
 language sql stable security definer set search_path = '' as $$
   select coalesce(case o.purpose
     when 'sign_in' then x.phone is null or x.phone = (select m.phone from private.code_mobiles m where m.user_id = o.user_id)
-    when 'mobile' then x.phone = (select u.phone from public.users u where u.id = o.user_id)
+    when 'mobile' then p_code is not null and x.phone = (select u.phone from public.users u where u.id = o.user_id)
     else x.phone is null end, false)
   from (select private.code_went_to(o, p_code) as phone) x
 $$;
@@ -284,7 +284,8 @@ begin
     -- An open screen is not enough to make a way in for good.
     if p_purpose = 'mobile' and not coalesce(p_password_ok, false) then return jsonb_build_object('ok', false, 'reason', 'password_first'); end if;
     -- The sign-in service makes one code a minute for a person. The last one went the other way, so "use that one" would be wrong.
-    if (case when p_purpose = 'mobile' then exists (select 1 from private.otp_requests o where o.user_id = a.user_id and not o.by_mobile and o.created_at > now() - interval '1 minute')
+    if (case when p_purpose = 'mobile' then exists (select 1 from private.otp_requests o where o.user_id = a.user_id and o.created_at > now() - interval '1 minute'
+          and not (o.by_mobile and exists (select 1 from private.mobile_codes m where m.user_id = o.user_id and m.sent_at >= o.created_at)))
         else exists (select 1 from private.mobile_codes m where m.user_id = a.user_id and m.sent_at > now() - interval '1 minute') end) then
       return jsonb_build_object('ok', false, 'reason', 'wait');
     end if;
@@ -294,9 +295,10 @@ begin
     if (select count(*) from private.otp_requests o where o.subject = v_subject and o.created_at > now() - interval '5 minutes') >= 3 then
       return jsonb_build_object('ok', false, 'reason', 'too_many_codes');
     end if;
-    v_known := v_known and v_recent < 3 -- asked for under another name too: nothing more is sent
-      -- Somebody past the password waits for an emailed code: a stranger who types the name does not turn it into one by SMS.
-      and not (p_by = 'mobile' and exists (select 1 from private.otp_requests o where o.user_id = a.user_id and o.purpose <> 'sign_in' and o.consumed_at is null and o.created_at > now() - interval '2 minutes'));
+    v_known := v_known and v_recent < 3; -- asked for under another name too: nothing more is sent
+    -- Somebody past the password waits for an emailed code, and the sign-in service keeps one code for a person. So this one goes
+    -- by email too: a stranger who types the name does not take it away from them.
+    if exists (select 1 from private.otp_requests o where o.user_id = a.user_id and o.purpose not in ('sign_in', 'mobile') and o.consumed_at is null and o.created_at > now() - interval '10 minutes') then p_by := 'email'; end if;
   end if;
 
   -- A new code replaces the earlier one of the same step. At the first step that is the same name
@@ -480,8 +482,9 @@ begin
   if p_hash is null or p_hash !~ '^\$2[aby]\$(1[0-4]|0[4-9])\$[./A-Za-z0-9]{53}$' then perform private.fail('invalid_password'); end if;
   delete from private.no_password_yet where user_id = p_user;
   -- Whoever got in and confirmed a mobile of their own is out again.
-  delete from private.code_mobiles where user_id = p_user;
+  -- The requests first: a code that is judged right now is waited for, and what it confirmed goes too.
   update private.otp_requests set consumed_at = now(), updated_at = now() where user_id = p_user and consumed_at is null;
+  delete from private.code_mobiles where user_id = p_user;
   perform private.ai_end_for_super_admin(p_user);
   if exists (select 1 from auth.users where id = p_user) then
     update auth.users set encrypted_password = p_hash where id = p_user;
@@ -517,8 +520,9 @@ begin
   delete from private.two_factor_email where user_id = p_user_id;
   delete from private.two_factor_grace where user_id = p_user_id;
   delete from private.trusted_devices where user_id = p_user_id;
-  delete from private.code_mobiles where user_id = p_user_id;
+  -- The requests first: a code that is judged right now is waited for, and what it confirmed goes too.
   update private.otp_requests set consumed_at = now(), updated_at = now() where user_id = p_user_id and consumed_at is null;
+  delete from private.code_mobiles where user_id = p_user_id;
   perform private.end_sessions(array(select s.id from private.app_sessions s where s.user_id = p_user_id and s.revoked_at is null), 'admin', (select auth.uid()));
   perform private.ai_end_where(v_entity, p_user_id, null, 'two_factor_reset', (select auth.uid()));
   perform private.audit(v_entity, 'users.two_factor_reset', 'user', p_user_id::text, jsonb_build_object('identity_checked', true));
