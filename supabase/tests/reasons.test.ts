@@ -54,7 +54,7 @@ describe("the list", () => {
     expect((await as(desk, (c) => c.query(`select count(*)::int n from public.reasons where entity_id = $1`, [other.entityId]))).rows[0].n).toBe(0);
   });
   it("one reason of each kind for every branch always stays active", async () => {
-    const ids = (await all<{ id: string }>(`select id from public.reasons where entity_id = $1 and type = 'cancel_shift' and deleted_at is null`, [other.entityId])).map((r) => r.id);
+    const ids = (await all<{ id: string }>(`select id from public.reasons where entity_id = $1 and type = 'cancel_shift' and deleted_at is null order by is_other, name`, [other.entityId])).map((r) => r.id);
     for (const id of ids.slice(1)) await call(other.adminId, "delete_reason", [cid(), id]);
     expect(await errorOf(call(other.adminId, "delete_reason", [cid(), ids[0]]))).toBe("reason_last");
     expect(await errorOf(save(other.adminId, { name: "Only here", location_ids: [other.locationId] }, ids[0]!))).toBe("reason_last");

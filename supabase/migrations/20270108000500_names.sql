@@ -402,7 +402,8 @@ begin
   v_names := private.allowed_at('contacts.view', l.location_id);
   v_full := private.allowed_at('contacts.phone_full', l.location_id);
   return jsonb_build_object('id', l.id, 'location_id', l.location_id, 'consent', l.consent, 'created_at', l.created_at,
-    'confirmed_by', (select private.display_name(u) from public.users u where u.id = l.confirmed_by),
+    -- Who confirmed a consent is proof, so it names the whole person (D-0464).
+    'confirmed_by', (select u.full_name from public.users u where u.id = l.confirmed_by),
     'organisation_name', (select e.name from public.entities e where e.id = l.entity_id), 'location_name', (select x.name from public.locations x where x.id = l.location_id),
     'template', private.setting_value(v_entity, 'messages.booking_reference_template', l.location_id),
     'rows', coalesce((select jsonb_agg(jsonb_build_object('booking_id', b.id, 'reference', b.reference, 'status', b.status, 'business_date', b.business_date, 'starts_at', s.starts_at, 'ends_at', s.ends_at,
@@ -425,7 +426,7 @@ declare v_entity uuid := private.require_permission('bookings.create');
 begin
   perform private.require_location(p_location_id);
   return coalesce((select jsonb_agg(x.j order by x.at desc) from (
-    select l.created_at as at, jsonb_build_object('id', l.id, 'created_at', l.created_at, 'consent', l.consent, 'confirmed_by', (select private.display_name(u) from public.users u where u.id = l.confirmed_by),
+    select l.created_at as at, jsonb_build_object('id', l.id, 'created_at', l.created_at, 'consent', l.consent, 'confirmed_by', (select u.full_name from public.users u where u.id = l.confirmed_by),
       'bookings', (select count(*) from public.booking_list_rows w where w.list_id = l.id), 'sent', (select count(*) from public.booking_list_rows w where w.list_id = l.id and w.sent_at is not null)) j
     from public.booking_lists l where l.entity_id = v_entity and l.location_id = p_location_id order by l.created_at desc limit 20) x), '[]'::jsonb);
 end;
@@ -478,7 +479,7 @@ begin
       join public.providers pv on pv.id = b.provider_id
       where p.contact_id = p_contact_id), '[]'::jsonb),
     'consents', case when private.has_permission('contacts.manage') then coalesce((select jsonb_agg(jsonb_build_object('given', cs.given,
-        'source', cs.source, 'confirmed', private.consent_confirmed(cs), 'by', private.display_name(u), 'created_at', coalesce(cs.confirmed_at, cs.created_at)) order by coalesce(cs.confirmed_at, cs.created_at) desc, cs.created_at desc)
+        'source', cs.source, 'confirmed', private.consent_confirmed(cs), 'by', u.full_name, 'created_at', coalesce(cs.confirmed_at, cs.created_at)) order by coalesce(cs.confirmed_at, cs.created_at) desc, cs.created_at desc)
       from public.consents cs left join public.users u on u.id = cs.recorded_by and cs.confirmed_at is not null where cs.contact_id = p_contact_id), '[]'::jsonb) end);
 end;
 $function$;
