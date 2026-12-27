@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GENERIC_LABELS, resolveLabels } from "@/lib/labels/format";
-import { ALLOWED_FIELDS, fillTemplate, isNewKind, MESSAGE_KINDS, PROVIDED_MESSAGES, PROVIDED_TEMPLATES, SAMPLE_VALUES, smsLength, templateFields, unknownFields, waMeLink } from "./templates";
+import { ALLOWED_FIELDS, fillTemplate, isNewKind, MESSAGE_KINDS, messageLanguages, PROVIDED_MESSAGES, PROVIDED_TEMPLATES, SAMPLE_VALUES, smsLength, templateFields, unknownFields, waMeLink } from "./templates";
 
 describe("message templates", () => {
   const values = { reference: "BK-1207-024", organisation: "Demo", location: "Main", date: "Mon, 07 Dec", bracket: "9:00 AM", provider: "Leena" };
@@ -23,8 +23,8 @@ describe("message templates", () => {
   });
   it("has a sample value for every field of every message", () => {
     for (const k of MESSAGE_KINDS) for (const f of ALLOWED_FIELDS[k]) expect(SAMPLE_VALUES[f], `${k}.${f}`).toBeTruthy();
-    for (const k of MESSAGE_KINDS) for (const lang of ["en", "ml"] as const)
-      expect(templateFields(PROVIDED_MESSAGES[k][lang]).every((f) => ALLOWED_FIELDS[k].includes(f))).toBe(true);
+    for (const k of MESSAGE_KINDS) for (const lang of messageLanguages(k))
+      expect(templateFields(PROVIDED_MESSAGES[k][lang]!).every((f) => ALLOWED_FIELDS[k].includes(f))).toBe(true);
   });
   it("counts SMS length and parts", () => {
     expect(smsLength("")).toEqual({ chars: 0, segments: 0, unicode: false });

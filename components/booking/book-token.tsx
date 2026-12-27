@@ -256,7 +256,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                   [t("{Shift}"), `${time(shift.starts_at)}–${time(shift.ends_at)}`, true],
                 ] : []}
               />
-              <ConsentTick t={t} organisationName={p.organisationName} consent={consent} />
+              <ConsentTick t={t} organisationName={p.organisationName} consent={consent} messages={m.messages} timeZone={p.timeZone} />
             </>
           ) : null}
           {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}

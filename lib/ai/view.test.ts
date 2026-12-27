@@ -12,7 +12,7 @@ describe("AI connector words", () => {
     expect(statusLine([{ ai_app: "Claude" }, { ai_app: "ChatGPT" }, { ai_app: "Claude" }])).toBe("Connected: Claude, ChatGPT");
   });
   it("says every refusal in plain words, never an error code", () => {
-    for (const r of ["tenant_off", "plan", "role_off", "user_off", "inactive", "unknown_app", "rate_limited", "something_new"]) {
+    for (const r of ["tenant_off", "not_open", "plan", "role_off", "user_off", "inactive", "unknown_app", "rate_limited", "something_new"]) {
       const text = refusalText(r)!;
       expect(text).toMatch(/^[A-Z].*\.$/);
       expect(text).not.toMatch(/_/);
@@ -23,6 +23,7 @@ describe("AI connector words", () => {
     expect(activityText(row({ action: "Viewed today's bookings" }))).toBe("Viewed today's bookings");
     expect(activityText(row({ kind: "ai.connected" }))).toBe("Connected");
     expect(activityText(row({ kind: "ai.disconnected", reason: "tenant_off" }))).toContain("switched off");
-    expect(activityText(row({ kind: "ai.refused", reason: "role_off" }))).toBe("Refused: Your role doesn't include AI assistant access.");
+    expect(activityText(row({ kind: "ai.refused", reason: "role_off" }))).toBe("Refused: Your role doesn't include AI assistant access. Ask whoever manages roles.");
+    expect(activityText(row({ kind: "ai.refused", reason: "too_many_calls" }))).toBe("Refused: The AI app asked too often.");
   });
 });

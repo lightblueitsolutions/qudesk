@@ -252,6 +252,18 @@ Built on `release/m7`; it goes live after milestone 6.
 
 Checks: `fixed-numbers`, `console-sign-in`, `console-pages`, `console-companies`, `plan-limits` and `organisation-deletion` in `supabase/tests`, and the browser test `console`, from the set-up page to a new Super Admin who sees their own payment, at 360, 768 and 1366 pixels. Every line of v8.1 §24.10 has a test; that the Product ID is not in Git, Vercel or Sentry is looked up once by hand after the release.
 
+## Milestone 9 of the finish plan: automatic messages (2026-12-27)
+
+Built on `release/m9`; it goes live after milestones 7, 8, 12 and 10. Everything is tested with the pretend provider. No real message was sent.
+
+- A message that is due goes out within a minute, once; one that a stopped server left behind goes on; nothing of it is kept afterwards (D-0440, D-0441).
+- The WhatsApp language is part of the approval (D-0442). STOP by SMS or WhatsApp ends the messages at once, staff see why, and only then the desk and the booking page promise it (D-0443).
+- Codes by SMS or WhatsApp: before a booking, and for staff as the first step of their sign-in (D-0444).
+- Notices to the team: one list, security notices always by email, an offline display by email, SMS or WhatsApp when switched on, gone after 90 days (D-0445, D-0446).
+- One email key, a switch-over by hand for the day email fails, and a warning at 50 staff emails a day (D-0447).
+
+Checks: `message-sender`, `template-approval`, `stop-replies`, `staff-codes` and `staff-notices` in `supabase/tests`, unit tests beside the code, and the browser tests `automatic-messages` (the database's own clock asks the app to send) and `codes-by-mobile`. Not proven: a real MSG91 or Meta account, and what MSG91 sends for a reply.
+
 ## Milestone 8 of the finish plan: booking and the public link (2026-12-27)
 
 Built on `release/m8`; it goes live after milestone 7.
@@ -306,3 +318,12 @@ Built on `release/m12`; it goes live after milestones 7 and 8.
 Checks: `tv-screen` and `prints` in `tests/e2e`, `lib/tv`, `lib/print`, `lib/app-files`, `scripts/app-files`, `files-wall` in `tests/stack`, and the workflow "TV app", which updates, refuses and restarts an Android device.
 
 Not proven: a real TV, a real 80 mm printer, a new employee with the guides, and the Malayalam voice and wording by a native speaker. These need hardware or people and move to M16 if they are not there.
+
+## Milestone 10: the AI connection (built, not live)
+
+- One setting per role decides who may connect an AI app, and each person switches it on for themselves; everything starts off, and there is no switch for a whole company (D-0420).
+- The demo company comes first; the others follow when a Claude and a ChatGPT have worked there. A plan without AI locks the setting (D-0421).
+- An AI app reads bookings, the live view, Today and the 16 reports without a visitor's name, number or anything typed about them; dates stay as they are. Lookups take a booking reference too, and a cancellation asks for its reason first (D-0422).
+- The address speaks the newest protocol and the three before it, every request counts against the limits, and refused calls are in AI Activity (D-0423).
+
+Checks: `ai-assistant` and `ai-answers` in `supabase/tests`, `lib/mcp/protocol.test.ts`, `app/connect-ai/route.test.ts`, and `tests/e2e/ai-assistant.spec.ts`, in which two test apps find their way in with nothing but the link and stop at once when the role loses its tick.

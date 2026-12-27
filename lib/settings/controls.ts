@@ -17,7 +17,7 @@ export type Control =
 export const CONTROLS: Readonly<Record<string, Control>> = {
   "counters.create_types": { kind: "multi", options: COUNTER_TYPE_KEYS, allValue: "all_types", min: 1 },
   "languages.visitor": { kind: "multi", options: ["en", "ml"], min: 1 },
-  "notifications.channels": { kind: "flags", options: ["email", "push", "sms", "whatsapp"] },
+  "notifications.channels": { kind: "flags", options: ["email", "sms", "whatsapp"] },
   "booking.reference_format": { kind: "ref_format" },
 };
 

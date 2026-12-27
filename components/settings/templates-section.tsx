@@ -1,8 +1,9 @@
 import type { ShellContext } from "@/lib/context/types";
 import { firstOf } from "@/lib/format/shown";
 import { createT, formatText, type T } from "@/lib/labels/format";
-import { isNewKind, MESSAGE_KINDS, PROVIDED_MESSAGES, type MessageKind } from "@/lib/messaging/templates";
-import { listMessageTemplates, outboxLog } from "@/lib/messaging/data";
+import { isNewKind, MESSAGE_KINDS, messageLanguages, PROVIDED_MESSAGES, type MessageKind } from "@/lib/messaging/templates";
+import { problemText, STATUS_TEXT } from "@/lib/messaging/problems";
+import { listConnections, listMessageTemplates, outboxLog } from "@/lib/messaging/data";
 import { formatWhen } from "@/lib/time/clock";
 import { storedSettings } from "@/lib/admin/data";
 import { Badge, Table, Td } from "@/components/ui/panel";
@@ -39,28 +40,29 @@ export async function TemplatesSection({ ctx, tab }: { ctx: ShellContext; tab: s
 
 async function MessageTexts({ ctx, kinds, canEdit }: { ctx: ShellContext; kinds: Record<MessageKind, string>; canEdit: boolean }) {
   const t = createT(ctx.labels);
-  const [templates, stored] = await Promise.all([listMessageTemplates(), storedSettings()]);
+  const [templates, stored, connections] = await Promise.all([listMessageTemplates(), storedSettings(), listConnections()]);
+  const whatsapp = connections.some((c) => c.channel === "whatsapp");
   const stored1 = (key: string) => stored.find((s) => s.key === key && s.level === "organisation" && (s.scope_id ?? null) === null);
   return (
-    <SettingsCard title="Message texts" description={t("One per message and {person} language.")} flush>
+    <SettingsCard title="Message texts" description={t("One per message and {person} language. Those for your team go in English.")} flush>
       {MESSAGE_KINDS.map((k) => (
         <div key={k} className="grid grid-cols-1 gap-3 border-b border-line px-4 py-4 last:border-0 desktop:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="flex flex-col items-start gap-1">
             <p className="text-table font-semibold">{kinds[k]}</p>
             {isNewKind(k, new Date()) ? <Badge tone="info">New</Badge> : null}
-            <TemplateStatus ids={(["en", "ml"] as const).map((lang) => templates.find((x) => x.kind === k && x.language === lang)?.provider_template_id ?? "")} />
+            <TemplateStatus ids={messageLanguages(k).map((lang) => templates.find((x) => x.kind === k && x.language === lang)?.provider_template_id ?? "")} />
           </div>
-          {(["en", "ml"] as const).map((lang) => {
+          {messageLanguages(k).map((lang) => {
             const row = templates.find((x) => x.kind === k && x.language === lang);
             const settingKey = lang === "en" ? (k === "booking_confirmation" ? "messages.booking_reference_template" : k === "token_issued" ? "messages.token_template" : null) : null;
             const fromSetting = settingKey ? stored1(settingKey)?.value : null;
             const body = settingKey ? (typeof fromSetting === "string" && fromSetting !== "provided" ? fromSetting : "") : row?.body ?? "";
-            const provided = formatText(PROVIDED_MESSAGES[k][lang].replace(/\{\{/g, "[").replace(/\}\}/g, "]"), ctx.labels);
+            const provided = formatText((PROVIDED_MESSAGES[k][lang] ?? "").replace(/\{\{/g, "[").replace(/\}\}/g, "]"), ctx.labels);
             return (
               <div key={lang} className="flex min-w-0 flex-col gap-1">
                 <span className="text-caption font-semibold text-ink-3">{lang === "en" ? "English" : "മലയാളം"}</span>
-                <TemplateForm kind={k} language={lang} body={body} provided={provided} providedRaw={PROVIDED_MESSAGES[k][lang]}
-                  labels={ctx.labels} templateId={row?.provider_template_id ?? ""} canEdit={canEdit} />
+                <TemplateForm kind={k} language={lang} body={body} provided={provided} providedRaw={(PROVIDED_MESSAGES[k][lang] ?? "")}
+                  labels={ctx.labels} templateId={row?.provider_template_id ?? ""} approvedIn={whatsapp ? row?.provider_language ?? "" : undefined} canEdit={canEdit} />
                 {row ? <ApprovalLine row={row} canEdit={canEdit} /> : null}
               </div>
             );
@@ -131,8 +133,8 @@ async function DeliveryLog({ t, clock, kinds }: { t: T; clock: ShellContext["clo
             </Td>
             <Td>
               <span className="flex flex-col items-start gap-0.5">
-                <Badge tone={r.status === "sent" ? "ok" : r.status === "failed" || r.status === "dropped" ? "bad" : "neutral"}>{r.status}</Badge>
-                {r.error ? <span className="text-caption text-ink-3">{r.error}</span> : null}
+                <Badge tone={r.status === "sent" ? "ok" : r.status === "failed" || r.status === "dropped" ? "bad" : "neutral"}>{STATUS_TEXT[r.status] ?? r.status}</Badge>
+                {r.error ? <span className="text-caption text-ink-3">{t(problemText(r.error))}</span> : null}
               </span>
             </Td>
             <Td mono>{r.attempts}</Td>

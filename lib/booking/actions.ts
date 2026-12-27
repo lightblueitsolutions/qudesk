@@ -58,7 +58,9 @@ async function userId(): Promise<string | null> {
 // ---------------------------------------------------------------- reads
 
 export interface LookupPerson { id: string; name: string | null; last_date: string | null; last_provider: string | null }
-export async function lookupMobileAction(locationId: string, mobile: string): Promise<Result<{ persons: LookupPerson[] }>> {
+/** `stopped_at`: this mobile replied STOP. `stop_works`: such replies arrive, so the desk may promise it (D-0443). */
+export interface ContactLookup { persons: LookupPerson[]; stopped_at: string | null; stop_works: boolean }
+export async function lookupMobileAction(locationId: string, mobile: string): Promise<Result<ContactLookup>> {
   if (!uuid.safeParse(locationId).success || !phone.safeParse(mobile).success) return fail("invalid_phone");
   return call("desk_contact_lookup", { p_location_id: locationId, p_phone: mobile });
 }

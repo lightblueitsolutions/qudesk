@@ -138,7 +138,7 @@ export const SETTINGS: readonly SettingDef[] = [
   { key: "organisation.location_word", ref: "§2:location_word", title: "{Location} display word and ID format", type: { kind: "json" }, default: { word: "Location", format: "numeric", width: 2 }, levels: ["organisation"], storedOn: "entities.location_word", permission: "organisation.manage" },
   { key: "organisation.theme", ref: "§2:theme", title: "Theme colour and logo", type: { kind: "json" }, default: null, levels: ["organisation"], storedOn: "entities.theme_colour", permission: "organisation.manage" },
   { key: "privacy.retention_years", ref: "§2:retention", title: "Retention period for identity", type: { kind: "enum", options: ["1", "2", "3"] }, default: "3", levels: ["organisation"], permission: "retention.manage" },
-  { key: "notifications.channels", ref: "§2:notification_channels", title: "Notification channels (in-app always on)", type: { kind: "json" }, default: { email: false, push: false, sms: false, whatsapp: false }, levels: ["organisation"], hidden: true, permission: "general_rules.manage" },
+  { key: "notifications.channels", ref: "§2:notification_channels", title: "Notification channels (in-app always on)", type: { kind: "json" }, default: { email: false, sms: false, whatsapp: false }, levels: ["organisation"], hidden: true, permission: "general_rules.manage" },
   // ux-spec §2.6: one per-user theme preference, recorded in 05 §2 by the UX spec.
   { key: "user.theme", ref: "§2:user_theme", title: "Appearance", type: en("light", "dark"), default: "device", levels: ["user"], permission: "users.manage" },
 

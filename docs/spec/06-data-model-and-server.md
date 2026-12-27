@@ -27,7 +27,7 @@ One shared Postgres database (Supabase). Every tenant table carries `entity_id`,
 | `labels` | entity_id (null = platform), location_id (null = organisation), pack, key, language, singular, plural | Resolution order: platform → pack → organisation → location |
 | `settings` | entity_id, level, scope_id, key, value (jsonb), updated_by | Registry in `05-settings-registry.md` |
 | `audit_logs` | id, entity_id, actor_user_id, actor_display_name, action, resource_type, resource_id, diff (jsonb), ip_address, user_agent, prev_hash, hash, created_at | Append-only, enforced by trigger and revoked privileges |
-| `notifications` | entity_id, user_id, kind, body, read_at, expires_at | Staff notification centre |
+| `notifications` | entity_id, user_id, kind, body, read_at, expires_at | Staff notification centre. Its email waits in `private.notice_mails` (D-0445) |
 | `login_attempts`, `otp_codes`, `rate_limits` | – | Security support tables (server-only, no client access) |
 
 ### 1.2 Branch structure
@@ -55,7 +55,7 @@ One shared Postgres database (Supabase). Every tenant table carries `entity_id`,
 | `booking_list_rows` | booking_id (key), entity_id, list_id, position, sent_at, sent_by | Which booking came from which row; no name or number here |
 | `short_links` | entity_id, location_id, code, destination_url, scans | QR on prints |
 | `tags` | entity_id, name, colour, deleted_at |  |
-| `messaging_connections` | entity_id, channel (sms/whatsapp), provider, encrypted_keys, sender_id, status, verified_at | Keys encrypted; never readable by the browser |
+| `messaging_connections` | entity_id, channel (sms/whatsapp), provider, encrypted_keys, sender_id, status, verified_at, inbound_at (the last reply, D-0443) | Keys encrypted; never readable by the browser |
 | `message_templates` | entity_id, location_id (nullable), kind, language, body, provider_template_id |  |
 | `voice_clips` | entity_id (null = platform), language, clip_key, storage_path | Platform clips plus tenant uploads |
 
@@ -163,7 +163,7 @@ Screens never write tables. Each staff action is one database function call that
 
 | Job | When | What |
 | --- | --- | --- |
-| Display health | Every minute | Marks displays offline after 5 minutes without a heartbeat; writes `display.offline`; notifies the branch manager |
+| Display health | Every minute | Marks displays offline after 5 minutes without a heartbeat; writes `display.offline`; notifies the branch manager, also by the ways the organisation switched on (D-0446) |
 | Idle checkout | Every 5 minutes | Closes visits per the checkout rules with the last activity time |
 | Day-end sweep | Every minute, on each open visit that is due: from 23:59 branch time of its business day, or 2 hours after its shift when that ends later (`private.day_end_due`, D-0309). Visits only where the nightly checkout switch is on (D-0141), bookings everywhere | Closes open visits, marks no-shows, closes Missed, re-spaces queue keys |
 | Outbox sender | Every minute (host cron calling a protected route with a secret) | Sends due messages |
@@ -172,7 +172,7 @@ Screens never write tables. Each staff action is one database function call that
 | Short-lived data | Hourly (`qudesk-link-codes`) | Deletes one-time codes after a day the copies of answers after 48 hours (D-0342), and reserved numbers after 35 days (D-0344) |
 | Audit chain check | Nightly | Verifies the hash chain and alerts the platform on a break |
 | Daily aggregates | Nightly | Identity-free daily totals per provider, counter, bracket and hour |
-| Notification expiry | Nightly | Deletes notifications older than 90 days; outbox rows older than 90 days |
+| Notification expiry | Nightly | Deletes notifications older than 90 days; outbox rows older than 90 days; marks of browsers not used for 400 days |
 
 ## 5. Offline check-in at the front desk
 
@@ -210,11 +210,12 @@ The front desk keeps working without internet, from opening to closing and into 
 
 - One interface: `send({channel, to, templateKind, language, variables}) -> {ok, providerMessageId | error}`. Two implementations: one DLT-compliant Indian SMS provider (builder picks one and logs it) and the Meta WhatsApp Cloud API. No connection means "not sent: no connection", and the flow carries on.
 - Automatic messages are written to `outbox` in the same transaction as the event that causes them.
-- The sender takes due rows with `for update skip locked`. Before sending it checks the connection, the consent, quiet hours (9 PM to 8 AM; one-time codes ignore quiet hours) and the once-per-kind rule (a unique index on kind and visit, or kind and booking). It retries up to 3 times with backoff, and drops a message not sent within 24 hours.
+- The sender takes due rows with `for update skip locked`, for 5 minutes; if it stops, the next one goes on, so no two send the same message. When the provider doesn't say whether it took a message, it is not sent again, except a one-time code (D-0440). The content is emptied once a message is sent or dropped (D-0441). Before sending it checks the connection, the consent, quiet hours (9 PM to 8 AM; one-time codes ignore quiet hours) and the once-per-kind rule (a unique index on kind and visit, or kind and booking). It retries up to 3 times with backoff, but not what can never succeed, and drops a message not sent within 24 hours.
 - Provider keys are encrypted with a key held only in the host's environment. Only the sender and the connection test decrypt them.
 - **wa.me links** are built in the browser as `https://wa.me/<digits>?text=<url-encoded template>` and need no connection.
 - **Booking-link codes**: 6 digits from a cryptographic source, hashed, 10 minutes, 3 tries, at most 3 sends per mobile per 15 minutes.
-- **Staff notifications** go through a separate dispatcher (in-app always; email, push, SMS, WhatsApp when configured) using `Promise.allSettled`, so a failed send never breaks the action that triggered it.
+- **Replies** come in at `/api/replies/<secret address>`, one address for each connection. Only STOP is read; the words are not kept (D-0443).
+- **Staff notifications** go through a separate dispatcher, `private.notify`: in-app always; email, SMS and WhatsApp when switched on. It only writes down what to send, so a failed send never breaks the action that triggered it. The list of notices is `lib/notifications/events.ts` (D-0445).
 
 ## 7. Printing
 

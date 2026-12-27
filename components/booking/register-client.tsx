@@ -9,6 +9,8 @@ import type { RegisterRow } from "@/lib/booking/data";
 import { formatDateOf, formatPlainDate } from "@/lib/time/clock";
 import { useDateStyle } from "@/components/ui/date-style";
 
+const SOURCE: Record<string, string> = { desk: "at the desk", link: "online", request: "data request" };
+
 /** Register table and contact side sheet (ux-spec 10.13). */
 export function RegisterTable({ labels, rows, canManage, query, timeZone }: { timeZone: string; labels: Labels; rows: RegisterRow[]; canManage: boolean; query: string }) {
   const t = useMemo(() => createT(labels), [labels]);
@@ -135,7 +137,7 @@ function ContactSheet({ t, contactId, typed, canManage: mayManage, onClose, time
               {data.consents.length === 0 ? <p className="text-ink-3">None recorded.</p> : (
                 <ul className="text-body">
                   {data.consents.map((c) => (
-                    <li key={c.created_at} className="figures">{formatDateOf(c.created_at, { timeZone, dateFormat: dateStyle })} · {!c.given ? "withdrawn" : c.confirmed ? "given" : "not confirmed, so no automatic messages"} · {c.source}{c.by ? ` · ${c.by}` : ""}</li>
+                    <li key={c.created_at} className="figures">{formatDateOf(c.created_at, { timeZone, dateFormat: dateStyle })} · {!c.given ? (c.source === "reply" ? "replied STOP, so no automatic messages" : "withdrawn") : c.confirmed ? "given" : "not confirmed, so no automatic messages"} {SOURCE[c.source] ? ` · ${SOURCE[c.source]}` : ""}{c.by ? ` · ${c.by}` : ""}</li>
                   ))}
                 </ul>
               )}

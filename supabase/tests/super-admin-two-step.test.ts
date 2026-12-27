@@ -149,7 +149,7 @@ describe("AI apps", () => {
     };
     const acts = (session: string) => asClaims({ sub: org.adminId, session_id: session, client_id: app }, async (c) => (await c.query(`select private.current_entity_id() e`)).rows[0].e as string | null);
     await sql(`insert into auth.oauth_clients (id, client_name) values ($1, 'AI app')`, [app]);
-    await asCommit(org.adminId, (c) => c.query(`select public.set_ai_assistant_access($1, true)`, [cid()]));
+    await asCommit(org.adminId, (c) => c.query(`select public.set_my_ai_access($1, true)`, [cid()]));
     expect(await anon(`select public.ai_connection_open($1, $2, $3, true) r`, [SERVER_SECRET, org.adminId, app])).toMatchObject({ ok: true });
     const [given, later] = [await token("5 seconds"), await token("1 hour")];
     expect(await acts(given)).toBe(org.entityId);
