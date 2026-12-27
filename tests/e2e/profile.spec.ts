@@ -35,3 +35,25 @@ test("My profile: names, the display name in the menu, and a photo", async ({ pa
   await main.getByRole("button", { name: "Remove photo" }).click();
   await expect(page.getByTestId("avatar-photo")).toHaveCount(0);
 });
+
+test("letter keys can be switched off, and then a letter alone does nothing", async ({ page }) => {
+  await signIn(page, "demo-reception", "demo-reception@example.invalid");
+  await page.goto("/profile");
+  const button = page.getByTestId("letter-keys");
+  if ((await button.textContent())?.includes("on")) { await button.click(); await expect(button).toHaveText("Switch off letter keys"); }
+  await button.click();
+  await expect(button).toHaveText("Switch on letter keys");
+  await page.goto("/");
+  await expect(page.getByTestId("front-desk")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  // The desk opens with the cursor in its search box, where a letter is only text.
+  const leaveBox = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await leaveBox();
+  for (const k of ["b", "w"]) { await page.keyboard.press(k); await expect(page.locator("dialog[open]")).toHaveCount(0); }
+  await page.goto("/profile");
+  await button.click();
+  await expect(button).toHaveText("Switch off letter keys");
+  await page.goto("/");
+  await expect(page.getByTestId("front-desk")).toBeVisible();
+  await expect(async () => { await leaveBox(); await page.keyboard.press("w"); await expect(page.locator("dialog[open]")).toBeVisible({ timeout: 500 }); }).toPass();
+});

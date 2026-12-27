@@ -22,6 +22,7 @@ import { SessionsSection } from "@/components/settings/sessions-section";
 import { SettingsSubNav } from "@/components/settings/sub-nav";
 import { WordsSection } from "@/components/settings/words-section";
 import { PageFrame } from "@/components/shell/page-frame";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { MOVED_SECTIONS, canSee, settingsSections } from "@/lib/nav/settings";
@@ -55,7 +56,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   const current = all.find((s) => s.id === section);
   if (!current) notFound();
   // v6 §8.4: a screen without View is not shown; a link to one opens the first screen the user can see.
-  if (!canSee(current, can)) redirect(visible[0] ? `/settings/${visible[0].id}` : "/profile");
+  if (!canSee(current, can)) { if (visible[0]) redirect(`/settings/${visible[0].id}`); toAllowedPage(ctx); }
   const page = Math.max(1, Number(one(sp.page)) || 1);
   const screen = screenById(section)!;
   const scope = one(sp.scope) === "organisation" || !ctx.currentLocation ? "organisation" : "location";

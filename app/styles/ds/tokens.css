@@ -76,6 +76,10 @@
   --chart-1: #4f46e5; /* Chart series 1 (this location / primary series). */
   --chart-2: #0891b2; /* Chart series 2 (comparison location). */
   --chart-3: #c026d3; /* Chart series 3. */
+  --on-chart-1: #ffffff; /* Text on each chart colour, at least 4.5 to 1 (WCAG AA). */
+  --on-chart-2: #000000;
+  --on-chart-3: #ffffff;
+  --on-chart-4: #ffffff;
   --chart-4: #64748b; /* Chart series 4 / 'all locations' baseline. */
   --chart-grid: #e2e8f0; /* Chart gridlines and axes. */
   --shadow-1: 0 1px 2px rgba(15,23,42,0.06), 0 1px 1px rgba(15,23,42,0.04); /* Cards and kanban cards resting on surface-page. */
@@ -134,6 +138,10 @@
   --chart-1: #818cf8;
   --chart-2: #22d3ee;
   --chart-3: #e879f9;
+  --on-chart-1: #000000;
+  --on-chart-2: #000000;
+  --on-chart-3: #000000;
+  --on-chart-4: #000000;
   --chart-4: #94a3b8;
   --chart-grid: #243049;
   --shadow-1: 0 1px 2px rgba(0,0,0,0.5);

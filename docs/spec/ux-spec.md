@@ -573,7 +573,7 @@ Shown between the top bar and the workspace area, full width, 40 px high, never 
 ### 5.3 Empty and denied
 
 - A user with no assignments sees Today if they may, else a template J card: "You are not assigned to a counter yet. Ask your {location} manager to assign you." with a Sign out button.
-- A route the user may not open shows a 403 panel inside the shell: title "You don't have access to this page", text "Your role does not include {permission label}.", button "Go to {landing page}". Never a blank screen.
+- A route the user may not open leads to the first page they may open: in Settings and Reports the first screen of that area, elsewhere their start page. Never a "no access" page and never a blank screen (v8.1 §8.4, D-0470).
 
 ### 5.4 Keyboard map (whole app)
 
@@ -588,6 +588,8 @@ Shown between the top bar and the workspace area, full width, 40 px high, never 
 | `W` | Open Walk-in | Front desk, outside text fields |
 | `?` | Open the keyboard shortcut sheet (a dialog listing this table for the user's role) | Anywhere outside text fields |
 | `Alt + 1` … `Alt + 9` | Open workspace 1 to 9 in sidebar order | Anywhere |
+
+Each person can switch the letter keys and `[` off in My profile; then only Enter, Esc, the arrows and Ctrl/⌘ + Z work (D-0471).
 
 Shortcuts are shown in tooltips after the label ("Collapse menu  [") as a `kbd` element: mono 12 px, 1 px `--line` border, 3 px radius, `--sunk` background, 0 5 px padding.
 
@@ -867,7 +869,7 @@ Each screen lists: template, regions in order, content, the big action, secondar
 
 > **Now "Central dashboard" (D-0230).** A fixed sidebar item just above Settings, period switch above the KPI strip, a "Needs attention" insight list, and the comparison table and counter matrix below. D-0230 wins where it differs from the text below.
 
-The home page for anyone who can see more than one location: an org super-admin of two or more, and any branch manager or viewer assigned to two or more locations. With one location there is nothing to compare: a super admin is taken to Today (D-0329). Nobody else sees it, in the menu or by URL (403 panel). It ignores the location selector: it always shows every location the user can see, side by side. The title is "All {location_plural}" and the breadcrumb is "{organisation} · {n} {location_plural}".
+The home page for anyone who can see more than one location: an org super-admin of two or more, and any branch manager or viewer assigned to two or more locations. With one location there is nothing to compare: a super admin is taken to Today (D-0329). Nobody else sees it, in the menu or by URL (they go to their start page). It ignores the location selector: it always shows every location the user can see, side by side. The title is "All {location_plural}" and the breadcrumb is "{organisation} · {n} {location_plural}".
 
 1. **KPI strip** (6 cells, organisation-wide, today): Visits today (context "{n} {location_plural} · +9 vs last {weekday}"), Waiting now (context naming the location with the most waiting), Median wait (context "best {location short name} 11 min"), Walked out (context naming the location with the most), {capture} (context change vs 4 weeks), TVs online ("5 / 6", context naming any offline TV and for how long, in `--bad`).
 2. **Panel "{location_plural} today"**: one row per location: ID (figures `--ink-3`) and name (600) · Visits · Waiting now · Median wait (coloured: `--ok` at or under the organisation's median, `--warn` up to 25% over, `--bad` beyond) · 90th pct wait · Median service · Walked out · {capture} % · Busiest {hall} (fill-band square + %) · ghost button "Open" at the right. "Open" selects that location in the top bar and opens its Today.

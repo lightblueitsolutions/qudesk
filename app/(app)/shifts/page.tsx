@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, List, SlidersHorizontal } from "lucide-react";
 import { CopyLastWeek, UploadShifts } from "@/components/settings/setup-client";
-import { Forbidden } from "@/components/shell/forbidden";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
 import { ShiftBoard } from "@/components/shifts/shift-board";
 import { ShiftWeekList } from "@/components/settings/shifts-section";
@@ -37,9 +37,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const loc = ctx.currentLocation;
-  if (!loc || !(can("shifts.view") || can("shifts.manage"))) {
-    return <PageFrame ctx={ctx} crumb="" title={t("{Shift_plural}")}><Forbidden ctx={ctx} /></PageFrame>;
-  }
+  if (!loc || !(can("shifts.view") || can("shifts.manage"))) toAllowedPage(ctx);
   const canEdit = can("shifts.manage");
   const today = businessDate(new Date(), loc.timeZone, loc.dayStartHour);
   const sp = await searchParams;
@@ -69,15 +67,15 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
       <div className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-3" data-testid="shift-toolbar">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <div className="inline-flex rounded-control border border-line bg-sunken p-0.5" role="group" aria-label="View">
-            <Link href={href("week", date)} aria-pressed={view === "week"}
+            <Link href={href("week", date)} aria-current={view === "week" ? "true" : undefined}
               className={`inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-table font-semibold ${view === "week" ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink"}`}>
               <CalendarRange className="size-4" aria-hidden />Week
             </Link>
-            <Link href={href("day", view === "day" ? date : (date >= monday && date <= weekEnd ? date : monday))} aria-pressed={view === "day"}
+            <Link href={href("day", view === "day" ? date : (date >= monday && date <= weekEnd ? date : monday))} aria-current={view === "day" ? "true" : undefined}
               className={`inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-table font-semibold ${view === "day" ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink"}`}>
               <CalendarDays className="size-4" aria-hidden />Day
             </Link>
-            <Link href={href("list", date)} aria-pressed={view === "list"} title={t("Each {shift} with its limits")}
+            <Link href={href("list", date)} aria-current={view === "list" ? "true" : undefined} title={t("Each {shift} with its limits")}
               className={`inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-table font-semibold ${view === "list" ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink"}`}>
               <List className="size-4" aria-hidden />Limits
             </Link>

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { signIn } from "./helpers";
+import { Client } from "pg";
+import { E2E } from "./env";
+import { signIn, trustThisBrowser } from "./helpers";
 
 /** The logo, the search icon, and what somebody sees after a wrong address (D-0312, D-0313). */
 const WIDTHS = [360, 768, 1366];
@@ -39,9 +41,19 @@ for (const s of STAFF) {
     await page.goto("/notifications");
     await page.getByTestId("logo").click();
     await page.waitForURL((u) => u.pathname === start);
-    await expect(page.getByText("You don't have access to this page")).toHaveCount(0);
   });
 }
+
+test("a page somebody may not open leads to one they may, the same way everywhere", async ({ page }) => {
+  await signIn(page, "demo-arjun", "demo-arjun@example.invalid");
+  await page.waitForURL(/\/w\//);
+  const start = new URL(page.url()).pathname;
+  for (const path of ["/all", "/today", "/live", "/bookings/list", "/displays/preview", "/reports", "/reports/mix", "/settings", "/settings/users", "/settings/letterhead"]) {
+    await page.goto(path);
+    await page.waitForURL((u) => u.pathname === start);
+    await expect(page.locator("main")).toBeVisible();
+  }
+});
 
 test("a wrong address shows a page with a way back, inside and outside the menu", async ({ page }) => {
   await signIn(page, "demo-manager", "demo-manager@example.invalid");
@@ -64,4 +76,27 @@ test("a printed code that does not exist shows a readable page on a phone", asyn
   const res = await page.goto("/q/nosuchcode");
   expect(res?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "This code does not work any more" })).toBeVisible();
+});
+
+test.describe("elsewhere", () => {
+test.use({ timezoneId: "America/New_York" });
+test("the server and the browser draw the same page: no mismatch in the browser log", async ({ page }) => {
+  const faults: string[] = [];
+  page.on("pageerror", (e) => faults.push(`${new URL(page.url()).pathname}: ${e.message.slice(0, 160)}`));
+  // The worst device: its clock is five minutes off, in another time zone.
+  await page.clock.install({ time: Date.now() + 300_000 });
+  const email = "demo-owner@example.invalid";
+  await page.context().addCookies([{ name: "qd_device", value: await trustThisBrowser(email), url: E2E.appUrl }]);
+  await signIn(page, "demo", email);
+  const c = new Client({ connectionString: E2E.dbUrl });
+  await c.connect();
+  const counters = (await c.query<{ id: string }>(`select distinct on (c.type) c.id from public.counters c join public.entities e on e.id = c.entity_id where e.slug = 'demo' and c.deleted_at is null order by c.type, c.number`)).rows;
+  await c.end();
+  for (const path of ["/today", "/live", "/shifts", "/bookings", "/bookings/list", "/profile", "/settings/organisation", "/settings/locations", "/settings/users", "/reports/mix", ...counters.map((x) => `/w/${x.id}`)]) {
+    await page.goto(path);
+    await expect(page.locator("main")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+  }
+  expect(faults).toEqual([]);
+});
 });

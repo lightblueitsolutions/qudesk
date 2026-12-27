@@ -27,6 +27,7 @@ import { ReadBack } from "./read-back";
 import { ConsentTick, useConsentTick } from "./consent-tick";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
 import type { DateBoxProps } from "@/components/ui/date-box";
+import { useSingleKeys } from "@/components/ui/single-keys";
 import { useDateStyle } from "@/components/ui/date-style";
 
 // Every page has this dialog in its top bar; the date box comes when somebody books. Without it the days beside it still work.
@@ -58,9 +59,10 @@ export function BookToken(props: BookTokenProps) {
   const [open, setOpen] = useState<Mode | null>(null);
   const [session, setSession] = useState(0);
 
+  const keys = useSingleKeys();
   const openDialog = useCallback((m: Mode) => { setSession((n) => n + 1); setOpen(m); }, []);
   useEffect(() => {
-    if (variant !== "top") return;
+    if (variant !== "top" || !keys) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (e.key.toLowerCase() !== "b" || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -71,7 +73,7 @@ export function BookToken(props: BookTokenProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [variant, openDialog]);
+  }, [variant, keys, openDialog]);
 
   const label = t("Book {token}");
   const small = variant === "top" ? ` qd-btn--sm ${TOP_BAR_BUTTON}` : "";
@@ -87,9 +89,9 @@ export function BookToken(props: BookTokenProps) {
         type="button"
         className={`qd-btn qd-btn--primary${small}`}
         onClick={() => openDialog("book")}
-        aria-keyshortcuts={variant === "top" ? "B" : undefined}
+        aria-keyshortcuts={variant === "top" && keys ? "B" : undefined}
         data-testid="book-token"
-        title={variant === "top" ? `${label} (B)` : undefined}
+        title={variant === "top" ? keys ? `${label} (B)` : label : undefined}
       >
         <Plus size={16} aria-hidden />
         <span className={variant === "top" ? "sr-only tablet:not-sr-only" : undefined}>{label}</span>

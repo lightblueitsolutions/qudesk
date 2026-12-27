@@ -39,12 +39,12 @@ interface Props {
 
 const uid = () => crypto.randomUUID();
 
-/** A stable colour per {provider}, from the design system's tag colours, so a person is easy to follow across the week. */
+/** A stable colour per {provider}, from the design system's tag colours, so a person is easy to follow across the week. The initials are black where white is too faint to read. */
 const TONES = [
-  { dot: "bg-tag-blue", edge: "border-l-tag-blue" }, { dot: "bg-tag-green", edge: "border-l-tag-green" },
-  { dot: "bg-tag-violet", edge: "border-l-tag-violet" }, { dot: "bg-tag-teal", edge: "border-l-tag-teal" },
-  { dot: "bg-tag-amber", edge: "border-l-tag-amber" }, { dot: "bg-tag-brown", edge: "border-l-tag-brown" },
-  { dot: "bg-tag-red", edge: "border-l-tag-red" }, { dot: "bg-tag-grey", edge: "border-l-tag-grey" },
+  { dot: "bg-tag-blue", on: "text-white", edge: "border-l-tag-blue" }, { dot: "bg-tag-green", on: "text-black", edge: "border-l-tag-green" },
+  { dot: "bg-tag-violet", on: "text-white", edge: "border-l-tag-violet" }, { dot: "bg-tag-teal", on: "text-white", edge: "border-l-tag-teal" },
+  { dot: "bg-tag-amber", on: "text-black", edge: "border-l-tag-amber" }, { dot: "bg-tag-brown", on: "text-white", edge: "border-l-tag-brown" },
+  { dot: "bg-tag-red", on: "text-white", edge: "border-l-tag-red" }, { dot: "bg-tag-grey", on: "text-white", edge: "border-l-tag-grey" },
 ] as const;
 const hash = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 
@@ -250,22 +250,22 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
   return (
     <div className="flex flex-col gap-3">
       {/* At a glance (D-0133): counts include the changes not saved yet. */}
-      <dl className="grid grid-cols-2 gap-2 tablet:grid-cols-4" data-testid="board-summary">
+      <ul aria-label="At a glance" className="grid grid-cols-2 gap-2 tablet:grid-cols-4" data-testid="board-summary">
         {[
           { k: "shifts", icon: <CalendarCheck className="size-4" aria-hidden />, label: t(days.length > 1 ? "{Shift_plural} this week" : "{Shift_plural} this day"), value: String(planned.length) },
           { k: "rota", icon: <Users className="size-4" aria-hidden />, label: t("{Provider_plural} with a {shift}"), value: `${onRota} of ${data.providers.length}` },
           { k: "empty", icon: <CircleDashed className="size-4" aria-hidden />, label: "Empty times ahead", value: openCells ? `${emptyCells} of ${openCells}` : "–", warn: emptyCells > 0 },
           { k: "booked", icon: <Ticket className="size-4" aria-hidden />, label: t("{Booking_plural} held"), value: String(heldBookings) },
         ].map((x) => (
-          <div key={x.k} className="flex items-center gap-3 rounded-panel border border-line bg-surface px-3 py-2">
+          <li key={x.k} className="flex items-center gap-3 rounded-panel border border-line bg-surface px-3 py-2">
             <span className={`grid size-8 shrink-0 place-items-center rounded-control ${x.warn ? "bg-warn-bg text-warn" : "bg-sunken text-ink-3"}`}>{x.icon}</span>
             <div className="min-w-0">
-              <dt className="text-caption leading-tight text-ink-3">{x.label}</dt>
-              <dd className="figures text-table font-semibold text-ink">{x.value}</dd>
+              <span className="block text-caption leading-tight text-ink-3">{x.label}</span>
+              <span className="figures block text-table font-semibold text-ink">{x.value}</span>
             </div>
-          </div>
+          </li>
         ))}
-      </dl>
+      </ul>
 
       <div className="flex flex-col gap-3">
         {/* Provider list: drag from here, tap one and then tap a time, or use + in an empty time. */}
@@ -308,7 +308,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                     className={`group flex w-full min-w-40 max-w-60 touch-none select-none items-center gap-2.5 rounded-control border px-2.5 py-1.5 text-left text-table transition-colors ${on ? "border-brand bg-brand-subtle ring-2 ring-brand/30" : "border-line bg-raised hover:border-line-strong hover:bg-hover"} ${canEdit ? "cursor-grab active:cursor-grabbing" : ""}`}
                     {...dragProps(w, p.name)}
                   >
-                    <span className={`grid size-8 shrink-0 place-items-center rounded-pill text-caption font-bold text-white ${tone(p.id).dot}`} aria-hidden>{initials(p.name)}</span>
+                    <span className={`grid size-8 shrink-0 place-items-center rounded-pill text-caption font-bold ${tone(p.id).dot} ${tone(p.id).on}`} aria-hidden>{initials(p.name)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold text-ink" title={p.name}>{p.name}</span>
                       <span className="block truncate text-caption text-ink-3">
@@ -427,7 +427,6 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                                     aria-pressed={isHeld(w)}
                                     disabled={!canEdit || locked || Boolean(cancel)}
                                     title={s.booked ? t("{n} {booking_plural} hold this {shift}; it stays where it is. Cancel it in Settings to move them.", { n: s.booked }) : name}
-                                    aria-label={`${name}, ${counterName.get(s.counterId) ?? ""}${moved ? ", moving" : ""}${cancel ? ", removing" : ""}`}
                                     className={`min-w-0 flex-1 touch-none select-none px-2 py-1 text-left ${canEdit && !locked && !cancel ? "cursor-grab" : ""}`}
                                     {...(locked || cancel ? {} : dragProps(w, name))}
                                   >
@@ -491,7 +490,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                                       <li key={pr.id}>
                                         <button type="button" disabled={busy} className="flex w-full items-center gap-2 rounded-control px-1.5 py-1 text-left text-caption hover:bg-hover disabled:opacity-40"
                                           onClick={() => { place({ kind: "provider", id: pr.id }, date, slot); setMenu(null); }}>
-                                          <span className={`grid size-5 shrink-0 place-items-center rounded-pill text-white ${tone(pr.id).dot}`} aria-hidden style={{ fontSize: 9 }}>{initials(pr.name)}</span>
+                                          <span className={`grid size-5 shrink-0 place-items-center rounded-pill ${tone(pr.id).dot} ${tone(pr.id).on}`} aria-hidden style={{ fontSize: 9 }}>{initials(pr.name)}</span>
                                           <span className="line-clamp-2 min-w-0 flex-1 leading-tight font-semibold break-words text-ink">{pr.name}</span>
                                         </button>
                                       </li>

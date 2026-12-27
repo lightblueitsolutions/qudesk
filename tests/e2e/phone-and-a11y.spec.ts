@@ -11,7 +11,7 @@ import { signIn, trustThisBrowser, withSecondLocation } from "./helpers";
  * and AA, serious and critical findings).
  */
 
-async function counterOf(type: "service" | "touchpoint"): Promise<string> {
+async function counterOf(type: "service" | "touchpoint" | "front_desk" | "pipeline"): Promise<string> {
   const c = new Client({ connectionString: E2E.dbUrl });
   await c.connect();
   try {
@@ -100,7 +100,8 @@ test("desktop pages pass the accessibility rules", async ({ page }) => {
   await page.context().addCookies([{ name: "qd_device", value: device, url: E2E.appUrl }]);
   await signIn(page, "demo", email);
   const problems: string[] = [];
-  for (const href of ["/today", "/live", "/bookings", "/profile", `/w/${await counterOf("service")}`]) {
+  for (const href of ["/today", "/live", "/bookings", "/profile", "/shifts", "/settings/roles", "/settings/organisation", "/reports/mix", "/reports/heatmap", "/all",
+    `/w/${await counterOf("service")}`, `/w/${await counterOf("front_desk")}`, `/w/${await counterOf("touchpoint")}`, `/w/${await counterOf("pipeline")}`]) {
     await page.goto(href);
     await expect(page.locator("main")).toBeVisible();
     await page.waitForLoadState("load").catch(() => {});

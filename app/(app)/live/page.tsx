@@ -3,7 +3,7 @@ import { firstOf } from "@/lib/format/shown";
 import { Kpi, KpiStrip } from "@/components/reports/kpi";
 import { LiveRefresh } from "@/components/reports/live-refresh";
 import { liveTopics } from "@/lib/reports/topics";
-import { Forbidden } from "@/components/shell/forbidden";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Badge, Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
@@ -45,7 +45,7 @@ export default async function LivePage() {
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const loc = ctx.currentLocation;
-  if (!loc || !can("live.view")) return <PageFrame ctx={ctx} crumb="" title="Live view"><Forbidden ctx={ctx} /></PageFrame>;
+  if (!loc || !can("live.view")) toAllowedPage(ctx);
   const [res, offline] = await Promise.all([
     liveView(loc.id),
     rpc<{ id: string; occurred_at: string; reasons: string[]; token: string; provider: string | null; reviewed: boolean }[]>("offline_review_list", { p_location_id: loc.id }),

@@ -38,6 +38,8 @@ export interface ShellUser {
   displayName: string;
   roleName: string;
   avatarUrl: string | null;
+  /** One letter alone may do something, such as B to book (D-0471). */
+  singleKeys: boolean;
   isSuperAdmin: boolean;
   /** Their role requires two-factor and they have not set it up: from this moment on nothing opens without it (D-0287). */
   twoFactorBy?: string | null;

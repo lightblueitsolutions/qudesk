@@ -11,6 +11,10 @@ import { rpc } from "@/lib/server/rpc";
 import { deskHallLinks } from "@/lib/calling/data";
 import { Toaster } from "@/components/ui/toaster";
 import { DateStyleProvider } from "@/components/ui/date-style";
+import { DrawnAt } from "@/components/calling/use-now";
+import { SingleKeysProvider } from "@/components/ui/single-keys";
+
+const stamp = () => Date.now();
 
 /** Signed-in shell (ux-spec §3.1): sidebar plus the page column, as a full-height grid. */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
@@ -39,6 +43,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <DateStyleProvider format={ctx.clock.dateFormat}>
+    <DrawnAt at={stamp()}>
+    <SingleKeysProvider on={ctx.user.singleKeys}>
     <div className="qd-shell grid h-dvh grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-page">
       <Sidebar
         entries={entries}
@@ -66,6 +72,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <Toaster />
       <SettingsLive entityId={ctx.organisation.id} />
     </div>
+    </SingleKeysProvider>
+    </DrawnAt>
     </DateStyleProvider>
   );
 }

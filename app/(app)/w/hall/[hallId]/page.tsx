@@ -4,6 +4,7 @@ import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { HallDesk } from "@/components/calling/hall-desk";
 import type { HallView } from "@/components/calling/types";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { rpc } from "@/lib/server/rpc";
@@ -18,7 +19,7 @@ export default async function HallDeskPage({ params }: PageProps<"/w/hall/[hallI
   const loc = ctx.currentLocation;
   if (!loc) notFound();
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
-  if (!can("calls.manage")) notFound();
+  if (!can("calls.manage")) toAllowedPage(ctx);
   const view = await rpc<HallView>("hall_desk_view", { p_hall_id: hallId });
   if (!view.ok && view.code === "not_found") notFound();
   return (

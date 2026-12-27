@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookedListTable, BookFromList, type BookedList } from "@/components/booking/booking-list";
-import { Forbidden } from "@/components/shell/forbidden";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
@@ -25,7 +25,7 @@ export default async function BookingListPage({ searchParams }: PageProps<"/book
   const t = createT(ctx.labels);
   const title = t("{Booking_plural} from a list");
   const loc = ctx.currentLocation;
-  if (!loc || !(ctx.user.isSuperAdmin || ctx.permissions.has("bookings.create"))) return <PageFrame ctx={ctx} crumb="" title={title}><Forbidden ctx={ctx} /></PageFrame>;
+  if (!loc || !(ctx.user.isSuperAdmin || ctx.permissions.has("bookings.create"))) toAllowedPage(ctx);
   const id = (await searchParams).id;
   const asked = typeof id === "string" && /^[0-9a-f-]{36}$/.test(id) ? id : null;
   const [one, recent, providers] = await Promise.all([

@@ -76,6 +76,18 @@ describe("usernames (v4.1 §5.1)", () => {
   });
 });
 
+describe("letter keys (D-0471)", () => {
+  it("are on for everybody, and each person switches off only their own", async () => {
+    const [a, b] = [await makeUser(org, "front_desk"), await makeUser(org, "front_desk")];
+    const on = (u: string) => as(u, async (c) => (await c.query(`select public.app_shell_context(null) -> 'user' -> 'single_keys_on' as v`)).rows[0].v as boolean);
+    expect([await on(a), await on(b)]).toEqual([true, true]);
+    await as(a, (c) => c.query(`select public.set_my_preferences('{"single_keys_on": false}')`), { commit: true });
+    expect([await on(a), await on(b)]).toEqual([false, true]);
+    await as(a, (c) => c.query(`select public.set_my_preferences('{"theme": "dark"}')`), { commit: true });
+    expect(await on(a)).toBe(false);
+  });
+});
+
 describe("currency and default state (D-0152)", () => {
   it("saves the default state and currency on the organisation, and a currency override on a location", async () => {
     await as(org.adminId, (c) => c.query(`select public.update_organisation($1, $2::jsonb)`, [cid(), { default_region: "IN-KL", default_currency: "inr" }]), { commit: true });

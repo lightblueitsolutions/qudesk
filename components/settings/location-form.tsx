@@ -5,10 +5,11 @@ import { saveLocationAction, type ActionState } from "@/lib/admin/actions";
 import { Field, TextInput } from "@/components/ui/field";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { AddressFields } from "@/components/ui/address-fields";
-import { countries, countryName } from "@/lib/regions/countries";
-import { currencies, currencyFor } from "@/lib/regions/currencies";
+import { CountryOptions, CurrencyOptions, ZoneOptions } from "@/components/ui/long-options";
+import { countryName } from "@/lib/regions/countries";
+import { currencyFor } from "@/lib/regions/currencies";
 import { createT, type Labels } from "@/lib/labels/format";
-import { DATE_FORMATS, zoneOptions } from "@/lib/time/zones";
+import { DATE_FORMATS } from "@/lib/time/zones";
 import { SaveBar, useDirty } from "./save-bar";
 
 export interface LocationValues {
@@ -147,7 +148,7 @@ function RegionalPart({ loc, org, disabled, t }: { loc: LocationValues; org: Org
   const set = (k: RegionalKey, v: string) => setVals((x) => ({ ...x, [k]: v }));
   const inherited = (k: RegionalKey) => vals[k] === orgOf(k);
   const note = (k: RegionalKey) => inherited(k)
-    ? <span>{t("Inherited from {organisation}")} ({k === "country" ? countryName(orgOf(k)) : orgOf(k)})</span>
+    ? <span suppressHydrationWarning>{t("Inherited from {organisation}")} ({k === "country" ? countryName(orgOf(k)) : orgOf(k)})</span>
     : <button type="button" className="text-caption font-semibold text-brand-text underline-offset-2 hover:underline" onClick={() => set(k, orgOf(k))} disabled={disabled}>{t("Reset to {organisation} default")}</button>;
   return (
     <fieldset className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-4" disabled={disabled}>
@@ -167,7 +168,7 @@ function RegionalPart({ loc, org, disabled, t }: { loc: LocationValues; org: Org
         <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2">
           <Field label="Country" help={note("country")}>
             <select name="country" value={vals.country} onChange={(e) => { set("country", e.target.value); const c = currencyFor(e.target.value); if (c) set("currency", c); }} className="qd-select">
-              {countries().map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+              <CountryOptions value={vals.country} />
             </select>
           </Field>
           <Field label="Phone country code" help={note("country_code")}>
@@ -175,7 +176,7 @@ function RegionalPart({ loc, org, disabled, t }: { loc: LocationValues; org: Org
           </Field>
           <Field label="Time zone" help={note("time_zone")}>
             <select name="time_zone" value={vals.time_zone} onChange={(e) => set("time_zone", e.target.value)} className="qd-select">
-              {zoneOptions(vals.time_zone).map((z) => <option key={z} value={z}>{z}</option>)}
+              <ZoneOptions value={vals.time_zone} />
             </select>
           </Field>
           <Field label="Clock" help={note("time_format")}>
@@ -186,7 +187,7 @@ function RegionalPart({ loc, org, disabled, t }: { loc: LocationValues; org: Org
           </Field>
           <Field label="Currency" help={note("currency")}>
             <select name="currency" value={vals.currency} onChange={(e) => set("currency", e.target.value)} className="qd-select">
-              {currencies(vals.currency).map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+              <CurrencyOptions value={vals.currency} />
             </select>
           </Field>
           <Field label="Date format" help={note("date_format")}>

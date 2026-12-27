@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Plus } from "lucide-react";
-import { countries } from "@/lib/regions/countries";
 import { postalRule, subdivisions } from "@/lib/regions/subdivisions";
 import { Field, TextInput } from "./field";
+import { CountryOptions } from "./long-options";
 
 export interface AddressValue {
   address_line1?: string | null; address_line2?: string | null; address_line3?: string | null;
@@ -23,7 +23,6 @@ export function AddressFields({ value, defaultCountry, defaultRegion, disabled, 
   const [country, setCountry] = useState(value.address_country || defaultCountry);
   const [region, setRegion] = useState(value.region ?? (country === defaultCountry ? defaultRegion ?? "" : ""));
   const [line3, setLine3] = useState(!!value.address_line3);
-  const all = useMemo(() => countries(), []);
   const states = subdivisions(country);
   const postal = postalRule(country);
 
@@ -66,7 +65,7 @@ export function AddressFields({ value, defaultCountry, defaultRegion, disabled, 
       <Field label="Country">
         <select name="address_country" value={country} className="qd-select" disabled={disabled}
           onChange={(e) => { setCountry(e.target.value); setRegion(""); }}>
-          {all.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+          <CountryOptions value={country} />
         </select>
       </Field>
     </>

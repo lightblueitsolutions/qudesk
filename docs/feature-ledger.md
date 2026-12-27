@@ -183,7 +183,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 82 | One screen: arrivals, waiting areas, search, checkout | Spec 04, D-0048 | BUILT | db: `workspace-view`, browser: `walk-in-and-call`, browser: `small-faults` | M4 | The search icon no longer covers the text (D-0313). |
 | 83 | Check in, Walk-in and Book buttons on every page | D-0120, D-0231 | BUILT | browser: `check-in` | M13 | M13 gives page titles their space back. |
 | 84 | Tags on visits | Spec 05 #53 | BUILT | db: `onward` | M15 |  |
-| 85 | Keyboard shortcuts | Spec 04 | BUILT | `components/calling/provider-screen.tsx` | M11 | M11 adds a way to switch off two keys. |
+| 85 | Keyboard shortcuts | Spec 04, D-0471 | HALF BUILT | `components/calling/provider-screen.tsx`, db: `v41-profile`, browser: `profile` | M13 | Each person can switch the letter keys off (M11). Three keys of the spec do not exist: `/` for search, `?` for a list of the keys, Alt with a number for a workspace. |
 
 ### TV app and voice
 
@@ -411,7 +411,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 220 | First, last and preferred name | v8.1 §7.2, §7.4, D-0464 | BUILT | db: `names`, unit: `people/names`, browser: `user-sheet`, `profile` | M11 |  |
 | 221 | Remaining company and branch fields | v8.1 §2.3, §3.3, D-0467 | BUILT | db: `organisation-fields`, unit: `regions/financial-year`, browser: `organisation` | M11 |  |
 | 222 | Shared loading, list, button and message parts | v8.1 §25.8 | HALF BUILT | `components/ui/panel.tsx` | M11 | Built plain in M11, styled in M13. |
-| 223 | A page a person may not open leads to one they may | v8.1 §8.4 | NOT BUILT | Not proven | M11 | A "no access" page shows today. |
+| 223 | A page a person may not open leads to one they may | v8.1 §8.4, D-0470 | BUILT | unit: `nav/allowed`, browser: `small-faults` | M11 |  |
 | 224 | Every page works on a phone from 360 px | v8.1 §9.7 | HALF BUILT | browser: `phone-and-a11y` | M13 | Provider, touchpoint and monitoring pages do today (D-0188). |
 | 225 | Final screens from a frozen prototype | Plan M13 | NOT BUILT | Not proven | M13 | Starts only when the owner says "frozen". |
 | 226 | Every rule of standard v8.1 checked again | Plan M14 | NOT BUILT | Not proven | M14 |  |
@@ -461,3 +461,5 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 401 | A message that waits or was being sent when the server stopped goes on by itself; its content is emptied | Plan M9 (Msg-3, Msg-4), D-0440, D-0441 | BUILT | db: `message-sender` | M9 |  |
 | 402 | Warning at 50 staff emails in 24 hours | Plan P21, D-0447 | BUILT | db: `staff-notices`, unit: `email/send` | M9 |  |
 | 403 | One email key, and a one-page guide for the day email fails | v8.1 §11.6, D-0447 | SAFETY | Private list | M9 |  |
+| 421 | Every main page passes the automatic accessibility check | v8.1 §9.11, D-0471 | BUILT | browser: `phone-and-a11y` | M11 | An automatic check finds the serious faults, not all. No screen reader was used by a person. |
+| 422 | The browser draws each page as the server drew it | D-0472 | BUILT | browser: `small-faults`, `walk-in-and-call` | M11 | Also with a device clock that is wrong. |

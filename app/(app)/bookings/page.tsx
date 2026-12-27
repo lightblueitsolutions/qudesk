@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BookToken } from "@/components/booking/book-token";
 import { BookingsTable, BracketGrid, CallListButton } from "@/components/booking/bookings-client";
-import { Forbidden } from "@/components/shell/forbidden";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
@@ -26,9 +26,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const loc = ctx.currentLocation;
-  if (!loc || !can("bookings.view")) {
-    return <PageFrame ctx={ctx} crumb="" title={t("{Booking_plural}")}><Forbidden ctx={ctx} /></PageFrame>;
-  }
+  if (!loc || !can("bookings.view")) toAllowedPage(ctx);
   const today = businessDate(new Date(), loc.timeZone, loc.dayStartHour);
   const asked = one((await searchParams).date);
   const date = realDate(asked) ?? today;

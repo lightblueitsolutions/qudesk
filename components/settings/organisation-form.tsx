@@ -5,11 +5,12 @@ import { saveOrganisationAction, type ActionState } from "@/lib/admin/actions";
 import { Field, TextInput } from "@/components/ui/field";
 import { AddressFields } from "@/components/ui/address-fields";
 import { PhoneInput } from "@/components/ui/phone-input";
-import { countries, dialFor } from "@/lib/regions/countries";
+import { CountryOptions, CurrencyOptions, ZoneOptions } from "@/components/ui/long-options";
+import { dialFor } from "@/lib/regions/countries";
 import { subdivisions } from "@/lib/regions/subdivisions";
-import { currencies, currencyFor } from "@/lib/regions/currencies";
+import { currencyFor } from "@/lib/regions/currencies";
 import { createT, type Labels } from "@/lib/labels/format";
-import { DATE_FORMATS, zoneOptions } from "@/lib/time/zones";
+import { DATE_FORMATS } from "@/lib/time/zones";
 import { BRAND_HEX, DEFAULT_BRAND_HEX } from "@/lib/theme/brand-colour";
 import { MONTHS, usualYearStart } from "@/lib/regions/financial-year";
 import { HEAD_WORD_PRESETS, LOCATION_WORD_PRESETS, presetOf } from "@/lib/settings/location-words";
@@ -136,7 +137,7 @@ export function OrganisationForm({ org, canEdit, labels }: { org: OrgValues; can
           <Field label="Country" help="Choosing one fills in its phone code, currency and financial year, and clears the state.">
             <select name="default_country" value={country} className="qd-select" disabled={d}
               onChange={(e) => { setCountry(e.target.value); setDial(dialFor(e.target.value) ?? dial); setRegion(""); setCurrency(currencyFor(e.target.value) ?? currency); setYearStart(usualYearStart(e.target.value)); }}>
-              {countries().map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+              <CountryOptions value={country} />
             </select>
           </Field>
           <Field label="State or region">
@@ -152,7 +153,7 @@ export function OrganisationForm({ org, canEdit, labels }: { org: OrgValues; can
           </Field>
           <Field label="Currency" help="Pre-set from the country. Shown wherever an amount needs one.">
             <select name="default_currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className="qd-select" disabled={d} aria-label="Currency">
-              {currencies(currency).map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+              <CurrencyOptions value={currency} />
             </select>
           </Field>
           <Field label="Financial year starts in" help="Pre-set from the country. Reports use it for This and Last financial year.">
@@ -162,7 +163,7 @@ export function OrganisationForm({ org, canEdit, labels }: { org: OrgValues; can
           </Field>
           <Field label="Time zone">
             <select name="default_time_zone" defaultValue={org.default_time_zone} className="qd-select" disabled={d}>
-              {zoneOptions(org.default_time_zone).map((z) => <option key={z} value={z}>{z}</option>)}
+              <ZoneOptions value={org.default_time_zone} />
             </select>
           </Field>
           <Field label="Clock">

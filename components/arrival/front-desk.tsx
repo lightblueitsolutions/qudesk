@@ -19,6 +19,7 @@ import { LiveStrip, VisitSheet, type DeskLists } from "@/components/onward/desk-
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";
 import { ReasonPick, useReasons } from "@/components/ui/reason-pick";
+import { useSingleKeys } from "@/components/ui/single-keys";
 import { NOTHING, pickedOk, type Picked } from "@/lib/reasons/types";
 import { createT, type Labels } from "@/lib/labels/format";
 import { printInFrame, tokenPrintUrl } from "@/lib/print/print-frame";
@@ -73,6 +74,7 @@ const digits = (s: string) => s.replace(/\D/g, "");
 export function FrontDesk(p: Props) {
   const t = useMemo(() => createT(p.labels), [p.labels]);
   const router = useRouter();
+  const keys = useSingleKeys();
   // Live updates (06 §3): a call, move or change anywhere at the location re-reads the desk at once; the safety re-read stays as the backup.
   useLive([`location:${p.locationId}:frontdesk`, ...p.view.halls.map((h) => `hall:${h.id}`)]); // words-ok: Realtime topic key, never shown
   const time = (iso: string) => formatTimeOf(iso, p.timeZone, p.timeFormat);
@@ -164,7 +166,7 @@ export function FrontDesk(p: Props) {
       const el = e.target as HTMLElement | null;
       if (document.querySelector("dialog[open]")) return;
       const inField = !!el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
-      if (!inField && e.key.toLowerCase() === "w" && p.canWalkIn && !e.metaKey && !e.ctrlKey) { e.preventDefault(); setWalkIn(true); return; }
+      if (!inField && e.key.toLowerCase() === "w" && keys && p.canWalkIn && !e.metaKey && !e.ctrlKey) { e.preventDefault(); setWalkIn(true); return; }
       if (tab !== "booked") return;
       if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(s + 1, lists.booked.length - 1)); }
       if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
@@ -201,7 +203,7 @@ export function FrontDesk(p: Props) {
               <CheckIn variant="desk" labels={p.labels} locationId={p.locationId} counterId={p.counterId} countryCode={p.countryCode} timeZone={p.timeZone} timeFormat={p.timeFormat} />
             ) : null}
             {p.canWalkIn ? (
-              <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setWalkIn(true)} aria-keyshortcuts="W">
+              <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setWalkIn(true)} aria-keyshortcuts={keys ? "W" : undefined}>
                 <Footprints size={16} aria-hidden /> {t("{Walk_in}")}
               </button>
             ) : null}

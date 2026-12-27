@@ -5,11 +5,13 @@ import { ProfileForm } from "@/components/profile/profile-form";
 import { CodeMobileCard, type CodeMobile } from "@/components/profile/code-mobile-card";
 import { TwoFactorCard, type MyTwoFactor } from "@/components/profile/two-factor-card";
 import { PageFrame } from "@/components/shell/page-frame";
+import { ActionButton } from "@/components/ui/action-button";
 import { IdLine } from "@/components/ui/id-line";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { phoneCodeOf } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
+import { singleKeysAction } from "@/lib/people/keys-action";
 import { landingNeed, landingOptions } from "@/lib/nav/landing";
 import { MY_PROFILE_COLUMNS } from "@/lib/admin/profile-columns";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -65,7 +67,14 @@ export default async function ProfilePage() {
         <Panel title="This device" className="narrow:col-span-4">
           <dl className="flex flex-col gap-3 text-table">
             <div><dt className="text-caption text-ink-3">Appearance</dt><dd>Use the sun and moon switch in the top bar; it follows you to every device.</dd></div>
-            <div><dt className="text-caption text-ink-3">Menu</dt><dd>Press <kbd className="qd-kbd">[</kbd> to collapse or expand.</dd></div>
+            <div><dt className="text-caption text-ink-3">Menu</dt><dd>{ctx.user.singleKeys ? <>Press <kbd className="qd-kbd">[</kbd> to collapse or expand.</> : "The button at the bottom of the menu collapses it."}</dd></div>
+            <div>
+              <dt className="text-caption text-ink-3">Letter keys</dt>
+              <dd className="flex flex-col items-start gap-2">
+                <span>{ctx.user.singleKeys ? t("On: one letter, such as B to book a {token}, does its job at once.") : "Off: a letter pressed by accident does nothing. Enter and the arrow keys still work."} It follows you to every device.</span>
+                <ActionButton action={singleKeysAction} fields={{ on: ctx.user.singleKeys ? "" : "1" }} testId="letter-keys">{ctx.user.singleKeys ? "Switch off letter keys" : "Switch on letter keys"}</ActionButton>
+              </dd>
+            </div>
             <div><dt className="text-caption text-ink-3">Clock</dt><dd>{t("{location} time", {})}, {ctx.clock.timeZone}</dd></div>
             <div><dt className="text-caption text-ink-3">Start page</dt><dd>{startPage}{landing ? <span className="block text-caption text-ink-3">Set by your administrator</span> : null}</dd></div>
             <div><dt className="text-caption text-ink-3">Password</dt><dd><Link href="/set-password" className="text-brand underline">Change my password</Link></dd></div>
