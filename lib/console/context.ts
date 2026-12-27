@@ -19,6 +19,8 @@ export interface Deps {
   /** Asks for the new sign-in to be made ready now, not at the next minute. */
   newSignIn: () => void;
   wait: (ms: number) => Promise<unknown>;
+  /** Is this password on the public list of stolen ones (D-0483)? */
+  stolen: (password: string) => Promise<boolean>;
 }
 
 export interface Me { admin: string; full_name: string; email: string; confirmed: boolean; product_id: string; backup_codes_left: number }

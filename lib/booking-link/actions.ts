@@ -18,7 +18,8 @@ import { messageFor } from "@/lib/server/errors";
  */
 
 type Out<T> = { ok: true; data: T } | { ok: false; error: string; code: string };
-const slug = z.string().regex(/^[a-z0-9-]{1,40}$/);
+/** Named only beside a short code of before; a long code is the whole address (D-0482). */
+const slug = z.string().regex(/^[a-z0-9-]{0,40}$/);
 const code = z.string().regex(LINK_CODE);
 const phone = z.string().regex(/^\+[1-9][0-9]{6,14}$/);
 

@@ -17,17 +17,19 @@ interface Meta {
 }
 
 /**
- * The public booking link (03 §4): /b/<organisation>/<link code>. No sign-in. Without the keys
+ * The public booking link (03 §4, D-0482): /b/<long code>, or /b/<organisation>/<short code> for those made before. No sign-in. Without the keys
  * of the robot check it says so and takes no bookings (D-0256).
  */
-export default async function BookingLinkPage({ params }: PageProps<"/b/[slug]/[code]">) {
-  const { slug, code } = await params;
+export default async function BookingLinkPage({ params }: PageProps<"/b/[...address]">) {
+  const { address } = await params;
+  const code = address.at(-1)!;
+  const slug = address.length > 1 ? address[0]! : "";
   const robot = currentRobotCheck();
   if (!robot) {
     const t = createT(resolveLabels());
     return <Closed title={t("Online {booking} is not open right now")} body={t("Ask the {organisation} to book for you.")} />;
   }
-  const valid = /^[a-z0-9-]{1,40}$/.test(slug) && LINK_CODE.test(code);
+  const valid = address.length < 3 && /^[a-z0-9-]{0,40}$/.test(slug) && LINK_CODE.test(code);
   const r = valid ? await linkRpc<Meta>("link_meta", { p_slug: slug, p_code: code, p_ip: await clientIp() }) : null;
   const meta = r && r.ok && r.data.ok ? r.data : null;
   if (!meta) {

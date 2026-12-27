@@ -204,7 +204,7 @@ The counts below are those of `release/m11`, with rows 241 to 243, 261 to 263, 2
 | 93 | 80 mm token with your chosen layout | D-0125 | BUILT | unit: `print/token-fields`, unit: `print/fit-page`, db: `arrival` | M12 | Fits in the browser test (`prints`). Not proven on real paper. |
 | 94 | Receipt head with logo, names and address | D-0126 | BUILT | `components/print/receipt-head.tsx`, db: `arrival` | M15 |  |
 | 95 | Pickup slip | Spec 05 #61 to #63, D-0385, D-0400 | BUILT | unit: `print/slip-times`, unit: `print/slip-fields`, db: `token-digits`, browser: `prints`, browser: `booking-list` | M12 | Shows received, ready and the time between, and the fields that the pipeline chose. |
-| 96 | QR code and bottom text on prints | Spec 05 #66, #67, D-0383 | BUILT | db: `arrival`, db: `long-links`, browser: `booking-link` | M15 | See #193 for the scan count. |
+| 96 | QR code and bottom text on prints | Spec 05 #66, #67, D-0383, D-0482 | BUILT | db: `arrival`, db: `long-links`, browser: `booking-link` | M15 | See #193 for the scan count. |
 | 97 | Silent printing at the counter | D-0044 | BUILT | unit: `print/fit-page`, browser: `prints`, `docs/sop/counter-pc-printing.md` | M12, M16 | Not proven on a real printer. |
 
 ### Messages
@@ -224,7 +224,7 @@ The counts below are those of `release/m11`, with rows 241 to 243, 261 to 263, 2
 
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| 106 | Public booking page per link, on or off | Spec 05 #64, D-0380 to D-0383 | BUILT | db: `messaging`, db: `booking-by-shift`, db: `long-links`, unit: `booking-link/view`, `booking-link/robot-check`, browser: `booking-link`, `public-booking` | M8 | Takes bookings only while the robot check has its keys (D-0256). |
+| 106 | Public booking page per link, on or off | Spec 05 #64, D-0380 to D-0383, D-0482 | BUILT | db: `messaging`, db: `booking-by-shift`, db: `long-links`, unit: `booking-link/view`, `booking-link/robot-check`, browser: `booking-link`, `public-booking` | M8 | Takes bookings only while the robot check has its keys (D-0256). |
 | 107 | One-time code before booking | Spec 05 #65 | SAFETY | Private list | M9 |  |
 | 108 | Links expire; wrong tries are limited | D-0191, D-0196 | SAFETY | Private list | M8 |  |
 | 109 | Visitor cancels from the link | Spec 10, parked | NOT BUILT | Not proven | Parked | Parked on purpose (spec 10 §4). |
@@ -428,7 +428,7 @@ The counts below are those of `release/m11`, with rows 241 to 243, 261 to 263, 2
 | 232 | A separate database for real clients; test links never touch the live one | Spec 07 §2, D-0185 | SAFETY | Private list | M1 to M3 |  |
 | 233 | Compulsory checks before anything reaches main, and a private repository | Spec 07 §2 | SAFETY | Private list | M1 to M3 |  |
 | 234 | Request limits per visitor address | Spec 07 §3.11 | SAFETY | Private list | M1 to M3 |  |
-| 235 | Password rules: forced change, lock after 5 wrong tries, stolen-password check | Spec 07 §3.2, §8 | SAFETY | Private list | M1 to M3 |  |
+| 235 | Password rules: forced change, lock after 5 wrong tries, stolen-password check | Spec 07 §3.2, §8 | SAFETY | Private list | M1 to M3, M11 |  |
 | 236 | Restore to any minute (point-in-time recovery) | Spec 07 §8 | SAFETY | Private list | M16 |  |
 | 237 | A booked visitor who never came becomes a no-show at the nightly close | Spec 03 §11 | BUILT | db: `day-end` | M4 | Once, and never while the shift of the booking still runs. |
 | 238 | Automatic booking, token and ready messages, held back in quiet hours | Spec 03 §14 | BUILT | db: `messaging`, `message-sender`, browser: `automatic-messages` | M9 | As #99. |

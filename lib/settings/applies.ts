@@ -15,6 +15,7 @@ export function appliesText(ids: readonly string[] | null, names: ReadonlyMap<st
   const hidden = ids.length - known.length;
   const shown = known.slice(0, 2);
   const rest = known.length - shown.length + hidden;
+  if (!ids.length) return "None"; // every one it was for is inactive
   if (!shown.length) return `${rest} ${others}`;
   return rest ? `${shown.join(", ")} +${rest}` : shown.join(", ");
 }

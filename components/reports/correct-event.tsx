@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { correctAction } from "@/lib/arrival/actions";
+import { LINE_LOST } from "@/lib/arrival/attempts";
 import { Field, TextInput } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 
@@ -13,10 +14,10 @@ export function CorrectEvent({ id, what }: { id: string; what: string }) {
   const [cid, setCid] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const start = () => { setCid(crypto.randomUUID()); setError(null); setOpen(true); };
+  const start = () => { setCid(crypto.randomUUID()); setError(null); setBusy(false); setOpen(true); };
   async function send(f: FormData) {
     setBusy(true);
-    const r = await correctAction(cid, id, String(f.get("reason") ?? ""));
+    const r = await correctAction(cid, id, String(f.get("reason") ?? "")).catch(() => ({ ok: false as const, error: LINE_LOST }));
     setBusy(false);
     if (!r.ok) { setError(r.error); return; }
     setOpen(false);

@@ -35,6 +35,14 @@ describe("a location's short name", () => {
     await call(org.adminId, "update_location", [cid(), id, { city: "Kochi" }]);
     expect(await short(id)).toBeNull();
   });
+  it("an old one that is too long or used twice does not stop a save of something else", async () => {
+    const id = (await add({ name: "South", short_name: "South" })).id;
+    for (const old of ["x".repeat(20), "E1"]) {
+      await sql(`update public.locations set short_name = $2 where id = $1`, [id, old]);
+      await call(org.adminId, "update_location", [cid(), id, { city: "Kochi", short_name: old }]);
+      expect(await short(id)).toBe(old);
+    }
+  });
 });
 
 describe("the organisation's own page", () => {

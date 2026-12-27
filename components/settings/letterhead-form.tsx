@@ -9,14 +9,23 @@ import { createT, type Labels } from "@/lib/labels/format";
 import { FOOT_LINES, HEAD_LINES, LINE_MAX, letterheadFrom, type HeadSwitch, type Letterhead } from "@/lib/print/letterhead";
 import { saveLetterheadAction } from "@/lib/print/letterhead-actions";
 import { DEFAULTS, type HeadData } from "@/lib/print/token-fields";
+import { keepTyped } from "@/lib/ui/submit";
 import { SaveBar, useDirty } from "./save-bar";
 
 const POSITIONS = [["left", "Left"], ["centre", "Centre"], ["right", "Right"]] as const;
 
+interface Props { labels: Labels; locationId: string | null; /** The {location} keeps parts of its own. */ own: boolean; value: Letterhead; head: HeadData; canEdit: boolean; sample: { provider: string; counter: string } }
+
 /** One letterhead with an example {token} beside it (v8.1 §8.14, D-0463). Without a {location} it is the organisation's own. */
-export function LetterheadForm({ labels, locationId, value, head, canEdit, sample }: {
-  labels: Labels; locationId: string | null; value: Letterhead; head: HeadData; canEdit: boolean; sample: { provider: string; counter: string };
-}) {
+export function LetterheadForm(props: Props) {
+  // Its own parts taken away: the form starts again from the organisation's. After a save it stays, with its "Saved".
+  const [own, setOwn] = useState(props.own);
+  const [round, setRound] = useState(0);
+  if (own !== props.own) { setOwn(props.own); if (own) setRound(round + 1); }
+  return <Fields key={round} {...props} />;
+}
+
+function Fields({ labels, locationId, value, head, canEdit, sample }: Props) {
   const t = createT(labels);
   const [state, action, pending] = useActionState(saveLetterheadAction, {} as ActionState);
   const [cid, setCid] = useState(() => crypto.randomUUID());
@@ -43,9 +52,10 @@ export function LetterheadForm({ labels, locationId, value, head, canEdit, sampl
   ];
   const group = "flex flex-col gap-3 rounded-panel border border-line bg-surface p-4";
   return (
-    <form ref={ref} action={(f) => { action(f); setCid(crypto.randomUUID()); }} onChange={read} onInput={read} className="grid grid-cols-1 items-start gap-4 desktop:grid-cols-[minmax(0,1fr)_auto]">
+    <form ref={ref} onSubmit={keepTyped((f) => { action(f); setCid(crypto.randomUUID()); })} onChange={read} onInput={read} className="grid grid-cols-1 items-start gap-4 desktop:grid-cols-[minmax(0,1fr)_auto]">
       <input type="hidden" name="cid" value={cid} />
       <input type="hidden" name="location_id" value={locationId ?? ""} />
+      <input type="hidden" name="was" value={JSON.stringify(value)} />
       <div className="flex min-w-0 flex-col gap-4">
         <fieldset className={group} disabled={!canEdit}>
           <legend className="qd-group-title">Top</legend>

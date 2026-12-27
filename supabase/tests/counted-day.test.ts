@@ -15,7 +15,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { columnsFor, REPORTS, rowsFor, toCsv } from "../../lib/reports/catalogue";
-import { closeDb } from "./helpers";
+import { closeDb, longCode } from "./helpers";
 import { call, openBranch, rows, type OpenBranch } from "./open-branch";
 import { forProvider, reportDay, type ReportDay, type Row } from "./report-day";
 
@@ -35,7 +35,7 @@ beforeAll(async () => {
   b = await openBranch("counted");
   d = reportDay(b, b.today);
   [kit, docs] = [b.pipeline, b.stop];
-  link = await b.make("save_booking_link", [b.org.locationId, null, { label: "Website", active: true }]);
+  link = await b.make("save_booking_link", [b.org.locationId, null, { label: "Website", active: true, code_hash: longCode().hash }]);
   const sl = await d.shift(b.c1, b.leena, "07:00", "11:00");
   const sa = await d.shift(b.c2, b.arjun, "08:00", "11:00");
   const version = (await rows<{ id: string }>(`select id from public.pipeline_versions where pipeline_id = $1 order by created_at desc limit 1`, [kit]))[0]!.id;

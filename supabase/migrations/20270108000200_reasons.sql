@@ -71,7 +71,7 @@ begin
     and (x.location_ids is null or p_location = any (x.location_ids));
   if r.id is null then perform private.fail('reason_unknown'); end if;
   if r.needs_note and char_length(v_note) < 3 then perform private.fail('reason_note_required'); end if;
-  return jsonb_build_object('id', r.id, 'name', r.name, 'text', r.name || case when v_note <> '' then ': ' || v_note else '' end);
+  return jsonb_build_object('id', r.id, 'name', r.name, 'text', left(r.name || case when v_note <> '' then ': ' || v_note else '' end, 300));
 end;
 $$;
 /** What an event and the audit keep beside the words: never the note, which can hold a name. */
@@ -167,7 +167,7 @@ begin
     perform private.require_applies_to(v_old.location_ids);
   end if;
   -- A form without "applies to" (the website before this release) leaves it as it is.
-  v_locs := case when p ? 'location_ids' or p ? 'all_locations' then private.applies_to(p) else v_old.location_ids end;
+  v_locs := case when p ? 'location_ids' or p ? 'all_locations' then private.applies_to(p) when v_id is null then private.applies_to('{"all_locations": true}') else v_old.location_ids end;
   if v_id is null then
     insert into public.tags (entity_id, name, colour, location_ids) values (v_entity, v_name, v_colour, v_locs) returning id into v_id;
   else
@@ -384,7 +384,7 @@ begin
       union all select id, name, deleted_at from public.providers where p_kind = 'provider' and entity_id = v_entity and deleted_at is not null and (private.has_all_locations() or id = any (private.branch_providers()))
       union all select id, name, deleted_at from public.tags where p_kind = 'tag' and entity_id = v_entity and deleted_at is not null
       union all select id, name, deleted_at from public.roles where p_kind = 'role' and entity_id = v_entity and deleted_at is not null
-      union all select id, name, deleted_at from public.reasons where p_kind = 'reason' and entity_id = v_entity and deleted_at is not null
+      union all select id, name, deleted_at from public.reasons where p_kind = 'reason' and entity_id = v_entity and deleted_at is not null and (location_ids is null or location_ids && private.my_location_ids())
       order by deleted_at desc, id limit 201
     ) r), '[]'::jsonb);
 end;
@@ -543,7 +543,7 @@ begin
     insert into public.shift_call_list (entity_id, location_id, shift_id, booking_id) values (v_entity, v_loc, p_shift_id, b.id);
     v_n := v_n + 1;
   end loop;
-  perform private.audit(v_entity, 'shifts.cancelled', 'shift', p_shift_id::text, jsonb_build_object('reason', v_reason ->> 'text', 'bookings_cancelled', v_n) || private.reason_data(v_reason), v_loc);
+  perform private.audit(v_entity, 'shifts.cancelled', 'shift', p_shift_id::text, jsonb_build_object('bookings_cancelled', v_n) || private.reason_data(v_reason), v_loc);
   return private.receipt_put(v_entity, p_client_event_id, 'cancel_shift', jsonb_build_object('ok', true, 'bookings_cancelled', v_n));
 end;
 $function$;

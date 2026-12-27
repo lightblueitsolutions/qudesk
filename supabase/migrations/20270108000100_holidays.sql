@@ -62,14 +62,15 @@ $$;
 create function private.holidays_at(p_location uuid, p_from date, p_to date)
 returns table (holiday_id uuid, name text, first_day date, last_day date)
 language sql stable security definer set search_path = '' as $$
-  select h.id, h.name, s.first_day, s.first_day + (h.ends_on - h.starts_on)
+  select h.id, h.name, s.first_day, s.last_day
   from public.locations l
   join public.holidays h on h.entity_id = l.entity_id and (h.location_ids is null or l.id = any (h.location_ids))
   cross join lateral generate_series(
     case when h.repeats_yearly then greatest(0, extract(year from p_from)::int - 1 - extract(year from h.starts_on)::int) else 0 end,
     case when h.repeats_yearly then extract(year from p_to)::int - extract(year from h.starts_on)::int else 0 end) k
-  cross join lateral (select (h.starts_on + make_interval(years => k))::date as first_day) s
-  where l.id = p_location and s.first_day <= p_to and s.first_day + (h.ends_on - h.starts_on) >= p_from
+  -- Both ends by their date, so that a holiday over the end of February is right in every year.
+  cross join lateral (select (h.starts_on + make_interval(years => k))::date as first_day, (h.ends_on + make_interval(years => k))::date as last_day) s
+  where l.id = p_location and s.first_day <= p_to and s.last_day >= p_from
     and (k = 0 or h.repeat_until is null or s.first_day <= h.repeat_until)
 $$;
 /** The name of the holiday that closes this location on this day, or nothing. */
@@ -79,6 +80,18 @@ language sql stable security definer set search_path = '' as $$
 $$;
 create function private.is_working_day(p_location uuid, p_date date) returns boolean
 language sql stable security definer set search_path = '' as $$ select private.holiday_on(p_location, p_date) is null $$;
+
+/** The first day that may still change for these locations (none: all of them): the business day of the one that is furthest behind. */
+create function private.holiday_today(p_entity uuid, p_locations uuid[]) returns date
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select min(private.business_date(l.id)) from public.locations l
+    where l.entity_id = p_entity and l.deleted_at is null and (p_locations is null or l.id = any (p_locations))), private.today_of(p_entity))
+$$;
+/** Two lists of locations are the same when the ones in use are; a location that went inactive is on no form any more. */
+create function private.same_locations(a uuid[], b uuid[]) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (a is null) = (b is null) and not exists (select 1 from public.locations l where l.id = any (a || b) and l.deleted_at is null and (l.id = any (a)) is distinct from (l.id = any (b)))
+$$;
 
 /** The closed days of one location, for the screens. */
 create function public.closed_days(p_location_id uuid, p_from date, p_to date) returns jsonb
@@ -121,7 +134,7 @@ $$;
 /** Checks one holiday and writes it. Answers the locations it touches, before and after; all of them when either applied to all. */
 create function private.put_holiday(p_entity uuid, p_id uuid, p jsonb, out holiday_id uuid, out touched uuid[], out every boolean)
 language plpgsql security definer set search_path = '' as $$
-declare v_old public.holidays; v_name text := btrim(coalesce(p ->> 'name', '')); v_from date; v_to date; v_locs uuid[]; v_yearly boolean := coalesce((p ->> 'repeats_yearly')::boolean, false);
+declare v_old public.holidays; v_today date; v_name text := btrim(coalesce(p ->> 'name', '')); v_from date; v_to date; v_locs uuid[]; v_yearly boolean := coalesce((p ->> 'repeats_yearly')::boolean, false);
 begin
   if char_length(v_name) not between 1 and 80 then perform private.fail('invalid_name', 'name'); end if;
   begin
@@ -131,16 +144,27 @@ begin
   end;
   if v_from is null then perform private.fail('invalid_date', 'starts_on'); end if;
   if v_to < v_from or v_to - v_from > 90 then perform private.fail('invalid_dates', 'ends_on'); end if;
-  if v_to < private.today_of(p_entity) and not v_yearly then perform private.fail('holiday_past', 'ends_on'); end if;
   v_locs := private.applies_to(p);
+  v_today := private.holiday_today(p_entity, v_locs);
+  if v_to < v_today and not v_yearly then perform private.fail('holiday_past', 'ends_on'); end if;
   if p_id is not null then
     select * into v_old from public.holidays where id = p_id and entity_id = p_entity for update;
     if v_old.id is null then perform private.fail('not_found'); end if;
     perform private.require_applies_to(v_old.location_ids);
-    if v_old.ends_on < private.today_of(p_entity) then perform private.fail('holiday_past'); end if;
+    v_today := private.holiday_today(p_entity, v_old.location_ids);
+    if v_old.ends_on < v_today then perform private.fail('holiday_past'); end if;
+    -- One that has begun keeps its past days: only the name, the last day and "every year" may change.
+    if v_old.starts_on < v_today then
+      if v_from <> v_old.starts_on or not private.same_locations(v_locs, v_old.location_ids) then perform private.fail('holiday_started', 'starts_on'); end if;
+      if v_to < v_today - 1 then perform private.fail('holiday_past', 'ends_on'); end if;
+      v_locs := v_old.location_ids;
+    end if;
     update public.holidays set name = v_name, starts_on = v_from, ends_on = v_to, repeats_yearly = v_yearly, location_ids = v_locs where id = p_id;
     holiday_id := p_id;
   else
+    if v_from < v_today and not v_yearly then perform private.fail('holiday_past', 'starts_on'); end if;
+    if exists (select 1 from public.holidays o where o.entity_id = p_entity and lower(o.name) = lower(v_name) and o.starts_on = v_from and o.ends_on = v_to
+        and o.repeats_yearly = v_yearly and o.repeat_until is null and private.same_locations(o.location_ids, v_locs)) then perform private.fail('holiday_exists', 'name'); end if;
     insert into public.holidays (entity_id, name, starts_on, ends_on, repeats_yearly, location_ids) values (p_entity, v_name, v_from, v_to, v_yearly, v_locs)
     returning id into holiday_id;
   end if;
@@ -165,13 +189,17 @@ begin
 end;
 $$;
 
-/** Takes a holiday that is still to come off the list. One that came back every year is only stopped: its past days stay. */
+/**
+ * Takes a holiday off the list. Its past days stay: one that has begun ends yesterday, and one that came back every
+ * year since an earlier time only stops coming back.
+ */
 create function private.end_holiday(p_entity uuid, h public.holidays) returns void
 language plpgsql security definer set search_path = '' as $$
-declare v_today date := private.today_of(p_entity);
+declare v_today date := private.holiday_today(p_entity, h.location_ids);
 begin
-  if h.starts_on > v_today or (h.ends_on >= v_today and not h.repeats_yearly) then delete from public.holidays where id = h.id;
-  elsif h.repeats_yearly then update public.holidays set repeat_until = v_today where id = h.id;
+  if h.starts_on >= v_today then delete from public.holidays where id = h.id;
+  elsif h.ends_on >= v_today then update public.holidays set ends_on = v_today - 1, repeats_yearly = false where id = h.id;
+  elsif h.repeats_yearly and (h.repeat_until is null or h.repeat_until > v_today) then update public.holidays set repeat_until = v_today where id = h.id;
   else perform private.fail('holiday_past');
   end if;
   perform private.audit(p_entity, 'holidays.removed', 'holiday', h.id::text, jsonb_build_object('before',
@@ -194,28 +222,38 @@ begin
 end;
 $$;
 
-/** Last year's holidays once more, one year later; those of the same name that year already has, and days already over, are left out. */
+/**
+ * Last year's holidays once more, one year later. Left out and counted: one that this year already has for the same
+ * locations. That is asked by name, since a feast can fall on another day; a name that stood more than once in last
+ * year's list ("Closed") is asked by its day.
+ */
 create function public.copy_holidays(p_client_event_id uuid, p_year int) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare v_entity uuid := private.require_permission('holidays.manage'); v_prior jsonb; h public.holidays; v_n int := 0;
+declare v_entity uuid := private.require_permission('holidays.manage'); v_prior jsonb; h public.holidays; v_n int := 0; v_skipped int := 0; v_first date; v_need uuid[]; v_have uuid[]; v_often boolean;
 begin
   v_prior := private.receipt_get(v_entity, p_client_event_id, 'copy_holidays');
   if v_prior is not null then return v_prior; end if;
   if p_year is null or p_year not between 2020 and 2100 then perform private.fail('invalid_date'); end if;
   for h in select * from public.holidays x where x.entity_id = v_entity and not x.repeats_yearly and extract(year from x.starts_on) = p_year - 1
-      and (x.ends_on + interval '1 year')::date >= private.today_of(v_entity)
-      and (x.location_ids is null and private.has_all_locations() or x.location_ids <@ private.my_location_ids())
-      and not exists (select 1 from public.holidays o where o.entity_id = v_entity and lower(o.name) = lower(x.name) and extract(year from o.starts_on) = p_year)
-      order by x.starts_on, x.id loop
+      and (x.starts_on + interval '1 year')::date >= private.holiday_today(v_entity, x.location_ids) order by x.starts_on, x.id loop
+    v_need := array(select l.id from public.locations l where l.entity_id = v_entity and l.deleted_at is null and (h.location_ids is null or l.id = any (h.location_ids)));
+    continue when cardinality(v_need) = 0 or not v_need <@ private.my_location_ids();
+    v_first := (h.starts_on + interval '1 year')::date;
+    v_often := exists (select 1 from public.holidays o where o.entity_id = v_entity and o.id <> h.id and lower(o.name) = lower(h.name) and extract(year from o.starts_on) = p_year - 1
+      and (o.location_ids is null or h.location_ids is null or o.location_ids && h.location_ids));
+    v_have := array(select distinct l.id from public.locations l join public.holidays o on o.entity_id = v_entity and (o.location_ids is null or l.id = any (o.location_ids))
+      where l.id = any (v_need) and lower(o.name) = lower(h.name) and extract(year from o.starts_on) = p_year and (o.starts_on = v_first or not v_often));
+    if v_need <@ v_have then v_skipped := v_skipped + 1; continue; end if;
     insert into public.holidays (entity_id, name, starts_on, ends_on, location_ids)
-    values (v_entity, h.name, (h.starts_on + interval '1 year')::date, (h.starts_on + interval '1 year')::date + (h.ends_on - h.starts_on), h.location_ids);
+    values (v_entity, h.name, v_first, least((h.ends_on + interval '1 year')::date, v_first + 90),
+      case when h.location_ids is null and cardinality(v_have) = 0 then null else array(select unnest(v_need) except select unnest(v_have)) end);
     v_n := v_n + 1;
   end loop;
   if v_n > 0 then
     perform private.audit(v_entity, 'holidays.copied', 'entity', v_entity::text, jsonb_build_object('year', p_year, 'copied', v_n));
     perform private.apply_holidays(v_entity, null);
   end if;
-  return private.receipt_put(v_entity, p_client_event_id, 'copy_holidays', jsonb_build_object('copied', v_n));
+  return private.receipt_put(v_entity, p_client_event_id, 'copy_holidays', jsonb_build_object('copied', v_n, 'skipped', v_skipped));
 end;
 $$;
 
@@ -260,18 +298,18 @@ $$;
 /** The Holidays screen: each holiday with its next day, and how many shifts are still planned on it. */
 create function public.list_holidays() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare v_entity uuid := private.require_permission('holidays.view'); v_today date := private.today_of(v_entity); v_mine uuid[] := private.my_location_ids(); v_every boolean;
+declare v_entity uuid := private.require_permission('holidays.view'); v_mine uuid[] := private.my_location_ids(); v_every boolean;
 begin
   v_every := not exists (select 1 from public.locations l where l.entity_id = v_entity and l.deleted_at is null and not (l.id = any (v_mine)));
   return coalesce((select jsonb_agg(to_jsonb(x) order by x.starts_on, x.name, x.id) from (
     select h.id, h.name, h.starts_on, h.ends_on, h.repeats_yearly, h.repeat_until,
       array(select i from unnest(h.location_ids) i join public.locations l on l.id = i and l.deleted_at is null) as location_ids, h.location_ids is null as all_locations,
-      h.ends_on < v_today as past, not h.repeats_yearly and h.ends_on < v_today or coalesce(h.repeat_until <= v_today, false) as over,
-      case when h.location_ids is null then v_every else h.location_ids <@ v_mine end as may_change,
-      (select count(*) from public.locations l cross join lateral private.holidays_at(l.id, v_today, v_today + 83) d
-        join public.shifts s on s.location_id = l.id and s.business_date between greatest(d.first_day, v_today) and d.last_day and s.status = 'active'
+      h.ends_on < t.today as past, h.starts_on < t.today as started, not h.repeats_yearly and h.ends_on < t.today or coalesce(h.repeat_until <= t.today, false) as over,
+      case when h.location_ids is null then v_every else not exists (select 1 from public.locations l where l.id = any (h.location_ids) and l.deleted_at is null and not (l.id = any (v_mine))) end as may_change,
+      (select count(*) from public.locations l cross join lateral private.holidays_at(l.id, t.today, t.today + 83) d
+        join public.shifts s on s.location_id = l.id and s.business_date between greatest(d.first_day, t.today) and d.last_day and s.status = 'active'
         where l.id = any (v_mine) and d.holiday_id = h.id and l.entity_id = v_entity) as planned
-    from public.holidays h where h.entity_id = v_entity and (h.location_ids is null or h.location_ids && v_mine)) x), '[]'::jsonb);
+    from public.holidays h cross join lateral (select private.holiday_today(v_entity, h.location_ids) as today) t where h.entity_id = v_entity and (h.location_ids is null or h.location_ids && v_mine)) x), '[]'::jsonb);
 end;
 $$;
 
@@ -405,7 +443,7 @@ end;
 $function$;
 
 revoke all on function private.applies_to(jsonb), private.require_applies_to(uuid[]), private.holidays_at(uuid, date, date), private.holiday_on(uuid, date),
-  private.is_working_day(uuid, date), private.apply_holidays(uuid, uuid[]), private.put_holiday(uuid, uuid, jsonb), private.end_holiday(uuid, public.holidays) from public;
+  private.is_working_day(uuid, date), private.holiday_today(uuid, uuid[]), private.same_locations(uuid[], uuid[]), private.apply_holidays(uuid, uuid[]), private.put_holiday(uuid, uuid, jsonb), private.end_holiday(uuid, public.holidays) from public;
 revoke all on function public.closed_days(uuid, date, date), public.save_holiday(uuid, uuid, jsonb), public.remove_holiday(uuid, uuid), public.copy_holidays(uuid, int),
   public.import_holidays(uuid, jsonb, boolean), public.list_holidays() from public;
 grant execute on function public.closed_days(uuid, date, date), public.save_holiday(uuid, uuid, jsonb), public.remove_holiday(uuid, uuid), public.copy_holidays(uuid, int),

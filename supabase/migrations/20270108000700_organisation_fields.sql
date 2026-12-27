@@ -5,6 +5,8 @@ language plpgsql security definer set search_path = '' as $$
 declare v text := nullif(btrim(coalesce(p_short, '')), ''); v_base text := btrim(left(btrim(p_name), 15)); n int := 1;
 begin
   perform pg_advisory_xact_lock(hashtextextended('short_name:' || p_entity, 0)); -- two at once must not take the same one
+  -- A form sends every field: one that did not change is not looked at again.
+  if exists (select 1 from public.locations l where l.id = p_location and l.short_name = v) then return v; end if;
   if v is not null then
     if char_length(v) > 15 then perform private.fail('invalid_short_name', 'short_name'); end if;
     if private.short_name_used(p_entity, p_location, v) then perform private.fail('short_name_taken', 'short_name'); end if;

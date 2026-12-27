@@ -76,11 +76,12 @@ describe("the list", () => {
 describe("adding an organisation", () => {
   it("goes from the plan to a Super Admin whose sign-in is made ready by itself", async () => {
     await b.open("/add");
-    const values = { name: `New ${tag}`, slug: `new-${tag}`, location_name: "First", admin_name: "Asha Test", admin_username: `asha.${tag}`, admin_email: `asha-${tag}@example.test` };
+    const values = { name: `New ${tag}`, slug: `new-${tag}`, location_name: "First", location_phone: "+91 484 000 0001", location_email: "first@example.test", admin_name: "Asha Test", admin_username: `asha.${tag}`, admin_email: `asha-${tag}@example.test` };
     expect((await b.submit("/add", { ...values, slug: "No good!" })).text).toMatch(/link|slug|name/i);
     expect(b.last!.html).toContain(`value="asha-${tag}@example.test"`);
     expect((await b.submit("/add", { ...values, location_word: "Outlet" })).text).toContain("more than one");
     const plan = new RegExp(`value="([0-9a-f-]{36})"[^>]*>${planA}`).exec(b.last!.html)![1]!;
+    for (const missing of [{ location_phone: "" }, { location_email: "" }]) expect((await b.submit("/add", { ...values, plan, location_word: "", location_word_plural: "", ...missing })).text).toContain("contact number and email");
     const done = await b.submit("/add", { ...values, plan, location_word: "", location_word_plural: "" });
     expect(done.path).toMatch(/^\/o\/\d{10}$/);
     expect(done.text).toContain("Give the Super Admin their username");
@@ -88,6 +89,7 @@ describe("adding an organisation", () => {
     const r = (await sql(`select e.location_word, e.location_word_plural, u.status, (select count(*)::int from private.auth_provisioning a where a.user_id = u.id) waiting, s.term_start::text a, s.term_end::text z
       from public.entities e join public.users u on u.entity_id = e.id join public.subscriptions s on s.entity_id = e.id where e.slug = $1`, [`new-${tag}`]))[0];
     expect(r).toMatchObject({ location_word: "Location", location_word_plural: "Locations", status: "invited", waiting: 1, z: termEnd(r.a, 1) });
+    expect((await sql(`select l.phone, l.email from public.locations l join public.entities e on e.id = l.entity_id where e.slug = $1`, [`new-${tag}`]))[0]).toEqual({ phone: "+914840000001", email: "first@example.test" });
   });
 
   it("never ends at a wall: with no plan to choose it leads to making one", async () => {

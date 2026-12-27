@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { Avatar } from "@/components/people/avatar";
 import type { ActionState } from "@/lib/admin/actions";
+import { LINE_LOST } from "@/lib/arrival/attempts";
 import { squarePhoto } from "@/lib/people/photo";
 import { savePhotoAction } from "@/lib/people/photo-actions";
 
@@ -11,7 +12,7 @@ export function PhotoRow({ url, name }: { url: string | null; name: string }) {
   const [state, setState] = useState<ActionState>({});
   const [busy, start] = useTransition();
   const input = useRef<HTMLInputElement>(null);
-  const send = (work: () => Promise<ActionState>) => start(async () => { setState({}); setState(await work()); });
+  const send = (work: () => Promise<ActionState>) => start(async () => { setState({}); setState(await work().catch((): ActionState => ({ error: LINE_LOST }))); });
   return (
     <div className="mb-5 flex items-center gap-4">
       <Avatar url={url} name={name} className="size-18 text-h2" />

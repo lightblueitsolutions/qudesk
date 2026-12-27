@@ -1,3 +1,4 @@
+import { GENERIC_LABELS } from "@/lib/labels/format";
 import "server-only";
 
 import { cache } from "react";
@@ -108,14 +109,16 @@ export const listLocations = cache(async (): Promise<LocationRow[]> => {
 
 export const getOrganisation = cache(async () => {
   const db = await supabaseServer();
-  const { data } = await db.from("entities").select("id, org_number, slug, name, location_word, location_word_plural, default_country, default_country_code, default_time_zone, default_time_format, default_date_format, theme_colour, logo_path, default_region, support_name, support_email, support_phone, address_line1, address_line2, address_line3, city, region, postal_code, address_country, default_currency, financial_year_start").single();
-  return data as {
+  const [{ data }, head] = await Promise.all([db.from("entities").select("id, org_number, slug, name, location_word, location_word_plural, default_country, default_country_code, default_time_zone, default_time_format, default_date_format, theme_colour, logo_path, default_region, support_name, support_email, support_phone, address_line1, address_line2, address_line3, city, region, postal_code, address_country, default_currency, financial_year_start").single(),
+    // The word of the whole organisation: one location may have its own.
+    db.from("labels").select("singular, plural").eq("key", "location_head").is("location_id", null).not("entity_id", "is", null).maybeSingle()]);
+  return data && { ...data, location_head: head.data?.singular ?? GENERIC_LABELS.location_head.singular, location_head_plural: head.data?.plural ?? GENERIC_LABELS.location_head.plural } as {
     id: string; org_number: string; slug: string; name: string; location_word: string; location_word_plural: string;
     default_country: string; default_country_code: string;
     default_time_zone: string; default_time_format: string; default_date_format: string; theme_colour: string | null; logo_path: string | null; default_currency: string; financial_year_start: number | null;
     default_region: string | null; support_name: string | null; support_email: string | null; support_phone: string | null;
     address_line1: string | null; address_line2: string | null; address_line3: string | null; city: string | null; region: string | null;
-    postal_code: string | null; address_country: string | null;
+    postal_code: string | null; address_country: string | null; location_head: string; location_head_plural: string;
   } | null;
 });
 

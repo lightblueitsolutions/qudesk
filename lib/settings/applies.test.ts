@@ -17,5 +17,6 @@ describe("applies to all or selected (§8.10)", () => {
     expect(appliesText([A, B], names, "All", "others")).toBe("North, South");
     expect(appliesText([A, B, "c", "hidden"], names, "All", "others")).toBe("North, South +2");
     expect(appliesText(["hidden"], names, "All", "others")).toBe("1 others");
+    expect(appliesText([], names, "All", "others")).toBe("None");
   });
 });

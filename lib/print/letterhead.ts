@@ -42,6 +42,12 @@ export function letterheadOf(...stored: unknown[]): Letterhead {
   return out;
 }
 
+/** Only the parts that differ from what the form showed first: what somebody else changed meanwhile stays, and a location goes on following the rest. */
+export function changedParts(now: Letterhead, was: unknown): Partial<Letterhead> {
+  const before = letterheadOf(was);
+  return Object.fromEntries(Object.entries(now).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k as keyof Letterhead])));
+}
+
 /** The letterhead as a form holds it: a switch is on when its box was ticked, a line for each line of the text. */
 export function letterheadFrom(f: FormData): Letterhead {
   const text = (k: string) => String(f.get(k) ?? "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);

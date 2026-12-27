@@ -109,6 +109,8 @@ test("sets up a sign-in, signs in with all five parts, and brings in an organisa
   await page.locator("#slug").fill(NEW.slug);
   await page.locator("#plan").selectOption({ label: plan });
   await page.locator("#location_name").fill("Riverside One");
+  await page.locator("#location_phone").fill("+91 484 000 0001");
+  await page.locator("#location_email").fill("riverside@example.invalid");
   await page.locator("#admin_name").fill("Asha Test");
   await page.locator("#admin_username").fill(NEW.username);
   await page.locator("#admin_email").fill(NEW.email);

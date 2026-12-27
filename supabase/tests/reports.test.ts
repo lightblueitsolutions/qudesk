@@ -5,7 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, type Org, useNoonZone } from "./helpers";
+import { asCommit, cid, closeDb, db, errorOf, longCode, makeOrg, makeUser, type Org, useNoonZone } from "./helpers";
 
 let org: Org;
 let other: Org;
@@ -111,7 +111,7 @@ beforeAll(async () => {
     { date: D, start: "09:00", end: "13:00", counter_id: c1, provider_id: arjun, prebook_cap: "10", walkin_cap: "10" }])).id;
   shiftL = (await call<{ id: string }>(org.adminId, "save_shift", [cid(), org.locationId, null,
     { date: D, start: "09:00", end: "13:00", counter_id: c2, provider_id: leena, prebook_cap: "12", walkin_cap: "8", online_cap: "4" }])).id;
-  link = (await call<{ id: string }>(org.adminId, "save_booking_link", [cid(), org.locationId, null, { label: "Website", active: true }])).id;
+  link = (await call<{ id: string }>(org.adminId, "save_booking_link", [cid(), org.locationId, null, { label: "Website", active: true, code_hash: longCode().hash }])).id;
   const prev = (await c.query(`select ($1::date - 1)::text d, ($1::date - 3)::text d3`, [D])).rows[0];
 
   // Rahul: booked 9:00 the evening before (lead 15 h), checks in 09:02, headcount 2.

@@ -18,20 +18,17 @@ export function qrCodeOf(locationId: string, secret: string, now: Date): { code:
 }
 
 /**
- * The QR of a print (03 §13, D-0383). The long code comes from the server's own secret, so every print of a month
- * carries the same one and no table holds it. A print must never wait or fail for it: without an answer the short
- * code of before is printed.
+ * The QR of a print (03 §13, D-0383, D-0482). The long code comes from the server's own secret, so every print of a month
+ * carries the same one and no table holds it. `qr_code` only says that prints of this location carry one. A print must
+ * never wait or fail for it: without an answer it goes out without a QR.
  */
 export async function printQr(host: string | null, d: { location_id?: string; qr_code: string | null }): Promise<string | null> {
-  if (!d.qr_code || !host) return null;
-  let code = d.qr_code;
-  if (d.location_id) {
-    const long = qrCodeOf(d.location_id, serverRpcSecret(), new Date());
-    if (!known.has(long.code)) {
-      const { data } = await supabaseAnon().rpc("qr_register", { p_secret: serverRpcSecret(), p_location_id: d.location_id, p_code_hash: sha256Hex(long.code), p_expires_at: long.expiresAt });
-      if (data === true) known.add(long.code);
-    }
-    if (known.has(long.code)) code = long.code;
+  if (!d.qr_code || !d.location_id || !host) return null;
+  const long = qrCodeOf(d.location_id, serverRpcSecret(), new Date());
+  if (!known.has(long.code)) {
+    const { data } = await supabaseAnon().rpc("qr_register", { p_secret: serverRpcSecret(), p_location_id: d.location_id, p_code_hash: sha256Hex(long.code), p_expires_at: long.expiresAt });
+    if (data !== true) return null;
+    known.add(long.code);
   }
-  return qrSvg(`https://${host}/q/${code}`);
+  return qrSvg(`https://${host}/q/${long.code}`);
 }

@@ -12,6 +12,7 @@ import { endThisSession } from "@/lib/auth/sign-out";
 import { sign } from "@/lib/auth/signed";
 import { PASSWORD_RULE_TEXT, PasswordRule } from "@/lib/validation/password";
 import { hashPassword } from "@/lib/auth/hash-password";
+import { isStolen, STOLEN_PASSWORD_TEXT } from "@/lib/auth/stolen-password";
 import { appCode, BACKUP_CODE, backupCode, clientIp, landing, type TwoFactor } from "@/lib/auth/second-factor";
 import { seal, unseal } from "@/lib/auth/seal";
 import { groupKey, newTotpSecret, otpauthUri, verifyTotp } from "@/lib/auth/totp";
@@ -449,6 +450,7 @@ export async function setPassword(_: PasswordState, form: FormData): Promise<Pas
     if (wrong) return { currentError: wrong };
   }
   if (await isPasswordOf(email, pw.data)) return { error: "Choose a password that is different from the one you have now." };
+  if (await isStolen(pw.data)) return { error: STOLEN_PASSWORD_TEXT };
   const { error } = await supabase.rpc("password_save", {
     p_secret: serverRpcSecret(), p_password_hash: await hashPassword(pw.data), p_current_ok: needs === "current",
   });
@@ -476,6 +478,7 @@ export async function acceptInvite(_: PasswordState, form: FormData): Promise<Pa
   const pw = PasswordRule.safeParse(form.get("password"));
   if (!pw.success) return { error: PASSWORD_RULE_TEXT };
   if (form.get("password") !== form.get("confirm")) return { error: "The two entries do not match." };
+  if (await isStolen(pw.data)) return { error: STOLEN_PASSWORD_TEXT };
   const { data } = await supabaseAnon().rpc("auth_invite_accept", {
     p_secret: serverRpcSecret(), p_token_hash: createHash("sha256").update(token).digest("hex"), p_password_hash: await hashPassword(pw.data),
   });

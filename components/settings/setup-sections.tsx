@@ -469,7 +469,7 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
   );
   return (
     <SettingsPage title={t("{Booking} links")} description={t("Public links {person_plural} use to book a {token} themselves. Share them on your website or social pages.")} scope={scopeNote(ctx)}
-      actions={<RecordSheet title="Add link" triggerLabel="Add link" triggerClass={ADD} locationId={loc.id} save={addBookingLinkAction.bind(null, slug)} share={share}>{fields()}</RecordSheet>}>
+      actions={<RecordSheet title="Add link" triggerLabel="Add link" triggerClass={ADD} locationId={loc.id} save={addBookingLinkAction} share={share}>{fields()}</RecordSheet>}>
       {currentRobotCheck() ? null : (
         <div className="qd-banner qd-banner--warn" role="status"><span className="qd-banner__body">{t("These links take no {booking_plural} yet. QuDesk is still setting up the check that keeps robots out.")}</span></div>
       )}
@@ -489,7 +489,7 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
               <Td nowrap className="figures text-ink-2">{formatPlainDate(exp.get(l.id)!.expiresOn, ctx.clock.dateFormat)}</Td>
               <Td mono>{made.ok ? made.data[l.id] ?? 0 : "—"}</Td>
               <Td><RowActions>
-                <RecordSheet title={`New address: ${l.label}`} triggerLabel="New address" id={l.id} save={renewBookingLinkAction.bind(null, slug)} saveLabel="Make a new address" share={share}>
+                <RecordSheet title={`New address: ${l.label}`} triggerLabel="New address" id={l.id} save={renewBookingLinkAction} saveLabel="Make a new address" share={share}>
                   <p className="text-table text-ink-2">{short && !l.code_ends_at
                     ? "You get a new, long address. The short one keeps working for 30 days, so you have time to change your posters and pages. You can end it sooner here."
                     : "You get a new address, and the long one you use now stops at once. Change it everywhere you shared it."}</p>

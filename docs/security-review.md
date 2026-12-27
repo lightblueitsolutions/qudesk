@@ -23,6 +23,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | No identity in logs | Audit diffs, realtime messages, TV feeds, prints (except the name on a collection slip) and exports carry ids, token numbers and the last 4 phone digits at most. | `displays.test.ts`, `privacy.test.ts`, `reports.test.ts`, words and logging guards |
 | Policies | No bare `auth.uid()` or `auth.jwt()` and no per-row function call in a policy. | `check:migrations` guard |
 | Secrets | No secret in git. The secret scan runs on every pull request. Messaging keys are encrypted with `MESSAGING_KEYS_SECRET` and never returned to a browser. | Secret scan job, `messaging.test.ts` |
+- **Stolen passwords.** Every place where a password is chosen (first password, invite link, change, set by an admin, Product Admin Console) asks the public list of stolen passwords first. The list gets five characters of a SHA-1 print, never the password, the print or who asks. No answer within 2 seconds means yes, and a line in the log (D-0483).
 
 ## Server routes
 
@@ -299,7 +300,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `reserve_tokens` | signed in | permission `visits.walk_in` or `visits.create`; location in scope; bookings only when asked for and with `visits.create`, mobiles masked by `contacts.phone_full` as elsewhere | offline desk |
 | `reset_label` | signed in | permission `labels.manage`; location in scope; idempotent (client event id); audited | labels settings notifications |
 | `reset_setting` | signed in | the setting's own permission; scope in the organisation and caller's locations; idempotent (client event id); audited; one person, provider or role only within the caller's locations, and nobody with more rights (D-0285) | labels settings notifications |
-| `save_booking_link` | signed in | permission `booking_links.manage`; location in scope; idempotent (client event id); audited | branch structure |
+| `save_booking_link` | signed in | permission `booking_links.manage`; location in scope; a new link only with the SHA-256 of a 32-byte code (D-0482); idempotent (client event id); audited | branch structure |
 | `save_counter` | signed in | permission `counters.manage`; location in scope; idempotent (client event id); audited; puts on or takes off nobody with more rights than the caller, recorded (D-0284) | branch structure |
 | `save_display` | signed in | permission `displays.manage`; location in scope; idempotent (client event id); audited | branch structure |
 | `save_hall` | signed in | permission `halls.manage`; location in scope; idempotent (client event id); audited; puts on or takes off nobody with more rights than the caller, recorded (D-0284) | branch structure |

@@ -20,6 +20,12 @@ test("a manager takes an action back from the live log, with a reason; someone w
   await line.click();
   await page.getByRole("dialog").getByLabel("Reason").fill("Typed one too many");
   await page.screenshot({ path: "test-results/screens/correct.png" });
+  // The line drops: it is said, the reason stays, and a second press does it.
+  await page.route("**/live", (r) => (r.request().method() === "POST" ? r.abort() : r.continue()));
+  await page.getByRole("button", { name: "Take it back" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("The connection was lost");
+  await expect(page.getByRole("dialog").getByLabel("Reason")).toHaveValue("Typed one too many");
+  await page.unroute("**/live");
   await page.getByRole("button", { name: "Take it back" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await now()).toBe(v!.headcount);

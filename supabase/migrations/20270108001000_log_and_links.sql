@@ -167,11 +167,13 @@ declare v_entity uuid := private.require_any_permission(array['booking_links.vie
 begin
   perform private.require_location(p_location_id);
   v_from := date_trunc('month', private.business_date(p_location_id)::timestamp) at time zone private.location_tz(p_location_id);
-  return coalesce((select jsonb_object_agg(x.id, x.n) from (
-    select l.id, count(*) n from public.booking_links l join public.bookings b on b.booking_link_id = l.id
+  -- A moved booking is a new row: it counts for the month in which the first one was made.
+  return coalesce((with recursive chain as (
+    select b.booking_link_id as link, b.created_at, b.moved_from_booking_id as before from public.booking_links l join public.bookings b on b.booking_link_id = l.id
     where l.entity_id = v_entity and l.location_id = p_location_id and l.deleted_at is null
       and b.created_at >= v_from and coalesce(b.outcome, '') not in ('cancelled', 'moved')
-    group by l.id) x), '{}'::jsonb);
+    union all select c.link, p.created_at, p.moved_from_booking_id from chain c join public.bookings p on p.id = c.before
+  ) select jsonb_object_agg(x.link, x.n) from (select link, count(*) n from chain where before is null and created_at >= v_from group by link) x), '{}'::jsonb);
 end;
 $function$;
 revoke all on function public.booking_link_counts(uuid) from public, anon;

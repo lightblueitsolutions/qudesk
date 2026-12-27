@@ -146,7 +146,7 @@ export default async function LivePage() {
               <thead>
                 <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">
                   <th className="px-3.5">Time</th><th className="px-3.5">Event</th><th className="px-3.5">{t("{Token}")}</th>
-                  <th className="px-3.5">{t("{Counter}")}</th><th className="px-3.5">By</th><th className="px-3.5">Detail</th>{correcting ? <th className="px-3.5"><span className="sr-only">Correct</span></th> : null}
+                  <th className="px-3.5">{t("{Counter}")}</th><th className="px-3.5">By</th><th className="px-3.5">Detail</th>{correcting ? <th className="relative px-3.5"><span className="sr-only">Correct</span></th> : null}
                 </tr>
               </thead>
               <tbody>

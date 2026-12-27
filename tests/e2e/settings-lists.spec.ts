@@ -23,6 +23,12 @@ test("Holidays: add one for a chosen branch, find it, upload a list after a look
   await page.getByRole("checkbox", { name: /Service Centre/ }).first().check();
   await page.getByLabel("Name", { exact: true }).fill("Founders' Day");
   await page.getByRole("textbox", { name: "First day" }).fill(`05/11/${nextYear}`);
+  // A refused save says why and keeps every word that was typed.
+  await page.getByRole("textbox", { name: "Last day (optional)" }).fill(`04/11/${nextYear}`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator("dialog[open]").getByText(/The last day|end date|before/i).first()).toBeVisible();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Founders' Day");
+  await expect(page.getByRole("checkbox", { name: /Service Centre/ }).first()).toBeChecked();
   await page.getByRole("textbox", { name: "Last day (optional)" }).fill(`06/11/${nextYear}`);
   await page.screenshot({ path: "test-results/screens/holiday-add.png" });
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -39,6 +45,11 @@ test("Holidays: add one for a chosen branch, find it, upload a list after a look
   await page.locator('input[type="file"]').setInputFiles({ name: "h.csv", mimeType: "text/csv", buffer: Buffer.from(`name,starts_on,ends_on,repeats,applies_to\nSpring Day,21/03/${nextYear},,yes,All\n`) });
   await page.getByRole("button", { name: "Check the file" }).click();
   await expect(page.getByTestId("holiday-preview")).toContainText("Spring Day");
+  await expect(page.getByTestId("holiday-preview")).toContainText(`21 Mar ${nextYear}`);
+  await page.getByRole("button", { name: "Choose another file" }).click();
+  await expect(page.getByTestId("holiday-preview")).toHaveCount(0);
+  await page.locator('input[type="file"]').setInputFiles({ name: "h.csv", mimeType: "text/csv", buffer: Buffer.from(`name,starts_on,ends_on,repeats,applies_to\nSpring Day,21/03/${nextYear},,yes,All\n`) });
+  await page.getByRole("button", { name: "Check the file" }).click();
   await expect(list).not.toContainText("Spring Day");
   await page.getByRole("button", { name: "Save these" }).click();
   await expect(list.getByRole("row", { name: /Spring Day.*Every year/ })).toBeVisible();
@@ -106,7 +117,19 @@ test("Reasons: one added in Settings is offered where a booking is cancelled, an
   await expect(row).toHaveCount(0);
   await page.goto("/settings/reasons?show=inactive");
   await expect(page.getByTestId("inactive-list")).toContainText("Moved to another town");
-  await page.getByTestId("inactive-list").getByRole("listitem").filter({ hasText: "Moved to another town" }).getByRole("button", { name: "Delete for good" }).click();
+  const inactive = page.getByTestId("inactive-list").getByRole("listitem").filter({ hasText: "Moved to another town" });
+  await inactive.getByRole("button", { name: "Reactivate" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /\S/ }).first()).toBeVisible(); // said, although the row with the button is gone
+  await expect(inactive).toHaveCount(0);
+  await page.goto("/settings/reasons?q=moved");
+  await expect(async () => {
+    await row.getByRole("button", { name: "Edit" }).click();
+    await expect(page.getByRole("button", { name: /inactive/i })).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.getByRole("button", { name: /inactive/i }).click();
+  await expect(row).toHaveCount(0);
+  await page.goto("/settings/reasons?show=inactive");
+  await inactive.getByRole("button", { name: "Delete for good" }).click();
   await expect(page.getByText("Moved to another town")).toHaveCount(0);
 });
 
@@ -127,6 +150,7 @@ test("Letterhead: a branch changes one part of its own, sees it at once, and goe
   await page.getByRole("radio", { name: "Left" }).check();
   await page.screenshot({ path: "test-results/screens/letterhead.png" });
   await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved. Every screen shows the change now.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Use the organisation's letterhead" })).toBeVisible();
   await page.goto("/settings/letterhead?show=own");
   await expect(branch).toContainText(/parts? of its own/);

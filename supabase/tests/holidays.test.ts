@@ -90,6 +90,65 @@ describe("holidays", () => {
     expect((await one<{ n: string | null }>(`select private.holiday_on($1, $2) n`, [locs[0], plus(-400)])).n).toBe("Every year");
   });
 
+  const put = async (name: string, from: string, to: string, yearly = false, at: string[] | null = null) =>
+    (await one<{ id: string }>(`insert into public.holidays (entity_id, name, starts_on, ends_on, repeats_yearly, location_ids) values ($1, $2, $3, $4, $5, $6) returning id`, [org.entityId, name, from, to, yearly, at])).id;
+  const onDay = async (d: string, loc = locs[0]!) => (await one<{ n: string | null }>(`select private.holiday_on($1, $2) n`, [loc, d])).n;
+
+  it("one that has begun keeps its past days: only the name, the last day and every year may change; taken off, it ends yesterday", async () => {
+    const only = [locs[2]!];
+    const h = await put("Stay closed", plus(-3), plus(3), false, only);
+    const same = { name: "Stay closed", starts_on: plus(-3), ends_on: plus(3), location_ids: only };
+    expect(await errorOf(save(org.adminId, { ...same, starts_on: plus(-2) }, h))).toBe("holiday_started");
+    expect(await errorOf(save(org.adminId, { ...same, location_ids: [locs[2], locs[3]] }, h))).toBe("holiday_started");
+    await save(org.adminId, { ...same, name: "Works", ends_on: plus(4) }, h);
+    expect(await one(`select name, ends_on::text e from public.holidays where id = $1`, [h])).toEqual({ name: "Works", e: plus(4) });
+    await call(org.adminId, "remove_holiday", [cid(), h]);
+    expect([await onDay(plus(-3), only[0]), await onDay(plus(1), only[0])]).toEqual(["Works", null]);
+    expect(await errorOf(call(org.adminId, "remove_holiday", [cid(), h]))).toBe("holiday_past");
+  });
+
+  it("a yearly one taken off while it runs is over, now and next year; a past one is stopped once", async () => {
+    const h = await put("Yearly now", plus(-6), plus(2), true, [locs[2]!]);
+    await call(org.adminId, "remove_holiday", [cid(), h]);
+    expect([await onDay(plus(-5), locs[2]), await onDay(plus(1), locs[2]), await onDay(plus(362), locs[2])]).toEqual(["Yearly now", null, null]);
+    const old = await put("Yearly old", plus(-200), plus(-200), true, [locs[2]!]);
+    await call(org.adminId, "remove_holiday", [cid(), old]);
+    expect(await errorOf(call(org.adminId, "remove_holiday", [cid(), old]))).toBe("holiday_past");
+  });
+
+  it("a yearly one over the end of February keeps its last day in every year", async () => {
+    await put("Turn", "2028-02-27", "2028-03-01", true, [locs[3]!]);
+    expect(await onDay("2029-03-01", locs[3])).toBe("Turn");
+    expect(await onDay("2029-03-02", locs[3])).toBeNull();
+  });
+
+  it("nothing new starts in the past, and the same one is not saved twice", async () => {
+    expect(await errorOf(save(org.adminId, { name: "Late", starts_on: plus(-2), ends_on: plus(2), all_locations: true }))).toBe("holiday_past");
+    const p = { name: "Twice", starts_on: plus(35), ends_on: plus(35), location_ids: [locs[2]] };
+    await save(org.adminId, p);
+    expect(await errorOf(save(org.adminId, { ...p, name: "TWICE" }))).toBe("holiday_exists");
+    expect(await errorOf(save(org.adminId, { ...p, location_ids: [locs[3]] }))).toBe("no error");
+  });
+
+  it("the day that counts is the branch's own, not one zone for all", async () => {
+    const zone = async (loc: string, tz: string) => { await one(`update public.locations set time_zone = $2, day_start_hour = 0 where id = $1`, [loc, tz]); return (await one<{ d: string }>(`select private.business_date($1)::text d`, [loc])).d; };
+    const was = await one<{ time_zone: string; day_start_hour: number }>(`select time_zone, day_start_hour from public.locations where id = $1`, [locs[2]]);
+    const ahead = await zone(locs[2]!, "Pacific/Kiritimati"), behind = await zone(locs[3]!, "Pacific/Pago_Pago");
+    expect(behind < ahead, "25 hours apart: always two different days").toBe(true);
+    expect(await errorOf(save(org.adminId, { name: "Ahead", starts_on: behind, ends_on: behind, location_ids: [locs[2]] }))).toBe("holiday_past");
+    expect(await errorOf(save(org.adminId, { name: "Behind", starts_on: behind, ends_on: behind, location_ids: [locs[3]] }))).toBe("no error");
+    await one(`update public.locations set time_zone = $2, day_start_hour = $3 where id = any ($1)`, [[locs[2], locs[3]], was.time_zone, was.day_start_hour]);
+  });
+
+  it("a branch that went inactive does not lock a holiday for the manager of the others", async () => {
+    const gone = (await call<{ id: string }>(org.adminId, "create_location", [cid(), { name: "Gone branch", short_name: "Gone", phone: "+919800000001", email: "b@example.test" }])).id;
+    const mgr = await makeUser(org, "branch_manager", [locs[2]!]);
+    const h = await save(org.adminId, { name: "Shared", starts_on: plus(37), ends_on: plus(37), location_ids: [locs[2], gone] });
+    await one(`update public.locations set deleted_at = now() where id = $1`, [gone]);
+    const list = (await as(mgr, (c) => c.query(`select public.list_holidays() r`))).rows[0].r as { id: string; may_change: boolean; location_ids: string[] }[];
+    expect(list.find((x) => x.id === h.id)).toMatchObject({ may_change: true, location_ids: [locs[2]] });
+  });
+
   it("refuses an end before the start, a missing or long name and no branch at all", async () => {
     const bad = async (p: Record<string, unknown>) => errorOf(save(org.adminId, { name: "X", starts_on: plus(30), ends_on: plus(30), all_locations: true, ...p }));
     expect(await bad({ ends_on: plus(29) })).toBe("invalid_dates");
@@ -125,6 +184,21 @@ describe("holidays", () => {
     const got = await one(`select starts_on::text s, ends_on::text e, location_ids l from public.holidays where entity_id = $1 and name = 'Harvest' and starts_on >= $2`, [org.entityId, `${year}-01-01`]);
     expect(got).toEqual({ s: `${year}-12-30`, e: `${year}-12-31`, l: [locs[1]] });
     expect((await call<{ copied: number }>(org.adminId, "copy_holidays", [cid(), year])).copied).toBe(0);
+  });
+
+  it("copies per branch: what one branch already has does not hold back another, and a name used often goes by its day", async () => {
+    const o = await makeOrg("copyhol");
+    const second = (await call<{ id: string }>(o.adminId, "create_location", [cid(), { name: "Two", short_name: "Two", phone: "+919800000001", email: "b@example.test" }])).id;
+    const year = Number(plus(0).slice(0, 4)) + 1;
+    const row = (name: string, day: string, at: string[] | null) => one(`insert into public.holidays (entity_id, name, starts_on, ends_on, location_ids) values ($1, $2, $3, $3, $4)`, [o.entityId, name, day, at]);
+    await row("Feast", `${year - 1}-12-30`, null);
+    await row("Feast", `${year}-12-12`, [o.locationId]);
+    await row("Closed", `${year - 1}-12-29`, null);
+    await row("Closed", `${year - 1}-12-31`, null);
+    await row("Closed", `${year}-12-29`, null);
+    expect(await call(o.adminId, "copy_holidays", [cid(), year])).toMatchObject({ copied: 2, skipped: 1 });
+    const { rows } = await (await db()).query(`select name, starts_on::text d, location_ids l from public.holidays where entity_id = $1 and starts_on in ($2, $3) order by name`, [o.entityId, `${year}-12-30`, `${year}-12-31`]);
+    expect(rows).toEqual([{ name: "Closed", d: `${year}-12-31`, l: null }, { name: "Feast", d: `${year}-12-30`, l: [second] }]);
   });
 
   it("an uploaded list is checked first and saved whole or not at all", async () => {

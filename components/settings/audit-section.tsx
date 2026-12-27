@@ -42,7 +42,7 @@ export async function AuditSection({ ctx, filters, page, tabs, canExport }: { ct
     <SettingsPage title={about ? `Activity: ${about.full_name}` : "Audit Trail"}
       description={t("Every change any {user} made, who made it and when. Entries can never be edited or removed.")}
       scope="Append-only, hash-chained"
-      actions={canExport && rows.length ? <a href={`/api/audit/export?${new URLSearchParams(chosen)}`} download className="qd-btn qd-btn--secondary">Download as a file</a> : null}>
+      actions={canExport && rows.length ? <a href={`/api/audit/export?${new URLSearchParams(chosen)}`} className="qd-btn qd-btn--secondary">Download as a file</a> : null}>
       {tabs}
       <SettingsCard flush>
       <form className="grid grid-cols-2 items-end gap-3 border-b border-line px-4 py-3 tablet:grid-cols-3 desktop:grid-cols-4" role="search">

@@ -24,6 +24,8 @@ export interface OrgValues {
   default_region: string | null; support_name: string | null; support_email: string | null; support_phone: string | null;
   address_line1: string | null; address_line2: string | null; address_line3: string | null; city: string | null; region: string | null;
   postal_code: string | null; address_country: string | null; default_currency: string; financial_year_start: number | null;
+  /** The word of the whole organisation, not the one a single location may have. */
+  location_head: string; location_head_plural: string;
 }
 
 
@@ -41,7 +43,7 @@ export function OrganisationForm({ org, canEdit, labels }: { org: OrgValues; can
   const ref = useRef<HTMLFormElement>(null);
   const { dirty, discard } = useDirty(ref, state.at);
   // Live examples follow the form, including after Discard.
-  const head = { word: t.word("location_head"), plural: t.word("location_head", true) };
+  const head = { word: org.location_head, plural: org.location_head_plural };
   const [v, setV] = useState({ word: org.location_word, plural: org.location_word_plural, colour: org.theme_colour ?? "", head: head.word, heads: head.plural });
   const read = () => {
     const f = ref.current;
@@ -77,6 +79,8 @@ export function OrganisationForm({ org, canEdit, labels }: { org: OrgValues; can
       }}
       onReset={() => { setCountry(org.default_country); setDial(org.default_country_code); setRegion(org.default_region ?? ""); setCurrency(org.default_currency); setYearStart(savedYearStart); setResetKey((k) => k + 1); }}>
       <input type="hidden" name="cid" value={cid} />
+      <input type="hidden" name="was:location_head" value={JSON.stringify([head.word, head.plural])} />
+      <input type="hidden" name="was:financial_year_start" value={org.financial_year_start ?? ""} />
 
       <SettingsCard title="Name and colour" description={t("How your {organisation} appears to your team")} flush>
         <FormRow label={t("{Organisation} name")} help="Shown in the top bar's selector and on reports.">

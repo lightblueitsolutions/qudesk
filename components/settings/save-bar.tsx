@@ -5,11 +5,11 @@ import { setUnsaved } from "@/lib/ui/unsaved";
 import { Check, CircleDot } from "lucide-react";
 import type { ActionState } from "@/lib/admin/actions";
 
-/** The form's values as one string; idempotency ids (cid*) and files are left out. */
+/** The form's values as one string; idempotency ids (cid*), what was there before (was*) and files are left out. */
 function snapshot(form: HTMLFormElement | null): string {
   if (!form) return "";
   const out: [string, string][] = [];
-  for (const [k, v] of new FormData(form).entries()) if (!k.startsWith("cid") && typeof v === "string") out.push([k, v]);
+  for (const [k, v] of new FormData(form).entries()) if (!k.startsWith("cid") && !k.startsWith("was") && typeof v === "string") out.push([k, v]);
   return JSON.stringify(out);
 }
 

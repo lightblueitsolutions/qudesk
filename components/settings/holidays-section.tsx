@@ -21,7 +21,7 @@ import { Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { ListSearch } from "./list-search";
 import { RecordSheet } from "./record-sheet";
 
-const PROBLEMS = ["missing_column", "invalid_name", "invalid_date", "invalid_dates", "holiday_past", "unknown_location", "locations_required", "invalid_location", "forbidden", "invalid_value"];
+const PROBLEMS = ["missing_column", "invalid_name", "invalid_date", "invalid_dates", "holiday_past", "holiday_exists", "unknown_location", "locations_required", "invalid_location", "forbidden", "invalid_value"];
 
 /** Holidays (v8.1 §8.11, D-0460): one list for the whole {organisation}; each holiday is for all, some or one of its {location_plural}. */
 export async function HolidaysSection({ ctx, q, show }: { ctx: ShellContext; q: string; show: string }) {
@@ -41,11 +41,16 @@ export async function HolidaysSection({ ctx, q, show }: { ctx: ShellContext; q: 
     <>
       <Field label="Name"><TextInput name="name" defaultValue={h?.name} required maxLength={80} placeholder="New Year's Day" /></Field>
       <div className="grid grid-cols-2 gap-4">
-        <Field label="First day"><DateBox aria-label="First day" name="starts_on" defaultValue={h?.starts_on} required className="w-full" /></Field>
+        {h?.started ? <Field label="First day"><input type="hidden" name="starts_on" value={h.starts_on} /><p className="flex h-10 items-center text-table text-ink">{day(h.starts_on)}</p></Field>
+          : <Field label="First day"><DateBox aria-label="First day" name="starts_on" defaultValue={h?.starts_on} required className="w-full" /></Field>}
         <Field label="Last day (optional)"><DateBox aria-label="Last day (optional)" name="ends_on" defaultValue={h && h.ends_on !== h.starts_on ? h.ends_on : ""} className="w-full" /></Field>
       </div>
       <Toggle name="repeats_yearly" checked={h?.repeats_yearly ?? false} label="Every year on the same date" />
-      <AppliesTo ctx={ctx} all={h ? h.all_locations : mayAll} ids={h?.location_ids ?? (ctx.currentLocation && !h ? [ctx.currentLocation.id] : [])} mayAll={mayAll} />
+      {h?.started ? <>
+        <input type="hidden" name="applies" value={h.all_locations ? "all" : "some"} />
+        {h.location_ids.map((id) => <input key={id} type="hidden" name="location_ids" value={id} />)}
+        <p className="text-table text-ink-2">{t("It has begun, so its first day and its {location_plural} stay as they are. Removing it ends it yesterday.")}</p>
+      </> : <AppliesTo ctx={ctx} all={h ? h.all_locations : mayAll} ids={h?.location_ids ?? (ctx.currentLocation && !h ? [ctx.currentLocation.id] : [])} mayAll={mayAll} />}
       <p className="text-caption text-ink-3">{t("{Shift_plural} made by a pattern on these days are taken away. Those made by hand, or with {booking_plural}, stay until someone cancels them.")}</p>
     </>
   );
@@ -53,8 +58,8 @@ export async function HolidaysSection({ ctx, q, show }: { ctx: ShellContext; q: 
   return (
     <SettingsPage title={screenById("holidays")!.name} description={t(screenById("holidays")!.description)} scope="Every change is audited"
       actions={mayEdit ? <>
-        <ActionButton action={copyHolidaysAction} fields={{ year: String(year) }} busy="Copying…" done="Copied. Check the dates: some move from year to year." className="qd-btn qd-btn--secondary">{`Copy from ${year - 1}`}</ActionButton>
-        <HolidayImport sample={sampleHolidaySheet(year + 1, ctx.locations.map((l) => l.code))} messages={Object.fromEntries(PROBLEMS.map((k) => [k, k === "missing_column" ? "This column is missing." : formatText(ERROR_MESSAGES[k] ?? k, ctx.labels)]))} />
+        <ActionButton action={copyHolidaysAction} fields={{ year: String(year) }} busy="Copying…" className="qd-btn qd-btn--secondary">{`Copy from ${year - 1}`}</ActionButton>
+        <HolidayImport dateFormat={ctx.clock.dateFormat} sample={sampleHolidaySheet(year + 1, ctx.locations.map((l) => l.code))} messages={Object.fromEntries(PROBLEMS.map((k) => [k, k === "missing_column" ? "This column is missing." : formatText(ERROR_MESSAGES[k] ?? k, ctx.labels)]))} />
         <RecordSheet title="Add holiday" triggerLabel="Add holiday" triggerClass="qd-btn qd-btn--primary" save={saveHolidayAction}>{fields()}</RecordSheet>
       </> : null}>
       <SettingsCard flush>

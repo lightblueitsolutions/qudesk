@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { ActionState } from "@/lib/admin/actions";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
-import { letterheadFrom } from "./letterhead";
+import { changedParts, letterheadFrom } from "./letterhead";
 
 /** Letterhead (v8.1 §8.14, D-0463). The database checks everything again, keeps only what differs, and audits. */
 const uuid = z.uuid();
@@ -16,7 +16,9 @@ const done = (): ActionState => { revalidatePath("/settings", "layout"); return 
 export async function saveLetterheadAction(_: ActionState, f: FormData): Promise<ActionState> {
   const of = z.union([z.literal(""), uuid]).safeParse(f.get("location_id") ?? "");
   if (!of.success) return failWith("not_found");
-  const r = await rpc("save_letterhead", { p_client_event_id: cidOf(f), p_location_id: of.data || null, p: letterheadFrom(f) });
+  let was: unknown;
+  try { was = JSON.parse(String(f.get("was"))); } catch { return failWith("invalid_setting"); }
+  const r = await rpc("save_letterhead", { p_client_event_id: cidOf(f), p_location_id: of.data || null, p: changedParts(letterheadFrom(f), was) });
   return r.ok ? done() : failWith(r.code);
 }
 

@@ -1,15 +1,21 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { unstable_rethrow } from "next/navigation";
 import { useActionState, useEffect, useState, type ReactNode } from "react";
 import type { ReasonType } from "@/lib/reasons/types";
 import type { ActionState } from "@/lib/admin/actions";
 import { deleteMasterAction, masterUsageAction, type MasterKind } from "@/lib/setup/master-actions";
+import { LINE_LOST } from "@/lib/arrival/attempts";
+import { keepTyped } from "@/lib/ui/submit";
 import { FormStatus } from "@/components/ui/form-status";
 import { LinkReady } from "./link-ready";
 import { SideSheet } from "@/components/ui/side-sheet";
 
 const ReasonField = dynamic(() => import("@/components/ui/reason-field"));
+
+/** A lost connection is said in the sheet; what was typed stays, and the same number makes a second press harmless. */
+const safe = (r: Promise<ActionState>) => r.catch((e: unknown): ActionState => { unstable_rethrow(e); return { error: LINE_LOST }; });
 
 type Action = (prev: ActionState, f: FormData) => Promise<ActionState>;
 
@@ -33,17 +39,17 @@ export function RecordSheet({
   const [cids, setCids] = useState({ save: "", del: "" });
   const formId = `rec-${id ?? "new"}-${title.length}`;
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
-    const r = await save(prev, f);
+    const r = await safe(save(prev, f));
     if (r.ok && !r.link) setOpen(false);
     return r;
   }, {} as ActionState);
   const [delState, delAction, delPending] = useActionState(async (prev: ActionState, f: FormData) => {
-    const r = await remove!(prev, f);
+    const r = await safe(remove!(prev, f));
     if (r.ok) setOpen(false);
     return r;
   }, {} as ActionState);
   const [goneState, goneAction, gonePending] = useActionState(async (prev: ActionState, f: FormData) => {
-    const r = await deleteMasterAction(master!, prev, f);
+    const r = await safe(deleteMasterAction(master!, prev, f));
     if (r.ok) setOpen(false);
     return r;
   }, {} as ActionState);
@@ -75,7 +81,7 @@ export function RecordSheet({
         }
       >
         {made ? <LinkReady link={made} qr={state.linkQr} share={share ?? title} /> : open ? (
-          <form id={formId} action={action} className="flex flex-col gap-4">
+          <form id={formId} onSubmit={keepTyped(action)} className="flex flex-col gap-4">
             <input type="hidden" name="cid" value={cids.save} />
             {id ? <input type="hidden" name="id" value={id} /> : null}
             {locationId ? <input type="hidden" name="location_id" value={locationId} /> : null}

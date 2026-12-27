@@ -116,6 +116,25 @@ describe("picked, not typed", () => {
     await call(org.adminId, "cancel_shift", [cid(), shift, "", id]);
     expect(await one(`select cancel_reason r, cancel_reason_id i from public.shifts where id = $1`, [shift])).toEqual({ r: "Planned by mistake", i: id });
   });
+  it("a long reason with a long note is cut at 300 characters, and the change log never holds the note", async () => {
+    const s = await one<{ c: string; p: string }>(`select counter_id c, provider_id p from public.shifts where id = $1`, [shift]);
+    const second = (await call<{ id: string }>(org.adminId, "save_shift", [cid(), org.locationId, null, { date: plus(4), start: "09:00", end: "12:00", counter_id: s.c, provider_id: s.p }])).id;
+    const long = (await save(org.adminId, { type: "cancel_shift", name: "r".repeat(100), needs_note: true, all_locations: true })).id;
+    await call(org.adminId, "cancel_shift", [cid(), second, "Maya is ill " + "n".repeat(188), long]);
+    expect((await one<{ r: string }>(`select cancel_reason r from public.shifts where id = $1`, [second])).r).toMatch(/^r{100}: Maya is ill n+$/);
+    const log = await one<{ d: string }>(`select diff::text d from public.audit_logs where resource_id = $1 and action = 'shifts.cancelled'`, [second]);
+    expect(log.d).not.toContain("Maya");
+    expect(log.d).toContain("r".repeat(100));
+  });
+  it("someone with one branch sees only its inactive reasons", async () => {
+    const mgr = await makeUser(org, "branch_manager", [org.locationId]);
+    const far = (await save(org.adminId, { type: "cancel_booking", name: "Far away", location_ids: [north] })).id;
+    const near = (await save(org.adminId, { type: "cancel_booking", name: "Close by", location_ids: [org.locationId] })).id;
+    await all(`update public.reasons set deleted_at = now() where id = any ($1)`, [[far, near]]);
+    const seen = async (u: string) => ((await as(u, (c) => c.query(`select public.list_inactive_masters('reason') r`))).rows[0].r as { name: string }[]).map((x) => x.name).filter((x) => ["Close by", "Far away"].includes(x)).sort();
+    expect(await seen(org.adminId)).toEqual(["Close by", "Far away"]);
+    expect(await seen(mgr)).toEqual(["Close by"]);
+  });
 });
 
 describe("tags for some branches (v8.1 §8.10)", () => {
@@ -131,5 +150,9 @@ describe("tags for some branches (v8.1 §8.10)", () => {
     expect((await one<{ l: null }>(`select location_ids l from public.tags where id = $1`, [everywhere])).l).toBeNull();
     const visit = (await one<{ id: string }>(`insert into public.visits (entity_id, location_id, business_date, kind, token_series, token_number, status) values ($1, $2, current_date, 'direct', 'main', 900, 'open') returning id`, [org.entityId, org.locationId])).id;
     expect(await errorOf(call(desk, "set_tag", [cid(), visit, t, true]))).toBe("not_found");
+    // A tag for every branch, also one from the older form, takes someone with every branch.
+    const mgr = await makeUser(org, "branch_manager", [org.locationId]);
+    expect(await errorOf(call(mgr, "save_tag", [cid(), null, { name: "Everywhere", colour: "red" }]))).toBe("location_forbidden");
+    expect(await errorOf(call(mgr, "save_tag", [cid(), null, { name: "Here", colour: "red", location_ids: [org.locationId] }]))).toBe("no error");
   });
 });

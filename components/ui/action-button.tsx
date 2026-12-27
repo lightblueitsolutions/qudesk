@@ -1,7 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { unstable_rethrow } from "next/navigation";
+import { useActionState, useState, type ReactNode } from "react";
 import type { ActionState } from "@/lib/admin/actions";
+import { LINE_LOST } from "@/lib/arrival/attempts";
 import { toast } from "@/lib/ui/toast";
 
 /**
@@ -13,11 +15,13 @@ export function ActionButton({ action, fields = {}, children, busy = "Saving…"
   busy?: string; done?: string; className?: string; disabled?: boolean; title?: string; testId?: string;
 }) {
   const [cid, setCid] = useState(() => crypto.randomUUID());
-  const [state, run, pending] = useActionState(action, {} as ActionState);
-  useEffect(() => {
-    if (state.error) toast(state.error, { tone: "bad" });
-    else if (state.ok) toast(done);
-  }, [state, done]);
+  // The message is given here and not after drawing: the row with this button may be gone by then.
+  const [, run, pending] = useActionState(async (prev: ActionState, f: FormData): Promise<ActionState> => {
+    const r = await action(prev, f).catch((e: unknown): ActionState => { unstable_rethrow(e); return { error: LINE_LOST }; });
+    if (r.error) toast(r.error, { tone: "bad" });
+    else if (r.ok) toast(r.note ?? done);
+    return r;
+  }, {} as ActionState);
   return (
     <form action={(f) => { setCid(crypto.randomUUID()); run(f); }} className="contents">
       <input type="hidden" name="cid" value={cid} />

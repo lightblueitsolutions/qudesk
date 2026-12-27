@@ -32,6 +32,16 @@ describe("loading screens (D-0473)", () => {
     // One for everything would show first on a full load, in the wrong shape.
     expect(own).not.toContain("");
   });
+  it("the pages outside the menu that read data have one too, and each says once that it is loading", async () => {
+    const pages = { setup: import("@/app/setup/loading"), counter: import("@/app/counter/loading"), "connect-ai": import("@/app/connect-ai/allow/loading"), booking: import("@/app/(public)/b/[...address]/loading") };
+    for (const [page, file] of Object.entries(pages)) {
+      const { default: Loading } = await file;
+      const s = html(h(Loading));
+      expect(s.replace(/<[^>]*>/g, "").match(/Loading…/g), page).toHaveLength(1);
+      expect(s, page).toContain('role="status"');
+      expect(s, page).toContain('aria-busy="true"');
+    }
+  });
   it("each says once that it is loading, and nothing else", () => {
     for (const f of areas.filter((x) => x.endsWith("loading.tsx"))) {
       const shape = readFileSync(`app/(app)/${f}`, "utf8").match(/shape="(\w+)"/)?.[1];

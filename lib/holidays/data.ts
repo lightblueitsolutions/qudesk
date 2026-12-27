@@ -6,7 +6,7 @@ import { listFailed } from "@/lib/server/trouble";
 
 export interface HolidayRow {
   id: string; name: string; starts_on: string; ends_on: string; repeats_yearly: boolean; repeat_until: string | null;
-  location_ids: string[]; all_locations: boolean; past: boolean; over: boolean; may_change: boolean; planned: number;
+  location_ids: string[]; all_locations: boolean; past: boolean; /** Its first day is over. */ started: boolean; over: boolean; may_change: boolean; planned: number;
 }
 
 /** The days a {location} is closed: the one helper every screen asks (v8.1 §8.11, D-0460). */

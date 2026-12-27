@@ -120,7 +120,7 @@ A booking link creates exactly the same booking as the desk does, so check-in do
   - a scope: the whole branch, or one provider;
   - an on/off switch (Default off, #64).
 
-  URLs use the organisation's slug and a random link code of 32 bytes, never internal IDs. Only its SHA-256 is stored: the full address is shown once, with a QR code, when it is made. A new address ends the old one; a short code from before D-0383 works for 30 days more at most.
+  The address is `/b/<code>`: a random code of 32 bytes and nothing else, no internal ID and no name of the organisation (D-0482). Only its SHA-256 is stored: the full address is shown once, with a QR code, when it is made. A new address ends the old one; a short code from before D-0383 (`/b/<organisation>/<code>`) works for 30 days more at most. No short code is made any more.
 - **Visitor flow**:
   1. Mobile number.
   2. One-time code, only if switched on.
@@ -405,7 +405,7 @@ Everything prints under the letterhead of its branch (Settings, Letterhead; D-04
 | Pickup slip | At Ready (#61) | Token number and visitor name large, "Received" and "Ready" with their times, "Took" from received to ready (#62, can hide; D-0400), instructions text (#63), optional QR |
 
 - **Paper and printer.** 80 mm thermal paper. Print through the browser to the counter PC's thermal printer, with Chrome in kiosk-printing mode so no dialog appears (Builder's call). The print page is a plain HTML layout sized for 80 mm (72 mm printable width) with no external assets.
-- **QR on prints** (#66, #67): one switch for all prints. The organisation pastes any link (review page, feedback form, website). The QR encodes a QuDesk short link (`/q/<code>`) that redirects to that link, so the destination can change without reprinting anything, and scans are counted per branch. The code is 32 bytes, a new one per branch and month; it works to the end of the next month (D-0383).
+- **QR on prints** (#66, #67): one switch for all prints. The organisation pastes any link (review page, feedback form, website). The QR encodes a QuDesk short link (`/q/<code>`) that redirects to that link, so the destination can change without reprinting anything, and scans are counted per branch. The code is 32 bytes, a new one per branch and month; it works to the end of the next month (D-0383). When it cannot be registered, the print goes out without a QR (D-0482).
 - **Print content.** Each template has a switch per field, header and footer text, and a logo. There is no drag-and-drop designer: on 80 mm paper that is weeks of work for little gain.
 
 ---

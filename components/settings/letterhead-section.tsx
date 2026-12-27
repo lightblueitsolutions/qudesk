@@ -38,7 +38,7 @@ export async function LetterheadSection({ ctx, of, q, show }: { ctx: ShellContex
           description={loc ? t("What you change here is this {location}'s own. Everything you leave as it is follows the {organisation}'s letterhead.") : t("For every {location} without its own.")}
           scope={canEdit ? "Every change is audited" : loc ? "You can look, not change." : t("Only someone who works at all {location_plural} can change it.")}
           actions={own && can("letterheads.delete") ? <ActionButton action={deleteLetterheadAction} fields={{ id: loc.id }} done={t("It follows the {organisation}'s letterhead again.")}>{t("Use the {organisation}'s letterhead")}</ActionButton> : null}>
-          {example ? <LetterheadForm key={JSON.stringify([of, own])} labels={ctx.labels} locationId={loc?.id ?? null} value={letterheadFor(rows, loc?.id ?? null)} head={headOf(org, example)} canEdit={canEdit}
+          {example ? <LetterheadForm key={of} own={Boolean(own)} labels={ctx.labels} locationId={loc?.id ?? null} value={letterheadFor(rows, loc?.id ?? null)} head={headOf(org, example)} canEdit={canEdit}
             sample={{ provider: "Arjun Menon", counter: "Desk 1" }} /> : <SettingsCard><EmptyNote>{t("No {location_plural} yet.")}</EmptyNote></SettingsCard>}
         </SettingsPage>
       </div>

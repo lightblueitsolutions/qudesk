@@ -1,6 +1,6 @@
 /** The audit trail as a file, what can be corrected on the live log, and how many bookings each public link brought (D-0475 to D-0477). */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cid, closeDb, db, errorOf, makeOrg, makeUser, type Org } from "./helpers";
+import { cid, closeDb, db, errorOf, longCode, makeOrg, makeUser, type Org } from "./helpers";
 import { call, one, openBranch, type OpenBranch } from "./open-branch";
 
 let b: OpenBranch;
@@ -72,7 +72,7 @@ describe("what the live log offers to correct", () => {
 describe("bookings of a public link", () => {
   it("counts those made this month that were not cancelled or moved, for each link of the place", async () => {
     const pg = await db();
-    const link = async (label: string) => (await call<{ id: string }>(b.org.adminId, "save_booking_link", [cid(), b.org.locationId, null, { label, active: true }])).id;
+    const link = async (label: string) => (await call<{ id: string }>(b.org.adminId, "save_booking_link", [cid(), b.org.locationId, null, { label, active: true, code_hash: longCode().hash }])).id;
     const web = await link("Website"), shop = await link("Shop");
     const t = await b.walkIn(shift);
     const book = (id: string, made: string, outcome: string | null, n: number) => pg.query(`
@@ -86,8 +86,18 @@ describe("bookings of a public link", () => {
     await book(web, at(0), "cancelled", 3);
     await book(web, at(-1), null, 4);
     const counts = await call<Record<string, number>>(b.org.adminId, "booking_link_counts", [b.org.locationId]);
+    // Moved twice since: still one booking, of the month in which it was first made.
+    const moved = (from: number, to: number) => pg.query(`update public.bookings set moved_from_booking_id = (select id from public.bookings where reference = 'LL' || $1::int) where reference = 'LL' || $2::int`, [from, to]);
+    await book(shop, at(0), "moved", 5);
+    await book(shop, at(0), "moved", 6);
+    await book(shop, at(0), null, 7);
+    await moved(5, 6); await moved(6, 7);
+    await book(shop, at(-1), "moved", 8);
+    await book(shop, at(0), null, 9);
+    await moved(8, 9);
     expect(counts[web]).toBe(2);
     expect(counts[shop] ?? 0).toBe(0);
+    expect((await call<Record<string, number>>(b.org.adminId, "booking_link_counts", [b.org.locationId]))[shop]).toBe(1);
     expect(await errorOf(call(b.desk, "booking_link_counts", [b.org.locationId]))).toBe("forbidden");
     expect(await errorOf(call(other.adminId, "booking_link_counts", [b.org.locationId]))).toMatch(/forbidden|not_found/);
   });

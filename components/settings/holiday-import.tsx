@@ -3,22 +3,25 @@
 import { useActionState, useEffect, useState } from "react";
 import { importHolidaysAction, type HolidayImportState } from "@/lib/holidays/actions";
 import { HOLIDAY_REQUIRED } from "@/lib/holidays/sheet";
+import { formatBusinessDate, type DateFormat } from "@/lib/time/clock";
 import { toast } from "@/lib/ui/toast";
 import { FormStatus } from "@/components/ui/form-status";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { DropFile, SheetSample, WrongRows } from "./sheet-upload";
 
 /** Holidays from a file (v8.1 §8.11): the file is looked at first and shown as it would be saved; the second press saves it. */
-export function HolidayImport({ messages, sample, startOpen = false }: { messages: Record<string, string>; sample: string[][]; startOpen?: boolean }) {
+export function HolidayImport({ messages, sample, dateFormat, startOpen = false }: { messages: Record<string, string>; sample: string[][]; dateFormat: DateFormat; startOpen?: boolean }) {
   const [open, setOpen] = useState(startOpen);
   const [cid, setCid] = useState(() => crypto.randomUUID());
   const [state, action, pending] = useActionState(async (s: HolidayImportState, f: FormData) => {
+    if (f.get("again")) return {}; // another file: the looked-at list goes
     const r = await importHolidaysAction(s, f);
     setCid(crypto.randomUUID());
     if (r.ok) setOpen(false);
     return r;
   }, {} as HolidayImportState);
   useEffect(() => { if (state.ok) toast(`Saved ${state.saved ?? 0} holidays.`); }, [state]);
+  const day = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? formatBusinessDate(iso, dateFormat, true) : iso);
   const found = state.ok ? undefined : state.rows;
   return (
     <>
@@ -34,7 +37,7 @@ export function HolidayImport({ messages, sample, startOpen = false }: { message
                 {found.map((r, i) => (
                   <li key={i} className="flex flex-col border-b border-line px-3 py-2 text-table last:border-b-0">
                     <span className="font-semibold text-ink">{r.name}</span>
-                    <span className="figures text-caption text-ink-2">{r.starts_on}{r.ends_on ? ` to ${r.ends_on}` : ""} · {r.applies_to || "All"}{/^(yes|y|true|1)$/i.test(r.repeats ?? "") ? " · every year" : ""}</span>
+                    <span className="figures text-caption text-ink-2">{day(r.starts_on ?? "")}{r.ends_on && r.ends_on !== r.starts_on ? ` to ${day(r.ends_on)}` : ""} · {r.applies_to || "All"}{/^(yes|y|true|1)$/i.test(r.repeats ?? "") ? " · every year" : ""}</span>
                   </li>
                 ))}
               </ul>
@@ -49,7 +52,7 @@ export function HolidayImport({ messages, sample, startOpen = false }: { message
           )}
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" className="qd-btn qd-btn--primary" disabled={pending}>{found ? "Save these" : "Check the file"}</button>
-            {found ? <button type="button" className="qd-btn qd-btn--secondary" onClick={() => { setOpen(false); }}>Not now</button> : null}
+            {found ? <button type="submit" name="again" value="1" formNoValidate className="qd-btn qd-btn--secondary" disabled={pending}>Choose another file</button> : null}
             <FormStatus state={state.rows ? {} : state} />
           </div>
           <WrongRows problems={state.problems} messages={messages} />

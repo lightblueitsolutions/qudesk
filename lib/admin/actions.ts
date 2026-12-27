@@ -14,10 +14,12 @@ import { rpc } from "@/lib/server/rpc";
 import { siteUrl } from "@/lib/server/site-url";
 import { newLongCode } from "@/lib/server/long-code";
 import { hashPassword } from "@/lib/auth/hash-password";
+import { isStolen } from "@/lib/auth/stolen-password";
 import { PasswordRule } from "@/lib/validation/password";
 import { isValidUsername, normaliseUsername, USERNAME_RE } from "@/lib/validation/username";
 import { parseAddress } from "@/lib/validation/address";
 import { isCountryCode } from "@/lib/regions/countries";
+import { usualYearStart } from "@/lib/regions/financial-year";
 import { regionOk } from "@/lib/regions/subdivisions";
 import { getOrganisation } from "@/lib/admin/data";
 import { withNeeds } from "@/lib/permissions/groups";
@@ -31,7 +33,7 @@ import { isCurrencyCode } from "@/lib/regions/currencies";
  * `cid` is the screen's client_event_id, so a double press is recorded once.
  */
 
-export interface ActionState { ok?: boolean; error?: string; /** Why it was refused, where the screen can help. */ code?: string; field?: string; at?: number; id?: string; link?: string; linkFor?: string; /** The same address as a QR code. */ linkQr?: string; }
+export interface ActionState { ok?: boolean; error?: string; /** Said instead of the button's own words when it went well. */ note?: string; /** Why it was refused, where the screen can help. */ code?: string; field?: string; at?: number; id?: string; link?: string; linkFor?: string; /** The same address as a QR code. */ linkQr?: string; }
 
 // A settings change reaches the whole shell at once: sidebar, header, menus and buttons
 // all read from the root layout, so the root layout is revalidated, not just the page.
@@ -115,6 +117,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
     const pw = PasswordRule.safeParse(password);
     if (!pw.success) return failed("invalid_password", "password");
     if (password !== String(f.get("password_confirm") ?? "")) return failed("password_mismatch", "password");
+    if (await isStolen(pw.data)) return failed("stolen_password", "password");
     hash = await hashPassword(pw.data);
   }
   const r = await rpc<{ id: string }>("create_user", {
@@ -208,6 +211,7 @@ export async function setUserPasswordAction(_: ActionState, f: FormData): Promis
   const pw = PasswordRule.safeParse(f.get("password"));
   if (!pw.success) return failed("invalid_password", "password");
   if (pw.data !== String(f.get("password_confirm") ?? "")) return failed("password_mismatch", "password");
+  if (await isStolen(pw.data)) return failed("stolen_password", "password");
   const r = await rpc("set_user_password", {
     p_client_event_id: cidOf(f), p_user_id: str(f, "id"), p_password_hash: await hashPassword(pw.data), p_force_reset: f.get("force_reset") === "on",
     p_secret: serverRpcSecret(),
@@ -366,6 +370,10 @@ const pick = (f: FormData, keys: string[]) => {
 export async function saveOrganisationAction(_: ActionState, f: FormData): Promise<ActionState> {
   const p: Record<string, string> = pick(f, ["name", "location_word", "location_word_plural",
     "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour", "default_region", "default_currency", "financial_year_start", "location_head", "location_head_plural"]);
+  // The word for who runs a location is a label of its own, written only when somebody changed it.
+  if (f.get("was:location_head") === JSON.stringify([p.location_head, p.location_head_plural])) { delete p.location_head; delete p.location_head_plural; }
+  // The financial year goes on following the country until somebody chooses another month (D-0467).
+  if (f.get("was:financial_year_start") === "" && p.default_country && Number(p.financial_year_start) === usualYearStart(p.default_country)) p.financial_year_start = "";
   if (p.theme_colour && !/^#[0-9a-fA-F]{6}$/.test(p.theme_colour)) return failed("invalid_setting", "theme_colour");
   // v6.1 §3.2: never "Brand" (the database refuses it too, D-0205).
   if (isRefusedLocationWord(p.location_word ?? "") || isRefusedLocationWord(p.location_word_plural ?? "")) return failed("location_word_brand", "location_word");

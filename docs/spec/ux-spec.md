@@ -550,7 +550,7 @@ Shown between the top bar and the workspace area, full width, 40 px high, never 
 | `/profile` | My profile |
 | `/displays/preview/{displayId}` | Display preview inside the shell |
 | `/tv` | Display device page (template G) |
-| `/b/{orgSlug}/{code}` | Public booking link (template H) |
+| `/b/{code}` | Public booking link (template H); `/b/{orgSlug}/{code}` only for a short code from before (D-0482) |
 | `/print/token/{visitId}`, `/print/slip/{orderId}` | Print pages (template I) |
 | `/sign-in` | Sign in (template J) |
 

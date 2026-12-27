@@ -64,8 +64,8 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
             {admins.data.people.map((a) => (
               <li key={a.email} className="flex flex-wrap gap-x-4 gap-y-1">
                 <span className="font-semibold text-ink">{a.name}</span>
-                <a href={`mailto:${a.email}`} className="text-brand underline">{a.email}</a>
-                {a.phone ? <a href={`tel:${a.phone}`} className="figures text-brand underline">{phoneText(a.phone)}</a> : <span className="text-ink-3">No phone number yet</span>}
+                <a href={`mailto:${a.email}`} className="text-brand-text underline">{a.email}</a>
+                {a.phone ? <a href={`tel:${a.phone}`} className="figures text-brand-text underline">{phoneText(a.phone)}</a> : <span className="text-ink-3">No phone number yet</span>}
               </li>
             ))}
           </ul>

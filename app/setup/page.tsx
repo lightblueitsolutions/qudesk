@@ -6,6 +6,7 @@ import { AddLocation } from "@/components/settings/add-location";
 import { LocationForm } from "@/components/settings/location-form";
 import { OrganisationForm } from "@/components/settings/organisation-form";
 import { ActionButton } from "@/components/ui/action-button";
+import { Toaster } from "@/components/ui/toaster";
 import { setupStepsAction } from "@/lib/setup/wizard-actions";
 import { FinishSetup } from "@/components/setup/finish-setup";
 import { openShell } from "@/lib/context/shell";
@@ -58,6 +59,7 @@ export default async function SetupPage() {
   return (
     <main className="min-h-dvh bg-page">
       <FinishLeaving />
+      <Toaster />
       <div className="mx-auto flex max-w-240 flex-col gap-8 p-4 tablet:p-8">
         <div>
           {/* eslint-disable-next-line @next/next/no-img-element -- static SVG asset from the design system */}

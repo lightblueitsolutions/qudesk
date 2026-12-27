@@ -117,10 +117,11 @@ jobs:
         run: npm run build
       - name: Start the app
         run: |
-          nohup npx next start -p 3100 > /tmp/next.log 2>&1 &
+          # The list of stolen passwords is stood in for on both: no test asks the internet.
+          NODE_OPTIONS="--import $PWD/tests/e2e/stolen-password-stand-in.mjs" nohup npx next start -p 3100 > /tmp/next.log 2>&1 &
           # The same build once more with Cloudflare's published test keys and a stand-in for its answer: the public booking page.
           NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA \
-            NODE_OPTIONS="--import $PWD/tests/e2e/robot-check-stand-in.mjs" nohup npx next start -p 3101 > /tmp/next-link.log 2>&1 &
+            NODE_OPTIONS="--import $PWD/tests/e2e/robot-check-stand-in.mjs --import $PWD/tests/e2e/stolen-password-stand-in.mjs" nohup npx next start -p 3101 > /tmp/next-link.log 2>&1 &
           for i in $(seq 1 30); do
             curl -sf -o /dev/null http://localhost:3100/sign-in && curl -sf -o /dev/null http://localhost:3101/sign-in && exit 0; sleep 2
           done

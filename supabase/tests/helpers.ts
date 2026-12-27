@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { AI_PROOF_HEADER, aiProof as proofFor } from "../../lib/auth/ai-proof";
 import { SERVER_SECRET } from "./global-setup";
@@ -183,3 +183,6 @@ export async function asClaims<T>(claims: Record<string, unknown>, fn: (c: Clien
     await c.query("rollback"); // after a commit there is nothing left to take back
   }
 }
+
+/** A long code as the website makes one, and what the database gets of it (D-0383). */
+export const longCode = () => { const code = randomBytes(32).toString("base64url"); return { code, hash: createHash("sha256").update(code).digest("hex") }; };

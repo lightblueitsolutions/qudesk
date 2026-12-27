@@ -47,6 +47,7 @@ describe("setting up", () => {
     expect(await say("short1")).toContain("too weak");
     expect(await say("only letters here")).toContain("too weak");
     expect(await say("weak is my name 12")).toContain("Leave your email name out");
+    expect(await say("stolen one 1234")).toContain("list of stolen passwords");
     expect(await say("long enough 1234", "long enough 1235")).toContain("not the same");
     expect(await say("long enough 1234")).toContain("The code of the app is not right");
     await sql(`select private.console_remove_admin($1)`, [email]);
@@ -192,6 +193,7 @@ describe("my sign-in", () => {
     nextCode();
     expect((await b.submit("/me/password", { current: "wrong", password: next, again: next, code: codeNow(me.secret) })).text).toContain("The password or the code is not right.");
     nextCode();
+    expect((await b.submit("/me/password", { current: me.password, password: "stolen one 1234", again: "stolen one 1234", code: codeNow(me.secret) })).text).toContain("list of stolen passwords");
     expect((await b.submit("/me/password", { current: me.password, password: next, again: next, code: codeNow(me.secret) })).text).toContain("Your password is changed");
     me.password = next;
     await enter(me);

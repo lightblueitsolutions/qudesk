@@ -41,9 +41,11 @@ export async function removeHolidayAction(_: ActionState, f: FormData): Promise<
 export async function copyHolidaysAction(_: ActionState, f: FormData): Promise<ActionState> {
   const year = z.coerce.number().int().min(2020).max(2100).safeParse(str(f, "year"));
   if (!year.success) return failWith("invalid_date");
-  const r = await rpc<{ copied: number }>("copy_holidays", { p_client_event_id: cidOf(f), p_year: year.data });
+  const r = await rpc<{ copied: number; skipped: number }>("copy_holidays", { p_client_event_id: cidOf(f), p_year: year.data });
   if (!r.ok) return failWith(r.code);
-  return r.data.copied ? done() : failWith("no_holidays_to_copy");
+  if (!r.data.copied) return failWith("no_holidays_to_copy");
+  const there = r.data.skipped ? ` ${r.data.skipped} ${r.data.skipped === 1 ? "was" : "were"} on the list already.` : "";
+  return { ...done(), note: `Copied ${r.data.copied}.${there} Check the dates: some move from year to year.` };
 }
 
 export interface HolidayImportState extends ActionState {

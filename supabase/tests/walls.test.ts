@@ -4,7 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, asClaims, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, signedIn, type Org } from "./helpers";
+import { as, asClaims, asCommit, cid, closeDb, db, errorOf, longCode, makeOrg, makeUser, roleId, signedIn, type Org } from "./helpers";
 
 type Row = Record<string, unknown>;
 type Json = Record<string, unknown> & { [k: string]: never };
@@ -63,7 +63,7 @@ async function buildBranch(org: Org, location: string, tag: string): Promise<Bra
   const pipeline2 = await pipe("Card print", stage2);
   const display = await make(a, "save_display", [cid(), location, null, { name: `TV ${tag}`, counter_ids: [service] }]);
   const tagId = await make(a, "save_tag", [cid(), null, { name: `Urgent ${tag}`, colour: "red" }]);
-  const link = await make(a, "save_booking_link", [cid(), location, null, { label: `Link ${tag}` }]);
+  const link = await make(a, "save_booking_link", [cid(), location, null, { label: `Link ${tag}`, code_hash: longCode().hash }]);
   const phone = newPhone();
   const name = `Visitor of ${tag}`;
   const walk = (p: Row) => call<{ visit_id: string; queue_entry_id: string }>(a, "walk_in", [cid(), { shift_id: s1, source_counter_id: front, override_reason: "Test", ...p }]);
