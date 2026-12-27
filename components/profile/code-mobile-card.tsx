@@ -9,6 +9,7 @@ export interface CodeMobile { available: boolean; phone: string | null; confirme
 
 /** Confirm the mobile on the account before a sign-in code can go to it (standard §5.4: a verified number). */
 export function CodeMobileCard({ s }: { s: CodeMobile }) {
+  // Once a code was sent, its field stays, also when asking for another one is refused.
   const [sent, setSent] = useState<CodeMobileState>({});
   const [password, setPassword] = useState("");
   const [sending, start] = useTransition();
@@ -31,7 +32,7 @@ export function CodeMobileCard({ s }: { s: CodeMobile }) {
           <label className="qd-field"><span className="qd-label">Current password</span>
             <input type="password" autoComplete="current-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} className="qd-input w-48" />
           </label>
-          <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={sending || !password} onClick={() => start(async () => setSent(await sendMobileCodeAction(password)))}>
+          <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={sending || !password} onClick={() => start(async () => { const r = await sendMobileCodeAction(password); setSent((before) => ({ ...r, sent: r.sent || before.sent })); })}>
             {sent.sent ? "Send another code" : "Send me a code"}
           </button>
           {sent.sent ? (

@@ -283,9 +283,9 @@ begin
     end if;
     -- An open screen is not enough to make a way in for good.
     if p_purpose = 'mobile' and not coalesce(p_password_ok, false) then return jsonb_build_object('ok', false, 'reason', 'password_first'); end if;
-    -- The sign-in service makes one code a minute for a person. The last one went the other way, so "use that one" would be wrong.
+    -- The sign-in service makes one code a minute for a person. The last one went the other way, so "use that one" would be wrong. One that came to the mobile still counts when it is asked for again.
     if (case when p_purpose = 'mobile' then exists (select 1 from private.otp_requests o where o.user_id = a.user_id and o.created_at > now() - interval '1 minute'
-          and not (o.by_mobile and exists (select 1 from private.mobile_codes m where m.user_id = o.user_id and m.sent_at >= o.created_at)))
+          and not (o.by_mobile and exists (select 1 from private.mobile_codes m where m.user_id = o.user_id and m.sent_at > o.created_at - interval '1 minute')))
         else exists (select 1 from private.mobile_codes m where m.user_id = a.user_id and m.sent_at > now() - interval '1 minute') end) then
       return jsonb_build_object('ok', false, 'reason', 'wait');
     end if;
@@ -565,6 +565,9 @@ begin
   perform private.check_server_secret(p_secret);
   if p_by is null or p_by not in ('app', 'email', 'backup') then perform private.fail('invalid_setting'); end if;
   if p_by = 'email' and private.mailbox_only(p_session) then perform private.fail('password_first'); end if;
+  -- Passed another way: nobody waits for the emailed code any more, so it no longer holds back codes to the mobile.
+  update private.otp_requests set consumed_at = now(), updated_at = now() where user_id = p_user and purpose = 'second_factor' and consumed_at is null
+    and exists (select 1 from private.app_sessions x where x.id = p_session and x.user_id = p_user and x.revoked_at is null);
   -- After an emailed code as the first step, the app or backup code stays on record as what proved the second.
   update private.app_sessions set second_step_at = now(), second_step_by = case when p_by = 'email' and method in ('code', 'mobile_code') then second_step_by else p_by end, updated_at = now()
     where id = p_session and user_id = p_user and revoked_at is null;

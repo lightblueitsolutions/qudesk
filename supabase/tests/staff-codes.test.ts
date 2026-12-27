@@ -166,6 +166,30 @@ describe("a number becomes a way in only with the password, and goes when the pa
     } finally { await slow.end(); }
     expect(await q(`select 1 from private.code_mobiles where user_id = $1`, [p.id])).toEqual([]);
   });
+  it("asking again and again within a minute never takes back the code that already came to the mobile", async () => {
+    const p = await person();
+    await ask(p.email, "mobile", "mobile");
+    await deliver(p.id, "232323");
+    // Twenty seconds later once more: the sign-in service makes no second code, and the one on the phone still counts.
+    await q(`update private.otp_requests set created_at = created_at - interval '20 seconds' where user_id = $1`, [p.id]);
+    await q(`update private.mobile_codes set sent_at = sent_at - interval '20 seconds' where user_id = $1`, [p.id]);
+    expect(await ask(p.email, "mobile", "mobile")).toMatchObject({ ok: true });
+    await q(`update private.otp_requests set created_at = created_at - interval '20 seconds' where user_id = $1`, [p.id]);
+    await q(`update private.mobile_codes set sent_at = sent_at - interval '20 seconds' where user_id = $1`, [p.id]);
+    const third = await ask(p.email, "mobile", "mobile");
+    expect(third).toMatchObject({ ok: true });
+    expect(await right(third, "232323")).toEqual({ ok: true });
+  });
+  it("nobody waits for an emailed code any more once the second step was passed another way", async () => {
+    const p = await confirmed();
+    await q(`delete from private.mobile_codes where user_id = $1`, [p.id]);
+    const second = await ask(p.email, "second_factor");
+    const [s] = await q<{ id: string }>(`insert into private.app_sessions (id, user_id, method) values (gen_random_uuid(), $1, 'password') returning id`, [p.id]);
+    expect(await server("auth_second_step_done", { p_session: s!.id, p_user: p.id, p_by: "backup" })).toBe(true);
+    expect(await canTry(second, "242424"), "the emailed code is done with too").toBe(false);
+    await ask(p.email, "sign_in", "mobile");
+    expect(await deliver(p.id, "252525")).toBe("mobile");
+  });
   it("says to wait when the last code fell back to email, not that one went to the mobile", async () => {
     const p = await person();
     await ask(p.email, "sign_in", "mobile");

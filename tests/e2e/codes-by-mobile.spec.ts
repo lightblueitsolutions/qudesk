@@ -68,6 +68,10 @@ test("the company switches it on, a staff member confirms the mobile, and signs 
   await card.getByRole("button", { name: "Send me a code" }).click();
   const proof = await supabaseHandsOver(before);
   expect(await sentToStaff()).toBe(1);
+  // Asking again is refused: the field for the code that is already there stays.
+  await card.getByLabel("Current password").fill("not the password");
+  await card.getByRole("button", { name: "Send another code" }).click();
+  await expect(card.getByRole("alert")).toBeVisible();
   await card.getByLabel("6-digit code").fill(proof);
   await card.getByRole("button", { name: "Confirm" }).click();
   await expect(card.getByText("Confirmed", { exact: true })).toBeVisible();
