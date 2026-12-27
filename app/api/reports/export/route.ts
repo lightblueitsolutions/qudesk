@@ -3,9 +3,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { loadShell } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { columnsFor, reportById, rowsFor, toCsv } from "@/lib/reports/catalogue";
+import { yearStartOf } from "@/lib/regions/financial-year";
 import { parseFilters, toRunParams } from "@/lib/reports/params";
 import { rpc } from "@/lib/server/rpc";
 import { TROUBLE_TITLE } from "@/lib/server/trouble";
+import { businessDate } from "@/lib/time/clock";
 import { runReport } from "@/lib/reports/data";
 
 /**
@@ -24,7 +26,7 @@ export async function GET(req: NextRequest) {
   const def = reportById(sp.report ?? "");
   if (!def) return new NextResponse("Unknown report", { status: 404 });
   const f = parseFilters(sp, def);
-  const p = toRunParams(f, ctx.locations, current.id);
+  const p = toRunParams(f, ctx.locations, current.id, { today: businessDate(new Date(), current.timeZone, current.dayStartHour), start: yearStartOf(ctx.organisation) });
   const res = await runReport(def.id, p);
   if (!res.ok) return new NextResponse(res.code, { status: res.code === "forbidden" ? 403 : 400 });
   const cols = columnsFor(def, res.data, { grouped: p.group_by_location === true, split: f.split });

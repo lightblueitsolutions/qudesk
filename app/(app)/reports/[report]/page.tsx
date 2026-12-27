@@ -12,11 +12,12 @@ import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { PROMPT_TEXT } from "@/lib/reports/prompts";
 import { columnsFor, REPORTS, reportById, rowsFor, type Row } from "@/lib/reports/catalogue";
+import { yearStartOf } from "@/lib/regions/financial-year";
 import { parseFilters, toQuery, toRunParams } from "@/lib/reports/params";
 import { messageFor } from "@/lib/server/errors";
 import { reportProviders, runReport } from "@/lib/reports/data";
 import { placeSuffix } from "@/lib/context/types";
-import { formatPlainDate, type DateFormat } from "@/lib/time/clock";
+import { businessDate, formatPlainDate, type DateFormat } from "@/lib/time/clock";
 import { canExportReport, canSeeReport } from "@/lib/permissions/reports";
 
 export async function generateMetadata({ params }: PageProps<"/reports/[report]">): Promise<Metadata> {
@@ -38,7 +39,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
   const f = parseFilters(await searchParams, def);
   const canCompare = can("reports.compare_locations");
   if (f.scope === "all" && !canCompare) f.scope = "current";
-  const runParams = toRunParams(f, ctx.locations, ctx.currentLocation.id);
+  const runParams = toRunParams(f, ctx.locations, ctx.currentLocation.id, { today: businessDate(new Date(), ctx.currentLocation.timeZone, ctx.currentLocation.dayStartHour), start: yearStartOf(ctx.organisation) });
   const [res, providers, regional] = await Promise.all([runReport(def.id, runParams), reportProviders(), getRegionalSettings()]);
   const grouped = runParams.group_by_location === true;
   const query = toQuery(f);

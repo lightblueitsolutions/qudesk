@@ -78,6 +78,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   cannot_change_self: "You cannot change your own status.",
   invalid_status: "That status is not allowed.",
   invalid_location_code: "Enter an ID of 1 to 15 capital letters, digits, hyphens or dots, without spaces.",
+  invalid_short_name: "Enter a short name of 1 to 15 characters.",
+  short_name_taken: "Another {location} already uses that short name.",
   location_code_taken: "Another {location} already uses that ID.",
   invalid_time_zone: "Choose a time zone from the list.",
   invalid_slug: "Use 1 to 40 lowercase letters, digits or -.",

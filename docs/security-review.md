@@ -46,6 +46,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `list_holidays` | signed in | permission `holidays.view`; only holidays of locations in scope | holidays |
 | `my_ai_state` | signed in | the caller's own AI access and connections | connect page, AI Assistant page |
 | `my_photo` | signed in | own photo only (own row, own organisation) | Profile photo (D-0465) |
+| `organisation_super_admins` | signed in | `organisation.view` or `organisation.manage`; own organisation only | Organisation details (D-0467) |
 | `remove_holiday` | signed in | permission `holidays.delete`; every location it applies to in scope; idempotent (client event id); audited | holidays |
 | `save_holiday` | signed in | permission `holidays.manage`; every location before and after in scope; idempotent (client event id); audited | holidays |
 | `save_my_photo` | signed in | own photo only; a JPEG of at most 150 KB | Profile photo (D-0465) |
@@ -146,6 +147,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `find_token` | signed in | permission `visits.view`; location in scope | visits and tokens |
 | `find_visits` | signed in | permission `visits.view`, `has contacts.view`; location in scope | touchpoints pipelines checkout |
 | `list_sessions` | signed in | Super Admin only; own organisation | sessions (D-0201) |
+| `set_setup_steps` | signed in | Super Admin only | Set-up steps on or off (D-0468) |
 | `set_user_password` | signed in | permission `users.edit`; may manage that user; not your own account; takes only a bcrypt hash (checked); writes Supabase Auth's hash and ends that account's sessions, or queues the hash for provisioning; idempotent (client event id); audited `users.password_set_by_admin` with no secret (D-0135); a password hash only with the server RPC secret (D-0282); nobody with more rights than the caller, refusals recorded (D-0284) | admin set password |
 | `set_counter_halls` | signed in | permission `counters.manage`; counter and waiting areas at a location of the caller; front desks only; idempotent (client event id); audited `counters.halls_set`; grants no permission (D-0139) | front desk halls |
 | `set_user_modules` | signed in | permission `users.edit`; may manage that user; module keys checked; a module only narrows the role (role AND module), never grants; idempotent (client event id); audited `users.modules_set` (D-0138) | user modules |
@@ -243,6 +245,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `people_above` | signed in | users.view, counters.manage or halls.manage; own organisation; answers only which of the given people the caller may not change; read only | who may act on whom (D-0284) |
 | `password_save` | signed in | server RPC secret; own; from a recorded session only, never through an AI token; needs the current password checked unless `password_change_needs` says otherwise; takes only a bcrypt hash (checked); clears the forced change, signs out other devices, ends a Super Admin's AI connections; audited. Supabase Auth itself saves no password (`private.guard_auth_password` on `auth.users`, for everyone) | D-0257, D-0282 |
 | `pipeline_view` | signed in | permission `contacts.view`; location in scope; at that counter (D-0285) | touchpoints pipelines checkout |
+| `suspended_context` | signed in | own session and own suspended organisation; the subscription only for its Super Admin after the second step | Suspended page (D-0469) |
 | `workspace_view` | signed in (security invoker) | runs as the caller: `my_counters` scope, then each part's own checks (`counter_view`, `front_desk_view`, `pipeline_view`, `hall_view`, `display_health`) | counter workspace (D-0168) |
 | `console_activity` | anon | server RPC secret; live console session; the console's own log, 100 rows a page | Product Admin Console (v8.1 §24, D-0363) |
 | `console_add_term` | anon | server RPC secret; live console session and a second step from the last 5 minutes; once per press; audited in both logs | Product Admin Console (v8.1 §24) |

@@ -108,11 +108,11 @@ export const listLocations = cache(async (): Promise<LocationRow[]> => {
 
 export const getOrganisation = cache(async () => {
   const db = await supabaseServer();
-  const { data } = await db.from("entities").select("id, org_number, slug, name, location_word, location_word_plural, default_country, default_country_code, default_time_zone, default_time_format, default_date_format, theme_colour, logo_path, default_region, support_name, support_email, support_phone, address_line1, address_line2, address_line3, city, region, postal_code, address_country, default_currency").single();
+  const { data } = await db.from("entities").select("id, org_number, slug, name, location_word, location_word_plural, default_country, default_country_code, default_time_zone, default_time_format, default_date_format, theme_colour, logo_path, default_region, support_name, support_email, support_phone, address_line1, address_line2, address_line3, city, region, postal_code, address_country, default_currency, financial_year_start").single();
   return data as {
     id: string; org_number: string; slug: string; name: string; location_word: string; location_word_plural: string;
     default_country: string; default_country_code: string;
-    default_time_zone: string; default_time_format: string; default_date_format: string; theme_colour: string | null; logo_path: string | null; default_currency: string;
+    default_time_zone: string; default_time_format: string; default_date_format: string; theme_colour: string | null; logo_path: string | null; default_currency: string; financial_year_start: number | null;
     default_region: string | null; support_name: string | null; support_email: string | null; support_phone: string | null;
     address_line1: string | null; address_line2: string | null; address_line3: string | null; city: string | null; region: string | null;
     postal_code: string | null; address_country: string | null;

@@ -46,7 +46,7 @@ export interface ShellUser {
 }
 
 export interface ShellContext {
-  organisation: { id: string; orgNumber: string; name: string; slug: string; country: string; countryCode: string; setupCompleted: boolean };
+  organisation: { id: string; orgNumber: string; name: string; slug: string; country: string; countryCode: string; setupCompleted: boolean; /** Month 1 to 12, or null for the usual one of the country (D-0467). */ financialYearStart: number | null };
   user: ShellUser;
   locations: ShellLocation[];
   currentLocation: ShellLocation | null;

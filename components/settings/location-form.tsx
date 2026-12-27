@@ -25,6 +25,9 @@ export interface OrgRegional {
   default_region?: string | null; default_currency: string;
 }
 
+const SHORT = 15;
+const shortOf = (name: string) => name.trim().slice(0, SHORT).trim();
+
 /** Which tab of the {location} page the form is on; "all" for the Add sheet. */
 export type LocationPart = "details" | "address" | "regional" | "all";
 
@@ -53,6 +56,9 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
   const ref = useRef<HTMLFormElement>(null);
   const { dirty, discard } = useDirty(ref, state.at);
   useEffect(() => { if (state.ok) onSaved?.(); }, [state, onSaved]);
+  // Until somebody types one, the short name follows the name (v8.1 §3.3).
+  const [short, setShort] = useState(loc.short_name || shortOf(loc.name ?? ""));
+  const [typed, setTyped] = useState(!!loc.short_name);
   const t = createT(labels);
   const d = !canDetails;
   const [resetKey, setResetKey] = useState(0);
@@ -62,7 +68,7 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
 
   return (
     // Submitted by hand so a refused save keeps what was typed (a form action resets every field).
-    <form ref={ref} onReset={() => setResetKey((k) => k + 1)} className="flex flex-col gap-4"
+    <form ref={ref} onReset={() => { setResetKey((k) => k + 1); setShort(loc.short_name || shortOf(loc.name ?? "")); setTyped(!!loc.short_name); }} className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
@@ -75,11 +81,11 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
         <>
           <Group title="Names">
             <Field label="Name" help="The full name, in English.">
-              <TextInput name="name" defaultValue={loc.name} required maxLength={120} disabled={d} />
+              <TextInput name="name" defaultValue={loc.name} onChange={(e) => { if (!typed) setShort(shortOf(e.target.value)); }} required maxLength={120} disabled={d} />
             </Field>
-            {loc.id ? <Field label="Short name" help={t("Up to 24 letters. Used wherever space is tight: the top bar, menus and page titles. Empty uses the full name.")}>
-              <TextInput name="short_name" defaultValue={loc.short_name ?? ""} maxLength={24} disabled={d} />
-            </Field> : null}
+            <Field label="Short name" help="1 to 15 characters. Used wherever space is tight: the top bar, menus, lists and page titles.">
+              <TextInput name="short_name" value={short} onChange={(e) => { setShort(e.target.value); setTyped(true); }} required maxLength={SHORT} disabled={d} />
+            </Field>
             {loc.id ? <Field label="Name in the local language" help={t("Optional. For example the Malayalam name. Can print on the {token} under the English name.")}>
               <TextInput name="local_name" defaultValue={loc.local_name ?? ""} maxLength={120} disabled={d} lang="ml" />
             </Field> : null}

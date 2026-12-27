@@ -71,7 +71,7 @@ export default async function ProfilePage() {
             <div><dt className="text-caption text-ink-3">Password</dt><dd><Link href="/set-password" className="text-brand underline">Change my password</Link></dd></div>
           </dl>
         </Panel>
-        <Panel title="Need help?" meta={t("Your {organisation}'s support desk")} className="narrow:col-span-4 narrow:col-start-9">
+        <Panel title="Need help?" meta={t("Your {organisation}'s support desk")} id="help" className="scroll-mt-20 narrow:col-span-4 narrow:col-start-9">
           {support?.support_name ? (
             <dl className="flex flex-col gap-3 text-table" data-testid="support-contact">
               <div><dt className="text-caption text-ink-3">Name</dt><dd>{support.support_name}</dd></div>

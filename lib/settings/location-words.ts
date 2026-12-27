@@ -19,7 +19,16 @@ export function isRefusedLocationWord(word: string): boolean {
 }
 
 /** The preset that matches a saved pair, or "custom". */
-export function presetOf(word: string, plural: string): string {
-  const p = LOCATION_WORD_PRESETS.find((x) => x.word.toLowerCase() === word.trim().toLowerCase() && x.plural.toLowerCase() === plural.trim().toLowerCase());
+export function presetOf(word: string, plural: string, of = LOCATION_WORD_PRESETS): string {
+  const p = of.find((x) => x.word.toLowerCase() === word.trim().toLowerCase() && x.plural.toLowerCase() === plural.trim().toLowerCase());
   return p ? p.word : "custom";
 }
+
+/** v8.1 §3.3 (D-0467): common words for the person who runs a location. */
+export const HEAD_WORD_PRESETS: readonly { word: string; plural: string }[] = [
+  { word: "Location head", plural: "Location heads" },
+  { word: "Branch head", plural: "Branch heads" },
+  { word: "Branch manager", plural: "Branch managers" },
+  { word: "Store manager", plural: "Store managers" },
+  { word: "Site lead", plural: "Site leads" },
+];

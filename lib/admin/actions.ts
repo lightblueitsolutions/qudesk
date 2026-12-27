@@ -358,7 +358,7 @@ const pick = (f: FormData, keys: string[]) => {
 
 export async function saveOrganisationAction(_: ActionState, f: FormData): Promise<ActionState> {
   const p: Record<string, string> = pick(f, ["name", "location_word", "location_word_plural",
-    "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour", "default_region", "default_currency"]);
+    "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour", "default_region", "default_currency", "financial_year_start", "location_head", "location_head_plural"]);
   if (p.theme_colour && !/^#[0-9a-fA-F]{6}$/.test(p.theme_colour)) return failed("invalid_setting", "theme_colour");
   // v6.1 §3.2: never "Brand" (the database refuses it too, D-0205).
   if (isRefusedLocationWord(p.location_word ?? "") || isRefusedLocationWord(p.location_word_plural ?? "")) return failed("location_word_brand", "location_word");

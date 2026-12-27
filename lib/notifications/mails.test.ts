@@ -13,6 +13,11 @@ describe("the email of a notice", () => {
     expect(m.text).toContain("Open it: https://desk.example.test/profile");
   });
 
+  it("ends with who helps at the organisation, when that is known", () => {
+    expect(noticeMail(notice("a", { support: "Help desk, +914840001111, help@office.example.test" }), null, DEFAULT_CLOCK).text).toMatch(/\n\nNeed help\? Help desk, \+914840001111, help@office\.example\.test\n\nQuDesk$/);
+    expect(noticeMail(notice("a", { support: null }), null, DEFAULT_CLOCK).text).not.toContain("Need help");
+  });
+
   it("one refused email stops no other, and both outcomes are written down", async () => {
     const done = vi.fn(async () => {});
     const send = vi.fn(async (m: { to: string }) => { if (m.to.startsWith("b")) throw new Error("x"); return !m.to.startsWith("c"); });

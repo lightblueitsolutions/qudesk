@@ -6,6 +6,10 @@ import { logoUrl } from "@/lib/tv/brand";
 import { CopyButton } from "./copy-button";
 import { SettingsCard, SettingsPage } from "./layout";
 import { LocationLogo } from "./location-logo";
+import { ActionButton } from "@/components/ui/action-button";
+import { phoneText } from "@/lib/print/phone-text";
+import { rpc } from "@/lib/server/rpc";
+import { setupStepsAction } from "@/lib/setup/wizard-actions";
 import { OrganisationForm } from "./organisation-form";
 
 /** Groups the 10-digit ID for reading aloud: 4820 1937 56. */
@@ -19,7 +23,7 @@ const spaced = (id: string) => id.replace(/(\d{4})(\d{4})(\d+)/, "$1 $2 $3");
 export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
   const t = createT(ctx.labels);
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
-  const [org, locations] = await Promise.all([getOrganisation(), listLocations()]);
+  const [org, locations, admins] = await Promise.all([getOrganisation(), listLocations(), rpc<{ name: string; email: string; phone: string | null }[]>("organisation_super_admins")]);
   if (!org) return null;
   const canEdit = can("organisation.manage");
   const logo = logoUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", org.logo_path);
@@ -48,10 +52,31 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
 
       <OrganisationForm labels={ctx.labels} org={org} canEdit={canEdit} />
 
-      <SettingsCard title="Logo" description={t("Optional. Can print at the top of {token_plural} at any {location}; each {location} can also have its own.")}>
+      <SettingsCard title="Logo" description={t("Optional. Prints at the top of {token_plural} and shows on TVs. A {location} can have its own instead.")}>
         <LocationLogo locationId={null} url={logo} canEdit={canEdit}
           hint="PNG, JPEG or WebP up to 500 KB. A simple dark logo on white prints best on thermal paper." savedText="Saved." removedText="Removed." />
       </SettingsCard>
+
+      <SettingsCard title="Super Admin" description={t("From their own {user} record. To change who it is, open {User_plural} and hand the role over.")}>
+        {admins.ok ? (
+          <ul className="flex flex-col gap-3 text-table" data-testid="super-admins">
+            {admins.data.map((a) => (
+              <li key={a.email} className="flex flex-wrap gap-x-4 gap-y-1">
+                <span className="font-semibold text-ink">{a.name}</span>
+                <a href={`mailto:${a.email}`} className="text-brand underline">{a.email}</a>
+                {a.phone ? <a href={`tel:${a.phone}`} className="figures text-brand underline">{phoneText(a.phone)}</a> : <span className="text-ink-3">No phone number yet</span>}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-table text-bad">This list could not be read.</p>}
+      </SettingsCard>
+
+      {ctx.user.isSuperAdmin ? (
+        <SettingsCard title="Set-up steps" description="Off. The steps every new Super Admin sees first: your details, support desk and first address. Switched on, they open at once and stay until finished or switched off."
+          actions={<ActionButton action={setupStepsAction} fields={{ on: "1" }} busy="Opening…" testId="setup-on">Switch on</ActionButton>}>
+          <p className="text-small text-ink-3">Everything in them can also be changed on this page.</p>
+        </SettingsCard>
+      ) : null}
     </SettingsPage>
   );
 }

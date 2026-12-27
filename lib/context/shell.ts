@@ -19,7 +19,7 @@ interface DbShell {
   kind: "tenant" | "set_password" | "second_step" | "none";
   user: { id: string; full_name: string; first_name?: string | null; preferred_name?: string | null; username: string; employee_id: string | null; avatar_path: string | null;
     theme: Theme | null; landing_page: string | null; status: string; two_factor_by?: string | null; role_name?: string; ai_assistant?: boolean };
-  entity: { id: string; org_number: string; slug: string; name: string; setup_completed?: boolean; location_word: string; location_word_plural: string;
+  entity: { id: string; org_number: string; slug: string; name: string; setup_completed?: boolean; financial_year_start?: number | null; location_word: string; location_word_plural: string;
     theme_colour: string | null; logo_path: string | null; default_country: string; default_country_code: string };
   is_super_admin: boolean;
   permissions: string[];
@@ -79,7 +79,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
     kind: "tenant",
     landingPage: s.user.landing_page,
     ctx: {
-      organisation: { id: s.entity.id, orgNumber: s.entity.org_number, name: s.entity.name, slug: s.entity.slug, country: s.entity.default_country, countryCode: s.entity.default_country_code, setupCompleted: s.entity.setup_completed !== false },
+      organisation: { id: s.entity.id, orgNumber: s.entity.org_number, name: s.entity.name, slug: s.entity.slug, country: s.entity.default_country, countryCode: s.entity.default_country_code, setupCompleted: s.entity.setup_completed !== false, financialYearStart: s.entity.financial_year_start ?? null },
       user: {
         id: s.user.id,
         fullName: s.user.full_name,
@@ -118,7 +118,7 @@ function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
     kind: "tenant",
     landingPage: null,
     ctx: {
-      organisation: { id: "00000000-0000-0000-0000-000000000000", orgNumber: "0000000000", name: "Preview", slug: "preview", country: "IN", countryCode: "+91", setupCompleted: true },
+      organisation: { id: "00000000-0000-0000-0000-000000000000", orgNumber: "0000000000", name: "Preview", slug: "preview", country: "IN", countryCode: "+91", setupCompleted: true, financialYearStart: null },
       user: { id: "00000000-0000-0000-0000-0000000000aa", fullName: "Preview User", displayName: "Preview · E-001", roleName: "Super admin", avatarUrl: null, isSuperAdmin: true, aiAssistant: false },
       locations: [location],
       currentLocation: location,

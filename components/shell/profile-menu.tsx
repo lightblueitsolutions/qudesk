@@ -1,4 +1,4 @@
-import { Bot, LogOut, UserRound } from "lucide-react";
+import { Bot, LifeBuoy, LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
 import { Avatar } from "@/components/people/avatar";
 import { SignOutForm } from "@/components/offline/sign-out-form";
@@ -29,6 +29,10 @@ export function ProfileMenu({ user, labels }: { user: ShellUser; labels: Labels 
         <Link href="/profile" className="flex h-10 items-center gap-2 rounded-control px-3 text-table text-ink-2 hover:bg-hover">
           <UserRound size={16} strokeWidth={1.75} aria-hidden />
           My profile
+        </Link>
+        <Link href="/profile#help" className="flex h-10 items-center gap-2 rounded-control px-3 text-table text-ink-2 hover:bg-hover">
+          <LifeBuoy size={16} strokeWidth={1.75} aria-hidden />
+          Help
         </Link>
         {user.aiAssistant ? (
           <Link href="/profile/ai-assistant" data-testid="profile-menu-ai" className="flex h-10 items-center gap-2 rounded-control px-3 text-table text-ink-2 hover:bg-hover">

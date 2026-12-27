@@ -50,14 +50,14 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | New company set-up (organisation, first branch, Super Admin, plan) | Spec 07, D-0096 | BUILT | db: `console-companies`, browser: `console` | M7 | The first plan is made on the way (D-0370). |
-| 2 | First sign-in set-up wizard, 3 steps | D-0148 | BUILT | db: `setup-wizard` | M11 | M11 adds an off switch. |
+| 2 | First sign-in set-up wizard, 3 steps | D-0148, D-0468 | BUILT | db: `setup-wizard`, db: `organisation-fields`, browser: `organisation` | M11 | The Super Admin can switch it off and on. |
 | 3 | Branch record: name, short name, local name, ID, address, phone, email, head | Spec 07, D-0126, D-0291 | BUILT | db: `v41-profile`, db: `location-inactive` | M15 |  |
 | 4 | Branch logo for TV and prints | D-0102, D-0126 | BUILT | db: `displays`, `components/settings/location-logo.tsx` | M15 |  |
 | 5 | Different time zone, currency and formats per branch | Spec 02, D-0014 | BUILT | db: `v41-profile`, db: `organisation-settings`, unit: `time/clock` | M8 | M8 removes a second Country box that does nothing. |
 | 6 | Choose the word for "location" | Spec 07, D-0205 | BUILT | db: `organisation-settings`, unit: `settings/location-words` | M15 |  |
 | 7 | Rename every business word (Terminology) | Spec 02 | BUILT | db: `labels-settings`, browser: `relabelled-organisation` | M13 | M13 corrects a few grammar faults. |
 | 8 | Mark a branch or list item inactive instead of deleting | D-0147, D-0195 | BUILT | db: `mark-inactive`, db: `location-inactive` | M15 |  |
-| 9 | Closed dates | Spec 05 | BUILT | db: `shifts`, db: `settings-v6` | M11 | M11 adds many branches at once, ranges and repeats. |
+| 9 | Closed dates | Spec 05, D-0460 | BUILT | db: `holidays`, db: `shifts` | M11 | Part of the holiday list now. |
 | 10 | Several branches, one shared visitor register | Spec 10 §2 | SAFETY | Private list | M1 to M3 |  |
 | 11 | One set-up page for counters, waiting areas and pipelines | Chat 8 Dec | NOT BUILT | Not proven | M13 | One page for counters, waiting areas and pipelines. |
 
@@ -409,7 +409,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 218 | Letterheads as their own list | v8.1 §8.14, D-0463 | BUILT | db: `letterhead`, unit: `print/token-fields`, browser: `settings-lists`, `prints` | M11 | 80 mm paper only, because nothing prints on another size. |
 | 219 | "Applies to all or selected branches" on lists | v8.1 §8.10, D-0460, D-0462 | BUILT | db: `holidays`, db: `reasons`, browser: `settings-lists` | M11 | Holidays, reasons and tags. |
 | 220 | First, last and preferred name | v8.1 §7.2, §7.4, D-0464 | BUILT | db: `names`, unit: `people/names`, browser: `user-sheet`, `profile` | M11 |  |
-| 221 | Remaining company and branch fields | v8.1 §2.3, §3.3 | HALF BUILT | db: `v41-profile` | M11 |  |
+| 221 | Remaining company and branch fields | v8.1 §2.3, §3.3, D-0467 | BUILT | db: `organisation-fields`, unit: `regions/financial-year`, browser: `organisation` | M11 |  |
 | 222 | Shared loading, list, button and message parts | v8.1 §25.8 | HALF BUILT | `components/ui/panel.tsx` | M11 | Built plain in M11, styled in M13. |
 | 223 | A page a person may not open leads to one they may | v8.1 §8.4 | NOT BUILT | Not proven | M11 | A "no access" page shows today. |
 | 224 | Every page works on a phone from 360 px | v8.1 §9.7 | HALF BUILT | browser: `phone-and-a11y` | M13 | Provider, touchpoint and monitoring pages do today (D-0188). |

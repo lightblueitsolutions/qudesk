@@ -15,3 +15,13 @@ export async function completeSetupAction(_: ActionState, f: FormData): Promise<
   revalidatePath("/", "layout");
   redirect("/");
 }
+
+/** Switches the set-up steps off ("Don't show setup again") or on (v8.1 §2.5, D-0468). Super Admin only, checked in the database. */
+export async function setupStepsAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const cid = String(f.get("cid") ?? "");
+  const on = f.get("on") === "1";
+  const r = await rpc("set_setup_steps", { p_client_event_id: /^[0-9a-f-]{36}$/i.test(cid) ? cid : randomUUID(), p_on: on });
+  if (!r.ok) return failWith(r.code);
+  revalidatePath("/", "layout");
+  redirect(on ? "/setup" : "/");
+}
