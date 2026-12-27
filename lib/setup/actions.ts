@@ -239,20 +239,7 @@ export async function copyLastWeekAction(_: CopyState, f: FormData): Promise<Cop
   return { ok: true, at: Date.now(), ...r.data };
 }
 
-// ---------------------------------------------------------------- staff assignments and today's counter
-
-export async function setAssignmentsAction(_: ActionState, f: FormData): Promise<ActionState> {
-  const counters = z.array(uuid).max(500).safeParse(f.getAll("counter_ids").map(String));
-  const halls = z.array(uuid).max(500).safeParse(f.getAll("hall_ids").map(String));
-  if (!counters.success || !halls.success) return failed("invalid_setting");
-  const r = await rpc("set_user_assignments", {
-    p_client_event_id: cidOf(f), p_user_id: str(f, "user_id"), p_location_id: str(f, "location_id"),
-    p_counter_ids: counters.data, p_hall_ids: halls.data,
-  });
-  if (!r.ok) return failed(r.code);
-  revalidatePath("/settings/staff");
-  return { ok: true, at: Date.now() };
-}
+// ---------------------------------------------------------------- today's counter
 
 /** Today's counter (03 §1.5): checked against my_counters, kept in a cookie for the session. */
 export async function chooseCounterAction(_: ActionState, f: FormData): Promise<ActionState> {

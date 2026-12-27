@@ -141,16 +141,6 @@ export async function correctAction(cid: string, eventId: string, reason: string
   return r;
 }
 
-export async function tokenViewAction(visitId: string): Promise<Result<TokenView>> {
-  if (!uuid.safeParse(visitId).success) return fail("not_found");
-  return call("token_view", { p_visit_id: visitId });
-}
-
-export async function findTokenAction(locationId: string, q: string): Promise<Result<TokenView | null>> {
-  if (!uuid.safeParse(locationId).success) return fail("not_found");
-  return call("find_token", { p_location_id: locationId, p_q: q.slice(0, 12) });
-}
-
 export interface WalkInSetup {
   auto_print: boolean;
   /** Providers on shift now (03 §5.2), with walk-in places left. */

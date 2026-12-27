@@ -152,5 +152,3 @@ export const hasLimit = (permissions: readonly string[] | ReadonlySet<string>, i
   !isSuperAdmin && (permissions instanceof Set ? permissions.has(key) : (permissions as readonly string[]).includes(key));
 
 export const PERMISSION_KEYS: ReadonlySet<string> = new Set(PERMISSIONS.map((p) => p.key));
-
-export const PERMISSION_MODULES: readonly string[] = [...new Set(PERMISSIONS.map((p) => p.module))];

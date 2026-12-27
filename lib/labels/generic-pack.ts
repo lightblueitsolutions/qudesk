@@ -62,16 +62,3 @@ export function isLabelKey(value: string): value is LabelKey {
   return Object.prototype.hasOwnProperty.call(GENERIC_PACK, value);
 }
 
-/** Label keys whose values a visitor sees (TV, prints, booking link): these get visitor-language strings. */
-export const VISITOR_FACING_KEYS: readonly LabelKey[] = [
-  "token",
-  "booking_ref",
-  "provider",
-  "hall",
-  "ready",
-  "pickup_slip",
-  "counter",
-  "location",
-  "booking",
-  "person",
-] as const;

@@ -35,8 +35,6 @@ export const PROVIDER_FIELDS: Record<ProviderKey, { key: string; secret: boolean
   test: [{ key: "token", secret: true }],
 };
 
-export const CHANNEL_PROVIDER: Record<Channel, ProviderKey> = { sms: "msg91", whatsapp: "whatsapp_cloud" };
-
 export const testProviderAllowed = () => process.env.QD_MESSAGING_TEST_PROVIDER === "1";
 
 type Fetch = typeof fetch;

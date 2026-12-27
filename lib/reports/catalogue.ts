@@ -307,8 +307,6 @@ export const REPORTS: ReportDef[] = [
   },
 ];
 
-export const REPORT_IDS = REPORTS.map((r) => r.id);
-
 export function reportById(id: string): ReportDef | undefined {
   return REPORTS.find((r) => r.id === id);
 }

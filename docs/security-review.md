@@ -15,7 +15,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | Every function with foreign numbers | Each function is called with another organisation's numbers and with numbers that exist nowhere; the answers must be equal. The same is done for another location's numbers. New functions join by themselves. | `walls.test.ts` |
 | Tables | A table no screen reads directly has the policy `…_no_direct_read`. Staff, providers and everything tied to a counter, waiting area, TV or multi-stage job stop at the reader's locations. | `walls.test.ts` |
 | What anon can run | `anon` can execute only the 34 functions listed below as "anon + signed in" or "anon". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
-| What anon can run | `anon` can execute only the 77 functions listed below as "anon + signed in" or "anon". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
+| What anon can run | `anon` can execute only the 76 functions listed below as "anon + signed in" or "anon". All of them also need the server RPC secret (`qr_open` too since D-0196). That secret lives only in the Vercel server environment and the database keeps only its SHA-256. | `exposure.test.ts` |
 | Private helpers | Nothing in schema `private` can be run by `anon`. `authenticated` can run only the ten policy helpers. | `exposure.test.ts` |
 | Job functions | Only `service_role` can run the provisioning job functions, and only after the route's job secret check. pg_cron jobs run inside the database. | `exposure.test.ts` |
 | Idempotency | Every write takes a client event id. A repeated call returns the first result and writes nothing again. | `receipt` cases in feature tests |
@@ -241,7 +241,6 @@ These controls apply to every row below. Each one is proved by a database test t
 | `offline_review_done` | signed in | permission `caps.override`, `has live.view`; location in scope; idempotent (client event id); audited | offline desk |
 | `offline_review_list` | signed in | permission `live.view`, `has visits.walk_in`; location in scope | offline desk |
 | `outbox_done` | anon + signed in | server RPC secret | messaging |
-| `outbox_due_count` | anon + signed in | server RPC secret | messaging |
 | `outbox_log` | signed in | permission `messaging.manage` | messaging |
 | `outbox_take` | anon + signed in | server RPC secret | messaging |
 | `overrun_check` | signed in | member; location in scope; read-only advisory figure; a right to book, check in or call (D-0285) | visits and tokens |
