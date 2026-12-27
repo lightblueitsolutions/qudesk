@@ -68,7 +68,7 @@ This list was final for the first build; since D-0252 it is open, and each new s
 | 56 | How many places away it fires | Setting | 3 | Branch |
 | 57 | Message channels, one per automatic message and for staff sign-in codes (D-0444) | SMS and WhatsApp API: setting, needs a connection. Email to visitors: fixed off. wa.me: always on | wa.me only | Organisation |
 | 58 | Provider can call out of order | Setting | Off | User |
-| 59 | Queue token print template | Setting | All fields on | Branch |
+| 59 | Queue token print template: the lines under the letterhead (D-0463) | Setting | All fields on | Branch |
 | 60 | Approximate wait printed on the token | Setting | On | Branch |
 | 61 | Pickup slip print template: pipeline, visitor's name, received, ready (D-0385) | Setting | All fields on | Pipeline |
 | 62 | Stage duration on the pickup slip | Setting | On | Pipeline |

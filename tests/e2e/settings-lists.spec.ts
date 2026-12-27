@@ -109,3 +109,32 @@ test("Reasons: one added in Settings is offered where a booking is cancelled, an
   await page.getByTestId("inactive-list").getByRole("listitem").filter({ hasText: "Moved to another town" }).getByRole("button", { name: "Delete for good" }).click();
   await expect(page.getByText("Moved to another town")).toHaveCount(0);
 });
+
+test("Letterhead: a branch changes one part of its own, sees it at once, and goes back to the organisation's (D-0463)", async ({ page }) => {
+  await owner(page);
+  await page.goto("/settings/letterhead");
+  const list = page.getByTestId("letterheads");
+  await expect(list.getByRole("row").nth(1)).toContainText("letterhead");
+  const branch = list.getByRole("row", { name: /Central/ });
+  await branch.getByRole("link", { name: "Edit" }).click();
+  const preview = page.getByTestId("letterhead-preview");
+  await expect(preview).toContainText("012");
+  const line = `Reg. no. ${Date.now()}`;
+  await expect(async () => {
+    await page.getByLabel("Your own lines at the top (optional)").fill(line);
+    await expect(preview).toContainText(line, { timeout: 1_000 });
+  }).toPass();
+  await page.getByRole("radio", { name: "Left" }).check();
+  await page.screenshot({ path: "test-results/screens/letterhead.png" });
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("button", { name: "Use the organisation's letterhead" })).toBeVisible();
+  await page.goto("/settings/letterhead?show=own");
+  await expect(branch).toContainText(/parts? of its own/);
+  await page.screenshot({ path: "test-results/screens/letterheads.png" });
+  await branch.getByRole("link", { name: "Edit" }).click();
+  const back = page.getByRole("button", { name: "Use the organisation's letterhead" });
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(back).toBeHidden();
+  await expect(preview).not.toContainText(line);
+});

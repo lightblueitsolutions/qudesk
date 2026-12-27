@@ -397,7 +397,7 @@ A display is a paired device bound to counters. It shows and speaks calls, and e
 
 ## 13. Printing
 
-There are two print templates, the queue token and the pickup slip, and any counter with permission can reprint.
+Everything prints under the letterhead of its branch (Settings, Letterhead; D-0463). There are two print templates, the queue token and the pickup slip, and any counter with permission can reprint.
 
 | Template | Prints when | Contents (each field has its own switch) |
 | --- | --- | --- |

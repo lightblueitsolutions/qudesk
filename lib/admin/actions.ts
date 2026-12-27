@@ -21,7 +21,7 @@ import { isCountryCode } from "@/lib/regions/countries";
 import { regionOk } from "@/lib/regions/subdivisions";
 import { getOrganisation } from "@/lib/admin/data";
 import { withNeeds } from "@/lib/permissions/groups";
-import { TEXT_MAX, TOKEN_SWITCHES } from "@/lib/print/token-fields";
+import { BODY_SWITCHES, TEXT_MAX } from "@/lib/print/token-fields";
 import { isCurrencyCode } from "@/lib/regions/currencies";
 
 /**
@@ -313,7 +313,7 @@ export async function savePrintingAction(_: ActionState, f: FormData): Promise<A
   const locationId = uuid.safeParse(f.get("location_id"));
   if (!locationId.success) return failed("invalid_setting");
   const template: Record<string, unknown> = { header: str(f, "header").slice(0, TEXT_MAX), footer: str(f, "footer").slice(0, TEXT_MAX) };
-  for (const k of TOKEN_SWITCHES) template[k] = f.get(k) === "on";
+  for (const k of BODY_SWITCHES) template[k] = f.get(k) === "on";
   const qrOn = f.get("qr_enabled") === "on";
   const link = str(f, "qr_destination");
   if (link && !/^https:\/\/[^\s]{3,490}$/.test(link)) return failed("invalid_setting", "qr_destination");

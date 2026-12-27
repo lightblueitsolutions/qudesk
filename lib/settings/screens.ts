@@ -22,7 +22,7 @@ export type ScreenIcon =
   | "building-2" | "users" | "languages" | "list" | "megaphone" | "calendar-clock" | "sliders-horizontal" | "message-square"
   | "shield-check" | "landmark" | "credit-card" | "map-pin" | "user" | "type" | "file-text" | "link" | "calendar-x" | "tag"
   | "armchair" | "layout-grid" | "user-round" | "workflow" | "monitor" | "repeat" | "archive" | "list-ordered" | "bell-ring"
-  | "log-out" | "calendar-check" | "scroll-text" | "bot" | "list-checks";
+  | "log-out" | "calendar-check" | "scroll-text" | "bot" | "list-checks" | "receipt-text";
 
 /** The icons a group tile may use: the Settings menu ships only these to the browser. */
 export type GroupIcon = Extract<ScreenIcon,
@@ -95,6 +95,8 @@ export const SETTINGS_SCREENS: readonly SettingsScreen[] = [
     description: "Days one, some or all {location_plural} are closed. No {shift_plural} are made on them." },
   { id: "reasons", name: "Reasons", group: "lists", icon: "list-checks", prefix: "reasons", actions: VED, extras: [], organisationLevel: true,
     description: "What your {user_plural} pick when they cancel something or go past a limit." },
+  { id: "letterhead", name: "Letterhead", group: "lists", icon: "receipt-text", prefix: "letterheads", actions: VED, extras: [], organisationLevel: true,
+    description: "The top and the bottom of everything that prints." },
   { id: "tags", name: "Tags", group: "lists", icon: "tag", prefix: "tags", actions: VED, extras: [], organisationLevel: true,
     description: "The {tag_plural} everyone can pick from." },
   { id: "halls", name: "Waiting Areas", group: "queue", icon: "armchair", prefix: "halls", actions: VED, extras: [], organisationLevel: false,

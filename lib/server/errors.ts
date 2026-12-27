@@ -137,6 +137,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   reason_name_taken: "That reason is on the list already.",
   reason_unknown: "That reason is no longer on the list. Pick another one.",
   reason_note_required: "This reason needs a note of at least 3 letters.",
+  invalid_letterhead: "Up to 4 lines at the top and 3 at the bottom, each at most 100 characters.",
+  letterhead_stays: "The organisation's letterhead always stays. Change it instead.",
   reason_last: "One reason of this kind must stay active for all {location_plural}. Add another one first.",
   reason_other_stays: "Other can't be deleted. Mark it inactive instead.",
   no_holidays_to_copy: "There is nothing to copy: last year has no holidays that are not on this year's list already.",

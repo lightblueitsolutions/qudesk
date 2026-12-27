@@ -122,6 +122,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `delete_messaging_connection` | signed in | permission `messaging.manage`; idempotent (client event id); audited | messaging |
 | `delete_pipeline` | signed in | permission `pipelines.manage`; idempotent (client event id); audited | branch structure |
 | `delete_provider` | signed in | permission `providers.manage`; location in scope; idempotent (client event id); audited | branch structure |
+| `delete_letterhead` | signed in | permission `letterheads.delete`; location in scope; the organisation's own stays; idempotent (client event id); audited | letterhead (D-0463) |
 | `delete_reason` | signed in | permission `reasons.delete`; every location it applies to in scope; one reason for all locations stays; idempotent (client event id); audited | reasons (D-0462) |
 | `delete_role` | signed in | permission `roles.manage`; can grant only own permissions; idempotent (client event id); audited | organisations users roles |
 | `delete_shift_pattern` | signed in | permission `shifts.manage`; idempotent (client event id); audited | shifts |
@@ -301,6 +302,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `save_messaging_connection` | signed in | permission `messaging.manage`; idempotent (client event id); audited | messaging |
 | `save_pipeline` | signed in | permission `pipelines.manage`; location in scope; idempotent (client event id); audited | branch structure |
 | `save_provider` | signed in | permission `providers.manage`; location in scope; idempotent (client event id); audited; links or unlinks nobody with more rights than the caller, recorded (D-0284); the login is a person of the caller's locations (D-0285) | branch structure |
+| `save_letterhead` | signed in | permission `letterheads.manage`; location in scope, the organisation's only with every location in scope; idempotent (client event id); audited | letterhead (D-0463) |
 | `save_reason` | signed in | permission `reasons.manage`; every location it applies to in scope; one reason for all locations stays; idempotent (client event id); audited | reasons (D-0462) |
 | `save_role` | signed in | permission `roles.manage`; can grant only own permissions; an all-{location} role only by someone who sees every {location}; idempotent (client event id); audited | roles scope and landing |
 | `save_shift` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited | register and booking |

@@ -1,12 +1,13 @@
 "use client";
 
 import "@/app/styles/receipt.css";
+import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { savePrintingAction, type ActionState } from "@/lib/admin/actions";
 import { Field, TextInput } from "@/components/ui/field";
-import { ReceiptHead } from "@/components/print/receipt-head";
+import { Receipt } from "@/components/print/receipt";
 import { createT, type Labels } from "@/lib/labels/format";
-import { TEXT_MAX, TOKEN_SWITCHES, type HeadData, type TokenFields, type TokenSwitch } from "@/lib/print/token-fields";
+import { BODY_SWITCHES, TEXT_MAX, type BodySwitch, type HeadData, type TokenFields } from "@/lib/print/token-fields";
 import { SaveBar, useDirty } from "./save-bar";
 
 const newCids = () => [0, 1, 2, 3].map(() => crypto.randomUUID());
@@ -16,20 +17,20 @@ interface Live { fields: TokenFields; showsWait: boolean; qrOn: boolean }
 function readForm(f: HTMLFormElement, prev: Live): Live {
   const fd = new FormData(f);
   const fields = { ...prev.fields };
-  for (const k of TOKEN_SWITCHES) fields[k] = fd.get(k) === "on";
+  for (const k of BODY_SWITCHES) fields[k] = fd.get(k) === "on";
   fields.header = String(fd.get("header") ?? "");
   fields.footer = String(fd.get("footer") ?? "");
   return { fields, showsWait: fd.get("shows_wait") === "on", qrOn: fd.get("qr_enabled") === "on" };
 }
 
 /**
- * Settings, {location}, Printing (D-0125, D-0126; revamp D-0130): the tick boxes for the
- * receipt head and the lines of the 80 mm {token}, the tenant's own top and bottom text and
+ * Settings, {location}, Printing (D-0125, D-0126; revamp D-0130): the tick boxes for
+ * the lines of the 80 mm {token}, the tenant's own top and bottom text and
  * the QR code, beside a live preview of the {token} built from this {location}'s details.
  */
-export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled, qrDestination, canEdit, head, sample }: {
-  labels: Labels; locationId: string; fields: TokenFields; showsWait: boolean; qrEnabled: boolean; qrDestination: string; canEdit: boolean;
-  /** This location's receipt head (names, address, phone, logos) for the preview. */
+export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled, qrDestination, canEdit, seesLetterhead, head, sample }: {
+  labels: Labels; locationId: string; fields: TokenFields; showsWait: boolean; qrEnabled: boolean; qrDestination: string; canEdit: boolean; seesLetterhead: boolean;
+  /** This location's names, address, numbers and logos for the preview. */
   head: HeadData;
   /** Example values for the preview's lines. */
   sample: { provider: string; counter: string; hall: string };
@@ -42,26 +43,7 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
   const read = () => { if (ref.current) setLive((p) => readForm(ref.current!, p)); };
   const t = createT(labels);
   const d = !canEdit;
-  const headRows: [TokenSwitch, string, boolean][] = [
-    ["head_location_logo", t("{Location} logo"), fields.head_location_logo],
-    ["head_organisation_logo", t("{Organisation} logo"), fields.head_organisation_logo],
-    ["head_organisation", t("{Organisation} name"), fields.head_organisation],
-    ["head_location_name", t("{Location} name (English)"), fields.head_location_name],
-    ["head_local_name", t("{Location} name (local language)"), fields.head_local_name],
-    ["head_address_line1", "Address line 1", fields.head_address_line1],
-    ["head_address_line2", "Address line 2", fields.head_address_line2],
-    ["head_city", "City", fields.head_city],
-    ["head_region", "State or region", fields.head_region],
-    ["head_postal_code", "Postal code", fields.head_postal_code],
-    ["head_country", "Country", fields.head_country],
-    ["head_phone", "Phone number", fields.head_phone],
-  ];
-  const missing: Partial<Record<TokenSwitch, boolean>> = {
-    head_location_logo: !head.location_logo, head_organisation_logo: !head.organisation_logo, head_local_name: !head.local_name,
-    head_address_line1: !head.address_line1, head_address_line2: !head.address_line2, head_city: !head.city, head_region: !head.region,
-    head_postal_code: !head.postal_code, head_country: !head.country, head_phone: !head.phone,
-  };
-  const lines: [TokenSwitch | "shows_wait", string, boolean][] = [
+  const lines: [BodySwitch | "shows_wait", string, boolean][] = [
     ["provider", t("{Provider} name"), fields.provider],
     ["counter", t("{Counter} name"), fields.counter],
     ["hall", t("{Hall} name"), fields.hall],
@@ -84,17 +66,9 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
       {cids.map((c, i) => <input key={i} type="hidden" name={`cid_${i}`} value={c} />)}
 
       <div className="flex min-w-0 flex-col gap-4">
-        <fieldset className="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" disabled={d}>
-          <legend className="qd-group-title">Top of the receipt</legend>
-          <p className="text-caption text-ink-3">{t("Centred at the top of every {token} and slip at this {location}. Greyed lines have nothing to print yet: fill them in on the Details and Address tabs.")}</p>
-          <div className="grid grid-cols-1 gap-x-4 gap-y-2 tablet:grid-cols-2">
-            {headRows.map(([name, label, on]) => (
-              <label key={name} className={`flex items-center gap-2 text-table ${missing[name] ? "text-ink-4" : "text-ink"}`}>
-                <input type="checkbox" name={name} defaultChecked={on} className="qd-check" />{label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <p className="rounded-panel border border-line bg-surface p-4 text-table text-ink-2">
+          {t("The logo, name, address and numbers at the top, and the lines at the bottom, come from the letterhead.")} {seesLetterhead ? <Link href={`/settings/letterhead?of=${locationId}`} className="text-brand-text underline">Open the letterhead</Link> : null}
+        </p>
         <fieldset className="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" disabled={d}>
           <legend className="qd-group-title">{t("Lines on the {token}")}</legend>
           <p className="text-caption text-ink-3">{t("The {token} number always prints, largest, under the top.")}</p>
@@ -130,7 +104,7 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
       <aside className="flex flex-col items-center gap-2 desktop:sticky desktop:top-0" aria-label="Preview">
         <p className="text-caption font-semibold uppercase tracking-wide text-ink-3">Preview, 80 mm</p>
         <div className="qd-receipt rounded-sm px-[4mm] py-[4mm] shadow-md ring-1 ring-line" data-testid="token-preview">
-          <ReceiptHead head={head} fields={f} />
+          <Receipt head={head} fields={f}>
           {f.header ? <div className="meta pre">{f.header}</div> : null}
           <div className="label">{t("{Token}")}</div>
           <div className="num">012</div>
@@ -141,6 +115,7 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
           {live.qrOn || f.footer ? <hr className="rule" /> : null}
           {live.qrOn ? <div className="qr flex items-center justify-center border border-dashed border-black text-[2.8mm]">QR</div> : null}
           {f.footer ? <div className="foot pre">{f.footer}</div> : null}
+          </Receipt>
         </div>
         <p className="max-w-[72mm] text-center text-caption text-ink-3">{t("Example {token}. Real {token_plural} show the real names and times.")}</p>
       </aside>
