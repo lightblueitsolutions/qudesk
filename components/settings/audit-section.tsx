@@ -8,6 +8,7 @@ import { allRows } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 import { formatWhen } from "@/lib/time/clock";
 import { DateBox } from "@/components/ui/date-box";
+import type { AuditFilters } from "@/lib/admin/audit-filters";
 import { dayBounds } from "@/lib/time/days";
 
 interface AuditRow {
@@ -15,15 +16,12 @@ interface AuditRow {
   resource_type: string; resource_id: string | null; diff: Record<string, unknown>; ip_address: string | null;
 }
 
-/** `from` and `to` are days on the clock of the {location}, as the times in the list are. */
-export interface AuditFilters { from?: string; to?: string; action?: string; resource_type?: string; resource_id?: string; actor_user_id?: string; about_user?: string; location_id?: string }
-
 /**
  * Settings, Audit trail (07 §3.8, ux-spec §10.15, LBIT v4.1 §10.3): filters by date, {user},
  * {location}, record and action; 100 rows a page; the diff per row. Each search is audited.
  * `about_user` is one {user}'s activity: what they did and what was done to their account.
  */
-export async function AuditSection({ ctx, filters, page, tabs }: { ctx: ShellContext; filters: AuditFilters; page: number; tabs?: React.ReactNode }) {
+export async function AuditSection({ ctx, filters, page, tabs, canExport }: { ctx: ShellContext; filters: AuditFilters; page: number; canExport: boolean; tabs?: React.ReactNode }) {
   const t = createT(ctx.labels);
   const db = await supabaseServer();
   const bounds = dayBounds(filters.from, filters.to, ctx.clock.timeZone);
@@ -37,12 +35,14 @@ export async function AuditSection({ ctx, filters, page, tabs }: { ctx: ShellCon
   const rows = r.ok ? r.data.rows : [];
   const more = r.ok && r.data.has_more;
   const fmt = (iso: string) => formatWhen(iso, ctx.clock, true);
-  const qs = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), page: String(p) })}`;
+  const chosen = Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) as Record<string, string>;
+  const qs = (p: number) => `?${new URLSearchParams({ ...chosen, page: String(p) })}`;
 
   return (
     <SettingsPage title={about ? `Activity: ${about.full_name}` : "Audit Trail"}
       description={t("Every change any {user} made, who made it and when. Entries can never be edited or removed.")}
-      scope="Append-only, hash-chained">
+      scope="Append-only, hash-chained"
+      actions={canExport && rows.length ? <a href={`/api/audit/export?${new URLSearchParams(chosen)}`} download className="qd-btn qd-btn--secondary">Download as a file</a> : null}>
       {tabs}
       <SettingsCard flush>
       <form className="grid grid-cols-2 items-end gap-3 border-b border-line px-4 py-3 tablet:grid-cols-3 desktop:grid-cols-4" role="search">

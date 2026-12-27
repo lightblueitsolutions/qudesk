@@ -134,7 +134,9 @@ export async function undoAction(cid: string, eventId: string): Promise<Result<{
 
 export async function correctAction(cid: string, eventId: string, reason: string): Promise<Result<{ ok: true }>> {
   if (!uuid.safeParse(cid).success || !uuid.safeParse(eventId).success) return fail("not_found");
-  const r = await call<{ ok: true }>("correct_event", { p_client_event_id: cid, p_event_id: eventId, p_reason: reason.trim() });
+  const r = await call<{ ok: true }>("correct_event", { p_client_event_id: cid, p_event_id: eventId, p_reason: reason.trim().slice(0, 200) });
+  // "Ask a manager" is no answer for the manager.
+  if (!r.ok && r.code === "cannot_undo") return fail("cannot_correct");
   if (r.ok) revalidatePath("/w", "layout");
   return r;
 }

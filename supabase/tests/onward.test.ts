@@ -135,6 +135,39 @@ describe("pipelines", () => {
     expect(slip).toHaveProperty("token");
   });
 
+  it("the entry counter sees the earlier visits of this visitor and who they saw, unless its setting is off", async () => {
+    const t = await walkIn("Comes back");
+    const last = (counter: string, user = entryUser) => call<{ date: string; provider_name: string | null }[]>(user, "last_visits", [counter, t.visit_id]);
+    expect(await last(entry)).toEqual([]); // the visit of now is not an earlier one
+    const pg = await db();
+    // Four earlier days, one of them undone and one in another place the user may not see.
+    const elsewhere = (await pg.query(`insert into public.locations (entity_id, location_code, name) values ($1, 'L77', 'Elsewhere') returning id`, [org.entityId])).rows[0].id as string;
+    const before = (days: number, n: number, provider: string | null, status = "closed", at = org.locationId) => pg.query(`
+      insert into public.visits (entity_id, location_id, business_date, person_id, kind, token_series, token_number, status, first_provider_id, checked_in_at)
+      select entity_id, $5, business_date - $2::int, person_id, kind, token_series, $3, $4, $6, checked_in_at - make_interval(days => $2::int) from public.visits where id = $1`,
+      [t.visit_id, days, n, status, at, provider]);
+    await before(5, 901, leena);
+    await before(9, 902, null);
+    await before(12, 903, leena);
+    await before(20, 904, leena);
+    await before(2, 905, leena, "undone");
+    await before(1, 906, leena, "closed", elsewhere);
+    const day = async (n: number) => (await pg.query(`select ($1::date - $2::int)::text d`, [today, n])).rows[0].d as string;
+    expect(await last(entry)).toEqual([
+      { date: await day(5), provider_name: "Leena" }, { date: await day(9), provider_name: null }, { date: await day(12), provider_name: "Leena" }]);
+    // The setting of this counter is kept by the server, not by the screen.
+    await call(org.adminId, "set_setting", [cid(), "counter", entry, "pipeline.entry_sees_last_visits", "false"]);
+    expect(await last(entry)).toEqual([]);
+    await call(org.adminId, "reset_setting", [cid(), "counter", entry, "pipeline.entry_sees_last_visits"]);
+    expect((await last(entry)).length).toBe(3);
+    // Only at a counter one works at, and only for a visit of that place.
+    expect(await errorOf(last(cid()))).toBe("not_found");
+    expect(await errorOf(call(entryUser, "last_visits", [entry, cid()]))).toBe("not_found");
+    expect(await errorOf(call(other.adminId, "last_visits", [entry, t.visit_id]))).toBe("not_found");
+    await pg.query(`delete from public.visits where person_id = (select person_id from public.visits where id = $1) and token_number between 901 and 906`, [t.visit_id]);
+    await pg.query(`delete from public.locations where id = $1`, [elsewhere]);
+  });
+
   it("a second order on the same token keeps its own stage times", async () => {
     const t = await walkIn();
     const a = await call<{ order_id: string }>(entryUser, "create_order", [cid(), pipe3, t.visit_id, entry]);

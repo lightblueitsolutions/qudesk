@@ -6,6 +6,7 @@ import { linkedPeople, listLocations, storedSettings } from "@/lib/admin/data";
 import {
   counterHalls, counterStaff, listBookingLinks, listCounters, listDisplays, listVoiceClips, listHalls, listPipelines, listProviders, listTags, locationUsers, userHalls,
 } from "@/lib/setup/data";
+import { rpc } from "@/lib/server/rpc";
 import { allRows } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 import { Field, TextInput } from "@/components/ui/field";
@@ -145,6 +146,12 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
           <SettingToggle name="counters.reprint_allowed" on={own.get(c.id)?.["counters.reprint_allowed"] === true} label={t("Print a {token} again")} />
         </Field>
       ) : null}
+      {c?.type === "pipeline" ? (
+        <Field label={t("When someone looks up a {token} here")}>
+          <SettingToggle name="pipeline.entry_sees_trail" on={own.get(c.id)?.["pipeline.entry_sees_trail"] !== false} label={t("Show where the {person} has been today")} />
+          <SettingToggle name="pipeline.entry_sees_last_visits" on={own.get(c.id)?.["pipeline.entry_sees_last_visits"] !== false} label={t("Show their last {visit_plural} and the {provider} they saw")} />
+        </Field>
+      ) : null}
       {c?.type === "front_desk" ? (
         <Field label="Printing"><SettingToggle name="counters.auto_print" on={own.get(c.id)?.["counters.auto_print"] !== false} label={t("Print the {token} by itself after check-in")} /></Field>
       ) : null}
@@ -212,7 +219,9 @@ export async function PipelinesSection({ ctx }: { ctx: ShellContext }) {
   if (!loc) return <NoLocation ctx={ctx} />;
   const t = createT(ctx.labels);
   const [{ rows, stages, entry }, counters] = await Promise.all([listPipelines(loc.id), listCounters(loc.id)]);
-  const slips = can(ctx, "templates.manage") ? await recordSettings("pipeline", rows.map((r) => r.id)) : null;
+  const stored = await recordSettings("pipeline", rows.map((r) => r.id));
+  const mayPrint = can(ctx, "templates.manage");
+  const readyMinutes = (id: string) => Number(stored.get(id)?.["pipeline.ready_on_tv_minutes"] ?? 3);
   const counterOpts = counters.map((c) => ({ id: c.id, label: `${c.name} · ${typeWord(t, c.type)}` }));
   const counterName = new Map(counters.map((c) => [c.id, c.name]));
   const fields = (p?: (typeof rows)[number]) => {
@@ -240,7 +249,13 @@ export async function PipelinesSection({ ctx }: { ctx: ShellContext }) {
         <Field label={t("Entry {counter_plural}")} help={t("The {counter_plural} that may send a {visit} in.")}>
           <CheckList name="entry_counter_ids" options={counterOpts} checked={p ? entry.get(p.id) ?? [] : []} empty={t("Add {counter_plural} first.")} />
         </Field>
-        {p && slips ? <SlipFields t={t} own={slips.get(p.id) ?? {}} /> : null}
+        {p ? (
+          <Field label={t("Minutes that {ready} stays on the TV")} help="1 to 60.">
+            <input type="hidden" name="was:pipeline.ready_on_tv_minutes" value={readyMinutes(p.id)} />
+            <TextInput name="pipeline.ready_on_tv_minutes" type="number" min={1} max={60} required defaultValue={readyMinutes(p.id)} className="figures w-20" />
+          </Field>
+        ) : null}
+        {p && mayPrint ? <SlipFields t={t} own={stored.get(p.id) ?? {}} /> : null}
         <p className="text-caption text-ink-3">{t("Changing the stages starts a new version. Earlier {order_plural} keep their stage names.")}</p>
       </>
     );
@@ -284,6 +299,7 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
     listProviders(), listLocations(), linkedPeople(),
     allRows<{ id: string; full_name: string }>((a, b) => db.from("users").select("id, full_name").neq("status", "deactivated").order("full_name").order("id").range(a, b)),
   ]);
+  const own = await recordSettings("provider", rows.map((p) => p.id));
   const userOpts = users.map((u) => ({ id: u.id, label: u.full_name }));
   // The {user} a {provider} is linked to keeps their name and their place, also when the list no longer shows them (D-0292).
   const linkedName = new Map<string, string>([...linked.map((x) => [x.id, x.name] as const), ...userOpts.map((x) => [x.id, x.label] as const)]);
@@ -300,6 +316,11 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
         <TextInput name="display_prefix" defaultValue={p?.display_prefix ?? ""} maxLength={1} pattern="[A-Za-z]?" className="figures w-16" />
       </Field>
       <Field label={t("Linked {user}")} help={t("Link a sign-in if this {provider} will use the {provider} screen.")}><Select name="user_id" options={optsFor(p?.user_id)} value={p?.user_id} blank="None" /></Field>
+      {p ? (
+        <Field label={t("On the {provider} screen")}>
+          <SettingToggle name="provider.show_other_waiting" on={own.get(p.id)?.["provider.show_other_waiting"] === true} label={t("Show how many wait for the other {provider_plural} of the same {hall}")} />
+        </Field>
+      ) : null}
       <Field label={t("{Location_plural}")}><CheckList name="location_ids" options={locOpts} checked={p ? provLocs.get(p.id) ?? [] : ctx.currentLocation ? [ctx.currentLocation.id] : []} /></Field>
     </>
   );
@@ -334,6 +355,7 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
   if (!loc) return <NoLocation ctx={ctx} />;
   const t = createT(ctx.labels);
   const [{ rows, counters: bound }, counters, clips, stored] = await Promise.all([listDisplays(loc.id), listCounters(loc.id), listVoiceClips(), storedSettings()]);
+  const own = await recordSettings("display", rows.map((d) => d.id));
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   const LANGS: Record<string, string> = { en: "English", ml: "Malayalam" };
   const voiceWords = (d: (typeof rows)[number]) => (d.voice_languages?.length ? d.voice_languages : visitorLangs).map((l) => LANGS[l] ?? l).join(", ");
@@ -373,6 +395,7 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
       </Field>
       <Field label="Voice repeat"><TextInput name="voice_repeat" type="number" min={1} max={3} defaultValue={d?.voice_repeat ?? 1} className="figures w-20" /></Field>
       <Toggle name="hide_first_stage" checked={d?.hide_first_stage ?? false} label={t("Hide the first stage column ({counter_type.pipeline} board)")} />
+      {d ? <SettingToggle name="display.pipelines_share_tv" on={own.get(d.id)?.["display.pipelines_share_tv"] !== false} label={t("Show every {counter_type.pipeline} of these {counter_plural}, not only the first")} /> : null}
       <Field label={t("{Counter_plural} shown")}><CheckList name="counter_ids" options={counterOpts} checked={d ? bound.get(d.id) ?? [] : []} empty={t("Add {counter_plural} first.")} /></Field>
       <Field label="Voice languages" help={t("None ticked: every {person} language that is on.")}>
         <CheckList name="voice_languages" options={Object.entries(LANGS).map(([id, label]) => ({ id, label }))} checked={d?.voice_languages ?? []} />
@@ -422,7 +445,7 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
   const loc = ctx.currentLocation;
   if (!loc) return <NoLocation ctx={ctx} />;
   const t = createT(ctx.labels);
-  const [links, { rows: providers, locations: provLocs }] = await Promise.all([listBookingLinks(loc.id), listProviders()]);
+  const [links, { rows: providers, locations: provLocs }, made] = await Promise.all([listBookingLinks(loc.id), listProviders(), rpc<Record<string, number>>("booking_link_counts", { p_location_id: loc.id })]);
   const here = providers.filter((p) => (provLocs.get(p.id) ?? []).includes(loc.id)).map((p) => ({ id: p.id, label: p.name }));
   const save = saveRecordAction.bind(null, "booking_link");
   const slug = ctx.organisation.slug;
@@ -464,7 +487,7 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
               </Td>
               <Td nowrap><Badge tone={exp.get(l.id)!.expired ? "warn" : l.active ? "ok" : "neutral"}>{exp.get(l.id)!.expired ? "Expired" : l.active ? "On" : "Off"}</Badge></Td>
               <Td nowrap className="figures text-ink-2">{formatPlainDate(exp.get(l.id)!.expiresOn, ctx.clock.dateFormat)}</Td>
-              <Td mono>—</Td>
+              <Td mono>{made.ok ? made.data[l.id] ?? 0 : "—"}</Td>
               <Td><RowActions>
                 <RecordSheet title={`New address: ${l.label}`} triggerLabel="New address" id={l.id} save={renewBookingLinkAction.bind(null, slug)} saveLabel="Make a new address" share={share}>
                   <p className="text-table text-ink-2">{short && !l.code_ends_at

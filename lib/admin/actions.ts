@@ -21,6 +21,7 @@ import { isCountryCode } from "@/lib/regions/countries";
 import { regionOk } from "@/lib/regions/subdivisions";
 import { getOrganisation } from "@/lib/admin/data";
 import { withNeeds } from "@/lib/permissions/groups";
+import { saveRecordSettings } from "@/lib/setup/record-settings";
 import { BODY_SWITCHES, TEXT_MAX } from "@/lib/print/token-fields";
 import { isCurrencyCode } from "@/lib/regions/currencies";
 
@@ -102,7 +103,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
     }
     const r = await rpc("update_user", { p_client_event_id: cidOf(f), p_user_id: id, p: rest });
     if (!r.ok) return failed(r.code);
-    const extra = (await saveModulesAndDesks(id, f)) ?? (await saveTwoFactor(id, f));
+    const extra = (await saveModulesAndDesks(id, f)) ?? (await saveTwoFactor(id, f)) ?? (await saveOwnSettings(id, f));
     return extra ?? done("/settings/users");
   }
   // First password (v4.1 §5.2, D-0149): an invite link by default; or the admin types it twice.
@@ -130,6 +131,12 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
     return { ...done("/settings/users"), link: link.link, linkFor: [p.first_name, p.last_name].filter(Boolean).join(" "), id: newId };
   }
   return done("/settings/users");
+}
+
+/** The settings of this one user (05 #58), when the form showed them. */
+async function saveOwnSettings(userId: string, f: FormData): Promise<ActionState | null> {
+  const code = await saveRecordSettings("user", userId, f);
+  return code ? failed(code) : null;
 }
 
 /** The user's two-factor switch and lock (v6.1 §5.7, D-0197), when the form showed them. */

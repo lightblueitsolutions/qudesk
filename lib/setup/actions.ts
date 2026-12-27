@@ -130,8 +130,8 @@ export async function saveRecordAction(kind: RecordKind, _: ActionState, f: Form
     }
   }
   const saved = id ?? r.data?.id;
-  if (kind === "counter" && saved) {
-    const code = await saveRecordSettings("counter", saved, f);
+  if (saved && (kind === "counter" || kind === "provider" || kind === "display")) {
+    const code = await saveRecordSettings(kind, saved, f);
     if (code) return failed(code);
   }
   revalidatePath(spec.path);

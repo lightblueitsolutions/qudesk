@@ -13,6 +13,7 @@ import { formatCell } from "@/lib/reports/catalogue";
 import { messageFor } from "@/lib/server/errors";
 import { liveView } from "@/lib/reports/data";
 import { rpc } from "@/lib/server/rpc";
+import { CorrectEvent } from "@/components/reports/correct-event";
 import { ReviewButton } from "@/components/reports/offline-review";
 import { eventText } from "@/lib/live/event-text";
 import { formatTimeOf } from "@/lib/time/clock";
@@ -30,7 +31,7 @@ const OFFLINE_REASON: Record<string, string> = {
   shift_over: "The {shift} was over when it was sent", booking_closed: "The {booking} was closed meanwhile", day_over: "Sent after the day had ended",
 };
 
-/** Live view (ux-spec 10.11, template C): read-only, refreshed live and every 15 seconds. */
+/** Live view (ux-spec 10.11, template C): refreshed live and every 15 seconds. */
 export default async function LivePage() {
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
@@ -51,10 +52,11 @@ export default async function LivePage() {
     );
   }
   const d = res.data;
+  const correcting = d.events.some((e) => e.correctable);
   /** Somebody with two shifts today has two rows; the hours tell them apart. */
   const shiftsOf = (id: string) => d.providers.filter((x) => x.provider_id === id).length;
   const time = (iso: string) => formatTimeOf(iso, loc.timeZone, ctx.clock.timeFormat);
-  const seconds = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: loc.timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: ctx.clock.timeFormat === "12h" }).format(new Date(iso));
+  const seconds = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: loc.timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: ctx.clock.timeFormat === "12h" }).format(new Date(iso)).toUpperCase();
   const heartbeatAgo = d.last_heartbeat ? Math.max(0, Math.round((Date.parse(d.now) - Date.parse(d.last_heartbeat)) / 1000)) : null;
 
   return (
@@ -62,8 +64,8 @@ export default async function LivePage() {
       <LiveRefresh topics={liveTopics(loc.id, d.halls)} />
       <KpiStrip>
         <Kpi label="Check-ins" value={d.checkins} context="since opening" />
-        <Kpi label="Waiting" value={d.waiting} context={t("{n} {hall_plural}", { n: d.halls.length })} />
-        <Kpi label={t("With a {provider} now")} value={d.in_service} />
+        <Kpi label="Waiting" value={d.waiting} context={t(d.halls.length === 1 ? "{n} {hall}" : "{n} {hall_plural}", { n: d.halls.length })} />
+        <Kpi label={t("With {provider_plural} now")} value={d.in_service} />
         <Kpi label={t("{Counter_type.pipeline} open")} value={d.pipeline_open} context={t("{n} {ready}", { n: d.pipeline_ready })} />
         <Kpi label="Screens online" value={`${d.tvs_online} / ${d.tvs}`} tone={d.tvs_online < d.tvs ? "bad" : undefined}
           context={heartbeatAgo !== null ? `heartbeat ${heartbeatAgo} s ago` : "none paired"} />
@@ -144,7 +146,7 @@ export default async function LivePage() {
               <thead>
                 <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">
                   <th className="px-3.5">Time</th><th className="px-3.5">Event</th><th className="px-3.5">{t("{Token}")}</th>
-                  <th className="px-3.5">{t("{Counter}")}</th><th className="px-3.5">By</th><th className="px-3.5">Detail</th>
+                  <th className="px-3.5">{t("{Counter}")}</th><th className="px-3.5">By</th><th className="px-3.5">Detail</th>{correcting ? <th className="px-3.5"><span className="sr-only">Correct</span></th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -156,6 +158,9 @@ export default async function LivePage() {
                     <td className="px-3.5 text-ink-2">{e.counter ?? "—"}</td>
                     <td className="px-3.5 text-ink-2">{e.by ?? "—"}</td>
                     <td className="px-3.5 text-caption text-ink-3">{[e.provider, e.undone ? "reverses an earlier action" : null].filter(Boolean).join(" · ")}</td>
+                    {correcting ? (
+                      <td className="px-3.5">{e.correctable ? <CorrectEvent id={e.id} what={[t(eventText(e.kind)), e.token, seconds(e.at)].filter(Boolean).join(" · ")} /> : null}</td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>

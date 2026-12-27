@@ -204,6 +204,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   visit_closed: "That {visit} is already closed.",
   invalid_headcount: "Enter 1 to 50.",
   already_undone: "That action was already undone.",
+  cannot_correct: "Later steps stand on this one. Take the newest step of this {token} back first.",
+  export_too_long: "That is more than 10,000 lines. Choose fewer days and download it in parts.",
   cannot_undo: "This can no longer be undone here. Ask a manager to correct it.",
   not_your_action: "You can only undo your own action.",
   undo_expired: "The 60 seconds to undo have passed. Ask a manager to correct it.",

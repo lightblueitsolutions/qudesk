@@ -12,6 +12,7 @@ import { PlanRoom } from "./plan-room";
 import { UserSheet } from "./heavy-forms";
 import type { SheetGroup, SheetRole } from "./user-sheet";
 import { userExclusions, userHalls } from "@/lib/setup/data";
+import { recordSettings } from "@/lib/setup/record-settings";
 import { PeopleTabs } from "./people-tabs";
 import { formatWhen } from "@/lib/time/clock";
 
@@ -37,7 +38,7 @@ export async function UsersSection({ ctx, page, q, role, status, at, twoFactor }
     listUsers(page, q, { roleId: roleFilter || undefined, status: statusFilter || undefined, locationId: atFilter || undefined, ids: missing }), listRoles(), rolePermissions(), listLocations(),
     userHalls(), landingRecords(), seesAllLocations(ctx.user.id), userStatusCounts(),
   ]);
-  const [exclByUser, aboveMe] = await Promise.all([userExclusions(rows.map((u) => u.id)), ctx.user.isSuperAdmin ? new Set<string>() : peopleAbove(rows.map((u) => u.id))]);
+  const [exclByUser, ownSettings, aboveMe] = await Promise.all([userExclusions(rows.map((u) => u.id)), recordSettings("user", rows.map((u) => u.id)), ctx.user.isSuperAdmin ? new Set<string>() : peopleAbove(rows.map((u) => u.id))]);
   const name = (n: string) => formatText(n, ctx.labels);
   const locName = new Map(locations.map((l) => [l.id, l.name]));
   const locCode = new Map(locations.map((l) => [l.id, l.short_name ?? l.location_code]));
@@ -170,7 +171,8 @@ export async function UsersSection({ ctx, page, q, role, status, at, twoFactor }
                     {...common}
                     canResetTwoFactor={can("users.reset_2fa") && !above && u.id !== ctx.user.id}
                     {...(above ? { canEdit: false, canStatus: false, canLanding: false, viewOnly: "They have rights you do not have, so only a Super Admin can change them." } : {})}
-                    user={{ ...u, location_ids: userLocs.get(u.id) ?? [], exclusions: exclByUser.get(u.id) ?? {}, hall_ids: hallsByUser.get(u.id) ?? [] }}
+                    user={{ ...u, location_ids: userLocs.get(u.id) ?? [], exclusions: exclByUser.get(u.id) ?? {}, hall_ids: hallsByUser.get(u.id) ?? [],
+                      out_of_order: ownSettings.get(u.id)?.["calls.provider_out_of_order"] === true }}
                     title={u.full_name}
                     triggerLabel={can("users.manage") && !above ? "Edit" : "View"}
                     triggerClass="qd-btn qd-btn--ghost qd-btn--sm"

@@ -4,6 +4,7 @@
  * the tenant's words at render time. The figures come from `public.report_run`.
  */
 
+import { csvCell } from "@/lib/format/csv";
 import { formatCount } from "@/lib/format/number";
 import { formatPlainDate, type DateFormat } from "@/lib/time/clock";
 
@@ -384,16 +385,12 @@ export function columnMedians(cols: Column[], rows: Row[]): Map<string, number> 
  * with an apostrophe. Reports carry no mobile numbers (the facts hold none).
  */
 export function toCsv(headers: string[], cols: Column[], rows: Row[]): string {
-  const esc = (s: string) => {
-    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-  };
-  const lines = [headers.map(esc).join(",")];
+  const lines = [headers.map(csvCell).join(",")];
   for (const r of rows) {
     lines.push(cols.map((c) => {
       const v = r[c.key];
       if (v === null || v === undefined) return "";
-      return esc(c.kind === "text" || c.kind === "date" || c.kind === "weekday" || c.kind === "hour" ? formatCell(c.kind, v) : String(v));
+      return csvCell(c.kind === "text" || c.kind === "date" || c.kind === "weekday" || c.kind === "hour" ? formatCell(c.kind, v) : String(v));
     }).join(","));
   }
   return lines.join("\r\n") + "\r\n";

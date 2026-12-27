@@ -1055,7 +1055,7 @@ The owner's remote summary (`04` 5.1 owner summary). Built phone-first.
 
 1. KPI strip: Check-ins (since opening), Waiting (context "{n} halls"), In service, Pipeline open (context "1 ready"), TVs online ("2 / 2", context "heartbeat 12 s ago"), Prompts (context "1 open").
 2. Grid: 7 columns "Queues" table: {provider} · Counter · Waiting · Projected wait · Median · Finish (red when past the limit) · TV (badge). 5 columns "{hall_plural}": one block per hall with name 600, "23 / 40 · 58%" mono right, and a 12 px fill-band bar; then the band legend.
-3. 12 columns "Event log" (grow): Time (mono with seconds) · Event · {token} · Counter · By · Detail (12 px `--ink-3`), newest first, 50 rows, live-inserted at the top with the flash. Names of visitors never appear in this log (by id only per `07`; the Detail column uses tokens and staff names).
+3. 12 columns "Event log" (grow): Time (mono with seconds) · Event · {token} · Counter · By · Detail (12 px `--ink-3`), newest first, 50 rows, live-inserted at the top with the flash. Names of visitors never appear in this log (by id only per `07`; the Detail column uses tokens and staff names). A last column holds "Correct" on each line that can be taken back, for whoever may (D-0476).
 4. Viewer role: names hidden everywhere, tokens only.
 
 ### 10.12 Bookings (template D)

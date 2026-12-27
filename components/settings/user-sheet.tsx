@@ -11,6 +11,7 @@ import { FirstPassword, InviteLinkPanel } from "@/components/settings/invite-lin
 import { SuperAdminHandover } from "@/components/settings/super-admin-handover";
 import { UsernameField } from "@/components/settings/username-field";
 import { Field, TextInput } from "@/components/ui/field";
+import { SettingToggle } from "@/components/settings/fields";
 import { ResetTwoFactor, UserTwoFactorFields } from "./user-two-factor";
 import { FreshStep } from "@/components/auth/second-step-form";
 import { FormStatus } from "@/components/ui/form-status";
@@ -30,6 +31,8 @@ export interface UserSheetUser {
   exclusions: Record<string, string[]>;
   /** Waiting areas they run as a queue operator. */
   hall_ids: string[];
+  /** Calls out of order although their role does not give it (05 #58). */
+  out_of_order: boolean;
 }
 export interface SheetRole { id: string; name: string; tier: number; scope: LocationScope; permissions: string[]; twoFactor?: "off" | "optional" | "mandatory" }
 export interface SheetGroup { id: string; title: string; summary: string; icon: GroupIcon; module: boolean; items: { key: string; label: string; sensitive: boolean }[] }
@@ -392,6 +395,12 @@ export function UserSheet(p: Props) {
                 </table>
               </div>
             )}
+            {/* 05 #58: only for someone who calls on their own {counter} and whose role does not already give it. */}
+            {u && p.canEdit && role && role.tier !== 1 && held.has("calls.create") && !held.has("calls.manage") && !held.has("calls.out_of_order") ? (
+              <div className="rounded-panel border border-line p-3">
+                <SettingToggle name="calls.provider_out_of_order" on={u.out_of_order} label={t("May call any waiting {token}, not only the next one")} />
+              </div>
+            ) : null}
             {role && roleGroups.some((g) => g.items.some((i) => held.has(i.key))) ? (
               <div className="rounded-panel border border-dashed border-line p-3">
                 <p className="flex items-center gap-2 text-small font-semibold text-ink"><Lock size={13} aria-hidden />Always from the role</p>

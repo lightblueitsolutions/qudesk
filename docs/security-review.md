@@ -60,6 +60,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `GET /api/jobs/app-files`, `GET /tv.apk` | anyone | Redirects to a public file of the app (built-in voice, TV app). No key, no data. |
 | `POST /api/privacy/access/[id]` | Signed in | `data_request_access`: `privacy.manage` and same organisation, audited. |
 | `GET /api/reports/export` | Signed in | `report_run` plus `report_export_logged`: `reports.export`, audited. The CSV has no names or phones, and formula injection is blocked. |
+| `GET /api/audit/export` | Signed in | `audit_export`: `audit.export`, own organisation and own locations, audited. No line holds a visitor's name or mobile, and formula injection is blocked. |
 | `GET /api/tv` | A paired TV | Device secret from the TV's cookie, checked by `display_feed` and `display_heartbeat`. Token numbers only. |
 | `/offline-desk` page | Anyone | Static page without data (D-0347). The browser fills it from what a signed-in desk kept: names locked, deleted or unreadable after sign-out. It asks only `/api/desk` whether QuDesk answers. |
 | `GET, POST /api/desk` | Signed in | Session checked in the proxy; POST only from our own origin. Keeps (`reserve_tokens`), sends (`offline_check_in`) or signs out; the database checks the rights. |
@@ -73,6 +74,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | --- | --- | --- | --- |
 | `advance_order` | signed in | permission `orders.advance`; location in scope; idempotent (client event id); at a counter of its stages (D-0285) | touchpoints pipelines checkout |
 | `answer_prompt` | signed in | member; location in scope; records the answer to an advisory prompt (never blocks); idempotent (client event id); event; `calls.manage` or `calls.create`, for one's own waiting area or counter (D-0285) | calling |
+| `audit_export` | signed in | permissions `audit.view` and `audit.export`; only lines of locations in scope; at most 10,000 lines, more is refused and not cut; audited with the filters and the count | log and links (D-0476) |
 | `app_shell_context` | signed in | acts only on the caller (`auth.uid()`) | organisations users roles |
 | `audit_search` | signed in | permission `audit.view`; audited | profile and audit search |
 | `auth_device_trusted` | anon + signed in | server RPC secret | auth support |
@@ -93,6 +95,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_username_available` | anon + signed in | server RPC secret; rate limited | auth support |
 | `book` | signed in | permission `bookings.create`, `has bookings.no_mobile`; idempotent (client event id); audited; event | register and booking |
 | `booking_day` | signed in | permission `bookings.create`, `has bookings.view`; location in scope | register and booking |
+| `booking_link_counts` | signed in | permission `booking_links.view` or `booking_links.manage`; location in scope; numbers only | log and links (D-0477) |
 | `bookings_for_day` | signed in | permission `bookings.view`, `has contacts.view`; location in scope | bookings screen and register |
 | `bracket_inputs` | signed in | member; location in scope; read-only forecast inputs | register and booking |
 | `bracket_inputs_many` | signed in (security invoker) | runs as the caller and calls `bracket_inputs` for each shift id (at most 200), so the same checks apply | bookings screen |
@@ -210,6 +213,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `reactivate_master` | signed in | the master's own manage permission; location in scope; audited | mark inactive (D-0147) |
 | `list_inactive_masters` | signed in | the master's own manage permission; location in scope; providers of the caller's locations (D-0285) | mark inactive (D-0147) |
 | `location_usage` | signed in | locations.delete and every {location} in scope | mark a {location} inactive (D-0195) |
+| `last_visits` | signed in | permission `visits.view`; at that counter (D-0285); a visit of that place; days and providers only, of locations in scope; empty where the counter's setting is off | last visits (D-0475) |
 | `mark_location_inactive` | signed in | locations.delete and every {location} in scope; refuses the last active one, open visits, upcoming bookings; audited; idempotent | D-0195 |
 | `reactivate_location` | signed in | locations.delete and every {location} in scope; refuses a reused ID; audited; idempotent | D-0195 |
 | `linked_people` | signed in | providers.manage or locations.manage; own organisation, branches in scope; only the id and name of people a provider or a location already points to; read only | names on records (D-0292) |

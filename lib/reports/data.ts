@@ -48,7 +48,7 @@ export interface LiveProvider {
   waiting: number; median_min: number | null; typical_source: TypicalSource; projected_wait_min: number | null; projected_finish: string | null; over_minutes: number;
   tv: "online" | "offline" | null;
 }
-export interface LiveEvent { id: string; at: string; kind: string; token: string | null; counter: string | null; by: string | null; provider: string | null; undone: boolean }
+export interface LiveEvent { id: string; at: string; kind: string; token: string | null; counter: string | null; by: string | null; provider: string | null; undone: boolean; correctable: boolean }
 export interface LiveView {
   now: string; date: string; time_zone: string;
   checkins: number; waiting: number; in_service: number; pipeline_open: number; pipeline_ready: number;

@@ -94,7 +94,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 28 | Call next, call again, 3-minute grace | Spec 03 §6 | BUILT | db: `finish-and-credit`, db: `busy-branch`, browser: `walk-in-and-call` | M15 | Finish, one locking order, and a button that knows whom it showed (D-0300, D-0303, D-0304). |
 | 29 | Move back, then missed, with adjustable counts | Spec 05 #28 to #30 | BUILT | db: `calling`, unit: `derivations/calling` | M15 |  |
 | 30 | Returning visitor placed near the front | Spec 05 #35 | BUILT | db: `calling` | M15 |  |
-| 31 | Call out of order, by permission | Spec 05 #58 | BUILT | db: `calling` | M15 |  |
+| 31 | Call out of order, by permission | Spec 05 #58, D-0475 | BUILT | db: `calling`, browser: `record-settings` | M15 |  |
 | 32 | Transfer to another provider | Spec 03 §7 | BUILT | db: `calling` | M15 |  |
 | 33 | Prompt when waits are uneven | Spec 05 #36 | BUILT | db: `calling`, unit: `derivations/calling` | M15 |  |
 | 34 | Prompt when a provider will overrun | Spec 05 #37, #38 | BUILT | db: `typical-time`, db: `arrival`, unit: `derivations/calling` | M15 | Uses the one typical time (D-0306); no false overruns (D-0307). |
@@ -142,7 +142,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 61 | Walk-in token | Spec 03 | BUILT | db: `arrival`, browser: `walk-in-and-call` | M15 |  |
 | 62 | Number of people with the visitor | Spec 03 | BUILT | db: `arrival` | M15 |  |
 | 63 | Direct token to a pipeline (P-series) | D-0061 | BUILT | db: `onward` | M15 |  |
-| 64 | Correct a mistake later, with a reason | D-0042 | BUILT | db: `arrival`, db: `corrected-days` | M5 | The reports follow a correction of any age within minutes (D-0324). |
+| 64 | Correct a mistake later, with a reason | D-0042, D-0476 | BUILT | db: `arrival`, db: `corrected-days`, db: `log-and-links`, browser: `log-and-links` | M11 | From the log on Live view, the last 50 lines of the day. The reports follow a correction of any age within minutes (D-0324). |
 | 65 | Visitor declines another provider | D-0041 | BUILT | db: `arrival` | M15 |  |
 
 ### Calling and the hall screen
@@ -164,7 +164,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 73 | Pipelines of 2 to 5 stages | Spec 02 | BUILT | db: `onward`, db: `branch-structure` | M15 |  |
 | 74 | Send to pipeline, start, ready, collected | Spec 03 §10 | BUILT | db: `onward` | M15 |  |
 | 75 | Stage capacity notice | Spec 03 | BUILT | `components/onward/pipeline-screen.tsx` | M15 |  |
-| 76 | Trail and last visits shown at entry | Spec 05 #42, #43 | BUILT | `components/onward/trail.tsx`, db: `onward` | M15 |  |
+| 76 | Trail and last visits shown at entry | Spec 05 #42, #43, D-0475 | BUILT | db: `onward`, browser: `record-settings` | M11 | The last visits were missing until M11, although this row said otherwise. |
 | 77 | Pipeline ends in another queue | Spec 10, parked | NOT BUILT | Not proven | Parked | Parked on purpose (spec 10 §4). |
 
 ### Checkout
@@ -373,7 +373,7 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 187 | Estimated wait shown and printed as a range | Spec 03 §5.4, spec 05 #60 | BUILT | db: `arrival`, unit: `derivations/estimate` | M15 |  |
 | 188 | Direct token at a service counter (D-series) | Spec 03 §5.5 | BUILT | db: `calling` | M15 |  |
 | 189 | Doubtful services kept out of the averages | Spec 03 §6 | BUILT | db: `typical-time`, db: `reports` | M15 | The same rule live and in the reports (D-0306). |
-| 190 | Show other providers' waiting counts to a provider | Spec 05 #17 | BUILT | `components/calling/provider-screen.tsx`, `lib/settings/registry.ts` | M15 | No test of its own yet; M15 adds one. |
+| 190 | Show other providers' waiting counts to a provider | Spec 05 #17, D-0475 | BUILT | `components/calling/provider-screen.tsx`, browser: `record-settings` | M15 | No test of its own yet; M15 adds one. |
 | 191 | TV health shown at each counter | Spec 03 §12 | BUILT | `components/tv/health-chip.tsx`, unit: `derivations/display` | M15 |  |
 | 192 | Calls missed while a TV was offline are not replayed | Spec 03 §12 | BUILT | db: `displays` | M15 |  |
 | 193 | Number of QR scans per branch | Spec 03 §13 | BUILT | db: `counted-day` | M5 | In report 11 (D-0326). |
@@ -463,3 +463,5 @@ The counts below are those of `release/m9`, with rows 241 to 243, 261 to 263, 28
 | 403 | One email key, and a one-page guide for the day email fails | v8.1 §11.6, D-0447 | SAFETY | Private list | M9 |  |
 | 421 | Every main page passes the automatic accessibility check | v8.1 §9.11, D-0471 | BUILT | browser: `phone-and-a11y` | M11 | An automatic check finds the serious faults, not all. No screen reader was used by a person. |
 | 422 | The browser draws each page as the server drew it | D-0472 | BUILT | browser: `small-faults`, `walk-in-and-call` | M11 | Also with a device clock that is wrong. |
+| 423 | Every setting of one record can be changed on that record | Spec 05, D-0475 | BUILT | unit: `settings/record-keys`, browser: `record-settings` | M11 | Six could not be changed anywhere before. |
+| 424 | See how many bookings each public link brought this month | ux-spec §10.15, D-0477 | BUILT | db: `log-and-links`, browser: `log-and-links` | M11 |  |
