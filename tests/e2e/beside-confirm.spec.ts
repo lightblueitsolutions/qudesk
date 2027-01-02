@@ -129,7 +129,9 @@ test("a walk-in on a lost line: the last place is taken, and the same press agai
   const made = () => db<{ token: number }>(`select v.token_number token from public.visits v join public.persons p on p.id = v.person_id join public.contacts c on c.id = p.contact_id where c.phone_e164 = $1`, [`+9198${tag}51`]);
   try {
     // One place is left, and there is time enough for everybody who waits.
-    await db(`update public.shifts set ends_at = now() + interval '12 hours', overrun_minutes = 240, walkin_cap = $2, walkin_block = 'hard' where id = $1`, [mine.id, mine.taken + 1]);
+    await db(`update public.shifts s set ends_at = greatest(s.ends_at, least(now() + interval '12 hours', (select min(n.starts_at) from public.shifts n
+        where n.status = 'active' and n.id <> s.id and n.starts_at >= s.ends_at and (n.provider_id = s.provider_id or n.counter_id = s.counter_id)))),
+        overrun_minutes = 240, walkin_cap = $2, walkin_block = 'hard' where s.id = $1`, [mine.id, mine.taken + 1]);
     await page.reload();
     await page.getByRole("button", { name: "Walk-in", exact: true }).click();
     await page.getByTestId("walkin-mobile").fill(`98${tag}51`);
