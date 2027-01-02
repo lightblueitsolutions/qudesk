@@ -1,7 +1,6 @@
 "use client";
 
-import { TOP_BAR_BUTTON } from "@/components/shell/top-bar-button";
-import { Footprints, Plus } from "lucide-react";
+import { CalendarPlus, Footprints, Plus } from "lucide-react";
 import Link from "next/link";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import {
@@ -47,7 +46,7 @@ export interface BookTokenProps {
   canOverride: boolean;
   /** May issue walk-in tokens (visits.walk_in): shows the Walk-in button and choice (D-0117). */
   canWalkIn?: boolean;
-  /** "top": the 32 px top-bar buttons with the B shortcut; "inline": a plain primary button. */
+  /** "top": the top-bar buttons with the B shortcut; "inline": a plain secondary button. */
   variant?: "top" | "inline";
 }
 
@@ -77,25 +76,25 @@ export function BookToken(props: BookTokenProps) {
   }, [variant, keys, openDialog]);
 
   const label = t("Book {token}");
-  const small = variant === "top" ? ` qd-btn--sm ${TOP_BAR_BUTTON}` : "";
+  const small = variant === "top" ? " qd-btn--bar" : "";
   return (
     <>
       {canWalkIn ? (
-        <button type="button" className={`qd-btn qd-btn--secondary${small}`} onClick={() => openDialog("walk_in")} data-testid="walk-in-token">
+        <button type="button" className={`qd-btn qd-btn--secondary${small}`} onClick={() => openDialog("walk_in")} data-testid="walk-in-token" title={variant === "top" ? t("{Walk_in} {token}") : undefined}>
           <Footprints size={16} aria-hidden />
-          <span className={variant === "top" ? "sr-only tablet:not-sr-only" : undefined}>{t("{Walk_in} {token}")}</span>
+          <span className={variant === "top" ? "sr-only desktop:not-sr-only" : undefined}>{t("{Walk_in} {token}")}</span>
         </button>
       ) : null}
       <button
         type="button"
-        className={`qd-btn qd-btn--primary${small}`}
+        className={`qd-btn ${variant === "top" ? "qd-btn--primary" : "qd-btn--secondary"}${small}`}
         onClick={() => openDialog("book")}
         aria-keyshortcuts={variant === "top" && keys ? "B" : undefined}
         data-testid="book-token"
         title={variant === "top" ? keys ? `${label} (B)` : label : undefined}
       >
-        <Plus size={16} aria-hidden />
-        <span className={variant === "top" ? "sr-only tablet:not-sr-only" : undefined}>{label}</span>
+        <CalendarPlus size={16} aria-hidden />
+        <span className={variant === "top" ? "sr-only desktop:not-sr-only" : undefined}>{label}</span>
       </button>
       {open ? <BookTokenDialog key={session} {...props} canWalkIn={canWalkIn} initialMode={open} t={t} onClose={() => setOpen(null)} /> : null}
     </>

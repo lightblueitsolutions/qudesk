@@ -1,223 +1,182 @@
 "use client";
 
-import { LogOut, PanelLeft } from "lucide-react";
-import { MenuLink } from "@/components/shell/menu-link";
-import { useSelectedLayoutSegments } from "next/navigation";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { ChevronDown, LogOut, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Avatar } from "@/components/people/avatar";
 import { SignOutForm } from "@/components/offline/sign-out-form";
-import type { NavEntry, NavLink } from "@/lib/nav/menu";
+import { MenuLink } from "@/components/shell/menu-link";
+import { IconButton } from "@/components/ui/icon-button";
+import { useSingleKeys } from "@/components/ui/single-keys";
+import type { MenuFold, MenuState } from "@/lib/context/types";
+import { isHere } from "@/lib/nav/here";
+import type { Menu, NavLink } from "@/lib/nav/menu";
 import type { WorkspaceItem } from "@/lib/nav/workspaces";
 import { NavIcon } from "./nav-icon";
-import { WorkspacesGroup } from "./workspaces-group";
-import { useSingleKeys } from "@/components/ui/single-keys";
 
 export interface SidebarProps {
-  entries: NavEntry[];
-  workspaces?: WorkspaceItem[];
+  menu: Menu;
   homeHref: string;
   subtitle: string;
-  settings?: { href: string; label: string; icon: "settings" | "user"; segment: string };
+  settings: NavLink;
   /** Fixed item just above Settings (Central dashboard, D-0230). */
   pinned?: NavLink | null;
   profile: { name: string; role: string; avatarUrl: string | null; fullName: string };
-  initialCollapsed: boolean;
+  state: MenuState;
 }
 
-const COOKIE = "qd_nav";
-/** The top bar's menu button (phones) opens the drawer with this window event (v6.1 §9.1). */
+/** The top bar's menu button (phones) opens the drawer, and its fold button folds the menu, with these window events (v6.1 §9.1). */
 export const MENU_OPEN_EVENT = "qd:menu-open";
+export const MENU_FOLD_EVENT = "qd:menu-fold";
 const PHONE = "(max-width: 767.98px)";
 const subscribePhone = (cb: () => void) => {
   const m = window.matchMedia(PHONE);
   m.addEventListener("change", cb);
   return () => m.removeEventListener("change", cb);
 };
+const keep = (name: string, value: string) => { document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`; };
 
 function isTextField(el: Element | null) {
   return !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable);
 }
 
 /**
- * Left menu (ux-spec §4.1–4.5, §4.8). Header and footer never scroll; the nav list scrolls
- * on its own. The collapsed state lives in a cookie so the server renders the right width.
- * The active item comes from the route segment during server rendering, so there is no flash.
+ * Left menu (ux-spec §4.1–4.5, §4.8, D-0490): groups that open and shut, each on its own. Header and footer never scroll; the
+ * list does. The fold and the shut groups live in cookies, so the server draws the menu as the person left it.
  * Under 768 px the menu is a drawer (v6.1 §9.1): hidden until the top bar's menu button opens
  * it; a link, the close button, the scrim or Esc closes it. Closed, it is inert (no tab stops).
  */
-export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings, pinned, profile, initialCollapsed }: SidebarProps) {
+export function Sidebar({ menu, homeHref, subtitle, settings, pinned, profile, state }: SidebarProps) {
   const keys = useSingleKeys();
-  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const path = usePathname();
+  const inSettings = isHere(["/settings"], path);
+  const [fold, setFold] = useState<Record<"main" | "settings", MenuFold>>({ main: state.main, settings: state.settings });
+  const [shut, setShut] = useState<string[]>(state.shut);
   const [open, setOpen] = useState(false);
   const isPhone = useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE).matches, () => false);
-  // On a phone the drawer always shows labels; the rail is a desktop choice.
-  const rail = collapsed && !isPhone;
-  const segments = useSelectedLayoutSegments();
-  const active = segments.find((s) => !s.startsWith("(")) ?? "";
+  const side = useRef<HTMLElement>(null);
 
+  // What the person sees now decides what the button does, whether they chose it or the screen did.
   const toggle = useCallback(() => {
-    setCollapsed((c) => {
-      const next = !c;
-      document.cookie = `${COOKIE}=${next ? "collapsed" : "expanded"}; path=/; max-age=31536000; samesite=lax`;
-      document.documentElement.style.setProperty("--sb-current", next ? "var(--sb-rail)" : "var(--sb-width)");
-      return next;
-    });
-  }, []);
+    const next: MenuFold = (side.current?.offsetWidth ?? 0) > 100 ? "fold" : "wide";
+    const where = inSettings ? "settings" : "main";
+    keep(where === "main" ? "qd_nav" : "qd_nav_settings", next === "fold" ? "collapsed" : "expanded");
+    setFold((f) => ({ ...f, [where]: next }));
+  }, [inSettings]);
 
   useEffect(() => {
-    if (!keys) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "[" && !e.metaKey && !e.ctrlKey && !e.altKey && !isTextField(document.activeElement)) {
-        e.preventDefault();
-        toggle();
-      }
+      if (e.key === "Escape") setOpen(false);
+      if (keys && e.key === "[" && !e.metaKey && !e.ctrlKey && !e.altKey && !isTextField(document.activeElement)) { e.preventDefault(); toggle(); }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [toggle, keys]);
-
-  useEffect(() => {
     const onOpen = () => setOpen(true);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    window.addEventListener(MENU_OPEN_EVENT, onOpen);
     window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener(MENU_OPEN_EVENT, onOpen); window.removeEventListener("keydown", onKey); };
-  }, []);
+    window.addEventListener(MENU_OPEN_EVENT, onOpen);
+    window.addEventListener(MENU_FOLD_EVENT, toggle);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(MENU_OPEN_EVENT, onOpen);
+      window.removeEventListener(MENU_FOLD_EVENT, toggle);
+    };
+  }, [toggle, keys]);
   useEffect(() => {
-    if (open && isPhone) document.querySelector<HTMLElement>('[data-testid="sidebar"] a, [data-testid="sidebar"] button')?.focus();
+    if (open && isPhone) side.current?.querySelector<HTMLElement>("a, button")?.focus();
   }, [open, isPhone]);
 
-  const itemBase =
-    "relative flex items-center rounded-control text-body font-medium transition-colors duration-[var(--m-fast)] focus-visible:outline-2 focus-visible:outline-offset-1";
-  const itemShape = rail ? "mx-auto size-10 justify-center" : "h-10 w-full gap-3 px-2.5";
-  const stateClass = (isActive: boolean) =>
-    isActive ? "bg-brand-subtle text-brand-text" : "text-ink-2 hover:bg-sunken hover:text-ink";
+  const flip = (id: string) => {
+    const next = shut.includes(id) ? shut.filter((s) => s !== id) : [...shut, id];
+    keep("qd_nav_shut", next.join("."));
+    setShut(next);
+  };
+  const group = (id: string, label: string, items: ReactNode, here: boolean, type = false, out = false) => (
+    <div key={id} data-shut={out}>
+      <button type="button" className={type ? "qd-side__type" : "qd-side__group"} aria-expanded={!shut.includes(id)} data-here={here && shut.includes(id)} onClick={() => flip(id)}>
+        <span className="min-w-0 truncate">{label}</span><ChevronDown size={14} aria-hidden />
+      </button>
+      <div data-shut={shut.includes(id)}>{items}</div>
+    </div>
+  );
+  const item = (i: NavLink, testId?: string) => (
+    <MenuLink key={i.id} href={i.href} title={i.label} aria-current={isHere(i.paths, path) ? "page" : undefined} className="qd-side__item" data-testid={testId}>
+      <NavIcon name={i.icon} /><span className="qd-side__words min-w-0 truncate">{i.label}</span>
+    </MenuLink>
+  );
+  const links = (g: { id: string; label: string; items: NavLink[] }) => (g.items.length ? group(g.id, g.label, g.items.map((i) => item(i)), g.items.some((i) => isHere(i.paths, path))) : null);
 
   return (
     <>
     {open && isPhone ? <div className="qd-drawer-scrim" aria-hidden onClick={() => setOpen(false)} data-testid="menu-scrim" /> : null}
     <nav
+      ref={side}
       aria-label="Main menu"
       data-open={open && isPhone}
       inert={isPhone && !open}
       onClick={(e) => { if (isPhone && (e.target as Element).closest("a")) setOpen(false); }}
-      data-collapsed={rail}
+      data-fold={inSettings ? fold.settings : fold.main}
+      data-settings={inSettings}
       data-testid="sidebar"
-      className="z-[var(--z-side)] flex h-dvh flex-col border-r border-line bg-surface transition-[width] duration-[var(--m-base)]"
-      style={{ width: rail ? "var(--sb-rail)" : "var(--sb-width)" }}
+      className="qd-side"
     >
-      {/* Header */}
-      <div className={`flex shrink-0 border-b border-line ${rail ? "flex-col items-center gap-2 py-2.5" : "h-top items-center gap-3 px-3"}`}>
-        <MenuLink href={homeHref} className="flex min-w-0 flex-1 items-center gap-3" aria-label={rail ? "QuDesk, Home" : undefined} title="Home" data-testid="logo">
+      <div className="qd-side__brand">
+        <MenuLink href={homeHref} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control" title="QuDesk, Home" data-testid="logo">
           {/* eslint-disable-next-line @next/next/no-img-element -- static SVG asset from the design system */}
-          <img src="/brand/qudesk-icon.svg" alt="" width={32} height={32} className="size-8 shrink-0" />
-          {!rail ? (
-            <span className="flex min-w-0 flex-col">
-              <span className="font-display text-counter leading-5 font-extrabold text-ink">QuDesk</span>
-              <span className="truncate text-caption text-ink-3" title={subtitle}>{subtitle}</span>
-            </span>
-          ) : null}
+          <img src="/brand/qudesk-icon.svg" alt="" width={30} height={30} className="size-7.5 shrink-0" />
+          <span className="qd-side__words flex min-w-0 flex-col">
+            <span className="text-h3 leading-4 font-bold text-ink">QuDesk</span>
+            <span className="truncate text-caption text-ink-3" title={subtitle}>{subtitle}</span>
+          </span>
         </MenuLink>
-        <button
-          type="button"
-          onClick={isPhone ? () => setOpen(false) : toggle}
-          aria-label={isPhone ? "Close menu" : rail ? "Expand menu" : "Collapse menu"}
-          title={`${rail ? "Expand menu" : "Collapse menu"}${keys ? "  [" : ""}`}
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-control text-ink-3 hover:bg-hover hover:text-ink"
-          data-testid="collapse"
-        >
-          <PanelLeft size={18} strokeWidth={1.75} />
-        </button>
+        <IconButton label="Close menu" className="tablet:hidden" onClick={() => setOpen(false)}><X size={18} /></IconButton>
       </div>
 
-      {/* Navigation: the only part of the sidebar that scrolls */}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2.5" data-testid="sidebar-nav">
-        <ul className="flex flex-col gap-0.5">
-          {entries.map((e) =>
-            e.kind === "workspaces" ? (
-              <WorkspacesGroup key={e.id} label={e.label} items={workspaces} collapsed={rail} />
-            ) : e.kind === "label" ? (
-              rail ? (
-                <li key={e.id} aria-hidden className="mx-3 my-2 border-t border-line" />
-              ) : (
-                <li key={e.id} className="pt-3 pb-1 pl-2 text-caption font-medium text-ink-3">{e.label}</li>
-              )
-            ) : (
-              <li key={e.id}>
-                <MenuLink
-                  href={e.href}
-                  title={rail ? e.label : undefined}
-                  aria-current={active === e.segment ? "page" : undefined}
-                  className={`${itemBase} ${itemShape} ${stateClass(active === e.segment)}`}
-                >
-                  {active === e.segment && !rail ? (
-                    <span aria-hidden className="absolute top-1.5 bottom-1.5 -left-2 w-0.75 bg-brand" />
-                  ) : null}
-                  <NavIcon name={e.icon} />
-                  {!rail ? <span className="min-w-0 flex-1 truncate">{e.label}</span> : null}
-                  {!rail && e.count ? (
-                    <span className="figures rounded-full border border-line bg-sunken px-1.5 text-caption text-ink-3">{e.count}</span>
-                  ) : null}
-                </MenuLink>
-              </li>
-            ),
-          )}
-        </ul>
+      <div className="qd-side__nav" data-testid="sidebar-nav">
+        {links(menu.overview)}
+        {menu.counters.groups.length ? group(menu.counters.id, menu.counters.label, <Counters groups={menu.counters.groups} path={path} group={group} />, menu.counters.groups.some((g) => g.items.some((i) => isHere([i.href], path)))) : null}
+        {links(menu.planning)}
+        {links(menu.reports)}
       </div>
 
-      {/* Footer: never scrolls */}
-      <div className="shrink-0 border-t border-line p-2">
-        {pinned ? (
-          <MenuLink
-            href={pinned.href}
-            title={rail ? pinned.label : undefined}
-            aria-current={active === pinned.segment ? "page" : undefined}
-            className={`${itemBase} ${itemShape} mb-0.5 ${stateClass(active === pinned.segment)}`}
-            data-testid="central-link"
-          >
-            <NavIcon name={pinned.icon} />
-            {!rail ? <span className="truncate">{pinned.label}</span> : null}
-          </MenuLink>
-        ) : null}
-        {settings ? (
-          <MenuLink
-            href={settings.href}
-            title={rail ? settings.label : undefined}
-            aria-current={active === settings.segment ? "page" : undefined}
-            className={`${itemBase} ${itemShape} ${stateClass(active === settings.segment)}`}
-          >
-            <NavIcon name={settings.icon} />
-            {!rail ? <span className="truncate">{settings.label}</span> : null}
-          </MenuLink>
-        ) : null}
-
-        <div
-          className={rail ? "mt-1 flex flex-col items-center gap-1" : "mt-1 flex h-14 items-center gap-2 rounded-panel border border-line bg-sunken p-2"}
-          data-testid="profile-row"
-        >
-          <MenuLink href="/profile" title="My profile" className="flex min-w-0 flex-1 items-center gap-2">
-            <Avatar url={profile.avatarUrl} name={profile.fullName} className={`${rail ? "size-9" : "size-9.5"} text-small`} />
-            {!rail ? (
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate text-body font-semibold text-ink" data-testid="profile-name">{profile.name}</span>
-                <span className="truncate text-caption text-ink-3">{profile.role}</span>
-              </span>
-            ) : null}
+      <div className="qd-side__foot">
+        {pinned ? item(pinned, "central-link") : null}
+        {item(settings)}
+        <div className="qd-side__row flex items-center gap-1" data-testid="profile-row">
+          <MenuLink href="/profile" title="My profile" className="qd-side__me">
+            <Avatar url={profile.avatarUrl} name={profile.fullName} className="size-8 text-caption" />
+            <span className="qd-side__words flex min-w-0 flex-col">
+              <span className="truncate text-body leading-4.5 font-semibold text-ink" data-testid="profile-name">{profile.name}</span>
+              <span className="truncate text-caption text-ink-3">{profile.role}</span>
+            </span>
           </MenuLink>
           <SignOutForm>
-            <button
-              type="submit"
-              aria-label="Sign out"
-              title="Sign out"
-              data-testid="sign-out"
-              className="inline-flex size-8 items-center justify-center rounded-control border border-transparent text-bad hover:border-bad hover:bg-bad-bg"
-            >
-              <LogOut size={18} strokeWidth={1.75} />
-            </button>
+            <IconButton type="submit" label="Sign out" data-testid="sign-out"><LogOut size={16} /></IconButton>
           </SignOutForm>
         </div>
       </div>
     </nav>
+    </>
+  );
+}
+
+/** The counters under their types. More than twelve get a box to find one by name; the folded menu has no box and shows them all. */
+function Counters({ groups, path, group }: { groups: Menu["counters"]["groups"]; path: string; group: (id: string, label: string, items: ReactNode, here: boolean, type?: boolean, out?: boolean) => ReactNode }) {
+  const [filter, setFilter] = useState("");
+  const many = groups.reduce((n, g) => n + g.items.length, 0) > 12;
+  const out = (i: WorkspaceItem) => filter !== "" && !i.label.toLowerCase().includes(filter.toLowerCase());
+  const row = (i: WorkspaceItem, sub: boolean) => (
+    <MenuLink key={i.id} data-shut={out(i)} href={i.href} title={`${i.label} · ${i.sub}`} aria-current={isHere([i.href], path) ? "page" : undefined} className={`qd-side__item${sub ? " qd-side__item--sub" : ""}`}>
+      <NavIcon name={i.icon} />
+      <span className="qd-side__code" aria-hidden>{i.code}</span>
+      <span className="qd-side__words min-w-0 truncate">{i.label}</span>
+      {i.count ? <span className="qd-side__count" title="Waiting">{i.count}</span> : null}
+    </MenuLink>
+  );
+  return (
+    <>
+      {many ? <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter workspaces" aria-label="Filter workspaces" className="qd-input qd-side__words my-1" /> : null}
+      {groups.map((g) => {
+        if (g.label === null) return g.items.map((i) => row(i, false));
+        return group(g.id, g.label, g.items.map((i) => row(i, true)), g.items.some((i) => isHere([i.href], path)), true, g.items.every(out));
+      })}
     </>
   );
 }

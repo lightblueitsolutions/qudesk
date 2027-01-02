@@ -17,13 +17,13 @@ export function CodeInput({ name, autoFocus }: { name: string; autoFocus?: boole
   };
 
   return (
-    <div className="flex justify-between gap-2" role="group" aria-label="6-digit code">
+    <div className="qd-code" role="group" aria-label="6-digit code">
       <input type="hidden" name={name} value={digits.join("")} />
       {digits.map((d, i) => (
         <input
           key={i}
           ref={(el) => { refs.current[i] = el; }}
-          className="qd-input h-14 w-12 text-center font-mono text-fig-m"
+          className="qd-input"
           inputMode="numeric"
           autoComplete={i === 0 ? "one-time-code" : "off"}
           aria-label={`Digit ${i + 1}`}

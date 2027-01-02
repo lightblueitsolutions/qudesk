@@ -39,23 +39,21 @@ export function Clock({ settings, initial, locationName, compact = false }: Cloc
 
   return (
     <div
-      className="flex flex-col items-end justify-center border-l border-line pl-3 leading-none"
+      className="flex flex-col items-end pl-1.5 whitespace-nowrap"
       title={`${locationName} time`}
       aria-live="off"
       data-testid="clock"
     >
+      <span className="figures flex items-baseline gap-1 text-body leading-4.5 font-semibold text-ink">
+        <span data-testid="clock-time">{reading.time}</span>
+        {reading.period ? <span>{reading.period}</span> : null}
+        {zone ? <span className="text-caption font-normal text-ink-3">{zone}</span> : null}
+      </span>
       {settings.showDate && !compact ? (
-        <span className="text-caption text-ink-3" data-testid="clock-date">
+        <span className="figures text-caption leading-3.5 text-ink-3" data-testid="clock-date">
           {reading.date}
         </span>
       ) : null}
-      <span className="flex items-baseline gap-1 whitespace-nowrap">
-        <span className={`figures font-semibold tracking-[-0.02em] text-ink ${compact ? "text-counter" : "text-fig-s"}`} data-testid="clock-time">
-          {reading.time}
-        </span>
-        {reading.period ? <span className="figures text-caption font-medium text-ink-3">{reading.period}</span> : null}
-        {zone ? <span className="text-caption text-ink-3">{zone}</span> : null}
-      </span>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
-import { manrope, publicSans } from "./fonts";
+import { geist, geistMono } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -26,7 +26,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // The theme is rendered by the server from the saved choice, so there is no flash.
   const theme = (await cookies()).get("qd_theme")?.value === "dark" ? "dark" : "light";
   return (
-    <html lang="en" data-theme={theme} className={`${publicSans.variable} ${manrope.variable}`}>
+    <html lang="en" data-theme={theme} className={`${geist.variable} ${geistMono.variable}`}>
       <body className="qd">{children}</body>
     </html>
   );

@@ -343,3 +343,14 @@ Built on `release/m11`; it goes live after milestone 9.
 - A public booking address without the name of the organisation, no short codes any more, stolen passwords refused, a country code on every number (D-0482, D-0483), the repairs after the independent checks, and a quicker waiting area desk on a full day (D-0484, D-0485).
 
 Checks: `holidays`, `reasons`, `letterhead`, `names`, `photo-and-files`, `organisation-fields`, `log-and-links`, `booking-reference`, `growing-tables` and `last-rules` in `supabase/tests`, unit tests beside the code, and the browser tests `settings-lists`, `organisation`, `record-settings` and `log-and-links`. Not proven: page speed in the live demo company, which can be measured only after the release.
+
+## Milestone 13 of the finish plan, part B: the new look (2027-01-02)
+
+Built on `release/m13`, which starts from `release/m11`; it goes live after milestone 11.
+
+- Every page a client sees has the look of the prototype the owner froze on 2 January 2027; buttons, names, rights, rules and messages are those of the product before it (D-0490).
+- Tables turn into cards on a phone and every page works from 360 px (D-0491).
+- The reports page "Booking mix" shows its chart again, and its rows are no longer all bold (D-0492). Save stays live after a lost line (D-0493).
+- No change in the database.
+
+Checks: `phone-and-a11y` measures every page at 360 px, `every-nav-link` and `nav-per-role` open every link as every role, `speed-gate` holds the weight of each page; unit tests for the menu, the report families, the total line and the size of numbers on the TV; `new-look` holds the faults that two fresh checks found. Not done here: what only the prototype has, such as a pause at the counter and messages in both directions; it follows as its own release.

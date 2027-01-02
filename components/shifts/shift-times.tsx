@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { deleteShiftTimeAction, saveShiftTimeAction } from "@/lib/shifts/board-actions";
@@ -30,19 +31,17 @@ const blank = (): Draft => ({
   prebook_cap: "", prebook_block: "soft", walkin_cap: "", walkin_block: "soft", online_cap: "", online_block: "soft",
 });
 
-export function ShiftTimesButton({ labels, locationId, slots, savedTimes }: { labels: Labels; locationId: string; slots: Slot[]; savedTimes: number }) {
+export function ShiftTimesSheet({ labels, locationId, slots, savedTimes, onClose }: { labels: Labels; locationId: string; slots: Slot[]; savedTimes: number; onClose: () => void }) {
   const t = useMemo(() => createT(labels), [labels]);
-  const [open, setOpen] = useState(false);
   // Saved times first; when none are saved yet, the suggested rows are offered to save as they are.
-  const start = useMemo(() => (savedTimes ? slots.filter((s) => s.id) : slots).map(toDraft), [slots, savedTimes]);
-  const [rows, setRows] = useState<Draft[]>(start);
-  const openSheet = () => { setRows(start.length ? start : [blank()]); setOpen(true); };
+  const [rows, setRows] = useState<Draft[]>(() => {
+    const start = (savedTimes ? slots.filter((s) => s.id) : slots).map(toDraft);
+    return start.length ? start : [blank()];
+  });
   return (
-    <>
-      <button type="button" className="qd-btn qd-btn--secondary" onClick={openSheet} data-testid="shift-times-open">{t("{Shift} times")}</button>
-      <SideSheet open={open} onClose={() => setOpen(false)} title={t("{Shift} times at this {location}")}>
+      <SideSheet open onClose={onClose} title={t("{Shift} times at this {location}")}>
         <div className="flex flex-col gap-4">
-          <p className="text-caption text-ink-3">
+          <p className="text-ink-3">
             {t("These are the rows of the board. Each time block has default limits that a new {shift} on it starts with. Hard stops {booking_plural} past the limit; soft lets the desk go past it with a reason. Blank means no limit.")}
           </p>
           {!savedTimes ? <p className="qd-msg qd-msg--info"><span className="qd-msg__body">{t("No {shift} times saved yet. The ones below are suggested; save each one you want to keep.")}</span></p> : null}
@@ -52,11 +51,10 @@ export function ShiftTimesButton({ labels, locationId, slots, savedTimes }: { la
               onGone={() => setRows((xs) => xs.filter((x) => x.key !== r.key))} />
           ))}
           <button type="button" className="qd-btn qd-btn--secondary self-start" onClick={() => setRows((xs) => [...xs, blank()])} data-testid="shift-time-add">
-            {t("Add a {shift} time")}
+            <Plus size={16} aria-hidden />{t("Add a {shift} time")}
           </button>
         </div>
       </SideSheet>
-    </>
   );
 }
 
@@ -82,45 +80,42 @@ function TimeRow({ labels, locationId, draft, onChange, onGone }: { labels: Labe
   });
 
   const limit = (cap: "prebook_cap" | "walkin_cap" | "online_cap", block: "prebook_block" | "walkin_block" | "online_block", label: string) => (
-    <div className="flex flex-col gap-1">
-      <span className="text-caption text-ink-3">{label}</span>
-      <div className="flex items-center gap-1">
-        <input aria-label={label} inputMode="numeric" className="qd-input figures h-9 w-16" value={draft[cap]} placeholder="None"
-          onChange={(e) => set(cap, e.target.value.replace(/\D/g, "").slice(0, 3))} />
-        <div className="flex" role="group" aria-label={`${label}: hard or soft`}>
-          {(["soft", "hard"] as const).map((b) => (
-            <button key={b} type="button" className="qd-opt h-9" aria-pressed={draft[block] === b} onClick={() => set(block, b)}>
-              <span>{b === "hard" ? "Hard" : "Soft"}</span>
-            </button>
-          ))}
-        </div>
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="qd-label">{label}</span>
+      <input aria-label={label} inputMode="numeric" className="qd-input figures" value={draft[cap]} placeholder="None"
+        onChange={(e) => set(cap, e.target.value.replace(/\D/g, "").slice(0, 3))} />
+      <div className="qd-seg qd-seg--fit" role="group" aria-label={`${label}: hard or soft`}>
+        {(["soft", "hard"] as const).map((b) => (
+          <button key={b} type="button" aria-pressed={draft[block] === b} onClick={() => set(block, b)}>{b === "hard" ? "Hard" : "Soft"}</button>
+        ))}
       </div>
     </div>
   );
 
   return (
-    <fieldset className="flex flex-col gap-3 rounded-panel border border-line p-3" data-testid="shift-time-row">
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="flex min-w-36 flex-1 flex-col gap-1 text-caption text-ink-3">Name
-          <input className="qd-input h-9" value={draft.name} maxLength={40} placeholder="Morning" onChange={(e) => set("name", e.target.value)} />
+    <fieldset className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-3.5 shadow-card" data-testid="shift-time-row">
+      <div className="grid grid-cols-2 gap-3">
+        <label className="qd-field col-span-2"><span className="qd-label">Name</span>
+          <input className="qd-input" value={draft.name} maxLength={40} placeholder="Morning" onChange={(e) => set("name", e.target.value)} />
         </label>
-        <label className="flex flex-col gap-1 text-caption text-ink-3">From
-          <input type="time" className="qd-input figures h-9 w-32" value={draft.start} onChange={(e) => set("start", e.target.value)} />
+        <label className="qd-field"><span className="qd-label">From</span>
+          <input type="time" className="qd-input figures" value={draft.start} onChange={(e) => set("start", e.target.value)} />
         </label>
-        <label className="flex flex-col gap-1 text-caption text-ink-3">To
-          <input type="time" className="qd-input figures h-9 w-32" value={draft.end} onChange={(e) => set("end", e.target.value)} />
+        <label className="qd-field"><span className="qd-label">To</span>
+          <input type="time" className="qd-input figures" value={draft.end} onChange={(e) => set("end", e.target.value)} />
         </label>
       </div>
       {valid && draft.end < draft.start ? <p className="text-caption text-ink-3">Ends on the next day.</p> : null}
-      <div className="flex flex-wrap gap-4">
+      <div className="grid grid-cols-3 gap-3">
         {limit("prebook_cap", "prebook_block", "Pre-book limit")}
         {limit("walkin_cap", "walkin_block", t("{Walk_in} limit"))}
         {limit("online_cap", "online_block", "Online limit")}
       </div>
       <div className="flex items-center gap-2">
         <button type="button" className="qd-btn qd-btn--primary qd-btn--sm" disabled={!valid || busy} onClick={save} data-testid="shift-time-save">{draft.id ? "Save" : "Save time"}</button>
-        <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" disabled={busy} onClick={remove}>{draft.id ? "Delete" : "Remove"}</button>
-        {msg ? <span className={`text-caption ${msg.ok ? "text-ok" : "text-bad"}`} role={msg.ok ? "status" : "alert"}>{msg.text}</span> : null}
+        <span className="flex-1" />
+        <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm text-bad" disabled={busy} onClick={remove}><Trash2 size={14} aria-hidden />{draft.id ? "Delete" : "Remove"}</button>
+        {msg ? <span className={`text-small ${msg.ok ? "text-ok" : "text-bad"}`} role={msg.ok ? "status" : "alert"}>{msg.text}</span> : null}
       </div>
     </fieldset>
   );

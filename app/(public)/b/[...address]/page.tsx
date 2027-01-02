@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { LinkFlow } from "@/components/booking-link/link-flow";
+import { PublicFrame } from "@/components/booking-link/public-frame";
 import { LINK_CODE } from "@/lib/booking-link/code";
 import { currentRobotCheck } from "@/lib/booking-link/robot-check";
 import { clientIp, linkRpc } from "@/lib/booking-link/server";
@@ -53,9 +54,11 @@ export default async function BookingLinkPage({ params }: PageProps<"/b/[...addr
 
 function Closed({ title, body }: { title: string; body: string }) {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-2 p-6">
-      <h1 className="text-h2 font-semibold">{title}</h1>
-      <p className="text-body text-ink-2">{body}</p>
-    </main>
+    <PublicFrame>
+      <div className="flex flex-col gap-1 pt-16 text-center">
+        <h1 className="text-h2 font-semibold tracking-tight">{title}</h1>
+        <p className="text-ink-3">{body}</p>
+      </div>
+    </PublicFrame>
   );
 }

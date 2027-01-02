@@ -1,5 +1,5 @@
 /**
- * The Workspaces group of the menu (ux-spec §4.4): one sub-item per counter screen or hall
+ * The counters in the menu (ux-spec §4.4): one item per counter screen or hall
  * desk the user can work at, in a fixed order, with the 2-to-3-character code shown when
  * the menu is collapsed. Pure, so the rules are unit-tested.
  */
@@ -17,6 +17,7 @@ export interface WorkspaceRow {
 
 export interface WorkspaceItem {
   id: string;
+  type: WorkspaceRow["type"];
   href: string;
   label: string;
   sub: string;
@@ -27,7 +28,7 @@ export interface WorkspaceItem {
 
 const ORDER = ["front_desk", "hall", "service", "touchpoint", "pipeline"] as const;
 const ICON: Record<WorkspaceRow["type"], NavIcon> = {
-  front_desk: "monitor", hall: "users", service: "user", touchpoint: "circle-check", pipeline: "columns-3",
+  front_desk: "desk", hall: "users", service: "user", touchpoint: "circle-check", pipeline: "columns-3",
 };
 const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
@@ -74,6 +75,7 @@ export function buildWorkspaces(rows: WorkspaceRow[], t: T): WorkspaceItem[] {
   const codes = workspaceCodes(sorted.map((r) => ({ name: r.name ?? (r.kind === "hall" ? t.word("hall") : "") })));
   return sorted.map((r, i) => ({
     id: r.id,
+    type: r.type,
     href: r.kind === "hall" ? `/w/hall/${r.id}` : `/w/${r.id}`,
     label: labels[i]!.label,
     sub: labels[i]!.sub,

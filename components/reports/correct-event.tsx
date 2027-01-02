@@ -34,7 +34,7 @@ export function CorrectEvent({ id, what }: { id: string; what: string }) {
         <form id={`correct-${id}`} className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void send(new FormData(e.currentTarget)); }}>
           <p className="text-table text-ink-2">{what}. Everything goes back to how it was just before. The log keeps both, with your name and the reason.</p>
           <Field label="Reason"><TextInput name="reason" required minLength={5} maxLength={200} autoFocus /></Field>
-          {error ? <p className="text-small text-bad" role="alert">{error}</p> : null}
+          {error ? <p className="qd-msg qd-msg--danger" role="alert">{error}</p> : null}
         </form>
       </Modal>
     </>

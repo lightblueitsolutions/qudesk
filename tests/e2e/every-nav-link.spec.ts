@@ -21,17 +21,22 @@ test("a super admin can open every menu link, settings section and report", asyn
 
   const menu = await hrefs('nav[aria-label="Main menu"] a[href]');
   expect(menu.filter((h) => h.startsWith("/w/")).length).toBeGreaterThanOrEqual(5);
-  // /settings and /reports redirect to their first section; read the sub-menus there.
+  // /settings redirects to its first section; the sub-menu is there.
   await page.goto("/settings");
   await page.waitForURL(/\/settings\/[a-z-]+/);
   await page.locator('a[href^="/settings/"]').first().waitFor();
   const settings = await hrefs('a[href^="/settings/"]');
+  // The menu holds one link for each family of reports; the reports of a family are the tabs of its pages (D-0490).
   await page.goto("/reports");
   await page.waitForURL(/\/reports\/[a-z_]+/);
-  await page.locator('main a[href^="/reports/"]').first().waitFor();
-  const reports = await hrefs('main a[href^="/reports/"]');
+  const reports: string[] = [];
+  for (const family of menu.filter((h) => h.startsWith("/reports/"))) {
+    await page.goto(family);
+    await page.locator('main a[href^="/reports/"]').first().waitFor();
+    reports.push(...(await hrefs('main a[href^="/reports/"]')));
+  }
   expect(settings.length).toBeGreaterThan(5);
-  expect(reports.length).toBeGreaterThan(5);
+  expect(new Set(reports).size).toBe(16);
 
   const broken: string[] = [];
   for (const href of [...new Set([...menu, ...settings, ...reports])]) {

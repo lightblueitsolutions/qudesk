@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Phone, Upload } from "lucide-react";
 import Link from "next/link";
 import { BookToken } from "@/components/booking/book-token";
 import { BookingsTable, BracketGrid, CallListButton } from "@/components/booking/bookings-client";
@@ -45,43 +46,42 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
   return (
     <PageFrame ctx={ctx} crumb="" title={t("{Booking_plural}")}>
       {data.cancelled.filter((c) => c.to_call > 0).map((c) => (
-        <div key={c.shift_id} className="qd-msg qd-msg--danger flex items-center gap-3" role="alert">
-          <div className="qd-msg__body flex-1">
+        <div key={c.shift_id} className="qd-msg qd-msg--warning items-center" role="alert">
+          <Phone size={16} aria-hidden />
+          <div className="qd-msg__body">
             {t("{name}'s {shift} is cancelled. {n} {booking_plural} need a call.", { name: c.provider_name, n: c.to_call })}
           </div>
           <CallListButton labels={ctx.labels} locationId={loc.id} timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat} />
         </div>
       ))}
 
-      <Panel bodyClassName="flex flex-col gap-4 p-4">
-        <form className="flex flex-wrap items-center gap-2" action="/bookings">
-          <label className="qd-field flex-row items-center gap-2">
-            <span className="sr-only">Date</span>
-            <DateBox aria-label="Date" name="date" defaultValue={date} />
-          </label>
-          <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm">Go</button>
+      <div className="flex flex-wrap items-center gap-2">
+        <nav className="qd-pills" aria-label="Date">
           {chips.map((d) => (
-            <Link key={d} href={`/bookings?date=${d}`} className="qd-opt" aria-current={d === date ? "date" : undefined}>
-              <span>{d === today ? "Today" : formatBusinessDate(d, ctx.clock.dateFormat)}</span>
-            </Link>
+            <Link key={d} href={`/bookings?date=${d}`} className="qd-pill" aria-current={d === date ? "date" : undefined}>{d === today ? "Today" : formatBusinessDate(d, ctx.clock.dateFormat)}</Link>
           ))}
-          <span className="flex-1" />
-          <FillLegend />
+        </nav>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <form className="flex items-center gap-2" action="/bookings">
+          <label><span className="sr-only">Date</span><DateBox aria-label="Date" name="date" defaultValue={date} className="w-40 max-tablet:w-50" /></label>
+          <button type="submit" className="qd-btn qd-btn--secondary">Go</button>
         </form>
-        <BracketGrid labels={ctx.labels} shifts={data.shifts} timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat} />
-      </Panel>
+        {can("bookings.create") ? (
+          <>
+            <Link href="/bookings/list" className="qd-btn qd-btn--secondary"><Upload size={16} aria-hidden />Book from a list</Link>
+            <BookToken {...bookProps} variant="inline" />
+          </>
+        ) : null}
+        </div>
+      </div>
+      <BracketGrid labels={ctx.labels} shifts={data.shifts} timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat} />
+      <FillLegend />
 
       <Panel
         className="flex-1"
         bodyClassName=""
         title={t("{Booking_plural} for {d}", { d: formatBusinessDate(date, ctx.clock.dateFormat, true) })}
         meta={`${live.length}`}
-        actions={can("bookings.create") ? (
-          <span className="flex flex-wrap items-center gap-2">
-            <Link href="/bookings/list" className="qd-btn qd-btn--secondary qd-btn--sm">Book from a list</Link>
-            <BookToken {...bookProps} variant="inline" />
-          </span>
-        ) : null}
       >
         <BookingsTable
           labels={ctx.labels}
@@ -102,10 +102,10 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
 function FillLegend() {
   const items = [["bg-fill-green", "quiet"], ["bg-fill-blue", "10–40%"], ["bg-fill-amber", "40–70%"], ["bg-fill-red", "70–99%"], ["bg-fill-black", "full"]] as const;
   return (
-    <span className="flex flex-wrap items-center gap-3 text-caption text-ink-3">
+    <p className="qd-legend">
       {items.map(([c, l]) => (
-        <span key={l} className="inline-flex items-center gap-1"><span className={`inline-block size-2.5 rounded-xs ${c}`} aria-hidden />{l}</span>
+        <span key={l}><i className={c} aria-hidden />{l}</span>
       ))}
-    </span>
+    </p>
   );
 }

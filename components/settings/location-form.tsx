@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import { saveLocationAction, type ActionState } from "@/lib/admin/actions";
 import { Field, TextInput } from "@/components/ui/field";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -35,7 +35,7 @@ export type LocationPart = "details" | "address" | "regional" | "all";
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <fieldset className="grid grid-cols-1 gap-4 rounded-panel border border-line bg-surface p-4 tablet:grid-cols-2">
+    <fieldset className="grid grid-cols-1 gap-4 rounded-panel border border-line bg-surface shadow-card p-4 tablet:grid-cols-2">
       <legend className="qd-group-title">{title}</legend>
       {children}
     </fieldset>
@@ -47,9 +47,10 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
  * organisation's value). On the {location} page each tab shows one part; the save action only
  * changes the fields it receives. Fields the user may not change are disabled.
  */
-export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, labels, countryCode, part = "all", org, users }: {
+export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, labels, countryCode, part = "all", org, users, logo, after }: {
   labels: Labels; countryCode?: string; part?: LocationPart; org: OrgRegional; users: { id: string; full_name: string }[];
   loc: LocationValues; canDetails: boolean; canRegional: boolean; idLabel: string; onSaved?: () => void;
+  logo?: React.ReactNode; /** What stands between the form and its bar. */ after?: React.ReactNode;
 }) {
   const [state, action, saving] = useActionState(orLineLostAdding(saveLocationAction), {} as ActionState);
   const [submitting, startSubmit] = useTransition();
@@ -57,6 +58,7 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
   const [cid, setCid] = useState(() => crypto.randomUUID());
   const [numberOf] = useState(numbered);
   const ref = useRef<HTMLFormElement>(null);
+  const formId = useId();
   const { dirty, discard } = useDirty(ref, state);
   useEffect(() => { if (state.ok) onSaved?.(); }, [state, onSaved]);
   // Until somebody types one, the short name follows the name (v8.1 §3.3).
@@ -71,7 +73,8 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
 
   return (
     // Submitted by hand so a refused save keeps what was typed (a form action resets every field).
-    <form ref={ref} onReset={() => { setResetKey((k) => k + 1); setShort(loc.short_name || shortOf(loc.name ?? "")); setTyped(!!loc.short_name); }} className="flex flex-col gap-4"
+    <div className="qd-form">
+    <form id={formId} ref={ref} onReset={() => { setResetKey((k) => k + 1); setShort(loc.short_name || shortOf(loc.name ?? "")); setTyped(!!loc.short_name); }} className="flex min-w-0 flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
@@ -119,6 +122,7 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
               <TextInput name="token_start" type="number" min={1} max={9999} defaultValue={loc.token_start ?? 1} disabled={d} />
             </Field>
           </Group>
+          {logo}
         </>
       ) : null}
 
@@ -131,8 +135,10 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
 
       {show("regional") ? <RegionalPart key={`r${resetKey}`} loc={loc} org={org} disabled={r} t={t} /> : null}
 
-      {canSave ? <SaveBar dirty={dirty} pending={pending} state={state} onDiscard={discard} saveLabel={loc.id ? "Save changes" : t("Add {location}")} /> : null}
     </form>
+    {after}
+    {canSave ? <SaveBar form={formId} dirty={dirty} pending={pending} state={state} onDiscard={discard} saveLabel={loc.id ? "Save changes" : t("Add {location}")} /> : null}
+    </div>
   );
 }
 
@@ -154,7 +160,7 @@ function RegionalPart({ loc, org, disabled, t }: { loc: LocationValues; org: Org
     ? <span suppressHydrationWarning>{t("Inherited from {organisation}")} ({k === "country" ? countryName(orgOf(k)) : orgOf(k)})</span>
     : <button type="button" className="text-caption font-semibold text-brand-text underline-offset-2 hover:underline" onClick={() => set(k, orgOf(k))} disabled={disabled}>{t("Reset to {organisation} default")}</button>;
   return (
-    <fieldset className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-4" disabled={disabled}>
+    <fieldset className="flex flex-col gap-4 rounded-panel border border-line bg-surface shadow-card p-4" disabled={disabled}>
       <legend className="qd-group-title">Regional</legend>
       <input type="hidden" name="own_format" value={own ? "on" : "off"} />
       <label className="flex items-start gap-3">

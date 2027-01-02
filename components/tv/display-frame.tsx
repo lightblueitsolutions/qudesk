@@ -1,5 +1,6 @@
 "use client";
 
+import { Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { testVoiceAction } from "@/lib/displays/actions";
 
@@ -15,7 +16,7 @@ export function DisplayFrame({ id, name }: { id: string; name: string }) {
     return () => ro.disconnect();
   }, []);
   return (
-    <div ref={box} className="relative w-full overflow-hidden rounded-control border border-line" style={{ aspectRatio: "16 / 9" }}>
+    <div ref={box} className="relative w-full overflow-hidden rounded-panel border border-line shadow-card" style={{ aspectRatio: "16 / 9" }}>
       <iframe src={`/tv/preview/${id}`} title={`${name} preview`} className="absolute top-0 left-0 origin-top-left border-0"
         style={{ width: 1920, height: 1080, transform: `scale(${scale})` }} />
     </div>
@@ -26,12 +27,12 @@ export function DisplayFrame({ id, name }: { id: string; name: string }) {
 export function TestVoiceButton({ id, paired }: { id: string; paired: boolean }) {
   const [note, setNote] = useState<string | null>(null);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col items-end gap-2">
       <button type="button" className="qd-btn qd-btn--secondary" disabled={!paired} onClick={async () => {
         const r = await testVoiceAction(id);
         setNote(r.ok ? "Test call sent. The TV plays it within a few seconds." : r.error);
-      }}>Test voice</button>
-      {note ? <p className="text-body text-ink-2" role="status">{note}</p> : null}
+      }}><Volume2 size={16} aria-hidden />Test voice</button>
+      {note ? <p className="text-small text-ink-3" role="status">{note}</p> : null}
     </div>
   );
 }

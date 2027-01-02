@@ -11,11 +11,11 @@ export function NotificationBell({ unread }: { unread: number }) {
       href="/notifications"
       aria-label={label}
       title="Notifications"
-      className="relative inline-flex size-8 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink"
+      className="relative inline-flex size-11 items-center justify-center rounded-control text-ink hover:bg-hover tablet:size-9"
     >
-      <Bell size={18} strokeWidth={1.75} />
+      <Bell size={16} />
       {unread > 0 ? (
-        <span className="figures absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-bad px-1 text-caption leading-none font-semibold text-on-brand">
+        <span className="figures absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-link-down px-1 text-caption leading-none font-semibold text-white">
           {shown}
         </span>
       ) : null}

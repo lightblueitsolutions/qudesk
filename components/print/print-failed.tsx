@@ -13,7 +13,7 @@ export function PrintFailed() {
   }, []);
   if (!shown) return null;
   return (
-    <div className="qd-msg qd-msg--danger mx-4 mt-3 flex items-center gap-3" role="alert">
+    <div className="qd-msg qd-msg--danger mx-3.5 mt-3.5 tablet:mx-5 flex items-center gap-3" role="alert">
       <div className="qd-msg__body flex-1">Nothing was printed, because the page to print could not be loaded. Wait a moment, then print again.</div>
       <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => setShown(false)}>Dismiss</button>
     </div>

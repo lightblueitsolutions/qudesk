@@ -32,7 +32,7 @@ const STEP: Record<string, string> = {
  */
 export function TrailChips({ trail, time, current }: { trail: Trail; time: (iso: string) => string; current?: string }) {
   return (
-    <ol className="mt-2 flex flex-wrap gap-1.5" aria-label="Trail">
+    <ol className="my-1 flex flex-wrap gap-1" aria-label="Trail">
       {trail.steps.map((s, i) => {
         const where = s.stage ?? s.counter_name ?? "";
         const here = !!current && s.counter_name === current;
@@ -51,12 +51,15 @@ export function TrailChips({ trail, time, current }: { trail: Trail; time: (iso:
 export function TrailList({ trail, time, labels }: { trail: Trail; time: (iso: string) => string; labels: Labels }) {
   const t = createT(labels);
   return (
-    <ol className="flex flex-col gap-2" aria-label="Trail">
-      {trail.booking ? <li className="text-small text-ink-3">{t("{Booking}")} made {time(trail.booking.created_at)}{trail.booking.booked_by ? ` by ${trail.booking.booked_by}` : ""}</li> : null}
+    <ol className="qd-trail" aria-label="Trail">
+      {trail.booking ? <li><span className="figures">{time(trail.booking.created_at)}</span><span>{t("{Booking}")} made{trail.booking.booked_by ? <small className="block text-caption text-ink-3">{trail.booking.booked_by}</small> : null}</span></li> : null}
       {trail.steps.map((s, i) => (
-        <li key={`${s.kind}-${s.at}-${i}`} className="flex items-baseline justify-between gap-3 border-b border-line pb-1">
-          <span>{STEP[s.kind] ?? s.kind}{s.stage ? ` · ${s.stage}` : s.counter_name ? ` · ${s.counter_name}` : ""}{s.provider_name ? ` · ${s.provider_name}` : ""}{s.recall ? ` (${s.recall})` : ""}</span>
-          <span className="figures text-caption text-ink-3">{time(s.at)}{s.by ? ` · ${s.by}` : ""}</span>
+        <li key={`${s.kind}-${s.at}-${i}`}>
+          <span className="figures">{time(s.at)}</span>
+          <span>
+            {STEP[s.kind] ?? s.kind}{s.stage ? ` · ${s.stage}` : s.counter_name ? ` · ${s.counter_name}` : ""}{s.provider_name ? ` · ${s.provider_name}` : ""}{s.recall ? ` (${s.recall})` : ""}
+            {s.by ? <small className="block text-caption text-ink-3">{s.by}</small> : null}
+          </span>
         </li>
       ))}
     </ol>

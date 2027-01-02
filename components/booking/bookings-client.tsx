@@ -8,7 +8,7 @@ import {
   type CallItem, type DayShift,
 } from "@/lib/booking/actions";
 import { Modal } from "@/components/ui/modal";
-import { Badge } from "@/components/ui/panel";
+import { Badge, Table, Td } from "@/components/ui/panel";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { ReasonPick, useReasons } from "@/components/ui/reason-pick";
 import { NOTHING, pickedOk } from "@/lib/reasons/types";
@@ -31,17 +31,19 @@ export function BracketGrid({ labels, shifts, timeZone, timeFormat }: Clock & {
   const rows = useMemo(() => shifts.map((s) => ({ s, block: s.inputs ? blockFill(computeBracketFill(s.inputs)) : null })), [shifts]);
   if (shifts.length === 0) return <p className="text-body text-ink-3">{t("No {provider} has a {shift} on this date.")}</p>;
   return (
-    <div className="flex flex-wrap gap-2" data-testid="bracket-grid">
+    <div className="grid gap-4 tablet:grid-cols-2 desktop:grid-cols-3" data-testid="bracket-grid">
       {rows.map(({ s, block }) => {
         const left = s.prebook_cap === null ? `${s.booked} booked` : `${s.booked} booked · ${Math.max(0, s.prebook_cap - s.booked)} of ${s.prebook_cap} left`;
         return (
-          <div key={s.shift_id} className="relative flex min-w-56 flex-col gap-0.5 overflow-hidden rounded-sm border border-line px-3 py-2">
-            <span className="font-medium">{s.provider_name} <span className="figures text-ink-3">· {time(s.starts_at)}–{time(s.ends_at)}</span></span>
-            <span className="figures text-caption text-ink-3">{left}{s.prebook_cap !== null ? ` · ${s.prebook_block} limit` : ""}</span>
-            <span className="figures text-caption text-ink-2">
+          <div key={s.shift_id} className="rounded-panel border border-line bg-surface px-4 py-3.5 shadow-card">
+            <p className="flex items-baseline justify-between gap-2"><b className="min-w-0 font-semibold">{s.provider_name}</b><span className="figures text-small whitespace-nowrap text-ink-3">{time(s.starts_at)}–{time(s.ends_at)}</span></p>
+            <p className="figures mt-1.5 text-small">{left}{s.prebook_cap !== null ? ` · ${s.prebook_block} limit` : ""}</p>
+            {block ? (
+              <span className="my-1.75 block h-2 overflow-hidden rounded-xs bg-sunken"><span className={`block h-full rounded-xs ${BAND_CLASS[block.band]}`} style={{ width: `${Number.isFinite(block.fill) ? Math.min(100, Math.max(2, block.percent)) : 100}%` }} /></span>
+            ) : null}
+            <p className="figures text-small text-ink-3">
               {block ? (Number.isFinite(block.fill) ? t("About {n}% full expected", { n: block.percent }) : "Looks full") : t("This {shift} has ended.")}
-            </span>
-            {block ? <span className={`absolute inset-x-0 bottom-0 h-1 ${BAND_CLASS[block.band]}`} aria-hidden /> : null}
+            </p>
           </div>
         );
       })}
@@ -56,35 +58,24 @@ export function BookingsTable({ labels, bookings, locationId, today, timeZone, t
   const t = useMemo(() => createT(labels), [labels]);
   const time = (iso: string) => formatTimeOf(iso, timeZone, timeFormat);
   const [open, setOpen] = useState<DayBooking | null>(null);
-  const head = ["Reference", t("{Person}"), "Mobile", t("{Provider}"), t("{Shift}"), "Source", "Booked by", "Booked at", ""];
+  const head = [t("{Person}"), "Reference", "Mobile", t("{Provider}"), t("{Shift}"), "Source", "Booked by", "Booked at", "Status"];
   return (
     <>
-      <div className="overflow-x-auto" tabIndex={0}>
-        <table className="w-full border-collapse text-table" data-testid="bookings-table">
-          <thead>
-            <tr className="sticky top-0 border-b border-line bg-sunken text-left text-caption text-ink-3">
-              {head.map((h, i) => <th key={i} className="h-10 px-3.5 font-medium">{h}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {bookings.length === 0 ? (
-              <tr><td colSpan={head.length} className="px-3.5 py-6 text-ink-3">{t("No {booking_plural} on this date.")}</td></tr>
-            ) : bookings.map((b) => (
-              <tr key={b.id} className="h-11.5 cursor-pointer border-b border-line last:border-0 hover:bg-sunken" onClick={() => setOpen(b)}>
-                <td className="px-3.5 figures">{b.reference}</td>
-                <td className="px-3.5">{b.person_name ?? "—"} {b.no_mobile ? <Badge tone="warn">No mobile</Badge> : null}</td>
-                <td className="px-3.5 figures">{b.phone ?? "—"}</td>
-                <td className="px-3.5">{b.provider_name}</td>
-                <td className="px-3.5 figures">{time(b.starts_at)}–{time(b.ends_at)}</td>
-                <td className="px-3.5">{b.source_kind === "link" ? <Badge tone="info">Online</Badge> : "Desk"}</td>
-                <td className="px-3.5">{b.booked_by ?? "—"}</td>
-                <td className="px-3.5 figures">{time(b.created_at)}</td>
-                <td className="px-3.5 text-right">{b.status === "booked" ? null : <Badge tone="ok">Arrived</Badge>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table head={head} testId="bookings-table" empty={bookings.length ? undefined : t("No {booking_plural} on this date.")}>
+        {bookings.map((b) => (
+          <tr key={b.id} className="cursor-pointer" onClick={() => setOpen(b)}>
+            <Td className="font-semibold">{b.person_name ?? "—"} {b.no_mobile ? <Badge tone="warn">No mobile</Badge> : null}</Td>
+            <Td mono><span className="font-mono text-small">{b.reference}</span></Td>
+            <Td mono>{b.phone ?? "—"}</Td>
+            <Td>{b.provider_name}</Td>
+            <Td mono>{time(b.starts_at)}–{time(b.ends_at)}</Td>
+            <Td nowrap>{b.source_kind === "link" ? <Badge tone="info">Online</Badge> : <Badge>Desk</Badge>}</Td>
+            <Td>{b.booked_by ?? "—"}</Td>
+            <Td mono>{time(b.created_at)}</Td>
+            <Td nowrap>{b.status === "booked" ? <Badge>Booked</Badge> : <Badge tone="ok">Arrived</Badge>}</Td>
+          </tr>
+        ))}
+      </Table>
       {open ? (
         <BookingSheet t={t} booking={open} onClose={() => setOpen(null)} time={time} locationId={locationId} today={today}
           canCancel={canCancel && open.status === "booked"} canMove={canMove && open.status === "booked"} canOverride={canOverride} />
@@ -154,7 +145,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
   return (
     <SideSheet open onClose={onClose} title={booking.reference} footer={footer}>
       <div className="flex flex-col gap-4">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-body">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
           <dt className="text-ink-3">{t("{Person}")}</dt><dd>{booking.person_name ?? "—"}</dd>
           <dt className="text-ink-3">Mobile</dt><dd className="figures">{booking.phone ?? (booking.no_mobile ? "None" : "—")}</dd>
           <dt className="text-ink-3">{t("{Provider}")}</dt><dd>{booking.provider_name}</dd>
@@ -195,7 +186,7 @@ function BookingSheet({ t, booking, onClose, time, locationId, today, canCancel,
             ) : null}
           </div>
         ) : null}
-        {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}
+        {error ? <p className="qd-msg qd-msg--danger" role="alert">{error}</p> : null}
       </div>
     </SideSheet>
   );
@@ -223,41 +214,28 @@ export function CallListButton({ labels, locationId, timeZone, timeFormat }: Clo
   });
   return (
     <>
-      <button type="button" className="qd-btn qd-btn--primary qd-btn--sm" onClick={() => { setOpen(true); void load(); }}>Open call list</button>
+      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => { setOpen(true); void load(); }}>Open call list</button>
       <Modal open={open} onClose={() => { setOpen(false); router.refresh(); }} size="lg" title="Call list">
-        {error ? <p className="mb-3 text-body text-bad">{error}</p> : null}
+        {error ? <p className="qd-msg qd-msg--danger mb-3" role="alert">{error}</p> : null}
         {items === null ? <p className="text-ink-3">Loading…</p> : (
-          <table className="w-full border-collapse text-table" data-testid="call-list">
-            <thead>
-              <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">
-                <th className="h-10 px-3 font-medium">{t("{Person}")}</th>
-                <th className="px-3 font-medium">Mobile</th>
-                <th className="px-3 font-medium">{t("{Booking}")}</th>
-                <th className="px-3 font-medium" />
-                <th className="px-3 font-medium">Reached</th>
+          <Table testId="call-list" head={[t("{Person}"), "Mobile", t("{Booking}"), "Message", "Reached"]}>
+            {items.map((i) => (
+              <tr key={i.id}>
+                <Td className="font-semibold">{i.person_name ?? "—"}</Td>
+                <Td mono>{i.phone ?? "—"}</Td>
+                <Td mono>{i.reference} · {time(i.starts_at)}–{time(i.ends_at)}</Td>
+                <Td>
+                  {i.wa_phone ? (
+                    <a className="qd-btn qd-btn--secondary qd-btn--sm" target="_blank" rel="noreferrer"
+                      href={`https://wa.me/${i.wa_phone}?text=${encodeURIComponent(text(i))}`}>
+                      <MessageCircle size={14} aria-hidden /> Send on WhatsApp
+                    </a>
+                  ) : null}
+                </Td>
+                <Td><input type="checkbox" checked={!!i.reached_at} onChange={(e) => toggle(i, e.target.checked)} aria-label="Reached" /></Td>
               </tr>
-            </thead>
-            <tbody>
-              {items.map((i) => (
-                <tr key={i.id} className="h-12 border-b border-line last:border-0">
-                  <td className="px-3">{i.person_name ?? "—"}</td>
-                  <td className="px-3 figures">{i.phone ?? "—"}</td>
-                  <td className="px-3 figures">{i.reference} · {time(i.starts_at)}–{time(i.ends_at)}</td>
-                  <td className="px-3">
-                    {i.wa_phone ? (
-                      <a className="qd-btn qd-btn--secondary qd-btn--sm" target="_blank" rel="noreferrer"
-                        href={`https://wa.me/${i.wa_phone}?text=${encodeURIComponent(text(i))}`}>
-                        <MessageCircle size={14} aria-hidden /> Send on WhatsApp
-                      </a>
-                    ) : null}
-                  </td>
-                  <td className="px-3">
-                    <input type="checkbox" className="qd-check" checked={!!i.reached_at} onChange={(e) => toggle(i, e.target.checked)} aria-label="Reached" />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            ))}
+          </Table>
         )}
       </Modal>
     </>

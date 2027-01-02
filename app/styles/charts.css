@@ -1,0 +1,53 @@
+/* Charts and figures (D-0490): the bars, columns, heat map and legend of the frozen prototype. */
+@layer components {
+  /* Two thirds and one third, side by side where a table of eight columns still fits beside its neighbour. */
+  .qd-split { display: grid; gap: 16px; align-items: start; grid-template-columns: minmax(0, 1fr); }
+  .qd-split > * { min-width: 0; }
+  @media (min-width: 1340px) { .qd-split { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+
+  .qd-hbar { display: grid; grid-template-columns: 130px minmax(0, 1fr) 72px; gap: 12px; align-items: center; padding: 6px 0; font-size: 13.5px; line-height: 20px; }
+  .qd-hbar__bar { position: relative; display: flex; gap: 2px; height: 16px; }
+  .qd-hbar__bar > i { height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--chart-1); }
+  .qd-hbar__bar > i:not(:last-of-type) { border-radius: 0; }
+  .qd-hbar__bar > i.is-high { background: var(--fill-red); }
+  .qd-hbar__bar > u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
+  .qd-hbar__n { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (max-width: 767.98px) { .qd-hbar { grid-template-columns: 92px minmax(0, 1fr) 66px; gap: 8px; } }
+
+  /* In a narrow card the name stands over its bar, so the bar keeps a length that says something. */
+  .qd-hbars { container: qd-hbars / inline-size; }
+  @container qd-hbars (max-width: 310px) { .qd-hbar { grid-template-columns: minmax(0, 1fr) 72px; gap: 2px 12px; } .qd-hbar > :first-child { grid-column: 1 / -1; } }
+  .qd-hbar__parts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 12px; line-height: 16px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+  .qd-vbars { display: flex; align-items: flex-end; gap: 6px; height: 170px; border-bottom: 1px solid var(--border-control); }
+  .qd-vbars > div { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px; }
+  .qd-vbars i { width: 42%; max-width: 22px; border-radius: 4px 4px 0 0; background: var(--chart-1); }
+  .qd-vbars i.is-expected { background: none; border: 1.5px dashed var(--text-muted); border-bottom: 0; }
+  .qd-vbars__stack { display: flex; flex-direction: column; justify-content: flex-end; width: 42%; max-width: 22px; height: 100%; }
+  .qd-vbars__stack > i { width: 100%; max-width: none; }
+  .qd-vbars__stack > i + i { border-radius: 0; }
+  .qd-vbars__stack > i.is-other { opacity: .4; }
+  .qd-vbars__names { display: flex; gap: 6px; padding-top: 6px; font-size: 12px; line-height: 16px; color: var(--text-muted); }
+  .qd-vbars__names > span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; }
+
+  .qd-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; line-height: 18px; color: var(--text-muted); }
+  .qd-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+  .qd-legend i { width: 10px; height: 10px; border-radius: 2px; }
+  .qd-legend i.is-expected { border: 1.5px dashed var(--text-muted); }
+
+  .qd-heat { border-collapse: separate; border-spacing: 3px; width: 100%; font-size: 12.5px; line-height: 16px; font-variant-numeric: tabular-nums; }
+  .qd-heat th { font-weight: 400; color: var(--text-muted); text-align: center; }
+  .qd-heat tbody th { width: 44px; text-align: start; }
+  .qd-heat td { min-width: 38px; height: 32px; border-radius: 4px; text-align: center; }
+  .qd-heat__key { display: flex; align-items: center; gap: 4px; margin-top: 10px; font-size: 13px; color: var(--text-muted); }
+  .qd-heat__key i { width: 16px; height: 8px; border-radius: 2px; }
+  .qd-heat-0 { background: var(--surface-sunken); color: var(--text-muted); }
+  .qd-heat-1 { background: #cde2fb; color: #18181b; }
+  .qd-heat-2 { background: #9ec5f4; color: #18181b; }
+  .qd-heat-3 { background: #6da7ec; color: #18181b; }
+  .qd-heat-4 { background: #256abf; color: #ffffff; }
+  .qd-heat-5 { background: #184f95; color: #ffffff; }
+
+  /* The filters of a report. */
+  .qd-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; }
+}

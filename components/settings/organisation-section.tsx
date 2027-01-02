@@ -32,32 +32,31 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
 
   return (
     <SettingsPage title={t("{Organisation} details")} description={t("Who you are: your name, logo, colour, what you call a {location} and the regional defaults.")} scope="Every change is audited">
-      <section className="flex flex-wrap items-center gap-4 rounded-panel border border-line bg-surface p-4">
+      <section className="flex flex-wrap items-center gap-4 rounded-panel border border-line bg-surface shadow-card p-4">
         <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-panel border border-line bg-sunken">
           {logo
             // eslint-disable-next-line @next/next/no-img-element -- public logo from Storage, shown as uploaded
             ? <img src={logo} alt="" className="max-h-full max-w-full object-contain p-1" />
             : <span className="text-h2 font-semibold text-white size-full flex items-center justify-center" style={{ background: org.theme_colour ?? "var(--color-brand)" }}>{initials}</span>}
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-40 flex-1">
           <p className="truncate text-h2 font-semibold text-ink">{org.name}</p>
           <p className="text-small text-ink-3">{count} {t.word("location", count !== 1).toLowerCase()} · {org.default_time_zone}</p>
         </div>
         <div className="flex items-center gap-1 rounded-control border border-line bg-sunken py-1 pl-3 pr-1" title="Assigned by the platform. It never changes.">
           <Lock size={14} aria-hidden className="text-ink-4" />
           <span className="text-caption text-ink-3">{t("{Organisation} ID")}</span>
-          <span className="figures ml-1 text-table font-semibold text-ink-2" data-testid="org-number">{spaced(org.org_number)}</span>
+          <span className="figures ml-1 whitespace-nowrap text-table font-semibold text-ink-2" data-testid="org-number">{spaced(org.org_number)}</span>
           <CopyButton value={org.org_number} label={t("Copy the {organisation} ID")} />
         </div>
       </section>
 
-      <OrganisationForm labels={ctx.labels} org={org} canEdit={canEdit} />
-
-      <SettingsCard title="Logo" description={t("Optional. Prints at the top of {token_plural} and shows on TVs. A {location} can have its own instead.")}>
+      <OrganisationForm labels={ctx.labels} org={org} canEdit={canEdit}
+        logo={<SettingsCard title="Logo" description={t("Optional. Prints at the top of {token_plural} and shows on TVs. A {location} can have its own instead.")}>
         <LocationLogo locationId={null} url={logo} canEdit={canEdit}
           hint="PNG, JPEG or WebP up to 500 KB. A simple dark logo on white prints best on thermal paper." savedText="Saved." removedText="Removed." />
-      </SettingsCard>
-
+      </SettingsCard>}
+        after={<div className="grid items-start gap-4 mid:grid-cols-2">
       <SettingsCard title="Super Admin" description={t("From their own {user} record. To change who it is, open {User_plural} and hand the role over.")}>
         {admins.ok ? (
           <ul className="flex flex-col gap-3 text-table" data-testid="super-admins">
@@ -78,6 +77,7 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
           <p className="text-small text-ink-3">Everything in them can also be changed on this page.</p>
         </SettingsCard>
       ) : null}
+        </div>} />
     </SettingsPage>
   );
 }

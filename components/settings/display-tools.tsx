@@ -1,9 +1,11 @@
 "use client";
 
+import { Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { deleteClipAction, testVoiceAction, uploadClipAction } from "@/lib/displays/actions";
 import { useNow } from "@/components/calling/use-now";
 import { Modal } from "@/components/ui/modal";
+import { Table, Td } from "@/components/ui/panel";
 import { VOICE_FILES } from "@/lib/app-files/files";
 import { BuiltInVoice } from "@/lib/tv/built-in-voice";
 import { playSound } from "@/lib/tv/play-clip";
@@ -123,7 +125,7 @@ export function VoiceClips({ clips, counters, labels }: {
         ) : null}
         <label className="qd-field tablet:col-span-2"><span className="qd-label">Recording</span>
           <input name="file" type="file" accept="audio/*" required
-            className="block w-full text-table text-ink-2 file:mr-3 file:h-9 file:cursor-pointer file:rounded-control file:border file:border-solid file:border-line-control file:bg-surface file:px-3 file:text-small file:font-semibold file:text-ink hover:file:bg-hover" />
+            className="qd-file w-full" />
           <span className="qd-help">A short MP3 or WAV of one person saying just these words.</span>
         </label>
         <div className="flex flex-wrap items-center gap-3 tablet:col-span-2">
@@ -135,28 +137,23 @@ export function VoiceClips({ clips, counters, labels }: {
         {clips.length === 0 ? (
           <p className="px-4 py-6 text-center text-table text-ink-3">No recordings yet. TVs use the built-in voice.</p>
         ) : (
-          <div className="overflow-x-auto" tabIndex={0}>
-            <table className="w-full border-collapse text-table">
-              <thead><tr className="border-b border-line bg-sunken text-left text-caption text-ink-3"><th className="h-10 pl-4 pr-3 font-semibold">Clip</th><th className="px-3 font-semibold">Language</th><th className="px-3 font-semibold">Listen</th><th className="pr-4" /></tr></thead>
-              <tbody>
+          <Table head={["Clip", "Language", "Listen", ""]}>
                 {clips.map((c) => (
-                  <tr key={c.id} className="h-11.5 border-b border-line last:border-0">
-                    <td className="pl-4 pr-3 font-semibold">{c.clip_key.startsWith("counter/") ? counters.find((x) => `counter/${x.id}` === c.clip_key)?.name ?? "—" : keyLabel(c.clip_key)}</td>
-                    <td className="px-3 text-ink-2">{labels.language[c.language] ?? c.language}</td>
-                    <td className="px-3"><audio controls preload="none" src={c.url} className="h-8" /></td>
-                    <td className="pr-4 text-right">
-                      <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" disabled={busy} onClick={async () => {
+                  <tr key={c.id}>
+                    <Td className="font-semibold">{c.clip_key.startsWith("counter/") ? counters.find((x) => `counter/${x.id}` === c.clip_key)?.name ?? "—" : keyLabel(c.clip_key)}</Td>
+                    <Td>{labels.language[c.language] ?? c.language}</Td>
+                    <Td><audio controls preload="none" src={c.url} className="h-8" /></Td>
+                    <Td r>
+                      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={busy} onClick={async () => {
                         setBusy(true);
                         const r = await deleteClipAction(c.id);
                         setBusy(false);
                         setMsg(r.ok ? "Removed. TVs go back to the built-in clip." : r.error);
                       }}>Remove</button>
-                    </td>
+                    </Td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
+            </Table>
         )}
       </div>
     </div>
@@ -189,7 +186,7 @@ export function VoiceTest({ id, paired, languages, counter, clips }: {
   };
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={busy} onClick={playHere} data-testid="voice-play-here">Test voice here</button>
+      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={busy} onClick={playHere} data-testid="voice-play-here"><Volume2 size={14} aria-hidden />Test voice here</button>
       <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={!paired || busy} title={paired ? undefined : "Pair the TV first"} onClick={async () => {
         const r = await testVoiceAction(id);
         setNote(r.ok ? "Sent. The TV speaks it within a few seconds." : r.error);

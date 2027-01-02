@@ -50,9 +50,10 @@ function Fields({ labels, locationId, value, head, canEdit, sample }: Props) {
     ["head_phone", "Phone number", head.phone],
     ["head_email", "Email", head.email],
   ];
-  const group = "flex flex-col gap-3 rounded-panel border border-line bg-surface p-4";
+  const group = "flex flex-col gap-3 rounded-panel border border-line bg-surface shadow-card p-4";
   return (
-    <form ref={ref} onSubmit={keepTyped((f) => { action(f); setCid(crypto.randomUUID()); })} onChange={read} onInput={read} className="grid grid-cols-1 items-start gap-4 desktop:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="qd-form">
+    <form id="letterhead-form" ref={ref} onSubmit={keepTyped((f) => { action(f); setCid(crypto.randomUUID()); })} onChange={read} onInput={read} className="grid grid-cols-1 items-start gap-4 desktop:grid-cols-[minmax(0,1fr)_auto]">
       <input type="hidden" name="cid" value={cid} />
       <input type="hidden" name="location_id" value={locationId ?? ""} />
       <input type="hidden" name="was" value={JSON.stringify(value)} />
@@ -87,10 +88,9 @@ function Fields({ labels, locationId, value, head, canEdit, sample }: Props) {
           <label className="flex items-center gap-2 text-table"><input type="checkbox" name="preprinted" defaultChecked={value.preprinted} className="qd-check" />The paper already carries our letterhead</label>
           <p className="text-caption text-ink-3">The top and the bottom then stay blank, and keep their place. Everything prints on 80 mm paper.</p>
         </fieldset>
-        {canEdit ? <SaveBar dirty={dirty} pending={pending} state={state} onDiscard={discard} /> : null}
       </div>
-      <aside className="flex flex-col items-center gap-2 desktop:sticky desktop:top-0" aria-label="Preview">
-        <p className="text-caption font-semibold uppercase tracking-wide text-ink-3">Preview, 80 mm</p>
+      <aside className="flex flex-col items-center gap-3 rounded-panel bg-sunken p-5 desktop:sticky desktop:top-0" aria-label="Preview">
+        <p className="text-small font-medium text-ink-3">Preview, 80 mm</p>
         <div className="qd-receipt rounded-sm px-[4mm] py-[4mm] shadow-md ring-1 ring-line" data-testid="letterhead-preview">
           <Receipt head={head} fields={{ ...DEFAULTS, ...live }}>
             <div className="label">{t("{Token}")}</div>
@@ -102,5 +102,7 @@ function Fields({ labels, locationId, value, head, canEdit, sample }: Props) {
         <p className="max-w-[72mm] text-center text-caption text-ink-3">{t("Example {token} of {name}.", { name: head.location_name })}</p>
       </aside>
     </form>
+    {canEdit ? <SaveBar form="letterhead-form" dirty={dirty} pending={pending} state={state} onDiscard={discard} /> : null}
+    </div>
   );
 }

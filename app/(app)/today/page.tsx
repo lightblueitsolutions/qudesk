@@ -5,7 +5,7 @@ import { LiveRefresh } from "@/components/reports/live-refresh";
 import { liveTopics } from "@/lib/reports/topics";
 import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
-import { Badge, Panel } from "@/components/ui/panel";
+import { Badge, num, Panel, Table, Td } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { typicalNote } from "@/lib/derivations/calling";
@@ -32,7 +32,7 @@ const FLAG_TEXT: Record<string, string> = {
 const pace = (p: TodayProvider) => `at ${formatCell("min", p.typical_min)} each (${typicalNote(p.typical_source)})`;
 /** Within the time of the shift, or already done: a shift that has ended with nobody waiting is finished, not late. */
 const paceBadge = (p: TodayProvider, now: string) =>
-  p.waiting === 0 && !p.serving && p.ends_at <= now ? <Badge>Finished</Badge> : <Badge tone="ok">On pace</Badge>;
+  p.waiting === 0 && !p.serving && p.ends_at <= now ? <Badge dot>Finished</Badge> : <Badge tone="ok" dot>On pace</Badge>;
 
 /** Today (ux-spec 10.10, template C): the owner's remote summary, built for a phone. */
 export default async function TodayPage() {
@@ -76,133 +76,94 @@ export default async function TodayPage() {
           context={d.walked_out_longest_min !== null ? `longest wait ${d.walked_out_longest_min} min` : undefined} />
       </KpiStrip>
 
-      <div className="grid gap-4 mid:grid-cols-12">
-        <Panel className="mid:col-span-8" title={t("{Provider_plural} on {shift}")} bodyClassName="">
-          <div className="hidden overflow-x-auto tablet:block" tabIndex={0}>
-            <table className="w-full border-collapse text-table">
-              <thead>
-                <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">
-                  <th className="px-3.5">{t("{Provider}")}</th><th className="px-3.5">{t("{Counter}")}</th>
-                  <th className="px-3.5 text-right">Served</th><th className="px-3.5 text-right">Waiting</th>
-                  <th className="px-3.5 text-right">Median today</th><th className="px-3.5 text-right">30-day</th>
-                  <th className="px-3.5 text-right">Target</th><th className="px-3.5 text-right">Projected finish</th><th className="px-3.5">Status</th>
+      <div className="qd-split">
+        <div className="flex flex-col gap-4">
+          <Panel title={t("{Provider_plural} on {shift}")} bodyClassName="">
+            <Table head={[t("{Provider}"), num("Served"), num("Waiting"), num("Median today"), num("30-day"), num("Target"), "Projected finish", "Status"]}
+              empty={d.providers.length ? undefined : t("No {provider} is on a {shift} today.")}>
+              {d.providers.map((p) => (
+                <tr key={p.provider_id}>
+                  <Td><b className="font-semibold">{p.provider}</b><span className="block text-caption text-ink-3">{p.counter ?? "—"}</span></Td>
+                  <Td r>{p.served}</Td>
+                  <Td r>{p.waiting}</Td>
+                  <Td r>{formatCell("min", p.median_min)}</Td>
+                  <Td r>{formatCell("min", p.median_30d_min)}</Td>
+                  <Td r>{formatCell("min", p.target_min)}</Td>
+                  <Td className={`figures ${p.over_minutes > 0 ? "text-bad" : ""}`}>{p.projected_finish ? time(p.projected_finish) : "—"}{p.projected_finish ? <span className="block text-caption text-ink-3">{pace(p)}</span> : null}</Td>
+                  <Td nowrap>{p.over_minutes > 0 ? <Badge tone="bad" dot>Overrun {p.over_minutes} min</Badge> : paceBadge(p, d.now)}</Td>
                 </tr>
-              </thead>
-              <tbody>
-                {d.providers.map((p) => (
-                  <tr key={p.provider_id} className="border-b border-line">
-                    <td className="h-11.5 px-3.5 font-semibold">{p.provider}</td>
-                    <td className="px-3.5 text-ink-2">{p.counter ?? "—"}</td>
-                    <td className="figures px-3.5 text-right">{p.served}</td>
-                    <td className="figures px-3.5 text-right">{p.waiting}</td>
-                    <td className="figures px-3.5 text-right">{formatCell("min", p.median_min)}</td>
-                    <td className="figures px-3.5 text-right">{formatCell("min", p.median_30d_min)}</td>
-                    <td className="figures px-3.5 text-right">{formatCell("min", p.target_min)}</td>
-                    <td className={`figures px-3.5 text-right ${p.over_minutes > 0 ? "text-bad" : ""}`}>{p.projected_finish ? time(p.projected_finish) : "—"}{p.projected_finish ? <span className="block text-caption text-ink-3">{pace(p)}</span> : null}</td>
-                    <td className="px-3.5">{p.over_minutes > 0 ? <Badge tone="warn">Overrun {p.over_minutes} min</Badge> : paceBadge(p, d.now)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <ul className="flex flex-col tablet:hidden">
-            {d.providers.map((p) => (
-              <li key={p.provider_id} className="flex flex-col gap-1 border-b border-line p-3">
-                <div className="flex items-center gap-2">
-                  <span className="flex-1 font-semibold">{p.provider}</span>
-                  {p.over_minutes > 0 ? <Badge tone="warn">Overrun {p.over_minutes} min</Badge> : paceBadge(p, d.now)}
-                </div>
-                <span className="figures text-caption text-ink-3">
-                  {p.served} served · {p.waiting} waiting · median {formatCell("min", p.median_min)}{p.projected_finish ? ` · finish ${time(p.projected_finish)} (${pace(p)})` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {d.providers.length === 0 ? <p className="p-6 text-center text-table text-ink-3">{t("No {provider} is on a {shift} today.")}</p> : null}
+              ))}
+            </Table>
+          </Panel>
 
-          <div className="border-t border-line p-4">
-            <div className="mb-3 flex items-center gap-3">
-              <h3 className="flex-1 text-h3 font-semibold">Check-ins per hour</h3>
-              <span className="flex items-center gap-1.5 text-caption text-ink-3"><span className="size-2.5 bg-chart-1" />{hasOthers ? t("Came, {provider_plural} with a forecast") : "Actual"}</span>
-              {hasOthers ? <span className="flex items-center gap-1.5 text-caption text-ink-3"><span className="size-2.5 bg-chart-1/40" />Other check-ins</span> : null}
-              <span className="flex items-center gap-1.5 text-caption text-ink-3"><span className="size-2.5 border border-dashed border-ink-3" />Expected</span>
-            </div>
-            <div className="flex h-32 items-end gap-1 overflow-x-auto border-b border-line">
+          <Panel title="Check-ins per hour">
+            <div className="qd-vbars">
               {d.hours.map((h) => (
-                <div key={h.start} className="relative flex h-full w-9 shrink-0 flex-col justify-end" title={`${time(h.start)}: ${h.actual}${h.expected !== null ? ` (expected ${h.expected})` : ""}${h.others ? `, and ${h.others} others` : ""}`}>
-                  {h.expected !== null ? <div className="absolute bottom-0 w-full border border-dashed border-ink-3" style={{ height: `${(100 * h.expected) / maxBar}%` }} /> : null}
-                  <div className="relative w-full bg-chart-1/40" style={{ height: `${(100 * h.others) / maxBar}%` }} />
-                  <div className="relative w-full bg-chart-1" style={{ height: `${(100 * h.actual) / maxBar}%` }} />
+                <div key={h.start} title={`${time(h.start)}: ${h.actual}${h.expected !== null ? ` (expected ${h.expected})` : ""}${h.others ? `, and ${h.others} others` : ""}`}>
+                  <span className="qd-vbars__stack">
+                    {h.others ? <i className="is-other" style={{ height: `${(100 * h.others) / maxBar}%` }} /> : null}
+                    {h.actual ? <i style={{ height: `${(100 * h.actual) / maxBar}%` }} /> : null}
+                  </span>
+                  {h.expected !== null ? <i className="is-expected" style={{ height: `${(100 * h.expected) / maxBar}%` }} /> : null}
                 </div>
               ))}
             </div>
-            <div className="mt-1 flex gap-1 overflow-hidden">
-              {d.hours.map((h) => (
-                <span key={h.start} className="figures w-9 shrink-0 text-center text-caption text-ink-3">{time(h.start).replace(/:00.*$/, "")}</span>
-              ))}
+            <div className="qd-vbars__names figures" aria-hidden>
+              {d.hours.map((h, i) => <span key={h.start} className={d.hours.length > 12 && i % 2 ? "max-tablet:invisible" : undefined}>{time(h.start).replace(/:00.*$/, "")}</span>)}
             </div>
-          </div>
-        </Panel>
+            <div className="qd-legend mt-2.5">
+              <span><i className="bg-chart-1" />{hasOthers ? t("Came, {provider_plural} with a forecast") : "Actual"}</span>
+              {hasOthers ? <span><i className="bg-chart-1/40" />Other check-ins</span> : null}
+              <span><i className="is-expected" />Expected</span>
+            </div>
+          </Panel>
 
-        <Panel className="mid:col-span-4" title="Discipline flags today" bodyClassName=""
-          actions={canSeeReport(can, "discipline") ? <Link href="/reports/discipline?period=today" className="qd-btn qd-btn--ghost qd-btn--sm">Report</Link> : undefined}>
-          <ul>
-            {d.flags.map((f) => {
-              const top = Object.entries(f.kinds).sort((a, b) => b[1] - a[1])[0];
-              const danger = top && (top[0] === "no_mobile" || top[0] === "guard_override");
-              return (
-                <li key={f.user_id} className="flex items-center gap-3 border-b border-line px-4 py-2.5">
-                  <Badge tone={danger ? "bad" : "warn"}>{f.n}</Badge>
-                  <div className="flex min-w-0 flex-col">
-                    <span className="truncate text-table"><span className="font-semibold">{f.user}</span>{f.counter ? ` · ${f.counter}` : ""}</span>
-                    <span className="truncate text-caption text-ink-3">
-                      {Object.entries(f.kinds).map(([k, n]) => `${t(FLAG_TEXT[k] ?? k)} ${n}`).join(" · ")}
-                    </span>
-                  </div>
+          <Panel title={t("{Capture} by {provider}, today")} bodyClassName="">
+            <Table compare head={[t("{Provider}"), num("Served"), ...d.targets.map((x) => num(x.name)), num("Any onward")]} empty={d.onward.length ? undefined : "Nothing served yet today."}>
+              {d.onward.map((o) => (
+                <tr key={o.provider_id}>
+                  <Td className="font-semibold">{o.provider}</Td>
+                  <Td r>{o.served}</Td>
+                  {d.targets.map((x) => <Td key={x.id} r>{formatCell("pct", o.targets[x.id]?.pct ?? 0)}</Td>)}
+                  <Td r className="font-semibold">{formatCell("pct", o.any_pct)}</Td>
+                </tr>
+              ))}
+            </Table>
+          </Panel>
+        </div>
+
+        <div className="flex flex-col gap-4">
+          <Panel title="Discipline flags today"
+            actions={canSeeReport(can, "discipline") ? <Link href="/reports/discipline?period=today" className="qd-btn qd-btn--ghost qd-btn--sm">Report</Link> : undefined}>
+            <ul>
+              {d.flags.map((f) => {
+                const top = Object.entries(f.kinds).sort((a, b) => b[1] - a[1])[0];
+                const danger = top && (top[0] === "no_mobile" || top[0] === "guard_override");
+                return (
+                  <li key={f.user_id} className="flex items-start gap-3 border-t border-line py-2.25">
+                    <Badge tone={danger ? "bad" : "warn"}><span className="figures">{f.n}</span></Badge>
+                    <div className="min-w-0 flex-1">
+                      <p><b className="font-semibold">{f.user}</b>{f.counter ? ` · ${f.counter}` : ""}</p>
+                      <p className="text-small text-ink-3">{Object.entries(f.kinds).map(([k, n]) => `${t(FLAG_TEXT[k] ?? k)} ${n}`).join(" · ")}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            {d.flags.length === 0 ? <p className="text-ink-3">No flags today.</p> : null}
+          </Panel>
+          <Panel title="Prompts raised" meta={`${d.prompts.length} today`}>
+            <ul>
+              {d.prompts.slice(0, 8).map((p, i) => (
+                <li key={i} className="flex items-start gap-2.5 py-1.5">
+                  <span className="figures w-17 shrink-0 text-small text-ink-3">{time(p.at)}</span>
+                  <span>{t(PROMPT_TEXT[p.prompt] ?? p.prompt.replace(/_/g, " "))}</span>
                 </li>
-              );
-            })}
-          </ul>
-          {d.flags.length === 0 ? <p className="p-4 text-table text-ink-3">No flags today.</p> : null}
-          <div className="flex items-center border-y border-line bg-sunken px-4 py-2">
-            <h3 className="flex-1 text-caption font-medium text-ink-3">Prompts raised</h3>
-            <span className="text-caption text-ink-3">{d.prompts.length} today</span>
-          </div>
-          <ul>
-            {d.prompts.slice(0, 8).map((p, i) => (
-              <li key={i} className="flex gap-3 border-b border-line px-4 py-2 text-table">
-                <span className="figures text-ink-3">{time(p.at)}</span>
-                <span className="truncate">{t(PROMPT_TEXT[p.prompt] ?? p.prompt.replace(/_/g, " "))}</span>
-              </li>
-            ))}
-            {d.prompts.length > 8 ? <li className="px-4 py-2 text-caption text-ink-3">{d.prompts.length - 8} earlier today.{canSeeReport(can, "transfers") ? <> <Link href="/reports/transfers?period=today" className="text-brand underline">Totals in the Transfers report</Link></> : null}</li> : null}
-          </ul>
-        </Panel>
-
-        <Panel className="mid:col-span-12" title={t("{Capture} by {provider}, today")} bodyClassName="">
-          <div className="overflow-x-auto" tabIndex={0}>
-            <table className="w-full border-collapse text-table">
-              <thead>
-                <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">
-                  <th className="sticky left-0 bg-sunken px-3.5">{t("{Provider}")}</th><th className="px-3.5 text-right">Served</th>
-                  {d.targets.map((x) => <th key={x.id} className="px-3.5 text-right">{x.name}</th>)}
-                  <th className="px-3.5 text-right">Any onward</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.onward.map((o) => (
-                  <tr key={o.provider_id} className="border-b border-line">
-                    <td className="sticky left-0 h-11.5 bg-surface px-3.5 font-semibold">{o.provider}</td>
-                    <td className="figures px-3.5 text-right">{o.served}</td>
-                    {d.targets.map((x) => <td key={x.id} className="figures px-3.5 text-right">{formatCell("pct", o.targets[x.id]?.pct ?? 0)}</td>)}
-                    <td className="figures px-3.5 text-right">{formatCell("pct", o.any_pct)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {d.onward.length === 0 ? <p className="p-6 text-center text-table text-ink-3">Nothing served yet today.</p> : null}
-          </div>
-        </Panel>
+              ))}
+              {d.prompts.length > 8 ? <li className="pt-1.5 text-small text-ink-3">{d.prompts.length - 8} earlier today.{canSeeReport(can, "transfers") ? <> <Link href="/reports/transfers?period=today" className="text-brand-text underline">Totals in the Transfers report</Link></> : null}</li> : null}
+            </ul>
+          </Panel>
+        </div>
       </div>
     </PageFrame>
   );

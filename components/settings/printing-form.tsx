@@ -61,16 +61,17 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
   if (f.ahead) rows.push(["Ahead of you", "4"]);
 
   return (
-    <form ref={ref} onSubmit={keepTyped((fd) => { action(fd); setCids(newCids()); })} onChange={read} onInput={read}
+    <div className="qd-form">
+    <form id="printing-form" ref={ref} onSubmit={keepTyped((fd) => { action(fd); setCids(newCids()); })} onChange={read} onInput={read}
       className="grid grid-cols-1 items-start gap-4 desktop:grid-cols-[minmax(0,1fr)_auto]">
       <input type="hidden" name="location_id" value={locationId} />
       {cids.map((c, i) => <input key={i} type="hidden" name={`cid_${i}`} value={c} />)}
 
       <div className="flex min-w-0 flex-col gap-4">
-        <p className="rounded-panel border border-line bg-surface p-4 text-table text-ink-2">
+        <p className="rounded-panel border border-line bg-surface shadow-card p-4 text-table text-ink-2">
           {t("The logo, name, address and numbers at the top, and the lines at the bottom, come from the letterhead.")} {seesLetterhead ? <Link href={`/settings/letterhead?of=${locationId}`} className="text-brand-text underline">Open the letterhead</Link> : null}
         </p>
-        <fieldset className="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" disabled={d}>
+        <fieldset className="flex flex-col gap-2 rounded-panel border border-line bg-surface shadow-card p-4" disabled={d}>
           <legend className="qd-group-title">{t("Lines on the {token}")}</legend>
           <p className="text-caption text-ink-3">{t("The {token} number always prints, largest, under the top.")}</p>
           <div className="grid grid-cols-1 gap-x-4 gap-y-2 tablet:grid-cols-2">
@@ -81,7 +82,7 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
             ))}
           </div>
         </fieldset>
-        <fieldset className="grid grid-cols-1 gap-4 rounded-panel border border-line bg-surface p-4 tablet:grid-cols-2" disabled={d}>
+        <fieldset className="grid grid-cols-1 gap-4 rounded-panel border border-line bg-surface shadow-card p-4 tablet:grid-cols-2" disabled={d}>
           <legend className="qd-group-title">Your text and QR code</legend>
           <Field label="Text at the top" help="Optional. A welcome line or a short notice.">
             <textarea name="header" defaultValue={fields.header} maxLength={TEXT_MAX} rows={2} className="qd-input py-2" />
@@ -99,11 +100,10 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
             </Field>
           </div>
         </fieldset>
-        {canEdit ? <SaveBar dirty={dirty} pending={pending} state={state} onDiscard={discard} /> : null}
       </div>
 
-      <aside className="flex flex-col items-center gap-2 desktop:sticky desktop:top-0" aria-label="Preview">
-        <p className="text-caption font-semibold uppercase tracking-wide text-ink-3">Preview, 80 mm</p>
+      <aside className="flex flex-col items-center gap-3 rounded-panel bg-sunken p-5 desktop:sticky desktop:top-0" aria-label="Preview">
+        <p className="text-small font-medium text-ink-3">Preview, 80 mm</p>
         <div className="qd-receipt rounded-sm px-[4mm] py-[4mm] shadow-md ring-1 ring-line" data-testid="token-preview">
           <Receipt head={head} fields={f}>
           {f.header ? <div className="meta pre">{f.header}</div> : null}
@@ -121,5 +121,7 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
         <p className="max-w-[72mm] text-center text-caption text-ink-3">{t("Example {token}. Real {token_plural} show the real names and times.")}</p>
       </aside>
     </form>
+    {canEdit ? <SaveBar form="printing-form" dirty={dirty} pending={pending} state={state} onDiscard={discard} /> : null}
+    </div>
   );
 }

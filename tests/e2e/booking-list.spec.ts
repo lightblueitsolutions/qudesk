@@ -46,7 +46,8 @@ test("a list with mistakes: they are shown, the rest is booked after the consent
   await page.screenshot({ path: "test-results/screens/list-checked-360.png", fullPage: true });
   await confirm.click();
 
-  await expect(page.getByTestId("booked-list").getByRole("row")).toHaveCount(4);
+  // On a phone a row is a card and the line of headings is not drawn (D-0491): three bookings, three rows.
+  await expect(page.getByTestId("booked-list").getByRole("row")).toHaveCount(3);
   expect(await count()).toBe(before + 3);
   await expect(page.getByText("0 of 3 messages opened in WhatsApp.")).toBeVisible();
   const send = page.getByRole("link", { name: "Send on WhatsApp" }).first();

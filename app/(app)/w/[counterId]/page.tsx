@@ -61,7 +61,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
     if (hallTab && w.hall_view) {
       const hv = w.hall_view;
       return (
-        <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.front_desk}")}`} title={counter.name}>
+        <PageFrame ctx={ctx} actions={chips} crumb={t("{Counter_type.front_desk}")} title={counter.name}>
           {tabs}
           {hv.ok ? (
             <HallDesk labels={ctx.labels} view={hv.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat}
@@ -73,7 +73,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
     const view = (w.view ?? { ok: false, code: "unexpected" }) as Part<DeskView>;
     const lists = (w.lists ?? { ok: false, code: "unexpected" }) as Part<DeskLists>;
     return (
-      <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.front_desk}")}`} title={counter.name}>
+      <PageFrame ctx={ctx} actions={chips} crumb={t("{Counter_type.front_desk}")} title={counter.name}>
         {tabs}
         {view.ok ? (
           <>
@@ -103,7 +103,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
     // The provider's full name ("Dr. A Kumar" stays whole): never cut at a space or a dot.
     const first = view.ok ? view.data.shift?.provider_name.trim() : undefined;
     return (
-      <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.service}")}`} title={first ? `${counter.name} · ${first}` : counter.name}>
+      <PageFrame ctx={ctx} actions={chips} crumb={t("{Counter_type.service}")} title={first ? `${counter.name} · ${first}` : counter.name}>
         {view.ok ? (
           <ProviderScreen labels={ctx.labels} view={view.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat}
             canDirect={can("direct_tokens.create")} sendTo={sendTo} />
@@ -120,7 +120,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
       timeZone: tz0, timeFormat: ctx.clock.timeFormat, today: today0, canNoMobile: can("bookings.no_mobile"), canOverride: can("caps.override"),
     } : null;
     return (
-      <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.touchpoint}")}`} title={counter.name}>
+      <PageFrame ctx={ctx} actions={chips} crumb={t("{Counter_type.touchpoint}")} title={counter.name}>
         {view.ok ? (
           <TouchpointScreen labels={ctx.labels} view={view.data} timeZone={tz0} timeFormat={ctx.clock.timeFormat}
             canReprintPermission={can("visits.reprint")} booking={booking} />
@@ -131,7 +131,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
   if (counter.type === "pipeline") {
     const view = (w.view ?? { ok: false, code: "unexpected" }) as Part<PipelineView>;
     return (
-      <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.pipeline}")}`} title={counter.name}>
+      <PageFrame ctx={ctx} actions={chips} crumb={t("{Counter_type.pipeline}")} title={counter.name}>
         {view.ok ? (
           <PipelineScreen labels={ctx.labels} view={view.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat} dateStyle={ctx.clock.dateFormat}
             countryCode={phoneCodeOf(ctx)} organisationName={ctx.organisation.name} canCreate={can("orders.create")} canOtc={can("orders.otc_token")}

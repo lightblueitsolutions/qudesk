@@ -9,7 +9,7 @@ export function ReviewButton({ id }: { id: string }) {
   const [cid] = useState(() => crypto.randomUUID());
   const [error, setError] = useState(false);
   return (
-    <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" disabled={busy}
+    <button type="button" className="qd-btn qd-btn--primary qd-btn--sm" disabled={busy}
       onClick={async () => { setBusy(true); const r = await offlineReviewDoneAction(cid, id); setBusy(false); setError(!r.ok); }}>
       {error ? "Try again" : "Mark reviewed"}
     </button>

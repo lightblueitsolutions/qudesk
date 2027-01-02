@@ -33,10 +33,10 @@ export function ConnectPanel({ authorizationId, view, appName, redirectUrl, refu
 
   const hidden = <input type="hidden" name="authorization_id" value={authorizationId} />;
   const whoBlock = who ? (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-control bg-sunken p-3 text-table" data-testid="connect-who">
-      <dt className="text-ink-3">Signed in as</dt><dd className="text-ink">{who.name} <span className="text-ink-3">({who.username})</span></dd>
-      <dt className="text-ink-3">Company</dt><dd className="text-ink">{who.organisation}</dd>
-      <dt className="text-ink-3">AI app</dt><dd className="text-ink">{appName}</dd>
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-row border border-line p-3.5" data-testid="connect-who">
+      <dt className="text-ink-3">Signed in as</dt><dd className="text-right">{who.name} <span className="text-ink-3">({who.username})</span></dd>
+      <dt className="text-ink-3">Company</dt><dd className="text-right">{who.organisation}</dd>
+      <dt className="text-ink-3">AI app</dt><dd className="text-right">{appName}</dd>
     </dl>
   ) : null;
 
@@ -45,7 +45,7 @@ export function ConnectPanel({ authorizationId, view, appName, redirectUrl, refu
       <div className="flex flex-col gap-3" data-testid="connect-done" role="status">
         <h2 className="text-h2 font-semibold text-ink">Connected</h2>
         <p className="text-body text-ink-2">Go back to {allowed.done.appName} to start.</p>
-        <a href={allowed.done.url} className="qd-btn qd-btn--primary w-full">Go back to {allowed.done.appName}</a>
+        <a href={allowed.done.url} className="qd-btn qd-btn--primary qd-btn--lg w-full">Go back to {allowed.done.appName}</a>
       </div>
     );
   }
@@ -61,7 +61,7 @@ export function ConnectPanel({ authorizationId, view, appName, redirectUrl, refu
       <div className="flex flex-col gap-3" data-testid="connect-refused">
         {whoBlock}
         <p className="text-body text-ink" role="alert">{refusal}</p>
-        <form action={cancel}>{hidden}<button type="submit" className="qd-btn qd-btn--secondary w-full" disabled={cancelling}>Close</button></form>
+        <form action={cancel}>{hidden}<button type="submit" className="qd-btn qd-btn--secondary qd-btn--lg w-full" disabled={cancelling}>Close</button></form>
       </div>
     );
   }
@@ -71,9 +71,9 @@ export function ConnectPanel({ authorizationId, view, appName, redirectUrl, refu
         {whoBlock}
         <p className="text-body text-ink-2">Your role needs a second step. Confirm it is you before connecting.</p>
         {canApp && canEmail ? (
-          <div className="flex gap-2" role="tablist" aria-label="How to confirm">
-            <button type="button" role="tab" aria-selected={method === "app"} className={`qd-btn qd-btn--sm ${method === "app" ? "qd-btn--secondary" : "qd-btn--ghost"}`} onClick={() => setMethod("app")}>Authenticator app</button>
-            <button type="button" role="tab" aria-selected={method === "email"} className={`qd-btn qd-btn--sm ${method === "email" ? "qd-btn--secondary" : "qd-btn--ghost"}`} onClick={() => setMethod("email")}>Email code</button>
+          <div className="qd-seg self-start" role="tablist" aria-label="How to confirm">
+            <button type="button" role="tab" aria-selected={method === "app"} onClick={() => setMethod("app")}>Authenticator app</button>
+            <button type="button" role="tab" aria-selected={method === "email"} onClick={() => setMethod("email")}>Email code</button>
           </div>
         ) : null}
         {!canApp && !canEmail ? (
@@ -111,9 +111,9 @@ export function ConnectPanel({ authorizationId, view, appName, redirectUrl, refu
         You can disconnect it at any time from your AI Assistant page.
       </p>
       {allowed.error ? <p className="text-small text-bad" role="alert">{allowed.error}</p> : null}
-      <div className="flex flex-col gap-2 tablet:flex-row-reverse">
-        <form action={allow} className="flex-1">{hidden}<button type="submit" className="qd-btn qd-btn--primary w-full" disabled={allowing || cancelling}>Allow</button></form>
-        <form action={cancel} className="flex-1">{hidden}<button type="submit" className="qd-btn qd-btn--secondary w-full" disabled={allowing || cancelling}>Cancel</button></form>
+      <div className="flex flex-col gap-3">
+        <form action={allow}>{hidden}<button type="submit" className="qd-btn qd-btn--primary qd-btn--lg w-full" disabled={allowing || cancelling}>Allow</button></form>
+        <form action={cancel}>{hidden}<button type="submit" className="qd-btn qd-btn--secondary qd-btn--lg w-full" disabled={allowing || cancelling}>Cancel</button></form>
       </div>
     </div>
   );

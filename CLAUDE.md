@@ -1,6 +1,6 @@
 # Working on QuDesk
 
-Read `docs/spec/instructions.md` first; it sets the non-negotiables and the order to read the spec in. Visual questions: see decision-log D-0002.
+Read `docs/spec/instructions.md` first; it sets the non-negotiables and the order to read the spec in. Visual questions: see decision-log D-0490 (the new look) and D-0491, then D-0002.
 
 When documents disagree, the higher one wins. Record it in the decision log and correct the lower one in the same change:
 

@@ -18,6 +18,7 @@ test("place a provider on a shift time and remove it again", async ({ page }) =>
   await expect(board).toBeVisible();
 
   // A shift time with default limits; saving the same time twice on a rerun is refused, which is fine.
+  await page.getByTestId("shift-more").click();
   await page.getByTestId("shift-times-open").click();
   await page.getByTestId("shift-time-add").click();
   const row = page.getByTestId("shift-time-row").last();

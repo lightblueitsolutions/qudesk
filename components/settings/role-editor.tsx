@@ -207,30 +207,17 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
   };
 
   return (
-    <div className="@container flex min-w-0 flex-col gap-4 pb-2">
+    <div className="@container qd-form">
       <div className="flex flex-wrap items-center gap-3">
-        <Link href="/settings/roles" className="qd-btn qd-btn--ghost qd-btn--sm"><ArrowLeft size={16} aria-hidden /> All roles</Link>
+        <Link href="/settings/roles" className="qd-back"><ArrowLeft size={14} aria-hidden /> All roles</Link>
         {basedOn ? <span className="text-caption text-ink-3">{basedOn}</span> : null}
       </div>
 
-      <ol className="flex flex-wrap items-center gap-2" aria-label="Steps">
-        {([[1, "Details"], [2, "Access"]] as const).map(([n, label]) => {
-          const current = step === n;
-          const reachable = n === 1 || nameOk;
-          return (
-            <li key={n} className="flex items-center gap-2">
-              {n === 2 ? <span aria-hidden className="h-px w-6 bg-line" /> : null}
-              <button
-                type="button" onClick={() => reachable && setStep(n)} disabled={!reachable} aria-current={current ? "step" : undefined}
-                className={`inline-flex h-8 items-center gap-2 rounded-full border px-3 text-small font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${current ? "border-brand bg-brand-subtle text-brand-text" : "border-line text-ink-2 hover:bg-hover"}`}
-              >
-                <span className={`inline-flex size-5 items-center justify-center rounded-full text-caption ${current ? "bg-brand text-on-brand" : "bg-sunken text-ink-3"}`}>{n}</span>
-                {label}
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+      <div className="qd-tabs" role="group" aria-label="Steps">
+        {([[1, "Details"], [2, "Access"]] as const).map(([n, label]) => (
+          <button key={n} type="button" onClick={() => setStep(n)} disabled={n !== 1 && !nameOk} aria-current={step === n ? "step" : undefined}>{n} {label}</button>
+        ))}
+      </div>
 
       <form
         id="role-form" ref={formRef} action={action} className="flex min-w-0 flex-col gap-4"
@@ -255,7 +242,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
         {[...held].map((k) => <input key={k} type="hidden" name="permissions" value={k} />)}
 
         {/* Step 1: details. Kept in the form while hidden, so its fields are sent on save. */}
-        <section className="rounded-panel border border-line bg-surface" hidden={step !== 1}>
+        <section className="rounded-panel border border-line bg-surface shadow-card" hidden={step !== 1}>
           <div className="grid grid-cols-1 gap-4 p-4 tablet:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
             <label className="qd-field">
               <span className="qd-label">Role name</span>
@@ -314,7 +301,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
           <div className="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_18rem]">
             <div className="flex min-w-0 flex-col gap-3">
               {/* Grid-wide Select all, per column, across every module group. */}
-              <section className="rounded-panel border border-line bg-surface" aria-label="Select all areas">
+              <section className="rounded-panel border border-line bg-surface shadow-card" aria-label="Select all areas">
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[52rem] border-collapse text-table">
                     <GridHead cols={MODULE_COLS} first="Every area" />
@@ -348,7 +335,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
               {settingsCards.map((x, i) => (
                 <div key={x.id} className="flex flex-col gap-2">
                   {i === 0 || SETTINGS_CARD_HEAD[x.id] !== SETTINGS_CARD_HEAD[settingsCards[i - 1]!.id] ? (
-                    <p className="mt-1 text-caption font-semibold uppercase tracking-wide text-ink-3">
+                    <p className="mt-1 text-small font-medium text-ink-3">
                       {SETTINGS_CARD_HEAD[x.id] === "master" ? "Master Settings" : SETTINGS_CARD_HEAD[x.id] === "rule" ? "Rule Settings" : "Audit Trail"}
                     </p>
                   ) : null}
@@ -359,7 +346,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
               {switchGroup && switchItems.length ? (
                 <>
                   <h2 className="mt-2 text-h3 font-semibold text-ink">Other switches</h2>
-                  <section className="rounded-panel border border-line bg-surface" aria-labelledby="sw-control">
+                  <section className="rounded-panel border border-line bg-surface shadow-card" aria-labelledby="sw-control">
                     <header className="flex items-center gap-3 border-b border-line px-4 py-3">
                       <TriBox state={triOf(switchItems.map((i) => i.key), on)} disabled={!editable} label={`All of ${switchGroup.title}`}
                         onChange={(v) => (v ? add(switchItems.map((i) => i.key)) : remove(switchItems.map((i) => i.key)))} />
@@ -391,7 +378,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
               ) : null}
 
               <h2 className="mt-2 flex items-center gap-2 text-h3 font-semibold text-ink"><FileChartColumn size={16} aria-hidden /> Reports</h2>
-              <section className="rounded-panel border border-line bg-surface">
+              <section className="rounded-panel border border-line bg-surface shadow-card">
                 <label className={`flex items-start gap-3 px-4 py-3 ${canTick(ALL_REPORTS_KEY) ? "cursor-pointer" : "cursor-not-allowed opacity-70"}`}>
                   <input type="checkbox" className="qd-tick mt-0.5 shrink-0" checked={allReports} disabled={!canTick(ALL_REPORTS_KEY)}
                     onChange={(e) => (e.target.checked ? add([ALL_REPORTS_KEY]) : remove([ALL_REPORTS_KEY]))} />
@@ -419,7 +406,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
             </div>
 
             <aside className="flex min-w-0 flex-col gap-3 @5xl:sticky @5xl:top-4">
-              <section className="rounded-panel border border-line bg-surface">
+              <section className="rounded-panel border border-line bg-surface shadow-card">
                 <div className="border-b border-line px-4 py-3">
                   <h3 className="text-h3 font-semibold text-ink">What this role can do</h3>
                   <p className="text-caption text-ink-3">{people.length ? `${people.length} ${people.length === 1 ? t.word("user") : t.word("user", true)} on this role` : t("No {user_plural} on this role yet")}</p>
@@ -438,7 +425,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
                 </div>
               </section>
               {sensitiveHeld.length ? (
-                <section className="rounded-panel border border-line bg-surface">
+                <section className="rounded-panel border border-line bg-surface shadow-card">
                   <div className="flex items-center gap-2 border-b border-line px-4 py-3">
                     <TriangleAlert size={16} aria-hidden className="text-warn" />
                     <h3 className="text-h3 font-semibold text-ink">Watch list</h3>
@@ -450,7 +437,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
                 </section>
               ) : null}
               {people.length ? (
-                <section className="rounded-panel border border-line bg-surface px-4 py-3">
+                <section className="rounded-panel border border-line bg-surface shadow-card px-4 py-3">
                   <p className="qd-label mb-1">{t("{User_plural} on this role")}</p>
                   <p className="text-small text-ink-2">{people.slice(0, 12).join(", ")}{people.length > 12 ? ` and ${people.length - 12} more` : ""}</p>
                 </section>
@@ -461,7 +448,7 @@ export function RoleEditor({ role, groups, reportGroups, labels, canEdit, canDel
       </form>
 
       {/* Pinned footer: always in view while scrolling. */}
-      <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3 shadow-dialog">
+      <div className={`qd-savebar ${dirty ? "is-dirty" : ""}`}>
         <div className="min-w-0 flex-1 text-small">
           <span className="figures font-semibold text-ink">{counted.length} of {allKeys.length} permissions</span>
           {editable ? (
@@ -531,7 +518,7 @@ const toggled = (s: Set<string>, id: string) => {
 function GridHead({ cols, first }: { cols: Col[]; first: string }) {
   return (
     <thead>
-      <tr className="border-b border-line bg-sunken text-caption font-semibold uppercase tracking-wide text-ink-3">
+      <tr className="border-b border-line bg-sunken text-small font-medium text-ink-3">
         <th scope="col" className="w-[30%] px-4 py-2 text-left">{first}</th>
         <th scope="col" className="w-16 px-2 py-2 text-center">Full</th>
         {cols.map((c) => <th key={c.id} scope="col" className="w-24 whitespace-nowrap px-2 py-2 text-center">{c.label}</th>)}
@@ -555,7 +542,7 @@ function GridCard({ id, title, summary, icon: Icon, cols, rows, isOpen, onToggle
   const n = groupFull.filter(on).length;
   const anyNew = rows.some((r) => allOf(r).some((k) => fresh.has(k)));
   return (
-    <section className="rounded-panel border border-line bg-surface" aria-labelledby={`grp-${id}`}>
+    <section className="rounded-panel border border-line bg-surface shadow-card" aria-labelledby={`grp-${id}`}>
       <header className="flex items-center gap-3 border-b border-line px-4 py-3">
         <TriBox state={triOf(groupFull, on)} disabled={!editable} label={`Full access to ${title}`} onChange={(v) => onFull(rows, v)} />
         <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-control bg-brand-subtle text-brand-text"><Icon size={16} aria-hidden /></span>

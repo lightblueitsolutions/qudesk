@@ -1,32 +1,25 @@
 "use client";
 
+import { ArrowLeft, ChevronDown, Search, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import {
-  Building2, CalendarClock, ChevronDown, CreditCard, Landmark, Languages, List, MapPin, Megaphone, MessageSquare, Search, ShieldCheck,
-  SlidersHorizontal, User, Users, type LucideIcon,
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SETTINGS_MENU_GROUPS, SETTINGS_MENU_HEADS, type SettingsSection } from "@/lib/nav/settings";
-import type { GroupIcon } from "@/lib/settings/screens";
-
-/** Only the group tiles show an icon, so only their icons reach the browser (§13 JS budget). */
-const ICONS: Record<GroupIcon, LucideIcon> = {
-  "building-2": Building2, users: Users, languages: Languages, list: List, megaphone: Megaphone, "calendar-clock": CalendarClock,
-  "sliders-horizontal": SlidersHorizontal, "message-square": MessageSquare, "shield-check": ShieldCheck, landmark: Landmark,
-  "credit-card": CreditCard, "map-pin": MapPin, user: User,
-};
 
 /**
- * Settings menu (v6 §8, D-0155). From 1280 px: a search box, then the three headings (Master
- * Settings, Rule Settings, Audit Trail); under each, groups with an icon tile that fold open
- * to their screens along a tree line. Only screens the user may view are passed in, so empty
- * groups and headings never show. Narrower screens get one grouped picker above the screen,
- * so the screen keeps the full width (D-0107). Labels are fixed English (v6 §8.2).
+ * Settings menu (v6 §8, D-0155, D-0490): a search box, then the three headings (Master Settings, Rule Settings, Audit
+ * Trail); under each, groups that fold open to their screens. It stands beside the screen from 768 px. On a phone the
+ * screen has the whole width, and a line on top opens the menu over it. Only screens the user may view are passed in,
+ * so empty groups and headings never show. Labels are fixed English (v6 §8.2).
  */
 export function SettingsSubNav({ sections, active }: { sections: SettingsSection[]; active: string }) {
-  const router = useRouter();
   const [q, setQ] = useState("");
+  /** Phones only: the menu lies over the screen. */
+  const [over, setOver] = useState(false);
+  const menu = useRef<HTMLElement>(null);
+  useEffect(() => { menu.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); }, [over]);
+  const opener = useRef<HTMLButtonElement>(null);
+  const shut = () => { setOver(false); opener.current?.focus(); };
+  useEffect(() => { if (over) (menu.current?.querySelector<HTMLElement>("[aria-current]") ?? menu.current?.querySelector<HTMLElement>("a, button"))?.focus(); }, [over]);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const term = q.trim().toLowerCase();
 
@@ -45,62 +38,31 @@ export function SettingsSubNav({ sections, active }: { sections: SettingsSection
   });
 
   return (
-    <div className="min-w-0 desktop:sticky desktop:top-0 desktop:self-start">
-      {/* Below 1280 px: one picker, grouped the same way. */}
-      <div className="desktop:hidden">
-      <label className="qd-field">
-        <span className="sr-only">Settings screen</span>
-        <select className="qd-input" value={active} onChange={(e) => router.push(`/settings/${e.target.value}`)}>
-          {SETTINGS_MENU_HEADS.map((h) => SETTINGS_MENU_GROUPS.filter((g) => g.head === h.id).map((g) => {
-            const items = sections.filter((s) => s.group === g.id);
-            return items.length ? (
-              <optgroup key={g.id} label={`${h.name} · ${g.name}`}>
-                {items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </optgroup>
-            ) : null;
-          }))}
-        </select>
-      </label>
-      </div>
-
-      <nav aria-label="Settings" data-testid="settings-menu"
-        className="hidden desktop:flex desktop:max-h-[calc(100dvh-7rem)] desktop:flex-col desktop:gap-3 desktop:overflow-y-auto desktop:rounded-panel desktop:border desktop:border-line desktop:bg-surface desktop:p-3">
-        <label className="relative block">
-          <span className="sr-only">Search settings</span>
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-4" aria-hidden />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search settings" className="qd-input" style={{ paddingLeft: "2rem" }} />
-        </label>
-        {tree.length === 0 ? <p className="px-2 text-small text-ink-3">No screen matches.</p> : null}
+    <>
+      <button ref={opener} type="button" className="qd-setbar" aria-expanded={over} onClick={() => setOver(true)}><ArrowLeft size={16} aria-hidden />All settings</button>
+      <nav ref={menu} aria-label="Settings" data-testid="settings-menu" data-open={over} className="qd-setnav"
+        onKeyDown={(e) => { if (over && e.key === "Escape") { e.stopPropagation(); shut(); } }}
+        onBlur={(e) => { if (over && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOver(false); }}
+        onClick={(e) => { if ((e.target as Element).closest("a")) setOver(false); }}>
+        <div className="flex items-center gap-2">
+          <span className="qd-find flex-1">
+            <Search size={16} aria-hidden />
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search settings" aria-label="Search settings" className="qd-input" />
+          </span>
+          <button type="button" className="qd-btn qd-btn--ghost qd-btn--icon tablet:hidden" aria-label="Close" onClick={shut}><X size={18} aria-hidden /></button>
+        </div>
+        {tree.length === 0 ? <p className="px-2.5 pt-4 text-small text-ink-3">No screen matches.</p> : null}
         {tree.map((h) => (
-          <div key={h.id} className="flex flex-col gap-1">
-            <p className="px-2 pt-1 text-caption font-semibold uppercase tracking-wide text-ink-3">{h.name}</p>
+          <div key={h.id}>
+            <p className="qd-setnav__head">{h.name}</p>
             {h.groups.map((g) => {
-              const Icon = ICONS[g.icon];
               const open = term !== "" || !closed.has(g.id) || g.items.some((s) => s.id === active);
               return (
                 <div key={g.id}>
-                  <button type="button" onClick={() => toggle(g.id)} aria-expanded={open}
-                    className="flex w-full items-center gap-2.5 rounded-control px-2 py-1.5 text-left text-table font-semibold text-ink hover:bg-hover">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-control bg-brand-subtle text-brand-text" aria-hidden>
-                      <Icon className="size-4" />
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">{g.name}</span>
-                    <ChevronDown className={`size-4 shrink-0 text-ink-4 transition-transform ${open ? "" : "-rotate-90"}`} aria-hidden />
-                  </button>
+                  <button type="button" onClick={() => toggle(g.id)} aria-expanded={open} className="qd-setnav__group">{g.name}<ChevronDown size={13} aria-hidden /></button>
                   {open ? (
-                    <ul className="ml-[1.375rem] mt-0.5 flex flex-col border-l border-line pl-2">
-                      {g.items.map((s) => {
-                        const on = s.id === active;
-                        return (
-                          <li key={s.id} className="relative">
-                            <span className="absolute -left-2 top-1/2 h-px w-1.5 bg-line" aria-hidden />
-                            <Link href={`/settings/${s.id}`} aria-current={on ? "page" : undefined}
-                              className={`flex items-center whitespace-nowrap rounded-control px-2.5 py-1.5 text-table ${on ? "bg-brand-subtle font-semibold text-brand-text" : "text-ink-2 hover:bg-hover hover:text-ink"}`}>
-                              {s.label}
-                            </Link>
-                          </li>
-                        );
-                      })}
+                    <ul>
+                      {g.items.map((s) => <li key={s.id}><Link href={`/settings/${s.id}`} aria-current={s.id === active ? "page" : undefined} className="qd-setnav__item">{s.label}</Link></li>)}
                     </ul>
                   ) : null}
                 </div>
@@ -109,6 +71,6 @@ export function SettingsSubNav({ sections, active }: { sections: SettingsSection
           </div>
         ))}
       </nav>
-    </div>
+    </>
   );
 }

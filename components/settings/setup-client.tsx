@@ -1,5 +1,6 @@
 "use client";
 
+import { Copy } from "lucide-react";
 import { useActionState, useState } from "react";
 import type { ActionState } from "@/lib/admin/actions";
 import {
@@ -79,7 +80,7 @@ export function CopyLastWeek({ locationId, week, labels }: { locationId: string;
       <input type="hidden" name="cid" value={cid} />
       <input type="hidden" name="location_id" value={locationId} />
       <input type="hidden" name="week" value={week} />
-      <button type="submit" className="qd-btn qd-btn--secondary" disabled={pending}>{labels.button}</button>
+      <button type="submit" className="qd-btn qd-btn--secondary" disabled={pending}><Copy size={16} aria-hidden />{labels.button}</button>
       {state.ok ? <span className="text-small text-ok" role="status">{`Copied ${state.copied ?? 0}${state.skipped ? `, skipped ${state.skipped}` : ""}.`}</span> : <FormStatus state={state} />}
     </form>
   );
@@ -90,18 +91,15 @@ export function CopyLastWeek({ locationId, week, labels }: { locationId: string;
  * Upload the weekly sheet (03 §1.7). The sheet opens on a filled-in sample built from this
  * {location}'s own names (D-0131), shown as a table and downloadable as a CSV to fill in.
  */
-export function UploadShifts({ locationId, messages, sample }: { locationId: string; messages: Record<string, string>; sample: string[][] }) {
-  const [open, setOpen] = useState(false);
-  const [cid, setCid] = useState("");
+export function UploadShifts({ locationId, messages, sample, onClose }: { locationId: string; messages: Record<string, string>; sample: string[][]; onClose: () => void }) {
+  const [cid, setCid] = useState(() => crypto.randomUUID());
   const [state, action, pending] = useActionState(async (s: UploadState, f: FormData) => {
     const r = await uploadShiftsAction(s, f);
     setCid(crypto.randomUUID());
     return r;
   }, {} as UploadState);
   return (
-    <>
-      <button type="button" className="qd-btn qd-btn--secondary" onClick={() => { setCid(crypto.randomUUID()); setOpen(true); }}>Upload sheet</button>
-      <SideSheet open={open} onClose={() => setOpen(false)} title="Upload the weekly sheet">
+      <SideSheet open onClose={onClose} title="Upload the weekly sheet">
         <form action={action} className="flex flex-col gap-4">
           <input type="hidden" name="cid" value={cid} />
           <input type="hidden" name="location_id" value={locationId} />
@@ -117,6 +115,5 @@ export function UploadShifts({ locationId, messages, sample }: { locationId: str
           <WrongRows problems={state.problems} messages={messages} />
         </form>
       </SideSheet>
-    </>
   );
 }

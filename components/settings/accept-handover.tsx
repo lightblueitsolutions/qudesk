@@ -1,5 +1,6 @@
 "use client";
 
+import { Mail } from "lucide-react";
 import { useActionState, useState, useTransition } from "react";
 import { acceptHandoverAction, cancelHandoverAction, sendHandoverCodeAction, type HandoverState } from "@/lib/auth/handover-actions";
 import { FormStatus } from "@/components/ui/form-status";
@@ -14,8 +15,8 @@ export function AcceptHandover({ id, text }: { id: string; text: string }) {
       <p className="text-table text-ink-2">{text}</p>
       <form action={action} className="flex flex-wrap items-end gap-2">
         <input type="hidden" name="id" value={id} />
-        <button type="button" className="qd-btn qd-btn--secondary" disabled={sending} onClick={() => startSend(async () => setSent(await sendHandoverCodeAction()))}>
-          {sent.codeSentTo ? "Send another code" : "Email me a code"}
+        <button type="button" className="qd-btn qd-btn--primary" disabled={sending} onClick={() => startSend(async () => setSent(await sendHandoverCodeAction()))}>
+          <Mail size={16} aria-hidden />{sent.codeSentTo ? "Send another code" : "Email me a code"}
         </button>
         {sent.codeSentTo ? (
           <>
@@ -28,7 +29,7 @@ export function AcceptHandover({ id, text }: { id: string; text: string }) {
       </form>
       <form action={decline}>
         <input type="hidden" name="id" value={id} />
-        <button type="submit" className="qd-btn qd-btn--ghost qd-btn--sm" disabled={declining}>Decline</button>
+        <button type="submit" className="qd-btn qd-btn--secondary" disabled={declining}>Decline</button>
       </form>
       <FormStatus state={state.error ? state : declineState.error ? declineState : sent} />
     </div>

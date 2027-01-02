@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { setUnsaved } from "@/lib/ui/unsaved";
-import { Check, CircleDot } from "lucide-react";
+import { Check } from "lucide-react";
 import type { ActionState } from "@/lib/admin/actions";
+import { LINE_LOST } from "@/lib/arrival/attempts";
 
 /** The form's values as one string; idempotency ids (cid*), what was there before (was*) and files are left out. */
 function snapshot(form: HTMLFormElement | null): string {
@@ -60,21 +61,27 @@ export function useDirty(ref: RefObject<HTMLFormElement | null>, { ok, at }: Act
 
 /**
  * The bar at the bottom of a settings form: what state the form is in, Discard and Save.
- * It sticks to the bottom of the screen so Save is always in reach on a long form.
+ * It sticks to the bottom of the screen so Save is always in reach on a long form. After a lost line Save stays live even
+ * when the form is put back as it was, because nobody knows whether that save arrived.
  */
-export function SaveBar({ dirty, pending, state, onDiscard, saveLabel = "Save changes" }: {
-  dirty: boolean; pending: boolean; state: ActionState; onDiscard: () => void; saveLabel?: string;
+export function SaveBar({ dirty, pending, state, onDiscard, saveLabel = "Save changes", form, saved = "Saved. Every screen shows the change now." }: {
+  dirty: boolean; pending: boolean; state: ActionState; onDiscard: () => void; saveLabel?: string; /** The form it saves, where the bar stands outside it. */ form?: string; saved?: string;
 }) {
-  const status = pending ? <span className="text-ink-2">Saving…</span>
-    : state.error ? <span className="text-bad" role="alert">{state.error}</span>
-    : dirty ? <span className="inline-flex items-center gap-1.5 font-semibold text-warn"><CircleDot size={14} aria-hidden />Unsaved changes</span>
-    : state.ok ? <span className="inline-flex items-center gap-1.5 text-ok" role="status"><Check size={14} aria-hidden />Saved. Every screen shows the change now.</span>
-    : <span className="text-ink-3">No changes</span>;
+  // Discard puts an answer aside together with what was typed.
+  const [aside, setAside] = useState<ActionState | null>(null);
+  const error = aside === state ? undefined : state.error;
+  const lost = !!error?.startsWith(LINE_LOST);
+  const unsaved = dirty && !pending && !error;
+  const status = pending ? "Saving…"
+    : error ? <span className="text-bad" role="alert">{error}</span>
+    : dirty ? <><i aria-hidden />Unsaved changes</>
+    : state.ok ? <span className="inline-flex items-center gap-1.5 text-ok" role="status"><Check size={14} aria-hidden />{saved}</span>
+    : "No changes";
   return (
-    <div className={`sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-panel border px-4 py-3 shadow-sm backdrop-blur transition-colors ${dirty ? "border-warn bg-warn-bg" : "border-line bg-surface/95"}`}>
-      <p className="min-w-0 flex-1 text-small" aria-live="polite">{status}</p>
-      <button type="button" className="qd-btn qd-btn--ghost" onClick={onDiscard} disabled={!dirty || pending}>Discard</button>
-      <button type="submit" className="qd-btn qd-btn--primary" disabled={!dirty || pending}>{pending ? "Saving…" : saveLabel}</button>
+    <div className={`qd-savebar ${unsaved ? "is-dirty" : ""}`}>
+      <p className="qd-savebar__state" aria-live="polite">{status}</p>
+      <button type="button" className="qd-btn qd-btn--secondary" onClick={() => { setAside(state); onDiscard(); }} disabled={(!dirty && !error) || pending}>Discard</button>
+      <button type="submit" form={form} className="qd-btn qd-btn--primary" disabled={(!dirty && !lost) || pending}>{pending ? "Saving…" : saveLabel}</button>
     </div>
   );
 }

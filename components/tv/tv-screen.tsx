@@ -1,8 +1,9 @@
 "use client";
 
 import type { RealtimeChannel } from "@supabase/realtime-js";
+import { callSize, stageSize } from "@/lib/derivations/tv-fit";
 import { realtimeSocket } from "@/lib/realtime/client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { logoUrl, pageAt, pairPages } from "@/lib/tv/brand";
@@ -259,11 +260,12 @@ export function TvScreen() {
         <div className="qd-tvs__centre">
           {view.kind === "code" ? (
             <>
-              <p className="qd-tvs__muted">Pair this screen</p>
+              <Mark />
+              <p className="qd-tvs__title">Pair this screen</p>
               <p className="qd-tvs__code" aria-live="polite">{view.code.slice(0, 3)} {view.code.slice(3)}</p>
               <p className="qd-tvs__muted">In QuDesk, open Settings, choose this screen and press Pair, then enter this code. It is valid for 15 minutes.</p>
             </>
-          ) : <p className="qd-tvs__muted">{view.kind === "error" ? view.message : "Starting…"}</p>}
+          ) : <><Mark /><p className="qd-tvs__wait">{view.kind === "error" ? view.message : "Starting…"}</p></>}
         </div>
       </main>
     );
@@ -278,6 +280,13 @@ export function TvScreen() {
       }} />
   );
 }
+
+/** The size that the numbers of one part get, so that each is seen whole. */
+const tok = (size: number) => ({ "--tok": size }) as CSSProperties;
+/** A number with a letter and a dash needs a smaller size to stay on one line. */
+const long = (token: string | undefined) => (token && token.length > 4 ? "" : undefined);
+// eslint-disable-next-line @next/next/no-img-element -- static SVG asset from the design system
+const Mark = () => <img src="/brand/qudesk-icon.svg" alt="" width={40} height={40} className="qd-tvs__mark" />;
 
 export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, announce = null, clock }: {
   feed: PairedFeed; offline: boolean; flash: boolean; now: number; soundOn: boolean; onUnlock: () => void;
@@ -301,7 +310,7 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
   const recallLine = tvLine("recall", langs);
   return (
     <main className="qd-tvs" data-testid="tv">
-      <header className="qd-tvs__head qd-tvs__head--brand">
+      <header className="qd-tvs__head">
         {logo ? (
           // eslint-disable-next-line @next/next/no-img-element -- the location's public logo, shown as uploaded
           <img src={logo} alt="" className="qd-tvs__logo" data-testid="tv-logo" />
@@ -326,7 +335,7 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
                       <span className={s.is_done ? "qd-tvs__half-name" : "qd-tvs__stage-name"}>{s.name}</span>
                       <span className="qd-tvs__label figures">{s.tokens.length}</span>
                     </div>
-                    <div className="qd-tvs__stage-tokens">
+                    <div className="qd-tvs__stage-tokens" style={tok(stageSize({ tokens: s.tokens.slice(0, 12), stages: p.stages.length, boards: pipelines.length, line: !!f.announcement, most: s.is_done ? 7 : 5 }))}>
                       {s.tokens.slice(0, 12).map((x) => (
                         <span key={x} className={`qd-tvs__stage-tok${s.is_done ? " qd-tvs__ptok--ready" : ""}${s.is_done && fresh?.token === x ? " qd-tvs__token--new" : ""}`}>{x}</span>
                       ))}
@@ -342,11 +351,11 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
         <SideBySide columns={f.columns} nowLine={nowLine} nextLine={nextLine} recallLine={recallLine} returning={returning} fresh={fresh} elapsed={local} />
       ) : f.layout === "calls_only" ? (
         <div className="qd-tvs__body">
-          <section className="qd-tvs__now qd-tvs__now--full">
+          <section className="qd-tvs__now qd-tvs__now--full" style={tok(callSize(f.calling.slice(0, 3).map((c) => c.token)))}>
             {f.calling.slice(0, 3).map((c, i) => (
               <div key={`${c.token}-${c.counter_id}`} className="flex flex-col items-center gap-2">
                 {i === 0 ? <span className="qd-tvs__label">{nowLine}</span> : <span className="qd-tvs__label">&nbsp;</span>}
-                <span className={`qd-tvs__token${i === 0 && flash ? " qd-tvs__token--new" : ""}`}>{c.token}</span>
+                <span className={`qd-tvs__token${i === 0 && flash ? " qd-tvs__token--new" : ""}`} data-long={long(c.token)}>{c.token}</span>
                 {c.masked ? <span className="qd-tvs__masked">{c.masked}</span> : null}
                 <span className="qd-tvs__dest">{c.counter_name}</span>
                 {c.recall > 0 ? <span className="qd-tvs__label">{recallLine} {c.recall}</span> : null}
@@ -359,7 +368,7 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
         <div className="qd-tvs__body">
           <section className="qd-tvs__now" aria-live="polite">
             <span className="qd-tvs__label">{nowLine}</span>
-            <span className={`qd-tvs__token${flash ? " qd-tvs__token--new" : ""}`} data-testid="tv-token">{head?.token ?? "—"}</span>
+            <span className={`qd-tvs__token${flash ? " qd-tvs__token--new" : ""}`} data-long={long(head?.token)} data-testid="tv-token">{head?.token ?? "—"}</span>
             {head?.masked ? <span className="qd-tvs__masked">{head.masked}</span> : null}
             {head ? <span className="qd-tvs__dest">{head.counter_name}</span> : null}
             {head && head.recall > 0 ? <span className="qd-tvs__label">{recallLine} {head.recall}</span> : null}
@@ -397,7 +406,7 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
         <div className="qd-tvs__call" role="alert" data-testid="tv-call">
           <div className="qd-tvs__call-box">
             <span className="qd-tvs__label">{overlay.label ?? nowLine}</span>
-            <span className="qd-tvs__call-token">{overlay.token}</span>
+            <span className="qd-tvs__call-token" data-long={long(overlay.token)}>{overlay.token}</span>
             <span className="qd-tvs__call-dest">{overlay.counter_name}</span>
           </div>
         </div>
@@ -427,15 +436,17 @@ function SideBySide({ columns, nowLine, nextLine, recallLine, returning, fresh, 
         const isNew = fresh?.counter_id === c.counter_id;
         return (
           <section key={c.counter_id} className="qd-tvs__half">
-            <div className="qd-tvs__half-head">
+            <div>
               <span className="qd-tvs__half-name">{c.counter_name}</span>
               {c.provider_name ? <span className="qd-tvs__half-who">{c.provider_name}</span> : null}
             </div>
-            <span className="qd-tvs__label">{nowLine}</span>
-            <span className={`qd-tvs__half-token${isNew ? " qd-tvs__token--new" : ""}`}>{c.current?.token ?? "—"}</span>
-            {c.current && c.current.recall > 0 ? <span className="qd-tvs__label">{recallLine} {c.current.recall}</span> : null}
-            {c.current?.masked ? <span className="qd-tvs__masked">{c.current.masked}</span> : null}
-            <span className="qd-tvs__label qd-tvs__half-next">{nextLine}</span>
+            <div className="qd-tvs__half-call">
+              <span className="qd-tvs__label">{nowLine}</span>
+              <span className={`qd-tvs__half-token${isNew ? " qd-tvs__token--new" : ""}`} data-long={long(c.current?.token)}>{c.current?.token ?? "—"}</span>
+              {c.current && c.current.recall > 0 ? <span className="qd-tvs__label">{recallLine} {c.current.recall}</span> : null}
+              {c.current?.masked ? <span className="qd-tvs__masked">{c.current.masked}</span> : null}
+            </div>
+            <span className="qd-tvs__label">{nextLine}</span>
             <ol className="qd-tvs__half-list">
               {c.next.slice(0, 4).map((n) => (
                 <li key={n.token} className="qd-tvs__half-row">

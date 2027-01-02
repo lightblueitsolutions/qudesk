@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Monitor } from "lucide-react";
 import Link from "next/link";
 import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
@@ -42,41 +43,41 @@ export default async function DisplayPreviewPage({ params }: PageProps<"/display
 
   return (
     <PageFrame ctx={ctx} crumb={loc.name} title={title}>
-      {rows.length > 1 ? (
-        <nav className="flex flex-wrap gap-2" aria-label={t("{Counter_type.display_plural}")}>
-          {rows.map((r) => (
-            <Link key={r.id} href={`/displays/preview/${r.id}`} aria-current={r.id === d?.id ? "page" : undefined}
-              className={`qd-btn qd-btn--sm ${r.id === d?.id ? "qd-btn--secondary" : "qd-btn--ghost"}`}>{r.name}</Link>
-          ))}
-        </nav>
-      ) : null}
       {!d ? (
-        <Panel title={t("No {counter_type.display_plural} yet.")}>
-          <p className="p-4 text-body text-ink-2">
-            {t("Add a {counter_type.display} in Settings, then pair the TV.")}{" "}
-            <Link href="/settings/displays" className="underline">Settings</Link>
-          </p>
-        </Panel>
-      ) : (
-        <div className="grid gap-4 mid:grid-cols-[minmax(0,1fr)_280px]">
-          <Panel title={d.name}>
-            <div className="p-4"><DisplayFrame id={d.id} name={d.name} /></div>
-          </Panel>
-          <Panel title="Status">
-            <div className="flex flex-col gap-4 p-4">
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-table">
-                <dt className="text-ink-3">Pairing</dt><dd>{d.paired_at ? <Badge tone="ok">Paired</Badge> : <Badge>Not paired</Badge>}</dd>
-                <dt className="text-ink-3">Heartbeat</dt><dd className="figures">{d.paired_at ? heartbeat : "—"}</dd>
-                <dt className="text-ink-3">Shows</dt><dd>{(bound.get(d.id) ?? []).map((c) => counterName.get(c)).filter(Boolean).join(", ") || "—"}</dd>
-                <dt className="text-ink-3">Layout</dt><dd>{t(LAYOUTS[d.layout] ?? d.layout)}</dd>
-                <dt className="text-ink-3">Privacy</dt><dd>{d.privacy === "masked_names" ? "Masked names" : t("{Token} numbers only")}</dd>
-                <dt className="text-ink-3">Voice</dt><dd>{(d.voice_languages?.length ? d.voice_languages : ["en", "ml"]).map((l) => LANGS[l] ?? l).join(", ")} · {d.voice_repeat}×</dd>
-              </dl>
-              <TestVoiceButton id={d.id} paired={Boolean(d.paired_at)} />
-              <Link href="/settings/displays" className="qd-btn qd-btn--ghost">Pair, edit or unpair in Settings</Link>
-            </div>
-          </Panel>
+        <div className="flex flex-col items-center gap-3 px-5 py-9 text-center text-ink-3">
+          <Monitor size={26} strokeWidth={1.5} aria-hidden />
+          <p><b className="font-semibold text-ink">{t("No {counter_type.display_plural} yet.")}</b><br />{t("Add a {counter_type.display} in Settings, then pair the TV.")}</p>
+          <Link href="/settings/displays" className="qd-btn qd-btn--secondary">Settings</Link>
         </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-start gap-2">
+            {rows.length > 1 ? (
+              <nav className="qd-seg" aria-label={t("{Counter_type.display_plural}")}>
+                {rows.map((r) => <Link key={r.id} href={`/displays/preview/${r.id}`} aria-current={r.id === d.id ? "page" : undefined}>{r.name}</Link>)}
+              </nav>
+            ) : null}
+            <span className="flex-1" />
+            <TestVoiceButton id={d.id} paired={Boolean(d.paired_at)} />
+          </div>
+          <div className="grid items-start gap-4 mid:grid-cols-[minmax(0,1fr)_320px]">
+            <DisplayFrame id={d.id} name={d.name} />
+            <Panel title={d.name} foot={<Link href="/settings/displays" className="font-medium text-brand-text hover:underline">Pair, edit or unpair in Settings</Link>}>
+              <dl>
+                {([
+                  ["Pairing", d.paired_at ? <Badge key="p" tone="ok">Paired</Badge> : <Badge key="p">Not paired</Badge>],
+                  ["Heartbeat", <span key="h" className="figures">{d.paired_at ? heartbeat : "—"}</span>],
+                  ["Shows", (bound.get(d.id) ?? []).map((c) => counterName.get(c)).filter(Boolean).join(", ") || "—"],
+                  ["Layout", t(LAYOUTS[d.layout] ?? d.layout)],
+                  ["Privacy", d.privacy === "masked_names" ? "Masked names" : t("{Token} numbers only")],
+                  ["Voice", <>{(d.voice_languages?.length ? d.voice_languages : ["en", "ml"]).map((l) => LANGS[l] ?? l).join(", ")} · {d.voice_repeat}×</>],
+                ] as [string, React.ReactNode][]).map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4 border-t border-line py-1.75"><dt className="text-ink-3">{k}</dt><dd className="text-right">{v}</dd></div>
+                ))}
+              </dl>
+            </Panel>
+          </div>
+        </>
       )}
     </PageFrame>
   );

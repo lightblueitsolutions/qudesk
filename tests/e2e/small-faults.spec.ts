@@ -15,15 +15,14 @@ const STAFF = [
   { username: "demo-desk", starts: /^\/profile$/, search: false },
 ];
 
-/** The text of a search box starts to the right of its icon. */
-async function iconIsClear(page: Page) {
+/** The text of a search box starts to the right of its icon. The large number box of a touchpoint has none (D-0490). */
+async function iconIsClear(page: Page, hasIcon: boolean) {
   const box = page.locator("[data-desk-search], [data-testid=token-search]").first();
   await expect(box).toBeVisible();
-  const gap = await box.evaluate((el) => {
-    const icon = el.parentElement!.querySelector("svg")!.getBoundingClientRect();
-    return el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft) - icon.right;
-  });
-  expect(gap).toBeGreaterThanOrEqual(4);
+  const gaps = await box.evaluate((el) => [...el.parentElement!.querySelectorAll(":scope > svg")].map((icon) =>
+    el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft) - icon.getBoundingClientRect().right));
+  expect(gaps).toHaveLength(hasIcon ? 1 : 0);
+  for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(4);
 }
 
 for (const s of STAFF) {
@@ -34,7 +33,7 @@ for (const s of STAFF) {
     if (s.search) {
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 800 });
-        await iconIsClear(page);
+        await iconIsClear(page, s.username !== "demo-docs");
       }
     }
     await page.setViewportSize({ width: 1366, height: 800 });

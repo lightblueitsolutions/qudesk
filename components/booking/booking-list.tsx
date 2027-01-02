@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle } from "lucide-react";
+import { Download, MessageCircle, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useActionState, useMemo, useState } from "react";
 import { bookListAction, checkListAction, markListSentAction, type ListState } from "@/lib/booking/list-actions";
@@ -9,12 +9,10 @@ import { createT, type Labels } from "@/lib/labels/format";
 import { fillTemplate, PROVIDED_TEMPLATES, waMeLink } from "@/lib/messaging/templates";
 import { toCsv } from "@/lib/shifts/sheet";
 import { formatDayOf, formatSpan, messageSpan, WRITTEN, type DateFormat, type TimeFormat } from "@/lib/time/clock";
-import { Badge } from "@/components/ui/panel";
+import { Badge, Table, Td } from "@/components/ui/panel";
 
 type Clock = { timeZone: string; timeFormat: TimeFormat; dateFormat: DateFormat };
 type T = ReturnType<typeof createT>;
-const TH = "h-10 px-3 text-left font-medium";
-const TD = "px-3 py-2 align-top";
 
 /** Book from a list (D-0387): choose the sheet, see every row that is wrong, answer the consent question, book the rest. */
 export function BookFromList({ labels, locationId, organisationName, sample, clock }: { labels: Labels; locationId: string; organisationName: string; sample: string[][]; clock: Clock }) {
@@ -27,16 +25,19 @@ export function BookFromList({ labels, locationId, organisationName, sample, clo
     <div className="flex flex-col gap-5">
       <form action={check} className="flex flex-col gap-3">
         <input type="hidden" name="location_id" value={locationId} />
-        <p className="text-body text-ink-2">
+        <p className="text-ink-3">
           {t("The first row holds the column names: {columns}. Write the start only when the {provider} has more than one {shift} that day. At most {max} rows.", { columns: sample[0]!.join(", "), max: LIST_MAX })}
         </p>
-        <div className="flex flex-wrap items-center gap-3">
-          <input type="file" name="file" accept=".xlsx,.csv" required className="text-table" aria-label="Sheet" />
+        <label className="qd-drop">
+          <Upload size={22} strokeWidth={1.5} aria-hidden />
+          <input type="file" name="file" accept=".xlsx,.csv" required aria-label="Sheet" />
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
           <button type="submit" className={`qd-btn ${shown ? "qd-btn--secondary" : "qd-btn--primary"}`} disabled={checking}>{checking ? "Checking…" : "Check the list"}</button>
-          <a className="qd-btn qd-btn--ghost" download="booking-list.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent("\uFEFF" + toCsv(sample))}`}>Download an empty sheet</a>
+          <a className="qd-btn qd-btn--secondary" download="booking-list.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent("\uFEFF" + toCsv(sample))}`}><Download size={16} aria-hidden />Download an empty sheet</a>
         </div>
         <p className="text-caption text-ink-3">Nothing is saved before you confirm, and the file itself is never kept.</p>
-        {state.step === "start" && state.error ? <p className="text-body text-bad" role="alert">{state.error}</p> : null}
+        {state.step === "start" && state.error ? <p className="qd-msg qd-msg--danger" role="alert">{state.error}</p> : null}
       </form>
       {shown ? (
         <Checked key={`${state.at}-${shown.changed}`} t={t} {...shown} locationId={locationId} organisationName={organisationName} clock={clock}
@@ -68,7 +69,7 @@ function Checked({ t, rows, checked, changed, locationId, organisationName, cloc
     }
     setBusy(false);
   }
-  const person = (r: ListRow) => <><td className={`${TD} figures`}>{r.row}</td><td className={`${TD} figures`}>{r.phone || "—"}</td><td className={TD}>{r.name || "—"}</td></>;
+  const person = (r: ListRow) => <><Td mono>{r.row}</Td><Td mono>{r.phone || "—"}</Td><Td>{r.name || "—"}</Td></>;
   return (
     <div className="flex flex-col gap-4" data-testid="list-checked">
       {changed ? <p className="qd-banner qd-banner--warn" role="alert"><span className="qd-banner__body">Something changed while you were looking, so nothing was saved. Look at the rows again.</span></p> : null}
@@ -77,15 +78,14 @@ function Checked({ t, rows, checked, changed, locationId, organisationName, cloc
       </p>
       {wrong.length ? (
         <section className="flex flex-col gap-2">
-          <div className="overflow-x-auto rounded-panel border border-line" tabIndex={0}>
-            <table className="w-full min-w-140 border-collapse text-table" data-testid="list-wrong">
-              <thead><tr className="border-b border-line bg-sunken text-caption text-ink-3"><th className={TH}>Row</th><th className={TH}>Mobile</th><th className={TH}>Name</th><th className={TH}>What is wrong</th></tr></thead>
-              <tbody>{wrong.map(({ r, c }) => (
-                <tr key={r.row} className="border-b border-line last:border-0">{person(r)}
-                  <td className={`${TD} text-bad`}>{c.problems.map((p) => <span key={p} className="block">{t(LIST_PROBLEMS[p] ?? "This row cannot be booked.", { example: clock.dateFormat === "MM/DD/YY" ? "12/31/2026" : "31/12/2026" })}</span>)}</td>
+          <div className="rounded-row border border-line">
+            <Table testId="list-wrong" head={["Row", "Mobile", "Name", "What is wrong"]}>
+              {wrong.map(({ r, c }) => (
+                <tr key={r.row}>{person(r)}
+                  <Td className="text-bad">{c.problems.map((p) => <span key={p} className="block">{t(LIST_PROBLEMS[p] ?? "This row cannot be booked.", { example: clock.dateFormat === "MM/DD/YY" ? "12/31/2026" : "31/12/2026" })}</span>)}</Td>
                 </tr>
-              ))}</tbody>
-            </table>
+              ))}
+            </Table>
           </div>
           <p className="text-caption text-ink-3">{t("These rows are left out. Correct them in your sheet and upload it again, now or after confirming the others: whoever has a place already does not get a second one.")}</p>
         </section>
@@ -94,23 +94,22 @@ function Checked({ t, rows, checked, changed, locationId, organisationName, cloc
         <>
           <details open>
             <summary className="cursor-pointer text-table font-semibold">Show the rows that can be booked</summary>
-            <div className="mt-2 max-h-96 overflow-auto rounded-panel border border-line" tabIndex={0}>
-              <table className="w-full border-collapse text-table">
-                <thead><tr className="border-b border-line bg-sunken text-caption text-ink-3"><th className={TH}>Row</th><th className={TH}>Mobile</th><th className={TH}>Name</th><th className={TH}>{t("{Provider}")}</th><th className={TH}>{t("{Shift}")}</th></tr></thead>
-                <tbody>{good.map(({ r, c }) => (
-                  <tr key={r.row} className="border-b border-line last:border-0">{person(r)}<td className={TD}>{r.provider}</td>
-                    <td className={`${TD} figures`}>{formatDayOf(c.starts_at!, clock.timeZone, clock.dateFormat)}, {formatSpan({ starts_at: c.starts_at!, ends_at: c.ends_at! }, clock.timeZone, clock.timeFormat)}</td>
+            <div className="mt-2 max-h-96 overflow-auto rounded-row border border-line" tabIndex={0}>
+              <Table head={["Row", "Mobile", "Name", t("{Provider}"), t("{Shift}")]}>
+                {good.map(({ r, c }) => (
+                  <tr key={r.row}>{person(r)}<Td>{r.provider}</Td>
+                    <Td mono>{formatDayOf(c.starts_at!, clock.timeZone, clock.dateFormat)}, {formatSpan({ starts_at: c.starts_at!, ends_at: c.ends_at! }, clock.timeZone, clock.timeFormat)}</Td>
                   </tr>
-                ))}</tbody>
-              </table>
+                ))}
+              </Table>
             </div>
           </details>
-          <fieldset className="flex flex-col gap-2 rounded-panel border border-line p-4">
-            <legend className="px-1 text-table font-semibold">{t("Did everybody on this list agree that {org} may send them messages about their {booking}?", { org: organisationName })}</legend>
+          <fieldset className="flex flex-col gap-2 rounded-row border border-line p-4">
+            <legend className="qd-group-title">{t("Did everybody on this list agree that {org} may send them messages about their {booking}?", { org: organisationName })}</legend>
             <label className="flex items-start gap-2 text-table"><input type="radio" name="list-consent" className="mt-1" checked={consent === true} onChange={() => setConsent(true)} /><span>Yes, everybody agreed. <span className="qd-help block">Your name is kept with this answer.</span></span></label>
             <label className="flex items-start gap-2 text-table"><input type="radio" name="list-consent" className="mt-1" checked={consent === false} onChange={() => setConsent(false)} /><span>No, or I am not sure. <span className="qd-help block">They are booked, and nobody on the list gets a message.</span></span></label>
           </fieldset>
-          {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}
+          {error ? <p className="qd-msg qd-msg--danger" role="alert">{error}</p> : null}
           <button type="button" className="qd-btn qd-btn--primary self-start" disabled={consent === null || busy} onClick={book} data-testid="list-book">
             {busy ? "Saving…" : t(good.length === 1 ? "Confirm 1 {booking}" : "Confirm {n} {booking_plural}", { n: good.length })}
           </button>
@@ -144,13 +143,9 @@ export function BookedListTable({ labels, list, clock }: { labels: Labels; list:
         {can.length ? t("{n} of {all} messages opened in WhatsApp.", { n: can.filter((r) => sent.has(r.booking_id)).length, all: can.length })
           : list.consent ? t("Nobody on this list can get a message from you: they said no, or you may not see full numbers.") : t("No messages: not everybody on this list agreed.")}
       </p>
-      {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}
-      <div className="overflow-x-auto rounded-panel border border-line" tabIndex={0}>
-        <table className="w-full min-w-180 border-collapse text-table" data-testid="booked-list">
-          <thead><tr className="border-b border-line bg-sunken text-caption text-ink-3">
-            <th className={TH}>Reference</th><th className={TH}>{t("{Person}")}</th><th className={TH}>Mobile</th><th className={TH}>{t("{Provider}")}</th><th className={TH}>{t("{Shift}")}</th><th className={TH}><span className="sr-only">Message</span></th>
-          </tr></thead>
-          <tbody>
+      {error ? <p className="qd-msg qd-msg--danger" role="alert">{error}</p> : null}
+      <div className="rounded-row border border-line">
+        <Table testId="booked-list" hideAction head={["Reference", t("{Person}"), "Mobile", t("{Provider}"), t("{Shift}"), "Message"]}>
             {list.rows.map((r) => {
               const text = fillTemplate(template, labels, {
                 reference: r.reference, organisation: list.organisation_name, location: list.location_name, date: formatDayOf(r.starts_at, clock.timeZone, WRITTEN),
@@ -158,10 +153,10 @@ export function BookedListTable({ labels, list, clock }: { labels: Labels; list:
               });
               const done = sent.has(r.booking_id);
               return (
-                <tr key={r.booking_id} className="border-b border-line last:border-0">
-                  <td className={`${TD} figures`}>{r.reference}</td><td className={TD}>{r.person_name ?? "—"}</td><td className={`${TD} figures whitespace-nowrap`}>{r.phone ?? "—"}</td><td className={TD}>{r.provider_name}</td>
-                  <td className={`${TD} figures`}>{formatDayOf(r.starts_at, clock.timeZone, clock.dateFormat)}, {formatSpan(r, clock.timeZone, clock.timeFormat)}</td>
-                  <td className={TD}>
+                <tr key={r.booking_id}>
+                  <Td mono><span className="font-mono text-small">{r.reference}</span></Td><Td className="font-semibold">{r.person_name ?? "—"}</Td><Td mono>{r.phone ?? "—"}</Td><Td>{r.provider_name}</Td>
+                  <Td mono>{formatDayOf(r.starts_at, clock.timeZone, clock.dateFormat)}, {formatSpan(r, clock.timeZone, clock.timeFormat)}</Td>
+                  <Td>
                     <span className="flex flex-wrap items-center gap-2">
                       {r.status !== "booked" ? <Badge>Closed</Badge> : r.wa_phone ? (
                         <a className={`qd-btn qd-btn--sm ${done ? "qd-btn--ghost" : "qd-btn--secondary"}`} href={waMeLink(r.wa_phone, text)} target="_blank" rel="noreferrer" onClick={() => void mark(r.booking_id, true)}>
@@ -170,12 +165,11 @@ export function BookedListTable({ labels, list, clock }: { labels: Labels; list:
                       ) : null}
                       {done ? <><Badge tone="ok">Opened</Badge><button type="button" className="text-caption text-ink-3 underline" onClick={() => void mark(r.booking_id, false)}>Not sent</button></> : null}
                     </span>
-                  </td>
+                  </Td>
                 </tr>
               );
             })}
-          </tbody>
-        </table>
+        </Table>
       </div>
     </div>
   );

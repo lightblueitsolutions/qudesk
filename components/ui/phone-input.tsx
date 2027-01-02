@@ -75,10 +75,25 @@ export function PhoneInput({ defaultValue, defaultCode, required, disabled, name
   defaultValue?: string | null; defaultCode: string; required?: boolean; disabled?: boolean; name?: string; ccName?: string; label?: string;
 }) {
   const split = splitE164(defaultValue);
-  const [dial, setDial] = useState(split?.dial ?? defaultCode);
+  const first = split?.dial ?? defaultCode;
+  const [dial, setDial] = useState(first);
+  const code = useRef<HTMLInputElement>(null);
+  const told = useRef(dial);
+  // A chosen country is a change of the form like any other, and a form that is put back puts the country back too.
+  useEffect(() => {
+    if (told.current === dial) return;
+    told.current = dial;
+    code.current?.dispatchEvent(new Event("change", { bubbles: true }));
+  }, [dial]);
+  useEffect(() => {
+    const form = code.current?.form;
+    const back = () => setDial(first);
+    form?.addEventListener("reset", back);
+    return () => form?.removeEventListener("reset", back);
+  }, [first]);
   return (
     <span className="qd-mobile">
-      <input type="hidden" name={ccName} value={dial} />
+      <input ref={code} type="hidden" name={ccName} value={dial} />
       <CountryPrefix dial={dial} onDial={setDial} disabled={disabled} />
       <input
         name={name} defaultValue={split?.national ?? ""} className="qd-mobile__num figures" inputMode="tel" autoComplete="tel-national"

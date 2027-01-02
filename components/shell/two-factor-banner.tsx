@@ -7,7 +7,7 @@ export function TwoFactorBanner({ by, dateFormat }: { by: string; dateFormat: Da
   // A plain date, the last day where the organisation is.
   const day = formatPlainDate(by, dateFormat);
   return (
-    <div className="px-3 pt-3 tablet:px-6">
+    <div className="px-3.5 pt-3.5 tablet:px-5">
       <div className="qd-banner qd-banner--warn flex-wrap" role="status" data-testid="two-factor-banner">
         <ShieldAlert size={18} aria-hidden />
         <span className="qd-banner__body">Two-factor sign-in is required for you soon. Set it up by <b>{day}</b>.</span>

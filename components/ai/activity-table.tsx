@@ -23,7 +23,7 @@ export function AiActivityTable({ rows: all, failed, clock, filters, apps, peopl
       <form className="grid grid-cols-2 items-end gap-3 border-b border-line px-4 py-3 tablet:grid-cols-3 desktop:grid-cols-6" role="search" aria-label="Filter AI Activity">
         {people ? (
           <label className="qd-field"><span className="qd-label">{personLabel}</span>
-            <select name="user" defaultValue={filters.user ?? ""} className="qd-input">
+            <select name="user" defaultValue={filters.user ?? ""} className="qd-select">
               <option value="">Anyone</option>
               {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
@@ -31,14 +31,14 @@ export function AiActivityTable({ rows: all, failed, clock, filters, apps, peopl
         ) : null}
         {roles ? (
           <label className="qd-field"><span className="qd-label">Role</span>
-            <select name="role" defaultValue={filters.role ?? ""} className="qd-input">
+            <select name="role" defaultValue={filters.role ?? ""} className="qd-select">
               <option value="">Any role</option>
               {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           </label>
         ) : null}
         <label className="qd-field"><span className="qd-label">AI app</span>
-          <select name="ai_app" defaultValue={filters.ai_app ?? ""} className="qd-input">
+          <select name="ai_app" defaultValue={filters.ai_app ?? ""} className="qd-select">
             <option value="">Any AI app</option>
             {apps.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
@@ -46,7 +46,7 @@ export function AiActivityTable({ rows: all, failed, clock, filters, apps, peopl
         <label className="qd-field"><span className="qd-label">From</span><DateBox aria-label="From" name="from" defaultValue={filters.from} className="w-full" /></label>
         <label className="qd-field"><span className="qd-label">To</span><DateBox aria-label="To" name="to" defaultValue={filters.to} className="w-full" /></label>
         <label className="qd-field"><span className="qd-label">Viewed or changed</span>
-          <select name="kind" defaultValue={filters.kind ?? ""} className="qd-input">
+          <select name="kind" defaultValue={filters.kind ?? ""} className="qd-select">
             <option value="">Both</option>
             <option value="viewed">Viewed</option>
             <option value="changed">Changed</option>

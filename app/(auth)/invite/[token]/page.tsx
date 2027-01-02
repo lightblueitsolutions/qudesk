@@ -14,19 +14,19 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
   const { data } = ok ? await supabaseAnon().rpc("auth_invite_info", { p_secret: serverRpcSecret(), p_token_hash: hash }) : { data: null };
   const info = (data ?? { ok: false }) as { ok: boolean; full_name?: string; username?: string; organisation?: string };
   return (
-    <BareCard showProduct>
+    <BareCard>
       {info.ok ? (
         <div className="flex flex-col gap-4">
           <div>
-            <h1 className="text-h2 font-semibold text-ink">Welcome, {info.full_name}</h1>
-            <p className="text-small text-ink-3">{info.organisation}. Your username is <span className="font-mono text-ink-2">{info.username}</span>.</p>
+            <h1>Welcome, {info.full_name}</h1>
+            <p className="mt-2 text-ink-3">{info.organisation}. Your username is <span className="font-mono text-ink-2">{info.username}</span>.</p>
           </div>
           <InviteForm token={token} />
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          <h1 className="text-h2 font-semibold text-ink">This link no longer works</h1>
-          <p className="text-table text-ink-2">Invite links work once, for 3 days. Ask whoever added you for a new one.</p>
+          <h1>This link no longer works</h1>
+          <p className="text-ink-3">Invite links work once, for 3 days. Ask whoever added you for a new one.</p>
         </div>
       )}
     </BareCard>

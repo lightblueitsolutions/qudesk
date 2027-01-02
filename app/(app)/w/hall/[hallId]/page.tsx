@@ -23,7 +23,7 @@ export default async function HallDeskPage({ params }: PageProps<"/w/hall/[hallI
   const view = await rpc<HallView>("hall_desk_view", { p_hall_id: hallId });
   if (!view.ok && view.code === "not_found") notFound();
   return (
-    <PageFrame ctx={ctx} crumb={`Workspaces / ${t("{Queue_operator}")}`} title={`${view.ok ? view.data.hall.name ?? t("{Hall}") : t("{Hall}")} · ${t("{Queue_operator} desk")}`}>
+    <PageFrame ctx={ctx} crumb={t("{Queue_operator}")} title={`${view.ok ? view.data.hall.name ?? t("{Hall}") : t("{Hall}")} · ${t("{Queue_operator} desk")}`}>
       {view.ok ? (
         <HallDesk labels={ctx.labels} view={view.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat}
           canTransfer={can("transfers.create")} canReturning={can("returning.create")} />

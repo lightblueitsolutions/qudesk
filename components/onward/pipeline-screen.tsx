@@ -1,6 +1,7 @@
 "use client";
 
 import { PhoneBox } from "@/components/ui/phone-input";
+import { Check, CircleCheck, Play, Send, Ticket } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { advanceOrderAction, collectOrderAction, createOrderAction, lastVisitsAction, otcTokenAction, visitTrailAction, type LastVisit, type Trail } from "@/lib/onward/actions";
@@ -68,8 +69,8 @@ export function PipelineScreen({ labels, view, timeZone, timeFormat, dateStyle, 
 
   return (
     <div className="flex flex-col gap-4">
-      {error ? <p className="qd-banner qd-banner--danger" role="alert">{error}</p> : null}
-      {notice ? <p className="qd-banner qd-banner--warn" role="status">{notice}</p> : null}
+      {error ? <p className="qd-msg qd-msg--danger" role="alert">{error}</p> : null}
+      {notice ? <p className="qd-msg qd-msg--warning" role="status">{notice}</p> : null}
       {view.entry_for.length && canCreate ? (
         <Entry t={t} view={view} time={time} dateStyle={dateStyle} busy={busy} onOtc={canOtc ? setOtc : undefined}
           onSend={(pipelineId, visitId, token) => act(t("{Token} {n} sent", { n: token }), () => createOrderAction(crypto.randomUUID(), pipelineId, visitId, view.counter.id),
@@ -77,41 +78,47 @@ export function PipelineScreen({ labels, view, timeZone, timeFormat, dateStyle, 
       ) : null}
       {view.boards.map((b) => (
         <section key={b.id} className="flex flex-col gap-3" data-testid="pipeline-board">
-          <h2 className="text-h2 font-semibold">{b.name}</h2>
-          <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${b.stages.length}, minmax(200px, 1fr))` }}>
+          <h2 className="text-h3 font-semibold">{b.name}</h2>
+          <div className="qd-board qd-board--stages">
             {b.stages.map((s) => {
               const here = b.orders.filter((o) => o.stage_position === s.position);
               const oldest = here[0];
               return (
-                <div key={s.position} className="flex min-w-0 flex-col rounded-panel border border-line bg-sunken">
-                  <header className="flex items-baseline justify-between gap-2 border-b border-line px-3 py-2">
-                    <span className="truncate font-semibold">{s.name}</span>
-                    <span className="figures text-caption text-ink-3">
-                      {s.is_done ? `${here.length} · on TV ${b.ready_minutes} min` : `${here.length}${oldest ? ` · oldest ${Math.round((now - new Date(oldest.stage_entered_at).getTime()) / 60_000)} min` : ""}`}
-                    </span>
-                  </header>
-                  {here.map((o) => (
-                    <div key={o.id} className="qd-order">
-                      <span className="qd-order__token">{o.token}</span>
-                      <span className="min-w-0 truncate text-small font-semibold">{o.person_name ?? ""}</span>
-                      <span className="qd-order__clock">{formatDuration((now - new Date(o.stage_entered_at).getTime()) / 1000)}</span>
-                      <span className="text-caption text-ink-3">sent {time(o.opened_at)}{o.phone ? ` · ${o.phone}` : ""}</span>
-                      {canAdvance ? (
-                        s.is_done ? (
-                          <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void collect(o)} disabled={busy}>Collected</button>
-                        ) : (
-                          <button type="button" className="qd-btn qd-btn--primary qd-btn--sm" onClick={() => void advance(o)} disabled={busy}>
-                            {o.stage_position === 1 ? "Start" : o.stage_position + 1 === o.last_position ? "Ready" : `Move to ${o.next_name ?? ""}`}
-                          </button>
-                        )
-                      ) : <span />}
-                    </div>
-                  ))}
+                <div key={s.position} className="qd-col">
+                  <h3 className="flex items-center gap-2 text-body font-semibold">
+                    <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                    <span className="figures text-small font-normal text-ink-3">{s.is_done ? `On TV ${b.ready_minutes} min` : oldest ? `oldest ${Math.round((now - new Date(oldest.stage_entered_at).getTime()) / 60_000)} min` : ""}</span>
+                    <Badge tone="outline"><span className="figures">{here.length}</span></Badge>
+                  </h3>
+                  {here.length === 0 ? <p className="px-2 py-7 text-center text-small text-ink-3">Nothing waits here.</p> : null}
+                  {here.map((o) => {
+                    const since = (now - new Date(o.stage_entered_at).getTime()) / 1000;
+                    return (
+                      <div key={o.id} className="qd-job">
+                        <div className="flex items-center gap-2">
+                          <span className="qd-job__token">{o.token}</span>
+                          <span className="min-w-0 flex-1 truncate">{o.person_name ?? ""}</span>
+                          <Badge tone={s.is_done || since < 600 ? "ok" : since < 1800 ? "warn" : since <= 3600 ? "bad" : "black"}><span className="figures">{formatDuration(since)}</span></Badge>
+                        </div>
+                        <span className="text-small text-ink-3">Sent {time(o.opened_at)}{o.phone ? <span className="figures"> · {o.phone}</span> : null}</span>
+                        {canAdvance ? (
+                          s.is_done ? (
+                            <button type="button" className="qd-btn qd-btn--secondary w-full" onClick={() => void collect(o)} disabled={busy}><CircleCheck size={16} aria-hidden />Collected</button>
+                          ) : (
+                            <button type="button" className="qd-btn qd-btn--primary w-full" onClick={() => void advance(o)} disabled={busy}>
+                              {o.stage_position + 1 === o.last_position && o.stage_position !== 1 ? <Check size={16} aria-hidden /> : <Play size={16} aria-hidden />}
+                              <span className="min-w-0 truncate">{o.stage_position === 1 ? "Start" : o.stage_position + 1 === o.last_position ? "Ready" : `Move to ${o.next_name ?? ""}`}</span>
+                            </button>
+                          )
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })}
           </div>
-          <p className="text-caption text-ink-3">First in, first out. The stopwatch on each card counts from its last stage change.</p>
+          <p className="text-small text-ink-3">First in, first out. The stopwatch on each card counts from its last stage change.</p>
         </section>
       ))}
       {otc ? <OtcDialog t={t} countryCode={countryCode} organisationName={organisationName} onClose={() => setOtc(null)} onIssue={async (p) => {
@@ -160,36 +167,38 @@ function Entry({ t, view, time, dateStyle, busy, onSend, onOtc }: {
     input.current?.focus();
   }
   return (
-    <section className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5" data-testid="pipeline-entry">
+    <section className="flex flex-col gap-3.5 rounded-panel border border-line bg-surface p-4 shadow-card" data-testid="pipeline-entry">
       {view.entry_for.length > 1 ? (
-        <div className="qd-seg flex flex-wrap gap-2" role="radiogroup" aria-label={t("{Counter_type.pipeline}")}>
-          {view.entry_for.map((x) => <button key={x.id} type="button" className="qd-opt" aria-pressed={x.id === p?.id} onClick={() => setPipe(x.id)}>{x.name}</button>)}
+        <div className="qd-seg self-start" role="group" aria-label={t("{Counter_type.pipeline}")}>
+          {view.entry_for.map((x) => <button key={x.id} type="button" aria-pressed={x.id === p?.id} onClick={() => setPipe(x.id)}>{x.name}</button>)}
         </div>
       ) : null}
-      <TokenSearchField value={s.q} onChange={s.setQ} placeholder={t("{Token} number, mobile or name")} inputRef={input} />
-      <Matches found={s.found} chosen={m?.visit_id ?? null} onChoose={s.choose} />
-      <div className="qd-card-ctx min-h-20" aria-live="polite">
-        {m ? (
-          <>
-            <p className="flex items-baseline justify-between gap-3">
-              <span className="text-counter font-semibold"><span className="figures">{m.token}</span>{m.person_name ? ` · ${m.person_name}` : ""}</span>
-              <span className="figures text-caption text-ink-3">{m.phone ?? ""}</span>
-            </p>
-            {view.sees_trail && trail && trail.visit_id === m.visit_id ? <TrailChips trail={trail} time={time} current={view.counter.name} /> : null}
-            {last && last.of === m.visit_id ? (
-              <p className="mt-1 text-small text-ink-3" data-testid="last-visits">
-                {last.visits.length ? <>{t("Last {visit_plural}:")} {last.visits.map((v) => <span key={v.date + (v.provider_name ?? "")} className="mr-3 inline-block"><span className="figures">{formatPlainDate(v.date, dateStyle)}</span>{v.provider_name ? ` · ${v.provider_name}` : ""}</span>)}</> : t("Last {visit_plural}: none")}
-              </p>
-            ) : null}
-            <p className="mt-1 text-small text-ink-3">
-              {openOrders.length ? <>{t("Open {order_plural}:")} {openOrders.map((o) => <Badge key={o.id} tone="info">{o.pipeline} · {o.stage_name}</Badge>)}</> : t("Open {order_plural}: none today")}
-            </p>
-          </>
-        ) : s.q.trim() ? <p className="text-ink-3">{t("No checked-in {token} {n} today.", { n: s.q.trim() })}</p> : <p className="text-ink-3">{t("Type a {token} number, mobile or name.")}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <TokenSearchField value={s.q} onChange={s.setQ} placeholder={t("{Token} number, mobile or name")} inputRef={input} />
+        {onOtc && p ? <button type="button" className="qd-btn qd-btn--secondary" onClick={() => onOtc(p.id)}><Ticket size={16} aria-hidden />Issue P-{t("{token}")}</button> : null}
       </div>
-      <div className="flex flex-col items-center gap-3">
-        <button type="button" className="qd-big" onClick={() => void send()} disabled={!m || !p || busy} data-testid="big-action">Send to {p?.name ?? ""}</button>
-        {onOtc && p ? <button type="button" className="qd-btn qd-btn--secondary" onClick={() => onOtc(p.id)}>Issue P-{t("{token}")}</button> : null}
+      <Matches found={s.found} chosen={m?.visit_id ?? null} onChoose={s.choose} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="flex min-w-0 flex-[1_1_260px] items-center gap-4" aria-live="polite">
+          {m ? (
+            <>
+              <span className="figures text-fig-l font-bold tracking-tight">{m.token}</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-counter font-semibold">{m.person_name ?? ""}{m.phone ? <span className="figures ml-2 text-small font-normal text-ink-3">{m.phone}</span> : null}</p>
+                {view.sees_trail && trail && trail.visit_id === m.visit_id ? <TrailChips trail={trail} time={time} current={view.counter.name} /> : null}
+                <p className="mt-1 text-small text-ink-3">
+                  {openOrders.length ? <>{t("Open {order_plural}:")} {openOrders.map((o) => <Badge key={o.id} tone="info">{o.pipeline} · {o.stage_name}</Badge>)}</> : t("Open {order_plural}: none today")}
+                </p>
+                {last && last.of === m.visit_id ? (
+                  <p className="text-small text-ink-3" data-testid="last-visits">
+                    {last.visits.length ? <>{t("Last {visit_plural}:")} {last.visits.map((v) => <span key={v.date + (v.provider_name ?? "")} className="mr-3 inline-block"><span className="figures">{formatPlainDate(v.date, dateStyle)}</span>{v.provider_name ? ` · ${v.provider_name}` : ""}</span>)}</> : t("Last {visit_plural}: none")}
+                  </p>
+                ) : null}
+              </div>
+            </>
+          ) : s.q.trim() ? <p className="text-ink-3">{t("No checked-in {token} {n} today.", { n: s.q.trim() })}</p> : <p className="text-ink-3">{t("Type a {token} number, mobile or name.")}</p>}
+        </div>
+        <button type="button" className="qd-btn qd-btn--primary qd-btn--lg max-tablet:w-full" onClick={() => void send()} disabled={!m || !p || busy} data-testid="big-action"><Send size={16} aria-hidden /><span className="min-w-0 truncate">Send to {p?.name ?? ""}</span></button>
       </div>
     </section>
   );

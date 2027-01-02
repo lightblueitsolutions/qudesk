@@ -21,7 +21,7 @@ const fmt = (n: number | null | undefined) => (n == null ? "–" : String(Math.r
 /** Live strip (ux-spec 10.1): today's service time at this location, median first and the mean beside it. */
 export function LiveStrip({ t, live }: { t: ReturnType<typeof createT>; live: DeskLists["live"] }) {
   return (
-    <section className="flex flex-wrap items-baseline gap-x-5 gap-y-1 rounded-panel border border-line bg-surface px-4 py-2.5 text-small" aria-label="Live">
+    <section className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-small" aria-label="Live">
       <span><span className="text-ink-3">Median today </span><b className="figures">{fmt(live.median_minutes)} min</b>
         <span className="text-ink-3"> · mean </span><span className="figures">{fmt(live.mean_minutes)} min</span></span>
       {live.providers.map((x) => (
@@ -74,24 +74,24 @@ export function VisitSheet({ t, labels, visitId, token, counterId, tags, canChec
       footer={canCheckout && trail?.status === "open" ? (
         <button type="button" className="qd-btn qd-btn--secondary" disabled={busy} onClick={() => void checkout()} data-testid="check-out">{t("{Checkout}")}</button>
       ) : undefined}>
-      {err ? <p className="mb-3 text-body text-bad" role="alert">{err}</p> : null}
+      {err ? <p className="qd-msg qd-msg--danger mb-3" role="alert">{err}</p> : null}
       {trail ? (
         <div className="flex flex-col gap-5">
           {tags.length ? (
             <section className="flex flex-col gap-2">
-              <h3 className="text-h3 font-semibold">{t("{Tag_plural}")}</h3>
+              <h3 className="text-body font-semibold">{t("{Tag_plural}")}</h3>
               <div className="flex flex-wrap gap-2">
                 {tags.map((g) => {
                   const on = trail.tag_ids.includes(g.id);
                   return (
-                    <button key={g.id} type="button" className="qd-opt" aria-pressed={on} disabled={!canTag || busy} onClick={() => void toggle(g.id, !on)}>{g.name}</button>
+                    <button key={g.id} type="button" className="qd-pick" aria-pressed={on} disabled={!canTag || busy} onClick={() => void toggle(g.id, !on)}>{g.name}</button>
                   );
                 })}
               </div>
             </section>
           ) : null}
           <section className="flex flex-col gap-2">
-            <h3 className="text-h3 font-semibold">Trail</h3>
+            <h3 className="text-body font-semibold">Trail</h3>
             <TrailList trail={trail} time={time} labels={labels} />
             {trail.checked_out_at ? <p className="text-small text-ink-3">Left {time(trail.checked_out_at)}{trail.checkout_kind ? ` (${trail.checkout_kind.replace(/_/g, " ")})` : ""}</p> : null}
           </section>

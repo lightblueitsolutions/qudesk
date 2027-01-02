@@ -30,8 +30,8 @@ export default async function CounterPage() {
       <FinishLeaving />
       {loc && options.length ? (
         <>
-          <h1 className="font-display text-h1 text-ink">Where are you working today?</h1>
-          <p className="mt-1 text-table text-ink-3">{loc.name}</p>
+          <h1>Where are you working today?</h1>
+          <p className="-mt-2 text-ink-3">{loc.name}</p>
           <CounterPicker
             locationId={loc.id}
             preselected={last?.id ?? null}
@@ -41,8 +41,8 @@ export default async function CounterPage() {
         </>
       ) : (
         <>
-          <h1 className="font-display text-h1 text-ink">{t("You are not assigned to a {counter} yet")}</h1>
-          <p className="mt-2 text-body text-ink-2">{t("Ask your {location} manager to assign you.")}</p>
+          <h1>{t("You are not assigned to a {counter} yet")}</h1>
+          <p className="mt-2 text-ink-3">{t("Ask your {location} manager to assign you.")}</p>
           <SignOutForm className="mt-4">
             <button type="submit" className="qd-btn qd-btn--secondary w-full">Sign out</button>
           </SignOutForm>

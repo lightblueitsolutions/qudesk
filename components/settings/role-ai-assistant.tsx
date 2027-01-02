@@ -25,7 +25,7 @@ export async function RoleAiAssistant({ roleId, on, superAdminRole, canEdit, use
 }) {
   const withheld = await aiWithheld();
   return (
-    <section className="rounded-panel border border-line bg-surface" data-testid="role-ai-assistant">
+    <section className="rounded-panel border border-line bg-surface shadow-card" data-testid="role-ai-assistant">
       <header className="border-b border-line px-4 py-3">
         <h2 className="text-h3 font-semibold text-ink">AI assistant (MCP)</h2>
         <p className="text-small text-ink-3">

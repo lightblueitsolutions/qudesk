@@ -12,7 +12,7 @@ import { siteUrl } from "@/lib/server/site-url";
 import { formatWhen } from "@/lib/time/clock";
 import { storedSettings } from "@/lib/admin/data";
 import { SETTINGS } from "@/lib/settings/registry";
-import { Badge } from "@/components/ui/panel";
+import { Badge, Table, Td } from "@/components/ui/panel";
 import { CopyButton } from "./copy-button";
 import { OptionalCard, SectionTabs, SettingsCard, SettingsPage } from "./layout";
 import { ChannelsForm, NoticesForm, ChecklistForm, ConnectionForm } from "./messaging-forms";
@@ -115,7 +115,7 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
         const form = <ConnectionForm channel={ch} providers={providersFor(ch)} sender={ch === "sms"} connected={!!c} countryCode={phoneCodeOf(ctx)} />;
         if (!c) {
           return (
-            <OptionalCard key={ch} title={name} description="Not connected. Connect only if you want automatic messages on this channel.">
+            <OptionalCard key={ch} title={name} badge="Optional" description="Not connected. Connect only if you want automatic messages on this channel.">
               <div className="flex flex-col gap-4">
                 <div data-testid={`needed-${ch}`}>
                   <p className="mb-1 text-table font-semibold">What you need first</p>
@@ -134,7 +134,7 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
             <div className="flex flex-col gap-4">
               {c.last_error ? <p className="text-table text-bad">Last test: {t(problemText(c.last_error))}</p> : null}
               <div>
-                <p className="mb-2 text-caption font-semibold uppercase tracking-wide text-ink-3">{ch === "sms" ? "DLT checklist" : "Meta checklist"}</p>
+                <p className="mb-2 text-small font-semibold">{ch === "sms" ? "DLT checklist" : "Meta checklist"}</p>
                 <ChecklistForm channel={ch} items={CHECKLIST[ch]} checked={c.checklist ?? {}} />
               </div>
               <Replies c={c} t={t} clock={ctx.clock} />
@@ -229,15 +229,10 @@ async function Replies({ c, t, clock }: { c: ConnectionRow; t: ReturnType<typeof
 /** Standard §11.3: every notice, and the ways it can go. */
 function NoticeList({ t }: { t: ReturnType<typeof createT> }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-table">
-        <thead><tr className="text-left text-caption text-ink-3"><th className="py-1 pr-3 font-semibold">Notice</th><th className="py-1 pr-3 font-semibold">Email</th><th className="py-1 font-semibold">SMS and WhatsApp</th></tr></thead>
-        <tbody>
-          {EVENTS.map((e) => (
-            <tr key={e.key} className="border-t border-line"><td className="py-1.5 pr-3">{t(e.label)}</td><td className="py-1.5 pr-3">{e.security ? "Always" : "When switched on"}</td><td className="py-1.5">{e.mobile ? "When switched on" : "No"}</td></tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="-mx-4 -mb-4 border-t border-line">
+      <Table head={["Notice", "Email", "SMS and WhatsApp"]}>
+        {EVENTS.map((e) => <tr key={e.key}><Td>{t(e.label)}</Td><Td>{e.security ? "Always" : "When switched on"}</Td><Td>{e.mobile ? "When switched on" : "No"}</Td></tr>)}
+      </Table>
     </div>
   );
 }

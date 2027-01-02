@@ -58,5 +58,6 @@ test("walk-in at reception, called at the advisor's desk", async ({ browser }) =
   // Finish: the visitor is done and nobody else is called (D-0300).
   await adv.getByRole("button", { name: "Finish", exact: true }).click();
   await expect(adv.getByTestId("current-token")).toHaveText("—");
+  await adv.getByRole("button", { name: /^More: .*served today/ }).click();
   await expect(adv.getByRole("region", { name: "Served today" }).getByText(token, { exact: true })).toBeVisible();
 });

@@ -37,7 +37,7 @@ export async function AiAssistantSection({ ctx, filters }: { ctx: ShellContext; 
       scope="Every change here is audited">
       <SettingsCard title="Who can use it">
         {withheld ? <div className="mb-3"><AiLocked why={withheld} testId="ai-locked" /></div> : null}
-        <ol className="ml-5 list-decimal space-y-1 text-table text-ink-2" data-testid="ai-who-can-use-it">
+        <ol className="qd-steps" data-testid="ai-who-can-use-it">
           <li>In <Link href="/settings/roles" className="text-brand underline">Roles</Link>, open each role that may use it and switch on <strong>Allow AI assistant (MCP)</strong>.</li>
           <li>{t("Each {user} of those roles then switches it on for themselves, on their own AI Assistant page.")}</li>
           <li>{t("To stop AI for everyone, switch it off on the roles. That disconnects their {user_plural} at once.")}</li>
@@ -55,12 +55,12 @@ export async function AiAssistantSection({ ctx, filters }: { ctx: ShellContext; 
                 <Td>{r.ai_app}</Td>
                 <Td mono nowrap>{formatWhen(r.connected_at, ctx.clock)}</Td>
                 <Td mono nowrap>{r.last_used_at ? formatWhen(r.last_used_at, ctx.clock) : "Not yet"}</Td>
-                <Td><RowActions>{r.user_id ? <Link href={`?user=${encodeURIComponent(r.user_id)}#ai-activity`} className="qd-btn qd-btn--ghost qd-btn--sm">View activity</Link> : null}<DisconnectButton id={r.id} label="Disconnect" /></RowActions></Td>
+                <Td><RowActions>{r.user_id ? <Link href={`?user=${encodeURIComponent(r.user_id)}#ai-activity`} className="qd-btn qd-btn--secondary qd-btn--sm">View activity</Link> : null}<DisconnectButton id={r.id} label="Disconnect" /></RowActions></Td>
               </tr>
             ))}
           </Table>
         ) : (
-          <div className="p-4">{conns.ok ? <EmptyNote>No AI app is connected.</EmptyNote> : <p className="text-table text-bad" role="alert">The connections could not be read. Load the page again.</p>}</div>
+          <div>{conns.ok ? <EmptyNote>No AI app is connected.</EmptyNote> : <p className="p-4 text-bad" role="alert">The connections could not be read. Load the page again.</p>}</div>
         )}
       </SettingsCard>
 

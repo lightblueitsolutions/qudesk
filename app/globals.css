@@ -2,7 +2,10 @@
 @import "./styles/ds/tokens.css";
 @import "./styles/ds/bundle.css";
 @import "./styles/qudesk.css";
+@import "./styles/shell.css";
 @import "./styles/calling.css";
+@import "./styles/charts.css";
+@import "./styles/planning.css";
 @import "./styles/tv.css";
 @import "./styles/update-pill.css";
 @import "./styles/sign-in.css";
@@ -66,6 +69,7 @@
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   --color-on-chart-1: var(--on-chart-1);
   --color-on-chart-2: var(--on-chart-2);
   --color-on-chart-3: var(--on-chart-3);
@@ -89,48 +93,57 @@
   --spacing-subnav: var(--subnav);
 
   --font-*: initial;
-  --font-sans: var(--font-public-sans), "Public Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
-  --font-display: var(--font-manrope), "Manrope", var(--font-public-sans), system-ui, sans-serif;
-  --font-ml: "Noto Sans Malayalam", var(--font-public-sans), system-ui, sans-serif;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-display: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, Menlo, monospace;
+  --font-ml: "Noto Sans Malayalam", var(--font-geist), system-ui, sans-serif;
 
-  /* Type scale (ux-spec §2.7). The only sizes allowed. */
+  /* Type scale of the frozen prototype (D-0490). The only sizes allowed. */
   --text-*: initial;
-  --text-caption: 12px;
-  --text-caption--line-height: 16px;
+  --text-caption: 12.5px;
+  --text-caption--line-height: 17px;
   --text-small: 13px;
   --text-small--line-height: 18px;
   --text-table: 14px;
   --text-table--line-height: 20px;
-  --text-body: 15px;
-  --text-body--line-height: 22px;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
   --text-counter: 16px;
-  --text-counter--line-height: 24px;
+  --text-counter--line-height: 22px;
   --text-h3: 15px;
-  --text-h3--line-height: 22px;
-  --text-h2: 17px;
+  --text-h3--line-height: 20px;
+  --text-h2: 18px;
   --text-h2--line-height: 24px;
-  --text-h1: 18px;
-  --text-h1--line-height: 24px;
-  --text-fig-s: 18px;
-  --text-fig-s--line-height: 24px;
+  --text-h1: 17px;
+  --text-h1--line-height: 21px;
+  --text-page: 20px;
+  --text-page--line-height: 26px;
+  --text-fig-s: 20px;
+  --text-fig-s--line-height: 26px;
   --text-fig-m: 26px;
   --text-fig-m--line-height: 32px;
-  --text-fig-l: 32px;
-  --text-fig-l--line-height: 38px;
+  --text-fig-l: 38px;
+  --text-fig-l--line-height: 46px;
   --text-ref: 40px;
   --text-ref--line-height: 46px;
-  --text-token: clamp(64px, 9vw, 112px);
-  --text-token--line-height: 1;
-  --text-token-xl: 120px;
-  --text-token-xl--line-height: 1;
+  --text-token: clamp(96px, 9vw, 116px);
+  --text-token--line-height: 1.02;
+  --text-token-xl: 132px;
+  --text-token-xl--line-height: 1.02;
 
   --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-pill: 999px;
   --radius-control: 6px;
-  --radius-panel: 8px;
+  --radius-row: 8px;
+  --radius-panel: 10px;
   --radius-dialog: 12px;
   --radius-full: 9999px;
 
   --shadow-*: initial;
+  --shadow-card: var(--shadow-1);
   --shadow-menu: var(--shadow-2);
   --shadow-dialog: var(--shadow-3);
   --shadow-toast: var(--shadow-2);
@@ -141,6 +154,7 @@
   --breakpoint-narrow: 1024px;
   --breakpoint-mid: 1100px;
   --breakpoint-desktop: 1280px;
+  --breakpoint-wide: 1440px;
 
   --animate-spin-once: spin-once 600ms linear;
   @keyframes spin-once {
@@ -156,7 +170,7 @@
 @utility figures {
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1;
+  
 }
 
 @layer base {
@@ -168,14 +182,14 @@
     margin: 0;
     background: var(--surface-page);
     color: var(--text);
-    font-family: var(--font-public-sans), "Public Sans", system-ui, sans-serif;
-    font-size: 15px;
-    line-height: 22px;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
     -webkit-font-smoothing: antialiased;
   }
   :focus-visible {
     outline: var(--focus-ring-width) solid var(--focus-ring);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -191,20 +205,18 @@
 @layer components {
   .qd-opt {
     display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px;
-    min-width: 96px; padding: 8px 12px; border-radius: 6px; position: relative; overflow: hidden;
-    border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+    min-width: 96px; padding: 9px 14px; border-radius: 8px; position: relative; overflow: hidden;
+    border: 1px solid var(--border); background: var(--surface-page); color: var(--text);
     font: 400 14px/20px var(--font-sans); text-align: left; cursor: pointer;
   }
   .qd-opt:hover:not(:disabled) { background: var(--surface-hover); }
   .qd-opt[aria-pressed="true"],
   .qd-opt[aria-current] {
     border-color: var(--tenant-brand); background: var(--tenant-brand-subtle);
-    box-shadow: inset 0 0 0 1px var(--tenant-brand);
+    box-shadow: 0 0 0 1px var(--tenant-brand);
   }
   .qd-opt:disabled { cursor: not-allowed; opacity: .55; }
   .qd-opt__sub { font-size: 12px; line-height: 16px; color: var(--text-muted); }
-  .qd-opt__band { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; }
-  .qd-opt--bracket { padding-bottom: 12px; }
   .qd-step { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; }
   .qd-step[data-locked="true"] { opacity: .5; pointer-events: none; }
   .qd-step__n {
@@ -225,10 +237,20 @@
   .qd-step[data-done="true"] .qd-step__n { background: var(--tenant-brand); border-color: var(--tenant-brand); color: var(--text-on-brand); }
   .qd-modal {
     margin: auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg);
-    background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-3); max-height: 90dvh;
+    background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-3); max-height: 90dvh; animation: qd-pop .14s ease-out;
   }
-  .qd-modal--sm { width: min(440px, 95vw); }
-  .qd-modal--md { width: min(560px, 95vw); }
+  .qd-modal--sm { width: min(420px, 95vw); }
+  .qd-modal--md { width: min(520px, 95vw); }
   .qd-modal--lg { width: min(760px, 95vw); }
-  .qd-modal::backdrop { background: rgb(15 23 42 / .35); }
+  .qd-modal::backdrop, .qd-sheet::backdrop { background: rgb(9 9 11 / .5); animation: qd-fade .12s ease-out; }
+  .qd-sheet { animation: qd-slide .18s ease-out; }
+  @keyframes qd-pop { from { opacity: 0; transform: translateY(6px) scale(.985); } }
+  @keyframes qd-slide { from { opacity: 0; transform: translateX(40px); } }
+  /* On a phone a dialog fills the screen and a short question sits at its foot. */
+  @media (max-width: 767.98px) {
+    .qd-modal { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
+    .qd-modal > div { height: 100%; max-height: none; }
+    .qd-modal--sm { height: auto; max-height: 90dvh; margin: auto 0 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; }
+    .qd-modal--sm > div { height: auto; max-height: 90dvh; }
+  }
 }

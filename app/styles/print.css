@@ -4,4 +4,4 @@
 @page { size: 80mm 200mm; margin: 0; }
 @media print { html:has(.qd-printpage), body:has(.qd-printpage) { margin: 0; padding: 0; background: #fff; } }
 .qd-printpage { margin: 0 auto; padding: 3mm 0; }
-@media screen { body:has(.qd-printpage) { background: #e5e7eb; } .qd-printpage { margin-top: 8mm; box-shadow: 0 1mm 4mm rgba(0,0,0,.2); padding: 4mm; } }
+@media screen { body:has(.qd-printpage) { background: var(--surface-sunken); } .qd-printpage { margin-top: 8mm; box-shadow: 0 1mm 4mm rgba(0,0,0,.2); padding: 4mm; } }

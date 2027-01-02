@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 import { deleteRecordAction, saveRecordAction } from "@/lib/setup/actions";
 import { listReasons, type ReasonRow } from "@/lib/reasons/data";
 import { REASON_TYPES } from "@/lib/reasons/types";
@@ -45,12 +46,10 @@ export async function ReasonsSection({ ctx, q, show }: { ctx: ShellContext; q: s
   );
 
   return (
-    <SettingsPage title={screenById("reasons")!.name} description={t(screenById("reasons")!.description)} scope="Every change is audited"
-      actions={mayEdit ? <RecordSheet title="Add reason" triggerLabel="Add reason" triggerClass="qd-btn qd-btn--primary" save={save}>{fields()}</RecordSheet> : null}>
-      <SettingsCard flush>
-        <ListSearch path="/settings/reasons" q={q} show={inactive ? "inactive" : ""} label="Search reasons" options={ACTIVE_OR_NOT} />
-        {inactive ? <InactiveMasters ctx={ctx} kind="reason" q={q} open empty={<EmptyNote>No inactive reasons.</EmptyNote>} /> : null}
-      </SettingsCard>
+    <SettingsPage title={screenById("reasons")!.name} description={t(screenById("reasons")!.description)} scope="Every change is audited">
+      <ListSearch path="/settings/reasons" q={q} show={inactive ? "inactive" : ""} label="Search reasons" options={ACTIVE_OR_NOT}
+        add={mayEdit ? <RecordSheet title="Add reason" triggerLabel={<><Plus size={16} aria-hidden />Add reason</>} triggerClass="qd-btn qd-btn--primary" save={save}>{fields()}</RecordSheet> : null} />
+      {inactive ? <SettingsCard flush><InactiveMasters ctx={ctx} kind="reason" q={q} open empty={<EmptyNote>No inactive reasons.</EmptyNote>} /></SettingsCard> : null}
       {inactive ? null : REASON_TYPES.map((x) => {
         const rows = all.filter((r) => r.type === x.key && (!words || r.name.toLowerCase().includes(words)));
         return (

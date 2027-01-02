@@ -34,7 +34,7 @@ export function SettingRow({ settingKey, title, type, level, scopeId, value, sto
     if (ctl?.kind === "multi") {
       const sel = val as string[];
       return (
-        <div className="min-w-0 flex-1 divide-y divide-line rounded-control border border-line px-3 py-1" role="group" aria-label={title}>
+        <div className="min-w-0 flex-1 divide-y divide-line rounded-row border border-line px-3 py-1 tablet:min-w-64" role="group" aria-label={title}>
           {ctl.options.map((o) => switchRow(o, label(o), sel.includes(o),
             (on) => setVal(on ? [...sel, o] : sel.filter((x) => x !== o)), sel.includes(o) && sel.length <= ctl.min))}
         </div>
@@ -43,7 +43,7 @@ export function SettingRow({ settingKey, title, type, level, scopeId, value, sto
     if (ctl?.kind === "flags") {
       const f = val as Record<string, boolean>;
       return (
-        <div className="min-w-0 flex-1 divide-y divide-line rounded-control border border-line px-3 py-1" role="group" aria-label={title}>
+        <div className="min-w-0 flex-1 divide-y divide-line rounded-row border border-line px-3 py-1 tablet:min-w-64" role="group" aria-label={title}>
           {ctl.options.map((o) => switchRow(o, label(o), !!f[o], (on) => setVal({ ...f, [o]: on })))}
         </div>
       );
@@ -73,22 +73,21 @@ export function SettingRow({ settingKey, title, type, level, scopeId, value, sto
       case "boolean": {
         const on = val === true;
         return (
-          <label className="flex h-10 items-center gap-3 text-table text-ink">
+          <label className="flex h-9 items-center">
             <input type="checkbox" role="switch" aria-label={title} checked={on} disabled={!canEdit} onChange={(e) => setVal(e.target.checked)} />
-            <span>{on ? "On" : "Off"}</span>
           </label>
         );
       }
       case "integer":
-        return <input {...common} aria-label={title} type="number" min={type.min} max={type.max} className="qd-input figures w-32" value={String(val ?? "")} onChange={(e) => setVal(e.target.value)} />;
+        return <input {...common} aria-label={title} type="number" min={type.min} max={type.max} className="qd-input figures w-21 text-right" value={String(val ?? "")} onChange={(e) => setVal(e.target.value)} />;
       case "enum":
         return (
-          <select {...common} aria-label={title} className="qd-select min-w-0 flex-1" value={String(val ?? "")} onChange={(e) => setVal(e.target.value)}>
+          <select {...common} aria-label={title} className="qd-select w-48" value={String(val ?? "")} onChange={(e) => setVal(e.target.value)}>
             {type.options.map((o) => <option key={o} value={o}>{label(o)}</option>)}
           </select>
         );
       case "text":
-        return <input {...common} aria-label={title} className="qd-input min-w-0 flex-1" maxLength={type.maxLength} value={String(val ?? "")} onChange={(e) => setVal(e.target.value)} />;
+        return <input {...common} aria-label={title} className="qd-input w-48" maxLength={type.maxLength} value={String(val ?? "")} onChange={(e) => setVal(e.target.value)} />;
       default:
         // Only reached by a JSON setting with no control in lib/settings/controls.ts; a unit test keeps that from shipping.
         return <textarea {...common} aria-label={title} className="qd-input h-20 min-w-0 flex-1 py-2 font-mono text-caption" value={String(val ?? "")} onChange={(e) => setVal(e.target.value)} />;
@@ -96,23 +95,23 @@ export function SettingRow({ settingKey, title, type, level, scopeId, value, sto
   })();
 
   return (
-    <div className="grid grid-cols-1 items-start gap-x-6 gap-y-2 border-b border-line px-4 py-3 last:border-0 tablet:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]" title={settingKey}>
+    <div className="grid grid-cols-1 items-center gap-x-5 gap-y-2 border-t border-line px-4 py-3.5 first:border-0 tablet:grid-cols-[minmax(0,1fr)_auto]" title={settingKey}>
       <div className="min-w-0">
-        <p className="text-table font-semibold text-ink">{title}</p>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <Badge tone={stored ? "info" : "neutral"}>{source}</Badge>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="font-medium text-ink">{title}</p>
+          <Badge tone="outline">{source}</Badge>
           {stored && canEdit ? (
             <form action={reset}>
               <input type="hidden" name="cid" value={cid} />
               <input type="hidden" name="key" value={settingKey} />
               <input type="hidden" name="level" value={level} />
               {scopeId ? <input type="hidden" name="scope_id" value={scopeId} /> : null}
-              <button type="submit" className="text-caption font-semibold text-brand-text hover:underline">Use inherited</button>
+              <button type="submit" className="text-small font-medium text-brand-text hover:underline">Use inherited</button>
             </form>
           ) : null}
         </div>
       </div>
-      <form action={(f) => { save(f); setCid(crypto.randomUUID()); }} className="flex min-w-0 items-start gap-2">
+      <form action={(f) => { save(f); setCid(crypto.randomUUID()); }} className="flex min-w-0 items-center gap-2 tablet:justify-end">
         <input type="hidden" name="cid" value={cid} />
         <input type="hidden" name="key" value={settingKey} />
         <input type="hidden" name="level" value={level} />
