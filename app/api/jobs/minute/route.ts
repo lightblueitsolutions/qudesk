@@ -12,7 +12,7 @@ export const maxDuration = 300;
 /**
  * Vercel Cron calls this every minute with `Bearer CRON_SECRET` (D-0259). It is the only
  * scheduled call of the app: new sign-ins, the look at the sign-in page, and the alarm emails.
- * Without ALARM_EMAIL the alarms stay in the database, and the nightly backup job complains.
+ * Without ALARM_EMAIL the alarms stay in the database, and the job "The app is awake" on GitHub complains.
  */
 export async function GET(request: Request) {
   if (!isJobRequest(request)) return NextResponse.json({ error: "forbidden" }, { status: 403 });

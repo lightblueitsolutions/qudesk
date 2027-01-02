@@ -4,6 +4,8 @@ Operational procedures. Each section is completed in the phase that builds the f
 
 ## Backups (D-0262)
 
+> **Our own nightly copy is switched off (D-0272), by the owner's decision of 2 January 2027.** The only copy is Supabase's own, once a day at about 06:49 in India. So a bad change can cost up to a day of entries, and the copy goes if the Supabase project goes. Before each release, look at Supabase, project `qudesk`, Database, Backups: the newest one must be younger than 24 hours. To switch our own copy on, take back the change of D-0272 in a pull request, and set the bucket and the keys below first. What follows describes it as built and tested.
+
 - **Our own copy, every night** (asked for at 04:13, 07:13 and 11:13 in India; GitHub often starts late, so the first run that finds the last copy older than 18 hours makes the new one) (`.github/workflows/backup.yml`): the whole database and every uploaded file, locked with `BACKUP_ENCRYPTION_PASSWORD` before it leaves the machine, kept in a private Cloudflare R2 bucket, `qudesk-backups` (D-0271). The same job opens the copy, restores it into an empty private database and compares the number of rows of every table. Only then does it report "backup done" to the alarm list. If that report is missing for 36 hours, an alarm email goes out.
 - 30 daily copies and 12 monthly copies are kept. The bucket's own rules remove each copy after its last day, and refuse to remove or replace one early, also to the backup job. The job "Every copy has its last day" runs beside the nightly backup and looks at the last day of the newest copy and the age of the oldest one in each folder. When it fails, the copies themselves are good; it never stops a backup or a release.
 - "Names no last day" or "gives a wrong last day": the lifecycle rule of that folder is missing or has another number of days. Set it as below; a copy that is already there follows within about a day.
@@ -34,6 +36,8 @@ The nightly job is a drill in itself. Every 3 months, and before the first real 
 **One bad change, the database itself is well.** Find the time just before it in the audit log (Settings, Audit), restore the copy from before it privately, and bring back only the rows that are wrong, by a reviewed script with its own yes.
 
 ## A release (D-0263)
+
+> **As it works now (D-0272):** a merge into `main` starts the workflow "Migrate database" and the build of the website side by side. Nothing holds the website back. If "Migrate database" fails, put the last good website back at once (Vercel, Deployments, "Instant Rollback"), then repair with a new migration: a migration that failed left nothing behind, but one before it may be live. Its log names the file and the error's number only, because this log is public. What follows describes the safer order, for when our own copy is on.
 
 A merge into `main` starts two things at once: the workflow "Release" and the build of the website. Vercel gives the new website to visitors only when the job **Release database** has passed (Vercel, project `qudesk`, Settings, Deployment Checks; without that setting the order is not kept).
 
