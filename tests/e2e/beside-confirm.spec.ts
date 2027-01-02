@@ -54,23 +54,25 @@ test("the shifts of a day that was left again never stand under the day that is 
   await page.context().addCookies([{ name: "qd_device", value: await trustThisBrowser(owner), url: E2E.appUrl }]);
   await signIn(page, "demo", owner);
   await page.goto("/bookings");
-  // A slow line: the days are there, today's answer (the second one) is still on its way when another day is chosen.
-  let asked = 0;
+  // A slow line: today's shifts are still on their way when another day is chosen.
+  let held = false;
   let chosen = () => {};
   const other = new Promise<void>((r) => { chosen = r; });
   await page.route("**/*", async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"]) {
-      asked += 1;
-      if (asked === 2) await other;
-      if (asked > 2) await new Promise((r) => setTimeout(r, 1_000));
+    if (!route.request().headers()["next-action"]) return route.continue();
+    const response = await route.fetch();
+    if ((await response.text()).includes('"too_late"')) {
+      if (held) await new Promise((r) => setTimeout(r, 1_000));
+      held = true;
+      await other;
     }
-    await route.continue();
+    await route.fulfill({ response });
   });
   await page.getByRole("button", { name: "Book token" }).first().click();
   await page.getByTestId("book-mobile").fill(`98${tag}31`);
   await page.getByTestId("book-name").fill(`Slow ${tag}`);
   await page.locator("dialog[open]").getByRole("button", { name: /^\w{3}, \d/ }).last().click();
-  expect(asked, "today's answer was held back").toBe(2);
+  await expect.poll(() => held, { message: "today's shifts were held back" }).toBe(true);
   chosen();
   await page.getByTestId("book-provider").first().click();
   await expect(page.getByTestId("read-back")).toContainText(`Slow ${tag}`);
@@ -113,6 +115,45 @@ test("a line lost while booking: nothing can be changed, and the same press agai
   const reference = await page.getByTestId("booking-reference").innerText();
   const made = await db<{ reference: string }>(`select b.reference from public.bookings b join public.persons p on p.id = b.person_id join public.contacts c on c.id = p.contact_id where c.phone_e164 = $1`, [`+9198${tag}41`]);
   expect(made).toEqual([{ reference }]);
+});
+
+test("a walk-in on a lost line: the last place is taken, and the same press again shows its one token", async ({ page }) => {
+  await signIn(page, "demo-reception");
+  const [l] = await db<{ id: string }>(`select l.id from public.locations l join public.entities e on e.id = l.entity_id where e.slug = 'demo' order by l.created_at limit 1`);
+  const open = await db<{ id: string; ends_at: Date; overrun_minutes: number; walkin_cap: number | null; walkin_block: string; name: string; taken: number }>(
+    `select s.id, s.ends_at, s.overrun_minutes, s.walkin_cap, s.walkin_block, p.name,
+       (select count(*)::int from public.visits v join public.queue_entries q on q.visit_id = v.id where q.shift_id = s.id and v.kind = 'walk_in' and v.status <> 'undone') taken
+     from public.shifts s join public.providers p on p.id = s.provider_id where s.location_id = $1 and private.shift_open_now(s) order by s.starts_at, p.name`, [l!.id]);
+  const mine = open[0]!;
+  const tag = String(Date.now()).slice(-6);
+  const made = () => db<{ token: number }>(`select v.token_number token from public.visits v join public.persons p on p.id = v.person_id join public.contacts c on c.id = p.contact_id where c.phone_e164 = $1`, [`+9198${tag}51`]);
+  try {
+    // One place is left, and there is time enough for everybody who waits.
+    await db(`update public.shifts set ends_at = now() + interval '12 hours', overrun_minutes = 240, walkin_cap = $2, walkin_block = 'hard' where id = $1`, [mine.id, mine.taken + 1]);
+    await page.reload();
+    await page.getByRole("button", { name: "Walk-in", exact: true }).click();
+    await page.getByTestId("walkin-mobile").fill(`98${tag}51`);
+    await page.getByTestId("walkin-name").fill(`Lost ${tag}`);
+    const provider = page.getByTestId("walkin-provider").filter({ hasText: mine.name });
+    await expect(provider).toContainText("1 of");
+    await provider.click();
+    // The walk-in arrives, its answer does not.
+    await page.route("**/*", async (route) => {
+      if (!route.request().headers()["next-action"]) return route.continue();
+      const response = await route.fetch();
+      if ((await made()).length) await route.abort(); else await route.fulfill({ response });
+    });
+    await page.getByTestId("issue-token").click();
+    await expect(page.getByText("The connection was lost. Press again: nothing is done twice.")).toBeVisible();
+    await page.unrouteAll();
+    await expect(page.getByTestId("walkin-name")).toBeDisabled();
+    await expect(provider, "the desk has counted it").toContainText("Limit reached", { timeout: 20_000 });
+    await page.getByTestId("issue-token").click();
+    const token = Number(await page.getByTestId("token-number").innerText());
+    expect(await made()).toEqual([{ token }]);
+  } finally {
+    await db(`update public.shifts set ends_at = $2, overrun_minutes = $3, walkin_cap = $4, walkin_block = $5 where id = $1`, [mine.id, mine.ends_at, mine.overrun_minutes, mine.walkin_cap, mine.walkin_block]);
+  }
 });
 
 test("the provider would finish late: one tap books the walk-in into the next shift, and moves somebody who had a booking", async ({ page }) => {

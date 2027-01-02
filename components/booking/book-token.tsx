@@ -23,7 +23,7 @@ import { BAND_CLASS } from "./band-class";
 import { BookedLater } from "./booked-later";
 import { ReadBack } from "./read-back";
 import { ConsentTick, useConsentTick } from "./consent-tick";
-import { Held } from "./held";
+import { Held, useSend } from "./held";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
 import type { DateBoxProps } from "@/components/ui/date-box";
 import { useDateStyle } from "@/components/ui/date-style";
@@ -136,7 +136,8 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   // Confirm
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const held = pending || error === LINE_LOST;
+  const { send, again: resend } = useSend();
+  const held = pending || !!resend;
   // A list that did not load says so, with a way to ask again.
   const [notLoaded, setNotLoaded] = useState<string | null>(null);
   const [again, setAgain] = useState(0);
@@ -198,10 +199,12 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   };
 
   async function confirm() {
-    if (!ready) return;
+    if (!ready && !resend) return;
     setPending(true);
     setError(null);
-    if (walk && walkShift) {
+    if (resend) {
+      setError(await resend());
+    } else if (walk && walkShift) {
       const r = await overrunCheckAction(walkShift.shift_id).catch(() => null);
       if (!r) { setError(LINE_LOST); setPending(false); return; }
       if (r.ok && r.data.over) { setOverrun({ check: r.data, shiftId: walkShift.shift_id }); setPending(false); return; }
@@ -214,22 +217,22 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
 
   async function book(chosenShift: string, prompt?: Prompt) {
     setPending(true);
-    const r = await bookAction({
+    const input = {
       cid, locationId: p.locationId, shiftId: chosenShift, noMobile, ...personFields,
       overrideReason: !prompt && needsReason ? reason.trim() : undefined, consentAgreed: consent.agreed, prompt,
-    }).catch(() => ({ ok: false as const, error: LINE_LOST }));
+    };
+    setError(await send(() => bookAction(input), setDone));
     setPending(false);
-    if (r.ok) setDone(r.data); else setError(r.error);
   }
 
   async function issueWalkIn(chosenShift: string, prompt?: Prompt) {
     setPending(true);
-    const r = await walkInAction({
+    const input = {
       cid, locationId: p.locationId, shiftId: chosenShift, outsideDesk: true, headcount, noMobile, consentAgreed: consent.agreed, ...personFields,
       overrideReason: needsReason ? reason.trim() : undefined, prompt,
-    }).catch(() => ({ ok: false as const, error: LINE_LOST }));
+    };
+    setError(await send(() => walkInAction(input), setToken));
     setPending(false);
-    if (r.ok) setToken(r.data); else setError(r.error);
   }
 
   if (done) return <BookedLater {...p} t={t} booked={done} phone={noMobile ? null : m.mobile} personName={personName} time={time} onClose={p.onClose} />;
@@ -256,7 +259,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
       helper="Read the details back before you confirm."
       pinned={ready || error ? (
         <>
-          {ready ? (
+          {ready || resend ? (
             <>
               <ReadBack
                 rows={walk && walkShift ? [
@@ -282,7 +285,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
       footer={
         <>
           <button type="button" className="qd-btn qd-btn--secondary" onClick={p.onClose}>Cancel</button>
-          <button type="button" className="qd-btn qd-btn--primary" disabled={!ready || pending} onClick={confirm} data-testid={walk ? "issue-token" : "confirm-booking"}>
+          <button type="button" className="qd-btn qd-btn--primary" disabled={(!ready && !resend) || pending} onClick={confirm} data-testid={walk ? "issue-token" : "confirm-booking"}>
             {walk ? t("Issue {token}") : t("Confirm {booking}")}
           </button>
         </>
