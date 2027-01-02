@@ -23,7 +23,7 @@ type Action = (prev: ActionState, f: FormData) => Promise<ActionState>;
  * how many records name it, and offers Delete for good only when none do (v4.1 §12.2).
  */
 export function RecordSheet({
-  title, triggerLabel, triggerClass = "qd-btn qd-btn--ghost qd-btn--sm", id, locationId, save, remove, removeLabel = "Remove",
+  title, triggerLabel, triggerClass = "qd-btn qd-btn--secondary qd-btn--sm", id, locationId, save, remove, removeLabel = "Remove",
   removeReason, canEdit = true, master, saveLabel = "Save", share, children,
 }: {
   title: string; triggerLabel: ReactNode; triggerClass?: string; id?: string | null; locationId?: string | null;

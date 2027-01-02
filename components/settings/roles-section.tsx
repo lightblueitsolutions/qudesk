@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Copy, GitCompareArrows, Globe, Lock, MapPin, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Copy, GitCompareArrows, Globe, MapPin, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText, type T } from "@/lib/labels/format";
 import { PERMISSIONS } from "@/lib/permissions/catalogue";
@@ -93,13 +93,12 @@ export async function RolesSection({ ctx, view }: {
       actions={can("roles.manage") ? <Link href="/settings/roles?role=new" className="qd-btn qd-btn--primary"><Plus size={16} aria-hidden /> New role</Link> : null}
     >
       {can("users.view") ? <PeopleTabs active="roles" usersLabel={t("{User_plural}")} showSessions={ctx.user.isSuperAdmin} /> : null}
-      <form method="get" action="/settings/roles">
-        <SettingsCard
-          flush
-          title="Roles"
-          description="Tick two to four roles to see them side by side."
-          actions={<button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm"><GitCompareArrows size={16} aria-hidden /> Compare</button>}
-        >
+      <form method="get" action="/settings/roles" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" className="qd-btn qd-btn--secondary"><GitCompareArrows size={16} aria-hidden /> Compare</button>
+          <span className="text-small text-ink-3">Tick two to four roles to see them side by side.</span>
+        </div>
+        <SettingsCard flush>
           <Table head={["", "Role", "Permissions", t("Active {user_plural}"), ""]}>
             {roles.map((r) => {
               const keys = keysOf(r);
@@ -114,11 +113,11 @@ export async function RolesSection({ ctx, view }: {
                     <Primary sub={r.description ? name(r.description) : undefined}>
                       <span className="inline-flex flex-wrap items-center gap-2">
                         <Link href={`/settings/roles?role=${r.id}`} className="hover:underline">{label}</Link>
-                        {r.tier === 1 ? <Badge tone="info"><Lock size={11} aria-hidden className="mr-1" />Everything</Badge> : r.template_key ? <Badge tone="info">Template</Badge> : <Badge>Custom</Badge>}
+                        {r.tier === 1 ? <Badge tone="black">Everything</Badge> : r.template_key ? <Badge>Template</Badge> : <Badge tone="outline">Custom</Badge>}
                       </span>
                     </Primary>
                   </Td>
-                  <Td>
+                  <Td nowrap>
                     <span className="flex flex-col gap-0.5">
                       <span className="figures font-semibold text-ink">{keys.length} <span className="font-normal text-ink-3">of {ALL_KEYS.length}</span></span>
                       <span className="flex items-center gap-1 text-caption text-ink-3">
@@ -130,14 +129,14 @@ export async function RolesSection({ ctx, view }: {
                   </Td>
                   <Td mono>{count}</Td>
                   <Td><RowActions>
-                    {can("roles.manage") ? <Link href={`/settings/roles?role=new&from=${r.id}`} className="qd-btn qd-btn--ghost qd-btn--sm" style={{ padding: 0, width: 32 }} title="Copy" aria-label={`Copy ${label}`}><Copy size={15} aria-hidden /></Link> : null}
-                    <Link href={`/settings/roles?role=${r.id}`} className="qd-btn qd-btn--ghost qd-btn--sm" style={{ padding: 0, width: 32 }}
+                    {can("roles.manage") ? <Link href={`/settings/roles?role=new&from=${r.id}`} className="qd-btn qd-btn--secondary qd-btn--sm qd-btn--icon" title="Copy" aria-label={`Copy ${label}`}><Copy size={15} aria-hidden /></Link> : null}
+                    <Link href={`/settings/roles?role=${r.id}`} className="qd-btn qd-btn--secondary qd-btn--sm qd-btn--icon"
                       title={can("roles.manage") && r.tier !== 1 ? "Edit" : "View"} aria-label={`${can("roles.manage") && r.tier !== 1 ? "Edit" : "View"} ${label}`}><Pencil size={15} aria-hidden /></Link>
                     {can("roles.delete") && r.tier !== 1 ? (
                       count ? (
-                        <span role="img" className="qd-btn qd-btn--ghost qd-btn--sm cursor-not-allowed opacity-40" style={{ padding: 0, width: 32 }} title={t("Move its {user_plural} to another role first")} aria-label={`${label}: ${t("move its {user_plural} to another role first")}`}><Trash2 size={15} aria-hidden /></span>
+                        <span role="img" className="qd-btn qd-btn--secondary qd-btn--sm qd-btn--icon cursor-not-allowed opacity-40" title={t("Move its {user_plural} to another role first")} aria-label={`${label}: ${t("move its {user_plural} to another role first")}`}><Trash2 size={15} aria-hidden /></span>
                       ) : (
-                        <Link href={`/settings/roles?role=${r.id}&remove=1`} className="qd-btn qd-btn--ghost qd-btn--sm text-bad" style={{ padding: 0, width: 32 }} title="Mark inactive" aria-label={`Mark ${label} inactive`}><Trash2 size={15} aria-hidden /></Link>
+                        <Link href={`/settings/roles?role=${r.id}&remove=1`} className="qd-btn qd-btn--secondary qd-btn--sm qd-btn--icon text-bad" title="Mark inactive" aria-label={`Mark ${label} inactive`}><Trash2 size={15} aria-hidden /></Link>
                       )
                     ) : null}
                   </RowActions></Td>
@@ -156,7 +155,7 @@ export async function RolesSection({ ctx, view }: {
               const s = summarise(x.permissions).filter((g) => g.held);
               return (
                 <li key={x.key}>
-                  <Link href={`/settings/roles?role=new&template=${x.key}`} className="group flex h-full flex-col gap-2 rounded-panel border border-line p-4 hover:border-brand hover:bg-hover">
+                  <Link href={`/settings/roles?role=new&template=${x.key}`} className="group flex h-full flex-col gap-2 rounded-row border border-line p-3.5 hover:bg-hover">
                     <span className="flex items-center gap-2">
                       <Sparkles size={16} aria-hidden className="text-brand" />
                       <span className="min-w-0 flex-1 text-table font-semibold text-ink">{name(x.name)}</span>
@@ -213,8 +212,8 @@ function RoleCompare({ t, ctx, roles, keysOf, diff }: { t: T; ctx: ShellContext;
         flush
         actions={
           <div className="qd-seg" role="group" aria-label="Show">
-            <Link href={`/settings/roles?${ids}`} className={`inline-flex h-7.5 items-center rounded-control px-3 text-small font-semibold ${diff ? "text-ink-2" : "bg-surface text-ink shadow-menu"}`}>Everything</Link>
-            <Link href={`/settings/roles?${ids}&diff=1`} className={`inline-flex h-7.5 items-center rounded-control px-3 text-small font-semibold ${diff ? "bg-surface text-ink shadow-menu" : "text-ink-2"}`}>Only differences</Link>
+            <Link href={`/settings/roles?${ids}`} aria-current={diff ? undefined : "page"}>Everything</Link>
+            <Link href={`/settings/roles?${ids}&diff=1`} aria-current={diff ? "page" : undefined}>Only differences</Link>
           </div>
         }
         title={`${roles.length} roles`}
@@ -222,8 +221,8 @@ function RoleCompare({ t, ctx, roles, keysOf, diff }: { t: T; ctx: ShellContext;
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-table">
             <thead>
-              <tr className="border-b border-line bg-sunken text-left align-bottom">
-                <th className="min-w-56 px-4 py-3 text-caption font-semibold text-ink-3">Permission</th>
+              <tr className="border-b border-line text-left align-bottom">
+                <th className="min-w-56 px-4 py-3 text-small font-medium text-ink-3">Permission</th>
                 {roles.map((r, i) => (
                   <th key={r.id} className="min-w-36 px-3 py-3 text-center">
                     <Link href={`/settings/roles?role=${r.id}`} className="block text-table font-semibold text-ink hover:underline">{name(r.name)}</Link>
@@ -237,8 +236,8 @@ function RoleCompare({ t, ctx, roles, keysOf, diff }: { t: T; ctx: ShellContext;
                 const keys = g.keys.filter((k) => !diff || differs(k));
                 if (!keys.length) return null;
                 return [
-                  <tr key={g.id} className="border-b border-line bg-sunken/60">
-                    <th colSpan={roles.length + 1} className="px-4 py-2 text-left text-caption font-semibold uppercase tracking-wide text-ink-3">{t(g.title)}</th>
+                  <tr key={g.id} className="border-b border-line bg-sunken">
+                    <th colSpan={roles.length + 1} className="px-4 py-2 text-left text-small font-semibold text-ink">{t(g.title)}</th>
                   </tr>,
                   ...keys.map((k) => (
                     <tr key={k} className={`border-b border-line ${differs(k) ? "bg-warn-bg/40" : ""}`}>

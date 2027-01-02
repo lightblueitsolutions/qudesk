@@ -15,12 +15,11 @@ export function SettingsPage({ title, description, scope, actions, children }: {
   title: ReactNode; description: ReactNode; scope?: ReactNode; actions?: ReactNode; children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-1 flex-col gap-4">
       <header className="flex flex-wrap items-start gap-x-4 gap-y-3">
         <div className="min-w-60 flex-1">
-          <h2 className="text-page font-semibold tracking-tight text-ink">{title}</h2>
-          <p className="mt-0.5 max-w-180 text-table text-ink-3">{description}</p>
-          {scope ? <p className="mt-1 text-caption text-ink-3">{scope}</p> : null}
+          <h2 className="text-h2 font-semibold tracking-tight text-ink">{title}</h2>
+          <p className="mt-0.5 text-ink-3">{description}{scope ? <span className="text-small"> · {scope}</span> : null}</p>
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
       </header>
@@ -55,14 +54,12 @@ export function OptionalCard({ title, description, badge = "Optional", children,
   return (
     <details open={open} className="group min-w-0 rounded-panel border border-line bg-surface shadow-card">
       <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 rounded-panel px-4 py-3 hover:bg-hover [&::-webkit-details-marker]:hidden">
-        <ChevronDown aria-hidden className="size-4 shrink-0 -rotate-90 text-ink-3 transition-transform group-open:rotate-0" />
         <div className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="text-h3 font-semibold text-ink">{title}</span>
-            <span className="inline-flex h-5.5 items-center rounded-full border border-line-control px-2 text-caption font-medium text-ink">{badge}</span>
-          </span>
+          <span className="text-h3 font-semibold tracking-tight text-ink">{title}</span>
           {description ? <span className="block text-small text-ink-3">{description}</span> : null}
         </div>
+        <span className="inline-flex h-5.5 items-center rounded-full bg-sunken px-2 text-caption font-medium text-ink">{badge}</span>
+        <ChevronDown size={16} aria-hidden className="shrink-0 text-ink-3 transition-transform group-open:rotate-180" />
       </summary>
       <div className={`border-t border-line ${flush ? "" : "p-4"}`}>{children}</div>
     </details>
@@ -87,27 +84,11 @@ export function Primary({ children, sub }: { children: ReactNode; sub?: ReactNod
 /** A short how-to strip: numbered steps on one line where there is room. */
 export function Steps({ steps }: { steps: ReactNode[] }) {
   return (
-    <ol className="flex flex-wrap gap-x-6 gap-y-2 border-b border-line px-4 pb-3 text-small text-ink-3">
+    <ol className="qd-steps">
       {steps.map((s, i) => (
-        <li key={i} className="flex items-center gap-2">
-          <span className="figures inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-sunken text-caption font-semibold text-ink">{i + 1}</span>
-          <span>{s}</span>
-        </li>
+        <li key={i}><span>{s}</span></li>
       ))}
     </ol>
-  );
-}
-
-/** A form laid out as labelled rows: label and help on the left, the control on the right. */
-export function FormRow({ label, help, children }: { label: ReactNode; help?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-1 gap-x-6 gap-y-2 border-b border-line px-4 py-3 last:border-0 tablet:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-      <div className="min-w-0">
-        <p className="text-table font-medium text-ink">{label}</p>
-        {help ? <p className="mt-0.5 text-small text-ink-3">{help}</p> : null}
-      </div>
-      <div className="min-w-0">{children}</div>
-    </div>
   );
 }
 

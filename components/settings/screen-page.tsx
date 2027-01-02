@@ -46,11 +46,8 @@ export async function openScreen(section: string, search: Promise<Search>, body:
     uuid: (name) => { const v = one(sp[name]); return UUID.test(v) ? v : undefined; },
   };
   return (
-    <PageFrame ctx={ctx} crumb={current.organisationLevel || !ctx.currentLocation ? "Settings" : `Settings · ${ctx.currentLocation.shortName}`} title={current.label}>
-      <div className="grid grid-cols-1 gap-4 desktop:grid-cols-[var(--subnav)_minmax(0,1fr)] desktop:gap-6">
-        <SettingsSubNav sections={visible} active={section} />
-        <div className="min-w-0">{body(input)}</div>
-      </div>
+    <PageFrame ctx={ctx} crumb="" title="Settings" aside={<SettingsSubNav key={section} sections={visible} active={section} />}>
+      {body(input)}
     </PageFrame>
   );
 }

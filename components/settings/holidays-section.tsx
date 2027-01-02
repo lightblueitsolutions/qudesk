@@ -1,3 +1,4 @@
+import { Copy, Plus } from "lucide-react";
 import Link from "next/link";
 import { copyHolidaysAction, removeHolidayAction, saveHolidayAction } from "@/lib/holidays/actions";
 import { listHolidays, type HolidayRow } from "@/lib/holidays/data";
@@ -58,12 +59,12 @@ export async function HolidaysSection({ ctx, q, show }: { ctx: ShellContext; q: 
   return (
     <SettingsPage title={screenById("holidays")!.name} description={t(screenById("holidays")!.description)} scope="Every change is audited"
       actions={mayEdit ? <>
-        <ActionButton action={copyHolidaysAction} fields={{ year: String(year) }} busy="Copying…" className="qd-btn qd-btn--secondary">{`Copy from ${year - 1}`}</ActionButton>
+        <ActionButton action={copyHolidaysAction} fields={{ year: String(year) }} busy="Copying…" className="qd-btn qd-btn--secondary"><Copy size={16} aria-hidden />{`Copy from ${year - 1}`}</ActionButton>
         <HolidayImport dateFormat={ctx.clock.dateFormat} sample={sampleHolidaySheet(year + 1, ctx.locations.map((l) => l.code))} messages={Object.fromEntries(PROBLEMS.map((k) => [k, k === "missing_column" ? "This column is missing." : formatText(ERROR_MESSAGES[k] ?? k, ctx.labels)]))} />
-        <RecordSheet title="Add holiday" triggerLabel="Add holiday" triggerClass="qd-btn qd-btn--primary" save={saveHolidayAction}>{fields()}</RecordSheet>
       </> : null}>
+      <ListSearch path="/settings/holidays" q={q} show={over ? "over" : ""} label="Search holidays" options={[{ id: "", label: "Coming" }, { id: "over", label: "Over" }]}
+        add={mayEdit ? <RecordSheet title="Add holiday" triggerLabel={<><Plus size={16} aria-hidden />Add holiday</>} triggerClass="qd-btn qd-btn--primary" save={saveHolidayAction}>{fields()}</RecordSheet> : null} />
       <SettingsCard flush>
-        <ListSearch path="/settings/holidays" q={q} show={over ? "over" : ""} label="Search holidays" options={[{ id: "", label: "Coming" }, { id: "over", label: "Over" }]} />
         <DataTable testId="holiday-list" head={["Holiday", "Days", "Applies to", ""]} rows={rows} keyOf={(h) => h.id}
           empty={words ? <>Nothing found. <Link href="/settings/holidays" className="text-brand-text underline">Show all</Link></> : over ? "No holiday is over yet." : "No holidays ahead. Add the first one, or upload a list."}
           row={(h) => {
@@ -78,7 +79,7 @@ export async function HolidaysSection({ ctx, q, show }: { ctx: ShellContext; q: 
                 <Td className="text-ink-2">{appliesText(h.all_locations ? null : h.location_ids, names, t("All {location_plural}"), t("other {location_plural}"))}</Td>
                 <Td><RowActions>
                   {h.over || !h.may_change ? null : stopOnly
-                    ? (mayRemove ? <ActionButton action={removeHolidayAction} fields={{ id: h.id }} done="It no longer comes back." className="qd-btn qd-btn--ghost qd-btn--sm">Stop repeating</ActionButton> : null)
+                    ? (mayRemove ? <ActionButton action={removeHolidayAction} fields={{ id: h.id }} done="It no longer comes back." className="qd-btn qd-btn--secondary qd-btn--sm">Stop repeating</ActionButton> : null)
                     : <RecordSheet title="Holiday" triggerLabel={mayEdit ? "Edit" : "View"} id={h.id} save={saveHolidayAction} remove={mayRemove ? removeHolidayAction : undefined} removeLabel="Remove holiday" canEdit={mayEdit}>{fields(h)}</RecordSheet>}
                 </RowActions></Td>
               </>

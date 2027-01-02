@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { setUnsaved } from "@/lib/ui/unsaved";
-import { Check, CircleDot } from "lucide-react";
+import { Check } from "lucide-react";
 import type { ActionState } from "@/lib/admin/actions";
 
 /** The form's values as one string; idempotency ids (cid*), what was there before (was*) and files are left out. */
@@ -62,19 +62,20 @@ export function useDirty(ref: RefObject<HTMLFormElement | null>, { ok, at }: Act
  * The bar at the bottom of a settings form: what state the form is in, Discard and Save.
  * It sticks to the bottom of the screen so Save is always in reach on a long form.
  */
-export function SaveBar({ dirty, pending, state, onDiscard, saveLabel = "Save changes" }: {
-  dirty: boolean; pending: boolean; state: ActionState; onDiscard: () => void; saveLabel?: string;
+export function SaveBar({ dirty, pending, state, onDiscard, saveLabel = "Save changes", form }: {
+  dirty: boolean; pending: boolean; state: ActionState; onDiscard: () => void; saveLabel?: string; /** The form it saves, where the bar stands outside it. */ form?: string;
 }) {
-  const status = pending ? <span className="text-ink-2">Saving…</span>
+  const unsaved = dirty && !pending && !state.error;
+  const status = pending ? "Saving…"
     : state.error ? <span className="text-bad" role="alert">{state.error}</span>
-    : dirty ? <span className="inline-flex items-center gap-1.5 font-semibold text-warn"><CircleDot size={14} aria-hidden />Unsaved changes</span>
+    : dirty ? <><i aria-hidden />Unsaved changes</>
     : state.ok ? <span className="inline-flex items-center gap-1.5 text-ok" role="status"><Check size={14} aria-hidden />Saved. Every screen shows the change now.</span>
-    : <span className="text-ink-3">No changes</span>;
+    : "No changes";
   return (
-    <div className={`sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-panel border px-4 py-3 shadow-sm backdrop-blur transition-colors ${dirty ? "border-warn bg-warn-bg" : "border-line bg-surface/95"}`}>
-      <p className="min-w-0 flex-1 text-small" aria-live="polite">{status}</p>
-      <button type="button" className="qd-btn qd-btn--ghost" onClick={onDiscard} disabled={!dirty || pending}>Discard</button>
-      <button type="submit" className="qd-btn qd-btn--primary" disabled={!dirty || pending}>{pending ? "Saving…" : saveLabel}</button>
+    <div className={`qd-savebar ${unsaved ? "is-dirty" : ""}`}>
+      <p className="qd-savebar__state" aria-live="polite">{status}</p>
+      <button type="button" className="qd-btn qd-btn--secondary" onClick={onDiscard} disabled={!dirty || pending}>Discard</button>
+      <button type="submit" form={form} className="qd-btn qd-btn--primary" disabled={!dirty || pending}>{pending ? "Saving…" : saveLabel}</button>
     </div>
   );
 }

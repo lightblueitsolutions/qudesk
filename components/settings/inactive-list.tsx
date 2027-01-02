@@ -8,14 +8,14 @@ export interface InactiveRow { id: string; name: string; inactive_at: string }
 
 function Row({ kind, row, when }: { kind: MasterKind; row: InactiveRow; when: string }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5">
       <span className="flex flex-col">
-        <span className="text-table">{row.name}</span>
+        <span className="font-semibold">{row.name}</span>
         <span className="text-caption text-ink-3">Inactive since {when}</span>
       </span>
       <span className="flex flex-wrap items-center gap-2">
         <ActionButton action={reactivateMasterAction.bind(null, kind)} fields={{ id: row.id }} done="Active again.">Reactivate</ActionButton>
-        <ActionButton action={deleteMasterAction.bind(null, kind)} fields={{ id: row.id }} busy="Deleting…" done="Deleted." className="qd-btn qd-btn--ghost qd-btn--sm">Delete for good</ActionButton>
+        <ActionButton action={deleteMasterAction.bind(null, kind)} fields={{ id: row.id }} busy="Deleting…" done="Deleted." className="qd-btn qd-btn--secondary qd-btn--sm text-bad">Delete for good</ActionButton>
       </span>
     </li>
   );

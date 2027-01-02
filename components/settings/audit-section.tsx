@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ShellContext } from "@/lib/context/types";
 import { rpc } from "@/lib/server/rpc";
-import { Table, Td } from "@/components/ui/panel";
+import { Badge, Table, Td } from "@/components/ui/panel";
 import { Primary, SettingsCard, SettingsPage } from "./layout";
 import { createT } from "@/lib/labels/format";
 import { allRows } from "@/lib/supabase/all-rows";
@@ -44,19 +44,18 @@ export async function AuditSection({ ctx, filters, page, tabs, canExport }: { ct
       scope="Append-only, hash-chained"
       actions={canExport && rows.length ? <a href={`/api/audit/export?${new URLSearchParams(chosen)}`} className="qd-btn qd-btn--secondary">Download as a file</a> : null}>
       {tabs}
-      <SettingsCard flush>
-      <form className="grid grid-cols-2 items-end gap-3 border-b border-line px-4 py-3 tablet:grid-cols-3 desktop:grid-cols-4" role="search">
+      <form className="grid grid-cols-2 items-end gap-3 tablet:grid-cols-3 desktop:grid-cols-4" role="search">
         <label className="qd-field"><span className="qd-label">From</span><DateBox aria-label="From" name="from" defaultValue={filters.from} className="w-full" /></label>
         <label className="qd-field"><span className="qd-label">To</span><DateBox aria-label="To" name="to" defaultValue={filters.to} className="w-full" /></label>
         <label className="qd-field"><span className="qd-label">{t("{User}")}</span>
-          <select name="about_user" defaultValue={who} className="qd-input">
+          <select name="about_user" defaultValue={who} className="qd-select">
             <option value="">Anyone</option>
             {users.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
           </select>
         </label>
         {ctx.locations.length > 1 ? (
           <label className="qd-field"><span className="qd-label">{t("{Location}")}</span>
-            <select name="location_id" defaultValue={filters.location_id ?? ""} className="qd-input">
+            <select name="location_id" defaultValue={filters.location_id ?? ""} className="qd-select">
               <option value="">{t("All {location_plural}")}</option>
               {ctx.locations.map((l) => <option key={l.id} value={l.id}>{l.code} {l.name}</option>)}
             </select>
@@ -67,6 +66,7 @@ export async function AuditSection({ ctx, filters, page, tabs, canExport }: { ct
         <label className="qd-field"><span className="qd-label">Record id</span><input name="resource_id" defaultValue={filters.resource_id} className="qd-input font-mono" /></label>
         <button type="submit" className="qd-btn qd-btn--secondary">Filter</button>
       </form>
+      <SettingsCard flush>
       {!r.ok ? <p className="p-4 text-table text-bad">The audit log could not be read.</p> : null}
       <Table head={["Time", "Who and what", "Record", "IP", ""]} empty={r.ok && !rows.length ? "Nothing matches these filters." : undefined}>
         {rows.map((a) => (
@@ -76,7 +76,7 @@ export async function AuditSection({ ctx, filters, page, tabs, canExport }: { ct
               <Primary sub={<><span className="font-mono">{a.action}</span> · {a.resource_type}</>}>
                 {a.actor_display_name ?? (a.actor_kind === "system" ? "System" : a.actor_kind === "product_admin" ? "Platform support" : "—")}
                 {typeof a.diff?.via_ai === "string" ? (
-                  <span className="ml-2 rounded-control bg-brand-subtle px-2 py-0.5 text-caption text-brand" data-testid="via-ai">via AI assistant ({a.diff.via_ai})</span>
+                  <span className="ml-2" data-testid="via-ai"><Badge tone="brand">via AI assistant ({a.diff.via_ai})</Badge></span>
                 ) : null}
               </Primary>
             </Td>
@@ -84,7 +84,7 @@ export async function AuditSection({ ctx, filters, page, tabs, canExport }: { ct
             <Td mono>{a.ip_address || "—"}</Td>
             <Td>
               <details>
-                <summary className="cursor-pointer text-small text-brand">Changes</summary>
+                <summary className="cursor-pointer text-small font-medium text-brand-text">Changes</summary>
                 <pre className="mt-2 max-w-120 overflow-x-auto whitespace-pre-wrap rounded-control bg-sunken p-2 font-mono text-caption">{JSON.stringify(a.diff, null, 2)}</pre>
               </details>
             </Td>

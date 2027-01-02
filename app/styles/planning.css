@@ -1,0 +1,60 @@
+/* The shifts board, the Settings menu and the bar that saves a page (D-0490). */
+@layer components {
+  .qd-shifts { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+  .qd-shifts > colgroup > col { min-width: 0; }
+  .qd-shifts > thead > tr > th, .qd-shifts > tbody > tr > th, .qd-shifts > tbody > tr > td { padding: 8px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); vertical-align: top; text-align: left; }
+  .qd-shifts > thead > tr > :last-child, .qd-shifts > tbody > tr > :last-child { border-right: 0; }
+  .qd-shifts > tbody > tr:last-child > * { border-bottom: 0; }
+  .qd-shifts th { position: relative; background: var(--surface-side); font: 500 13px/18px var(--font-sans); overflow-wrap: anywhere; }
+  .qd-shifts > * > tr > th:first-child { position: sticky; left: 0; z-index: 1; }
+  .qd-shifts > tbody > tr > td.is-over { background: var(--tenant-brand-subtle); box-shadow: inset 0 0 0 2px var(--tenant-brand); }
+  @media (min-width: 768px) { .qd-shifts--week { min-width: 1010px; } }
+
+  .qd-shift { display: flex; gap: 6px; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-left: 3px solid var(--tenant-brand); border-radius: var(--radius-sm); background: var(--surface-page); font: 400 13px/18px var(--font-sans); color: var(--text); text-align: left; transition: opacity 120ms; }
+  .qd-shift--held { border-color: var(--tenant-brand); background: var(--tenant-brand-subtle); }
+  .qd-shift--new { flex-direction: column; gap: 4px; border-style: dashed; border-left-style: solid; background: var(--tenant-brand-subtle); }
+  .qd-shift--off { border-color: var(--danger); background: var(--danger-subtle); }
+  .qd-addc { display: block; width: 100%; min-height: 28px; padding: 3px 8px; border: 1px dashed var(--border-control); border-radius: var(--radius-sm); background: none; font: 400 12.5px/18px var(--font-sans); color: var(--text-muted); cursor: pointer; }
+  .qd-addc:hover { border-color: var(--tenant-brand); color: var(--tenant-brand-text); }
+  @media (max-width: 767.98px) { .qd-addc { min-height: 40px; } }
+
+  /* Ends the page, over its footer line, and stays in sight while there is something to save. */
+  .qd-savebar { position: sticky; bottom: -20px; z-index: 6; order: 9; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: auto -20px -20px; padding: 10px 20px; border-top: 1px solid var(--border); background: var(--surface-page); }
+  .qd-savebar__state { display: flex; flex: 1 1 160px; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-muted); }
+  .qd-savebar__state > i { width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
+  .qd-savebar.is-dirty .qd-savebar__state { color: var(--warning); }
+  @media (max-width: 767.98px) { .qd-savebar { bottom: -14px; margin: auto -14px -14px; padding: 10px 14px; } .qd-savebar__state { flex-basis: 100%; } }
+
+  /* A bar inside a form stands at the foot of the page too, also when the form is short. The footer line makes room for it. */
+  .qd-form { display: flex; flex: 1; flex-direction: column; gap: 16px; min-width: 0; }
+  #workspace:has(.qd-savebar) .qd-page-foot { display: none !important; }
+
+  /* Settings: a menu of its own beside the page. */
+  .qd-two { position: relative; display: flex; flex: 1; min-height: 0; }
+  .qd-setnav { flex: none; width: 200px; overflow-y: auto; overscroll-behavior: contain; padding: 12px 10px; border-right: 1px solid var(--border); background: var(--surface-page); scrollbar-width: thin; }
+  @media (min-width: 1024px) { .qd-setnav { width: var(--subnav); } }
+  .qd-setnav__head { padding: 16px 10px 2px; font: 600 13px/18px var(--font-sans); }
+  .qd-setnav__group { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px 3px; border: 0; background: none; font: 500 12px/16px var(--font-sans); color: var(--text-muted); text-align: left; cursor: pointer; }
+  .qd-setnav__group > svg { opacity: 0; transition: transform 120ms; }
+  .qd-setnav__group:hover > svg, .qd-setnav__group:focus-visible > svg, .qd-setnav__group[aria-expanded="false"] > svg { opacity: 1; }
+  .qd-setnav__group[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+  .qd-setnav__item { display: flex; align-items: center; min-height: 31px; padding: 4px 10px; border-radius: var(--radius-sm); font: 400 14px/20px var(--font-sans); color: var(--text); text-decoration: none; }
+  .qd-setnav__item:hover { background: var(--surface-hover); }
+  .qd-setnav__item[aria-current] { background: var(--surface-selected); color: var(--tenant-brand-text); font-weight: 500; }
+  .qd-setbar { display: none; }
+  @media (max-width: 767.98px) {
+    .qd-two { flex-direction: column; }
+    .qd-setbar { display: flex; flex: none; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--border); background: var(--surface-page); font: 500 14px/20px var(--font-sans); color: var(--text); cursor: pointer; }
+    .qd-setnav { display: none; position: absolute; inset: 0; z-index: 20; width: auto; border: 0; }
+    .qd-setnav[data-open="true"] { display: block; }
+    .qd-setnav__item { min-height: 44px; }
+  }
+
+  .qd-back { display: inline-flex; align-items: center; align-self: flex-start; gap: 6px; font: 500 13px/18px var(--font-sans); color: var(--tenant-brand-text); text-decoration: none; }
+  .qd-back:hover { text-decoration: underline; }
+  /* What to do, in numbered cards side by side. */
+  .qd-steps { display: grid; gap: 12px; counter-reset: step; list-style: none; }
+  @media (min-width: 768px) { .qd-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .qd-steps > li { position: relative; padding: 12px 14px 12px 52px; min-height: 50px; display: flow-root; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); counter-increment: step; }
+  .qd-steps > li::before { content: counter(step); position: absolute; left: 14px; top: 11px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--tenant-brand-subtle); color: var(--tenant-brand-text); font: 600 13px/1 var(--font-sans); }
+}

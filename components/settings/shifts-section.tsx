@@ -137,17 +137,17 @@ export async function ShiftWeekList({ ctx, week }: { ctx: ShellContext; week: st
             <tr key={p.id} className="align-top">
               <Td className="whitespace-nowrap"><Primary>{p.name}</Primary></Td>
               {days.map((d) => (
-                <Td key={d.date} className={`min-w-28 ${d.date === today ? "bg-brand-subtle/40" : ""}`}>
+                <Td key={d.date} className={`min-w-28 ${d.date === today ? "bg-selected" : ""}`}>
                   <div className="flex flex-col gap-1">
                     {closed.some((c) => c.date === d.date) ? <span className="text-caption text-ink-3">Closed</span> : null}
                     {shifts.filter((s) => s.provider_id === p.id && s.business_date === d.date).map((s) => (
                       <RecordSheet key={s.id} title={`${p.name} · ${d.label} ${formatDayMonth(d.date, ctx.clock.dateFormat)}`} id={s.id} locationId={loc.id} save={saveShift} remove={cancelShift} removeLabel={t("Cancel {shift}")} removeReason="cancel_shift" canEdit={canEdit}
                         triggerLabel={<>
-                          <span className="figures block whitespace-nowrap font-semibold text-ink">{time(s.starts_at)}–{time(s.ends_at)}</span>
+                          <span className="figures block font-medium">{time(s.starts_at)}–{time(s.ends_at)}</span>
                           <span className="block text-caption text-ink-3">{nextDayNote({ start: hhmm(s.starts_at), end: hhmm(s.ends_at) }, loc.dayStartHour)}</span>
-                          <span className="block whitespace-nowrap">{counterName.get(s.counter_id) ?? ""} · <span className="figures">{caps(s.prebook_cap, s.walkin_cap, s.online_cap)}</span></span>
+                          <span className="block text-caption text-ink-3">{counterName.get(s.counter_id) ?? ""} · <span className="figures">{caps(s.prebook_cap, s.walkin_cap, s.online_cap)}</span></span>
                         </>}
-                        triggerClass="w-full rounded-control border border-line bg-surface px-2 py-1 text-left text-caption text-ink-2 hover:border-line-strong hover:bg-hover">
+                        triggerClass="qd-shift w-full flex-col gap-0 hover:bg-hover">
                         {shiftFields(s)}
                       </RecordSheet>
                     ))}

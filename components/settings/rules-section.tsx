@@ -28,24 +28,23 @@ export async function RulesSection({ ctx, screen, scope }: { ctx: ShellContext; 
   const valueOf = (key: string, lv: string, scopeId: string | null) => stored.find((v) => v.key === key && v.level === lv && (v.scope_id ?? null) === scopeId);
   const groupTitle = (g: string) => (GROUP_TITLES[g] ? t(GROUP_TITLES[g]) : g.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
   const tab = (x: "organisation" | "location", label: string) => (
-    <Link href={`/settings/${screen.id}?scope=${x}`} aria-current={(loc ? "location" : "organisation") === x ? "page" : undefined}
-      className={`inline-flex h-9 items-center rounded-control px-3 text-table ${(loc ? "location" : "organisation") === x ? "bg-surface font-semibold text-ink shadow-sm ring-1 ring-line" : "text-ink-2 hover:text-ink"}`}>
-      {label}
-    </Link>
+    <Link href={`/settings/${screen.id}?scope=${x}`} aria-current={(loc ? "location" : "organisation") === x ? "page" : undefined}>{label}</Link>
   );
 
   return (
-    <SettingsPage title={screen.name} description={t(screen.description)} scope="Every change is audited"
-      actions={ctx.currentLocation && hasLocationLevel ? (
-        <div className="inline-flex gap-1 rounded-panel bg-sunken p-1" role="group" aria-label="Level">
-          {tab("organisation", t("Whole {organisation}"))}
-          {tab("location", t("This {location}: {name}", { name: ctx.currentLocation.shortName }))}
-        </div>
-      ) : null}>
+    <SettingsPage title={screen.name} description={t(screen.description)} scope="Every change is audited">
       {hasLocationLevel ? (
-        <p className="text-small text-ink-3">
-          {loc ? t("Values for {name}. Where it sets none, the {organisation}'s value applies; the source shows on each row.", { name: loc.name }) : t("{Organisation} values. Every {location} uses them unless it sets its own.")}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          {ctx.currentLocation ? (
+            <div className="qd-seg" role="group" aria-label="Level">
+              {tab("organisation", t("Whole {organisation}"))}
+              {tab("location", t("This {location}: {name}", { name: ctx.currentLocation.shortName }))}
+            </div>
+          ) : null}
+          <p className="min-w-60 flex-1 text-small text-ink-3">
+            {loc ? t("Values for {name}. Where it sets none, the {organisation}'s value applies; the source shows on each row.", { name: loc.name }) : t("{Organisation} values. Every {location} uses them unless it sets its own.")}
+          </p>
+        </div>
       ) : null}
       {groups.size ? [...groups.entries()].map(([group, list]) => (
         <SettingsCard key={group} title={groupTitle(group)} flush>

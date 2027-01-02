@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { BookedListTable, BookFromList, type BookedList } from "@/components/booking/booking-list";
 import { toAllowedPage } from "@/lib/nav/allowed";
@@ -44,8 +45,8 @@ export default async function BookingListPage({ searchParams }: PageProps<"/book
   const lists = recent.ok ? recent.data : [];
   return (
     <PageFrame ctx={ctx} crumb="" title={title}>
-      <Link href={list ? "/bookings/list" : "/bookings"} className="self-start text-table text-ink-2 underline">{list ? "Another list" : t("Back to {booking_plural}")}</Link>
-      {asked && !list ? <p className="text-body text-bad" role="alert">{t("This list was not found at this {location}.")}</p> : null}
+      <Link href={list ? "/bookings/list" : "/bookings"} className="qd-btn qd-btn--ghost qd-btn--sm self-start"><ArrowLeft size={14} aria-hidden />{list ? "Another list" : t("Back to {booking_plural}")}</Link>
+      {asked && !list ? <p className="qd-msg qd-msg--danger" role="alert">{t("This list was not found at this {location}.")}</p> : null}
       {list ? (
         <Panel title={t(list.rows.length === 1 ? "1 {booking} made" : "{n} {booking_plural} made", { n: list.rows.length })} meta={list.confirmed_by ? `${when(list.created_at)} · ${list.confirmed_by}` : when(list.created_at)}>
           <BookedListTable key={list.id} labels={ctx.labels} list={list} clock={clock} />
@@ -59,10 +60,10 @@ export default async function BookingListPage({ searchParams }: PageProps<"/book
         <Panel title="Lists booked before" bodyClassName="">
           <ul>
             {lists.map((l) => (
-              <li key={l.id} className="border-b border-line last:border-0">
-                <Link href={`/bookings/list?id=${l.id}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-table hover:bg-sunken">
+              <li key={l.id} className="border-t border-line">
+                <Link href={`/bookings/list?id=${l.id}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-hover">
                   <span>{when(l.created_at)}{l.confirmed_by ? ` · ${l.confirmed_by}` : ""}</span>
-                  <span className="figures text-ink-2">{t("{n} {booking_plural}", { n: l.bookings })} · {l.consent ? `${l.sent} messages opened` : "no messages"}</span>
+                  <span className="figures text-ink-3">{t("{n} {booking_plural}", { n: l.bookings })} · {l.consent ? `${l.sent} messages opened` : "no messages"}</span>
                 </Link>
               </li>
             ))}

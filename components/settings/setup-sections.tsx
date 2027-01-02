@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 import { deleteRecordAction, saveRecordAction, savePipelineAction, deletePipelineAction } from "@/lib/setup/actions";
 import { InactiveMasters } from "./inactive-masters";
 import type { ShellContext } from "@/lib/context/types";
@@ -76,7 +77,7 @@ export async function HallsSection({ ctx }: { ctx: ShellContext }) {
   );
   return (
     <SettingsPage title={t("{Hall_plural}")} description={t("Where {person_plural} sit and wait. Each {counter} calls into one {hall}.")} scope={scopeNote(ctx)}
-      actions={<RecordSheet title={t("Add {hall}")} triggerLabel={t("Add {hall}")} triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
+      actions={<RecordSheet title={t("Add {hall}")} triggerLabel={<><Plus size={16} aria-hidden />{t("Add {hall}")}</>} triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
       <SettingsCard flush>
       <Table head={["Name", "Seats", t("{Counter_plural}"), t("{Queue_operator_plural}"), "TVs", ""]} empty={halls.length ? undefined : t("No {hall_plural} yet.")}>
         {halls.map((h) => {
@@ -162,7 +163,7 @@ export async function CountersSection({ ctx }: { ctx: ShellContext }) {
   );
   return (
     <SettingsPage title={t("{Counter_plural}")} description={t("The desks and stops at this {location}: who works at each and which TV shows it.")} scope={scopeNote(ctx)}
-      actions={<RecordSheet title={t("Add {counter}")} triggerLabel={t("Add {counter}")} triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
+      actions={<RecordSheet title={t("Add {counter}")} triggerLabel={<><Plus size={16} aria-hidden />{t("Add {counter}")}</>} triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
       <PlanRoom ctx={ctx} kind="counters" />
       <SettingsCard flush>
       <Table head={["Name", t("{Hall}"), "Who may work here", t("{Counter_type.display}"), ""]} empty={counters.length ? undefined : t("No {counter_plural} yet.")}>
@@ -262,7 +263,7 @@ export async function PipelinesSection({ ctx }: { ctx: ShellContext }) {
   };
   return (
     <SettingsPage title={t("{Counter_type.pipeline_plural}")} description={t("Jobs that move through 2 to 5 named stages until {ready}.")} scope={scopeNote(ctx)}
-      actions={<RecordSheet title={t("Add {counter_type.pipeline}")} triggerLabel={t("Add {counter_type.pipeline}")} triggerClass={ADD} locationId={loc.id} save={savePipelineAction}>{fields()}</RecordSheet>}>
+      actions={<RecordSheet title={t("Add {counter_type.pipeline}")} triggerLabel={<><Plus size={16} aria-hidden />{t("Add {counter_type.pipeline}")}</>} triggerClass={ADD} locationId={loc.id} save={savePipelineAction}>{fields()}</RecordSheet>}>
       <SettingsCard flush>
       <Table head={["Name", "Stages", t("Entry {counter_plural}"), "Capacity", ""]} empty={rows.length ? undefined : t("No {counter_type.pipeline_plural} yet.")}>
         {rows.map((p) => (
@@ -326,7 +327,7 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
   );
   return (
     <SettingsPage title={t("{Provider_plural}")} description={t("The people {person_plural} come to see, with a target {service_time} for each.")} scope={ORG_NOTE}
-      actions={<RecordSheet title={t("Add {provider}")} triggerLabel={t("Add {provider}")} triggerClass={ADD} save={save}>{fields()}</RecordSheet>}>
+      actions={<RecordSheet title={t("Add {provider}")} triggerLabel={<><Plus size={16} aria-hidden />{t("Add {provider}")}</>} triggerClass={ADD} save={save}>{fields()}</RecordSheet>}>
       <SettingsCard flush>
       <Table head={["Name", "Target", "Prefix", t("{Location_plural}"), t("Linked {user}"), ""]} empty={rows.length ? undefined : t("No {provider_plural} yet.")}>
         {rows.map((p) => (
@@ -407,10 +408,10 @@ export async function DisplaysSection({ ctx, checkedAt }: { ctx: ShellContext; c
   return (
     <SettingsPage title={t("{Counter_type.display_plural}")}
       description={t("The TVs in your {hall_plural}: what each one shows and says when a {token} is called.")} scope={scopeNote(ctx)}
-      actions={<RecordSheet title={t("Add {counter_type.display}")} triggerLabel={t("Add {counter_type.display}")} triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
+      actions={<RecordSheet title={t("Add {counter_type.display}")} triggerLabel={<><Plus size={16} aria-hidden />{t("Add {counter_type.display}")}</>} triggerClass={ADD} locationId={loc.id} save={save}>{fields()}</RecordSheet>}>
       <PlanRoom ctx={ctx} kind="displays" />
+      <Steps steps={[<>On the TV, open <span className="figures font-semibold text-ink">/tv</span></>, "It shows a 6-digit code", "Press Pair below and type the code"]} />
       <SettingsCard flush>
-        <Steps steps={[<>On the TV, open <span className="figures font-semibold text-ink">/tv</span></>, "It shows a 6-digit code", "Press Pair below and type the code"]} />
         <Table head={["Name", "Status", t("{Counter_plural}"), ""]} empty={rows.length ? undefined : t("No {counter_type.display_plural} yet.")}>
           {rows.map((d) => (
             <tr key={d.id}>
@@ -469,7 +470,7 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
   );
   return (
     <SettingsPage title={t("{Booking} links")} description={t("Public links {person_plural} use to book a {token} themselves. Share them on your website or social pages.")} scope={scopeNote(ctx)}
-      actions={<RecordSheet title="Add link" triggerLabel="Add link" triggerClass={ADD} locationId={loc.id} save={addBookingLinkAction} share={share}>{fields()}</RecordSheet>}>
+      actions={<RecordSheet title="Add link" triggerLabel={<><Plus size={16} aria-hidden />Add link</>} triggerClass={ADD} locationId={loc.id} save={addBookingLinkAction} share={share}>{fields()}</RecordSheet>}>
       {currentRobotCheck() ? null : (
         <div className="qd-banner qd-banner--warn" role="status"><span className="qd-banner__body">{t("These links take no {booking_plural} yet. QuDesk is still setting up the check that keeps robots out.")}</span></div>
       )}
@@ -533,10 +534,10 @@ export async function TagsSection({ ctx, q, show }: { ctx: ShellContext; q: stri
     </>
   );
   return (
-    <SettingsPage title={t("{Tag_plural}")} description={t("Short internal notes staff can put on a {visit}. They never show on a TV, a print or a message.")} scope={ORG_NOTE}
-      actions={can(ctx, "tags.manage") ? <RecordSheet title={t("Add {tag}")} triggerLabel={t("Add {tag}")} triggerClass={ADD} save={save}>{fields()}</RecordSheet> : null}>
+    <SettingsPage title={t("{Tag_plural}")} description={t("Short internal notes staff can put on a {visit}. They never show on a TV, a print or a message.")} scope={ORG_NOTE}>
+      <ListSearch path="/settings/tags" q={q} show={inactive ? "inactive" : ""} label={t("Search {tag_plural}")} options={ACTIVE_OR_NOT}
+        add={can(ctx, "tags.manage") ? <RecordSheet title={t("Add {tag}")} triggerLabel={<><Plus size={16} aria-hidden />{t("Add {tag}")}</>} triggerClass={ADD} save={save}>{fields()}</RecordSheet> : null} />
       <SettingsCard flush>
-      <ListSearch path="/settings/tags" q={q} show={inactive ? "inactive" : ""} label={t("Search {tag_plural}")} options={ACTIVE_OR_NOT} />
       {inactive ? <InactiveMasters ctx={ctx} kind="tag" q={q} open empty={<EmptyNote>{t("No inactive {tag_plural}.")}</EmptyNote>} /> : (
         <Table head={["Name", "Applies to", ""]} empty={tags.length ? undefined : words ? "Nothing found." : t("No {tag_plural} yet.")}>
           {tags.map((g) => (

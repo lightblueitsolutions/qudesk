@@ -1,6 +1,6 @@
 import type { ShellContext } from "@/lib/context/types";
 import { rpc } from "@/lib/server/rpc";
-import { Badge, Table, Td } from "@/components/ui/panel";
+import { Badge, num, Table, Td } from "@/components/ui/panel";
 import { createT, type Labels } from "@/lib/labels/format";
 import { SettingsCard, SettingsPage } from "./layout";
 import { formatPlainDate, type DateFormat } from "@/lib/time/clock";
@@ -44,34 +44,38 @@ export function SubscriptionView({ data, labels, dateFormat }: { data: Subscript
   ];
   return (
     <SettingsPage title="Plan and usage" description={t("Your {organisation}'s plan and what it uses today. To change the plan, ask platform support.")}>
-      <SettingsCard title="Plan">
-        {plan ? (
-          <dl className="grid grid-cols-1 gap-4 text-table tablet:grid-cols-3" data-testid="subscription-plan">
-            <div><dt className="text-caption text-ink-3">Plan</dt><dd className="flex items-center gap-2">{plan.name}<Badge tone={plan.status === "active" ? "ok" : "warn"}>{plan.status[0]!.toUpperCase() + plan.status.slice(1)}</Badge></dd></div>
-            <div><dt className="text-caption text-ink-3">{t("Price per {location} a month, without GST")}</dt><dd className="figures">{money(Number(plan.price_per_location_month), plan.currency)}</dd></div>
-            <div><dt className="text-caption text-ink-3">Term</dt><dd className="figures">{day(plan.term_start)}{plan.term_end ? ` to ${day(plan.term_end)}` : ", no end date"}{plan.renewed_to ? `. Next term to ${day(plan.renewed_to)}` : ""}</dd></div>
-            {since ? <div><dt className="text-caption text-ink-3">Subscriber since</dt><dd className="figures">{day(since)}</dd></div> : null}
+      <div className="grid items-start gap-4 mid:grid-cols-2">
+        <SettingsCard title="Plan">
+          {plan ? (
+            <div data-testid="subscription-plan">
+              <p className="flex items-center gap-2 text-fig-s font-semibold tracking-tight"><span className="min-w-0 flex-1">{plan.name}</span><Badge tone={plan.status === "active" ? "ok" : "warn"}>{plan.status[0]!.toUpperCase() + plan.status.slice(1)}</Badge></p>
+              <p className="figures mt-1 text-ink-3">{day(plan.term_start)}{plan.term_end ? ` to ${day(plan.term_end)}` : ", no end date"}{plan.renewed_to ? `. Next term to ${day(plan.renewed_to)}` : ""}</p>
+              <dl className="mt-3 flex flex-col">
+                <div className="flex justify-between gap-3 border-t border-line py-2"><dt className="text-ink-3">{t("Price per {location} a month, without GST")}</dt><dd className="figures font-medium">{money(Number(plan.price_per_location_month), plan.currency)}</dd></div>
+                {since ? <div className="flex justify-between gap-3 border-t border-line py-2"><dt className="text-ink-3">Subscriber since</dt><dd className="figures font-medium">{day(since)}</dd></div> : null}
+              </dl>
+            </div>
+          ) : <p className="text-ink-3">No plan is attached yet. Platform support sets it up.</p>}
+        </SettingsCard>
+        <SettingsCard title="Usage" description={plan ? t("Included amounts are per {location}, multiplied by your {location_plural}.") : undefined}>
+          <dl className="flex flex-col gap-3.5" data-testid="subscription-usage">
+            {rows.map((x) => (
+              <div key={x.label}>
+                <div className="flex justify-between gap-3 text-small"><dt>{x.label}</dt><dd className="figures">{x.used}{x.included !== undefined ? ` of ${x.included}` : ""}</dd></div>
+                {x.included ? <div className="qd-meter mt-1.5" aria-hidden><span style={{ width: `${Math.min(100, Math.round((x.used / x.included) * 100))}%` }} /></div> : null}
+              </div>
+            ))}
           </dl>
-        ) : <p className="text-table text-ink-3">No plan is attached yet. Platform support sets it up.</p>}
-      </SettingsCard>
+        </SettingsCard>
+      </div>
       <SettingsCard title="Payments received" flush={payments.length > 0}>
         {payments.length ? (
-          <Table head={["Date", "Amount", "Plan", "Payment reference"]}>
+          <Table head={["Date", num("Amount"), "Plan", "Payment reference"]}>
             {payments.map((x) => (
-              <tr key={`${x.paid_on} ${x.reference}`}><Td nowrap className="figures">{day(x.paid_on)}</Td><Td nowrap className="figures">{money(Number(x.amount), x.currency)}</Td><Td>{x.plan}</Td><Td mono>{x.reference}</Td></tr>
+              <tr key={`${x.paid_on} ${x.reference}`}><Td nowrap className="figures">{day(x.paid_on)}</Td><Td r className="figures">{money(Number(x.amount), x.currency)}</Td><Td>{x.plan}</Td><Td mono>{x.reference}</Td></tr>
             ))}
           </Table>
         ) : <p className="text-table text-ink-3">None recorded yet.</p>}
-      </SettingsCard>
-      <SettingsCard title="Usage" description={plan ? t("Included amounts are per {location}, multiplied by your {location_plural}.") : undefined}>
-        <dl className="grid grid-cols-2 gap-4 text-table tablet:grid-cols-4" data-testid="subscription-usage">
-          {rows.map((x) => (
-            <div key={x.label}>
-              <dt className="text-caption text-ink-3">{x.label}</dt>
-              <dd className="figures text-title">{x.used}{x.included !== undefined ? <span className="text-table text-ink-3"> of {x.included}</span> : null}</dd>
-            </div>
-          ))}
-        </dl>
       </SettingsCard>
     </SettingsPage>
   );

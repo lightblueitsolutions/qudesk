@@ -32,16 +32,14 @@ export async function LetterheadSection({ ctx, of, q, show }: { ctx: ShellContex
     const own = loc && rows.some((r) => r.location_id === loc.id);
     const canEdit = mayEdit && (loc ? true : mayAll);
     return (
-      <div className="flex min-w-0 flex-col gap-4">
-        <Link href={PATH} className="inline-flex w-fit items-center gap-1.5 text-small text-ink-3 hover:text-ink"><ArrowLeft size={14} aria-hidden />All letterheads</Link>
         <SettingsPage title={loc ? loc.name : t("{Organisation} letterhead")}
           description={loc ? t("What you change here is this {location}'s own. Everything you leave as it is follows the {organisation}'s letterhead.") : t("For every {location} without its own.")}
           scope={canEdit ? "Every change is audited" : loc ? "You can look, not change." : t("Only someone who works at all {location_plural} can change it.")}
           actions={own && can("letterheads.delete") ? <ActionButton action={deleteLetterheadAction} fields={{ id: loc.id }} done={t("It follows the {organisation}'s letterhead again.")}>{t("Use the {organisation}'s letterhead")}</ActionButton> : null}>
+          <Link href={PATH} className="qd-back"><ArrowLeft size={14} aria-hidden />All letterheads</Link>
           {example ? <LetterheadForm key={of} own={Boolean(own)} labels={ctx.labels} locationId={loc?.id ?? null} value={letterheadFor(rows, loc?.id ?? null)} head={headOf(org, example)} canEdit={canEdit}
             sample={{ provider: "Arjun Menon", counter: "Desk 1" }} /> : <SettingsCard><EmptyNote>{t("No {location_plural} yet.")}</EmptyNote></SettingsCard>}
         </SettingsPage>
-      </div>
     );
   }
 
@@ -56,13 +54,13 @@ export async function LetterheadSection({ ctx, of, q, show }: { ctx: ShellContex
   ].filter((r) => (!words || r.name.toLowerCase().includes(words)) && (show !== "own" || r.own));
   return (
     <SettingsPage title={screen.name} description={t(screen.description)} scope="Every change is audited">
+      <ListSearch path={PATH} q={q} show={show === "own" ? "own" : ""} label={t("Search {location_plural}")} options={[{ id: "", label: "All" }, { id: "own", label: "With its own" }]} />
       <SettingsCard flush>
-        <ListSearch path={PATH} q={q} show={show === "own" ? "own" : ""} label={t("Search {location_plural}")} options={[{ id: "", label: "All" }, { id: "own", label: "With its own" }]} />
         <DataTable testId="letterheads" head={["For", "Letterhead", ""]} rows={list} keyOf={(r) => r.id} empty="Nothing found." row={(r) => (
           <>
             <Td><Primary>{r.name}</Primary></Td>
             <Td className="text-ink-2">{r.note}</Td>
-            <Td><RowActions><Link href={`${PATH}?of=${r.id}`} className="qd-btn qd-btn--ghost qd-btn--sm">{mayEdit && (r.id !== ORG || mayAll) ? "Edit" : "View"}</Link></RowActions></Td>
+            <Td><RowActions><Link href={`${PATH}?of=${r.id}`} className="qd-btn qd-btn--secondary qd-btn--sm">{mayEdit && (r.id !== ORG || mayAll) ? "Edit" : "View"}</Link></RowActions></Td>
           </>
         )} />
       </SettingsCard>

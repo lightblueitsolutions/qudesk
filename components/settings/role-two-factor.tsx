@@ -20,7 +20,7 @@ const MODES = [
 /** The Super Admin role's section: always on, the same everywhere, nothing to set (D-0257). */
 export function SuperAdminTwoFactor() {
   return (
-    <section className="rounded-panel border border-line bg-surface" data-testid="role-two-factor">
+    <section className="rounded-panel border border-line bg-surface shadow-card" data-testid="role-two-factor">
       <header className="border-b border-line px-4 py-3">
         <h2 className="text-h3 font-semibold text-ink">Two-factor sign-in</h2>
         <p className="text-small text-ink-3">Always on for this role. Nobody can turn it off.</p>
@@ -52,7 +52,7 @@ export function RoleTwoFactor({ roleId, value, canEdit, usersWord, setup }: {
   const tick = (m: "email" | "app") => (e: { target: { checked: boolean } }) => setMethods((l) => (e.target.checked ? [...l, m] : l.filter((x) => x !== m)));
   const starts = mode === "mandatory" && value.mode !== "mandatory";
   return (
-    <section className="rounded-panel border border-line bg-surface" data-testid="role-two-factor">
+    <section className="rounded-panel border border-line bg-surface shadow-card" data-testid="role-two-factor">
       <header className="border-b border-line px-4 py-3">
         <h2 className="text-h3 font-semibold text-ink">Two-factor sign-in</h2>
         {setup && value.mode !== "off" ? (

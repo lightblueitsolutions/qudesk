@@ -76,6 +76,17 @@
   .qd-tabs > :hover { color: var(--text); }
   .qd-tabs > [aria-selected="true"], .qd-tabs > [aria-current] { color: var(--text); border-bottom-color: var(--tenant-brand); }
 
+  /* ---------- round choices in a row, such as days ---------- */
+  .qd-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .qd-pill { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border: 1px solid var(--border-control); border-radius: 17px; background: var(--surface-page); font: 500 13.5px/18px var(--font-sans); color: var(--text); white-space: nowrap; text-decoration: none; cursor: pointer; }
+  .qd-pill:hover { background: var(--surface-hover); }
+  .qd-pill[aria-current], .qd-pill[aria-pressed="true"] { background: var(--tenant-brand); border-color: var(--tenant-brand); color: var(--text-on-brand); }
+  .qd-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 130px; padding: 20px; border: 1.5px dashed var(--border-control); border-radius: 8px; color: var(--text-muted); cursor: pointer; }
+  .qd-drop:hover { background: var(--surface-hover); }
+  .qd-drop > input { max-width: 100%; }
+  .qd-file { min-width: 0; font: 400 14px/20px var(--font-sans); color: var(--text-muted); }
+  input[type="file"]::file-selector-button { height: 30px; margin-right: 10px; padding: 0 10px; border: 1px solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface-page); color: var(--text); font: 500 13px/18px var(--font-sans); cursor: pointer; }
+
   /* ---------- message in the page ---------- */
   .qd-msg, .qd-banner {
     display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; border-radius: 8px; border: 1px solid transparent;

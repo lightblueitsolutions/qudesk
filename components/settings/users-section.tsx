@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { Globe, House } from "lucide-react";
+import { Globe, House, Laptop, Plus, ScrollText, Search } from "lucide-react";
 import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { landingOptions } from "@/lib/nav/landing";
 import { hasLimit, PERMISSIONS } from "@/lib/permissions/catalogue";
 import { PERMISSION_GROUPS, ROLE_ONLY_GROUP, SENSITIVE } from "@/lib/permissions/groups";
 import { landingRecords, peopleAbove, listLocations, listRoles, listUsers, rolePermissions, roleTwoFactorSetup, seesAllLocations, userStatusCounts } from "@/lib/admin/data";
+import { MoreMenu } from "@/components/ui/more-menu";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { PlanRoom } from "./plan-room";
@@ -95,26 +96,22 @@ export async function UsersSection({ ctx, page, q, role, status, at, twoFactor }
       scope={loc ? `${loc.name} · every change is audited` : "Every change is audited"}
       actions={
         <>
-          {can("users.manage") ? <UserSheet {...common} user={null} title={t("Add {user}")} triggerLabel={t("Add {user}")} triggerClass="qd-btn qd-btn--primary" /> : null}
+          {can("users.manage") ? <UserSheet {...common} user={null} title={t("Add {user}")} triggerLabel={<><Plus size={16} aria-hidden />{t("Add {user}")}</>} triggerClass="qd-btn qd-btn--primary" /> : null}
         </>
       }
     >
       <PlanRoom ctx={ctx} kind="users" />
       {can("roles.view") || can("roles.manage") || ctx.user.isSuperAdmin
         ? <PeopleTabs active="users" usersLabel={t("{User_plural}")} showRoles={can("roles.view") || can("roles.manage")} showSessions={ctx.user.isSuperAdmin} /> : null}
-      <SettingsCard flush>
-        <nav aria-label="Status" className="flex gap-1 overflow-x-auto border-b border-line px-3 pt-2">
-          {([["", "All", total], ...STATUSES.map((x) => [x, x[0]!.toUpperCase() + x.slice(1), counts[x] ?? 0])] as [string, string, number][]).map(([key, label, n]) => (
-            <Link key={key || "all"} href={link({ status: key })} aria-current={statusFilter === key ? "page" : undefined}
-              className={`-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-table ${statusFilter === key ? "border-brand font-semibold text-brand-text" : "border-transparent text-ink-2 hover:text-ink"}`}>
-              {label}<span className="figures rounded-full bg-sunken px-1.5 text-caption text-ink-3">{n}</span>
-            </Link>
-          ))}
-        </nav>
-        <form className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3" role="search">
+      <nav aria-label="Status" className="qd-seg self-start">
+        {([["", "All", total], ...STATUSES.map((x) => [x, x[0]!.toUpperCase() + x.slice(1), counts[x] ?? 0])] as [string, string, number][]).map(([key, label, n]) => (
+          <Link key={key || "all"} href={link({ status: key })} aria-current={statusFilter === key ? "page" : undefined}>{label}<span className="qd-seg__n">{n}</span></Link>
+        ))}
+      </nav>
+        <form className="flex flex-wrap items-center gap-2" role="search">
           {statusFilter ? <input type="hidden" name="status" value={statusFilter} /> : null}
           {missing ? <input type="hidden" name="two_factor" value="missing" /> : null}
-          <div className="min-w-48 flex-1 tablet:max-w-72"><input name="q" defaultValue={q} placeholder="Search by name or username" className="qd-input" aria-label="Search" /></div>
+          <span className="qd-find min-w-48 flex-1"><Search size={16} aria-hidden /><input name="q" defaultValue={q} placeholder="Search by name or username" className="qd-input" aria-label="Search" /></span>
           <div className="w-48 shrink-0">
             <select name="role" defaultValue={roleFilter} className="qd-select" aria-label="Role">
               <option value="">Every role</option>
@@ -132,7 +129,8 @@ export async function UsersSection({ ctx, page, q, role, status, at, twoFactor }
           <button className="qd-btn qd-btn--secondary" type="submit">Search</button>
           {q || roleFilter || atFilter ? <Link href={statusFilter ? `/settings/users?status=${statusFilter}` : "/settings/users"} className="qd-btn qd-btn--ghost">Clear</Link> : null}
         </form>
-        {missing ? <p className="border-b border-line px-4 py-2 text-table text-ink-2" data-testid="two-factor-missing">Only those who have not set up two-factor sign-in.</p> : null}
+        {missing ? <p className="qd-msg" data-testid="two-factor-missing">Only those who have not set up two-factor sign-in.</p> : null}
+      <SettingsCard flush>
         <Table head={[t("{User}"), "Role", "Starts on", t("Desks and {hall_plural}"), "Status", ""]} empty={rows.length ? undefined : "No one matches."}>
           {rows.map((u) => {
             const r = roleById.get(u.role_id);
@@ -141,13 +139,13 @@ export async function UsersSection({ ctx, page, q, role, status, at, twoFactor }
             const above = aboveMe.has(u.id);
             return (
               <tr key={u.id}>
-                <Td nowrap>
+                <Td>
                   <span className="flex items-center gap-3">
                     <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-subtle text-caption font-semibold text-brand-text">{initials(u.full_name)}</span>
                     <Primary sub={<>{u.username}{u.employee_id ? <> · <span className="figures">{u.employee_id}</span></> : null}</>}>{u.full_name}</Primary>
                   </span>
                 </Td>
-                <Td className="min-w-48">
+                <Td>
                   <Primary sub={everywhere
                     ? <span className="inline-flex items-center gap-1"><Globe size={11} aria-hidden />{t("Every {location}")}</span>
                     : <>{t("{Location_plural}")}: <span className="figures">{(userLocs.get(u.id) ?? []).map((id) => locCode.get(id)).filter(Boolean).join(", ") || "—"}</span></>}>
@@ -175,10 +173,14 @@ export async function UsersSection({ ctx, page, q, role, status, at, twoFactor }
                       out_of_order: ownSettings.get(u.id)?.["calls.provider_out_of_order"] === true }}
                     title={u.full_name}
                     triggerLabel={can("users.manage") && !above ? "Edit" : "View"}
-                    triggerClass="qd-btn qd-btn--ghost qd-btn--sm"
+                    triggerClass="qd-btn qd-btn--secondary qd-btn--sm"
                   />
-                  {can("audit.view") ? <Link href={`/settings/audit?about_user=${u.id}`} className="qd-btn qd-btn--ghost qd-btn--sm" data-testid="user-activity">Activity</Link> : null}
-                  {ctx.user.isSuperAdmin ? <Link href={`/settings/users?view=sessions&user=${u.id}`} className="qd-btn qd-btn--ghost qd-btn--sm" data-testid="user-sessions">Sessions</Link> : null}
+                  {can("audit.view") || ctx.user.isSuperAdmin ? (
+                    <MoreMenu row label={t("More for {name}", { name: u.full_name })}>
+                      {can("audit.view") ? <Link role="menuitem" href={`/settings/audit?about_user=${u.id}`} className="qd-menu__item" data-testid="user-activity"><ScrollText size={16} aria-hidden />Activity</Link> : null}
+                      {ctx.user.isSuperAdmin ? <Link role="menuitem" href={`/settings/users?view=sessions&user=${u.id}`} className="qd-menu__item" data-testid="user-sessions"><Laptop size={16} aria-hidden />Sessions</Link> : null}
+                    </MoreMenu>
+                  ) : null}
                 </RowActions></Td>
               </tr>
             );

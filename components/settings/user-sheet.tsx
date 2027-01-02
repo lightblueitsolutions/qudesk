@@ -62,7 +62,7 @@ interface Props {
   noSkipForcedChange: boolean;
   /** Why nothing can be changed here, when that is about the person and not the viewer. */
   viewOnly?: string;
-  triggerLabel: string;
+  triggerLabel: ReactNode;
   triggerClass: string;
   /** The button was pressed before this form had loaded. */
   startOpen?: boolean;
@@ -570,7 +570,7 @@ function ActionRow({ title, text, danger = false, children }: { title: string; t
 function DeskGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-caption font-semibold uppercase tracking-wide text-ink-3">{title}</p>
+      <p className="text-small font-semibold text-ink">{title}</p>
       <div className="flex flex-col divide-y divide-line rounded-control border border-line">{children}</div>
     </div>
   );

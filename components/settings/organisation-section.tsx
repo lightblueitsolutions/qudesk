@@ -32,7 +32,7 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
 
   return (
     <SettingsPage title={t("{Organisation} details")} description={t("Who you are: your name, logo, colour, what you call a {location} and the regional defaults.")} scope="Every change is audited">
-      <section className="flex flex-wrap items-center gap-4 rounded-panel border border-line bg-surface p-4">
+      <section className="flex flex-wrap items-center gap-4 rounded-panel border border-line bg-surface shadow-card p-4">
         <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-panel border border-line bg-sunken">
           {logo
             // eslint-disable-next-line @next/next/no-img-element -- public logo from Storage, shown as uploaded
@@ -51,13 +51,12 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
         </div>
       </section>
 
-      <OrganisationForm labels={ctx.labels} org={org} canEdit={canEdit} />
-
-      <SettingsCard title="Logo" description={t("Optional. Prints at the top of {token_plural} and shows on TVs. A {location} can have its own instead.")}>
+      <OrganisationForm labels={ctx.labels} org={org} canEdit={canEdit}
+        logo={<SettingsCard title="Logo" description={t("Optional. Prints at the top of {token_plural} and shows on TVs. A {location} can have its own instead.")}>
         <LocationLogo locationId={null} url={logo} canEdit={canEdit}
           hint="PNG, JPEG or WebP up to 500 KB. A simple dark logo on white prints best on thermal paper." savedText="Saved." removedText="Removed." />
-      </SettingsCard>
-
+      </SettingsCard>}
+        after={<div className="grid items-start gap-4 mid:grid-cols-2">
       <SettingsCard title="Super Admin" description={t("From their own {user} record. To change who it is, open {User_plural} and hand the role over.")}>
         {admins.ok ? (
           <ul className="flex flex-col gap-3 text-table" data-testid="super-admins">
@@ -78,6 +77,7 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
           <p className="text-small text-ink-3">Everything in them can also be changed on this page.</p>
         </SettingsCard>
       ) : null}
+        </div>} />
     </SettingsPage>
   );
 }

@@ -1,8 +1,10 @@
+import { Search } from "lucide-react";
 import Link from "next/link";
 import type { ShellContext } from "@/lib/context/types";
 import { GENERIC_PACK, LABEL_KEYS } from "@/lib/labels/generic-pack";
 import { createT } from "@/lib/labels/format";
 import { labelOverrides } from "@/lib/admin/data";
+import { Table } from "@/components/ui/panel";
 import { SettingsCard, SettingsPage } from "./layout";
 import { WordRow } from "./word-row";
 
@@ -25,28 +27,19 @@ export async function WordsSection({ ctx, scope, q }: { ctx: ShellContext; scope
       description="Rename the words every screen, TV, print and message uses, so QuDesk speaks your language. Changes save when you leave the field."
       scope={loc ? t("{Location}: {name} · overrides the {organisation}'s words here only", { name: loc.name }) : "Every screen uses these words"}
     >
-      <SettingsCard flush>
-      <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-        <form className="flex min-w-0 flex-1" role="search">
+      <div className="flex flex-wrap items-center gap-2">
+        <form className="qd-find min-w-60 flex-1 tablet:max-w-80" role="search">
           <input type="hidden" name="scope" value={scope} />
-          <input name="q" defaultValue={q} placeholder="Filter words" className="qd-input min-w-0 flex-1 tablet:max-w-80" aria-label="Filter words" />
+          <Search size={16} aria-hidden />
+          <input name="q" defaultValue={q} placeholder="Filter words" className="qd-input" aria-label="Filter words" />
         </form>
-        <div className="inline-flex rounded-control border border-line bg-sunken p-0.5" role="tablist" aria-label="Which words">
-          <Link href="?scope=organisation" role="tab" aria-selected={scope === "organisation"} className={`qd-btn qd-btn--sm ${scope === "organisation" ? "bg-surface text-ink shadow-xs" : "qd-btn--ghost text-ink-3"}`}>{t.word("organisation")}</Link>
-          {ctx.currentLocation ? <Link href="?scope=location" role="tab" aria-selected={scope === "location"} className={`qd-btn qd-btn--sm ${scope === "location" ? "bg-surface text-ink shadow-xs" : "qd-btn--ghost text-ink-3"}`}>{t("This {location}")}</Link> : null}
+        <div className="qd-seg" role="tablist" aria-label="Which words">
+          <Link href="?scope=organisation" role="tab" aria-selected={scope === "organisation"}>{t.word("organisation")}</Link>
+          {ctx.currentLocation ? <Link href="?scope=location" role="tab" aria-selected={scope === "location"}>{t("This {location}")}</Link> : null}
         </div>
       </div>
-      <div className="overflow-x-auto" tabIndex={0}>
-        <table className="w-full border-collapse text-table">
-          <thead>
-            <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">
-              <th className="h-10 whitespace-nowrap pl-4 pr-3 font-semibold">Word</th>
-              <th className="h-10 whitespace-nowrap px-3 font-semibold">Your word (one, many)</th>
-              <th className="h-10 whitespace-nowrap px-3 font-semibold">Source</th>
-              <th className="h-10 pr-4" />
-            </tr>
-          </thead>
-          <tbody>
+      <SettingsCard flush>
+        <Table head={["Word", "Your word (one, many)", "Source", ""]}>
             {keys.map((k) => {
               const generic = GENERIC_PACK[k];
               const own = loc ? here.get(k) : org.get(k);
@@ -64,9 +57,7 @@ export async function WordsSection({ ctx, scope, q }: { ctx: ShellContext; scope
                 />
               );
             })}
-          </tbody>
-        </table>
-      </div>
+        </Table>
       </SettingsCard>
     </SettingsPage>
   );

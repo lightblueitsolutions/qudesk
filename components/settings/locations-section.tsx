@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, Lock, MapPin, Phone } from "lucide-react";
+import { ArrowLeft, Lock, MapPin, Phone, Search } from "lucide-react";
 import { phoneCodeOf, type ShellContext } from "@/lib/context/types";
 import { createT } from "@/lib/labels/format";
 import { getOrganisation, linkedPeople, listLocations, listUserNames, storedSettings, type LocationRow } from "@/lib/admin/data";
@@ -64,21 +64,19 @@ export async function LocationsSection({ ctx, id, tab, q }: { ctx: ShellContext;
       scope="Every change is audited"
       actions={ctx.user.isSuperAdmin ? <AddLocation labels={ctx.labels} label={t("Add {location}")} idLabel={idLabel} org={regional} users={users} /> : null}
     >
-      <SettingsCard flush>
-        <form className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3" role="search">
-          <div className="min-w-48 flex-1 tablet:max-w-80">
-            <input name="q" defaultValue={q} placeholder="Search by name, ID or city" className="qd-input" aria-label="Search" />
-          </div>
+        <form className="flex flex-wrap items-center gap-2" role="search">
+          <span className="qd-find min-w-48 flex-1 tablet:max-w-80"><Search size={16} aria-hidden /><input name="q" defaultValue={q} placeholder="Search by name, ID or city" className="qd-input" aria-label="Search" /></span>
           <button className="qd-btn qd-btn--secondary" type="submit">Search</button>
           <span className="ml-auto text-small text-ink-3">{rows.length} of {locations.length} {t.word("location", locations.length !== 1).toLowerCase()}</span>
         </form>
+      <SettingsCard flush>
         {rows.length ? (
           <Table head={["ID", "Name", "Address", "Phone", "Time zone and day start", ""]}>
             {rows.map((l) => {
               const href = `/settings/locations?id=${l.id}`;
               return (
                 <tr key={l.id} className="hover:bg-hover">
-                  <Td mono><span className="inline-flex h-6 items-center rounded-control bg-sunken px-2 font-semibold text-ink">{l.location_code}</span></Td>
+                  <Td mono><span className="font-semibold text-ink">{l.location_code}</span></Td>
                   <Td className="min-w-56">
                     <Link href={href} className="block">
                       <Primary sub={l.short_name || l.local_name ? <span className="flex flex-col">{l.short_name ? <span>Short name: {l.short_name}</span> : null}{l.local_name ? <span lang="ml">{l.local_name}</span> : null}</span> : undefined}>
@@ -93,7 +91,7 @@ export async function LocationsSection({ ctx, id, tab, q }: { ctx: ShellContext;
                       <span className="font-normal">{zoneOf(l)}{l.time_zone ? null : <span className="text-ink-3"> · default</span>}</span>
                     </Primary>
                   </Td>
-                  <Td><RowActions><Link href={href} className="qd-btn qd-btn--ghost qd-btn--sm gap-1">Open<ChevronRight size={14} aria-hidden /></Link></RowActions></Td>
+                  <Td><RowActions><Link href={href} className="qd-btn qd-btn--secondary qd-btn--sm">Open</Link></RowActions></Td>
                 </tr>
               );
             })}
@@ -135,16 +133,15 @@ async function LocationPage({ ctx, loc, org, regional, users, tab, idLabel }: {
     );
   } else {
     body = (
-      <div className="flex flex-col gap-4">
-        <LocationForm key={tab} part={tab} labels={ctx.labels} loc={loc} canDetails={can("locations.manage")} canRegional={can("settings.location_regional.manage")}
-          idLabel={idLabel} countryCode={phoneCodeOf(ctx)} org={regional} users={users} />
-        {tab === "details" ? (
+      <LocationForm key={tab} part={tab} labels={ctx.labels} loc={loc} canDetails={can("locations.manage")} canRegional={can("settings.location_regional.manage")}
+          idLabel={idLabel} countryCode={phoneCodeOf(ctx)} org={regional} users={users}
+        logo={tab === "details" ? (
           <SettingsCard title="Logo" description={t("Shown on this {location}'s {counter_type.display_plural}, and can print at the top of its {token_plural}")}>
             <LocationLogo locationId={loc.id} url={logo} canEdit={can("locations.manage")}
               hint={t("Each {location} can have its own logo. PNG, JPEG or WebP up to 500 KB; a wide logo on a transparent background reads best.")} />
           </SettingsCard>
         ) : null}
-        {tab === "details" && can("locations.delete") ? (
+        after={tab === "details" && can("locations.delete") ? (
           <SettingsCard title="Mark inactive" description={t("For a {location} that has closed. Its records stay.")}>
             <LocationMarkInactive id={loc.id} text={{
               title: "Mark inactive",
@@ -156,49 +153,27 @@ async function LocationPage({ ctx, loc, org, regional, users, tab, idLabel }: {
               done: t("Marked inactive. Open All {location_plural} to reactivate it."),
             }} />
           </SettingsCard>
-        ) : null}
-      </div>
+        ) : null} />
     );
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <Link href="/settings/locations" className="inline-flex w-fit items-center gap-1.5 text-small text-ink-3 hover:text-ink">
-        <ArrowLeft size={14} aria-hidden />{t("All {location_plural}")}
-      </Link>
-      <header className="flex flex-wrap items-center gap-4 rounded-panel border border-line bg-surface p-4">
-        <div className="flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded-control border border-line bg-sunken">
-          {logo
-            // eslint-disable-next-line @next/next/no-img-element -- public logo from Storage, shown as uploaded
-            ? <img src={logo} alt="" className="max-h-full max-w-full object-contain p-1" />
-            : <MapPin size={20} aria-hidden className="text-ink-4" />}
-        </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="flex flex-wrap items-center gap-2 text-h2 font-semibold text-ink">
-            {loc.name}
-            {ctx.currentLocation?.id === loc.id ? <Badge tone="info">You are here</Badge> : null}
-          </h2>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-ink-3">
-            {loc.local_name ? <span lang="ml">{loc.local_name}</span> : null}
-            {loc.short_name ? <span>Short name: <span className="text-ink-2">{loc.short_name}</span></span> : null}
-            {place ? <span className="inline-flex items-center gap-1"><MapPin size={12} aria-hidden />{place}</span> : null}
-            {loc.phone ? <span className="figures inline-flex items-center gap-1"><Phone size={12} aria-hidden />{phoneText(loc.phone)}</span> : null}
-          </p>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-control border border-line bg-sunken px-3 py-1.5 text-caption text-ink-3">
-          {idLabel}<span className="figures text-table font-semibold text-ink">{loc.location_code}</span>
-          {!can("locations.manage") ? <Lock size={12} aria-hidden /> : null}
+    <SettingsPage
+      title={<span className="inline-flex flex-wrap items-center gap-2">{loc.name}{ctx.currentLocation?.id === loc.id ? <Badge tone="info">You are here</Badge> : null}</span>}
+      description={
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="inline-flex items-center gap-1">{idLabel}<span className="figures font-medium text-ink">{loc.location_code}</span>{!can("locations.manage") ? <Lock size={12} aria-hidden /> : null}</span>
+          {loc.local_name ? <span lang="ml">{loc.local_name}</span> : null}
+          {loc.short_name ? <span>Short name: <span className="text-ink-2">{loc.short_name}</span></span> : null}
+          {place ? <span className="inline-flex items-center gap-1"><MapPin size={12} aria-hidden />{place}</span> : null}
+          {loc.phone ? <span className="figures inline-flex items-center gap-1"><Phone size={12} aria-hidden />{phoneText(loc.phone)}</span> : null}
         </span>
-      </header>
-      <nav aria-label={t("{Location} sections")} className="flex gap-1 overflow-x-auto border-b border-line">
-        {tabs.map(([x, label]) => (
-          <Link key={x} href={href(x)} aria-current={tab === x ? "page" : undefined}
-            className={`-mb-px shrink-0 border-b-2 px-4 py-2 text-table ${tab === x ? "border-brand font-semibold text-brand-text" : "border-transparent text-ink-2 hover:text-ink"}`}>
-            {label}
-          </Link>
-        ))}
+      }>
+      <Link href="/settings/locations" className="qd-back"><ArrowLeft size={14} aria-hidden />{t("All {location_plural}")}</Link>
+      <nav aria-label={t("{Location} sections")} className="qd-tabs">
+        {tabs.map(([x, label]) => <Link key={x} href={href(x)} aria-current={tab === x ? "page" : undefined}>{label}</Link>)}
       </nav>
       {body}
-    </div>
+    </SettingsPage>
   );
 }

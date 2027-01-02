@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import type { ActionState } from "@/lib/admin/actions";
 import { signOutMySessionsAction, signOutSessionsAction } from "@/lib/sessions/actions";
 import { FormStatus } from "@/components/ui/form-status";
+import { Badge, Table, Td } from "@/components/ui/panel";
 
 /** One signed-in device, already formatted on the server. */
 export interface SessionView {
@@ -32,44 +33,27 @@ export function SessionList({ rows, mode, userColumn, allFor, empty }: {
   if (!rows.length) return <p className="text-table text-ink-3">{empty}</p>;
   return (
     <form action={action} className="flex flex-col gap-3" data-testid={mode === "own" ? "my-sessions" : "sessions"}>
-      <div className="overflow-x-auto" tabIndex={0}>
-        <table className="w-full text-table">
-          <thead>
-            <tr className="text-left text-caption text-ink-3">
-              <th className="w-8 py-2" scope="col"><span className="sr-only">Tick</span></th>
-              {userColumn ? <th className="py-2 pr-4" scope="col">{userColumn}</th> : null}
-              <th className="py-2 pr-4" scope="col">Device</th>
-              <th className="py-2 pr-4" scope="col">Place</th>
-              <th className="py-2 pr-4" scope="col">IP address</th>
-              <th className="py-2 pr-4" scope="col">Signed in</th>
-              <th className="py-2" scope="col">Last active</th>
+      <div className="-mx-4 border-b border-line">
+        <Table head={["", ...(userColumn ? [userColumn] : []), "Device", ...(mode === "admin" ? ["Place", "IP address"] : []), "Signed in", "Last active"]}>
+          {rows.map((r) => (
+            <tr key={r.id} data-testid="session-row">
+              <Td>
+                {mode === "own" && r.current ? null : (
+                  <input type="checkbox" className="qd-tick" name="session_id" value={r.id} checked={ticked.has(r.id)}
+                    onChange={() => toggle(r.id)} aria-label={`Tick ${r.device}`} />
+                )}
+              </Td>
+              {userColumn ? <Td>{r.userName}</Td> : null}
+              <Td>
+                <span className="inline-flex flex-wrap items-center gap-2 font-medium">{r.device}{r.current ? <Badge tone="brand">This device</Badge> : null}</span>
+                {mode === "own" ? <span className="figures block text-small text-ink-3">{[r.place, r.ip].filter(Boolean).join(" · ")}</span> : null}
+              </Td>
+              {mode === "admin" ? <><Td>{r.place}</Td><Td mono>{r.ip}</Td></> : null}
+              <Td className="figures">{r.signedIn}</Td>
+              <Td className="figures">{r.lastActive}</Td>
             </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {rows.map((r) => {
-              const lockedOwn = mode === "own" && r.current;
-              return (
-                <tr key={r.id} data-testid="session-row">
-                  <td className="py-2">
-                    {lockedOwn ? null : (
-                      <input type="checkbox" className="qd-tick" name="session_id" value={r.id} checked={ticked.has(r.id)}
-                        onChange={() => toggle(r.id)} aria-label={`Tick ${r.device}`} />
-                    )}
-                  </td>
-                  {userColumn ? <td className="py-2 pr-4">{r.userName}</td> : null}
-                  <td className="py-2 pr-4">
-                    {r.device}
-                    {r.current ? <span className="ml-2 rounded-control bg-brand-subtle px-2 py-0.5 text-caption text-brand">This device</span> : null}
-                  </td>
-                  <td className="py-2 pr-4 text-ink-2">{r.place}</td>
-                  <td className="figures py-2 pr-4 text-ink-2">{r.ip}</td>
-                  <td className="figures py-2 pr-4">{r.signedIn}</td>
-                  <td className="figures py-2">{r.lastActive}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+          ))}
+        </Table>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={pending || ticked.size === 0}>Sign out</button>
