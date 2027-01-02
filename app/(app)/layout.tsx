@@ -1,4 +1,5 @@
 import { Sidebar } from "@/components/shell/sidebar";
+import { FinishLeaving } from "@/components/offline/finish-leaving";
 import { SettingsLive } from "@/components/shell/settings-live";
 import { redirect } from "next/navigation";
 import { openShell } from "@/lib/context/shell";
@@ -63,6 +64,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         initialCollapsed={ctx.navCollapsed}
       />
       {children}
+      <FinishLeaving />
       <SettingsLive entityId={ctx.organisation.id} />
     </div>
     </DateStyleProvider>

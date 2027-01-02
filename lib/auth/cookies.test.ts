@@ -4,6 +4,8 @@ import { isPublicPath } from "./cookies";
 describe("isPublicPath", () => {
   it("lets a TV (no session) reach its page and its API", () => {
     expect(isPublicPath("/tv")).toBe(true);
+    expect(isPublicPath("/offline-desk")).toBe(true);
+    expect(isPublicPath("/offline-desk/x")).toBe(false);
     expect(isPublicPath("/api/tv")).toBe(true);
   });
   it("keeps every other API behind sign-in", () => {

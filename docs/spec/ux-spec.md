@@ -471,7 +471,7 @@ Top to bottom, inside 8 px padding:
    - **Photo**: 38 px circle, 1 px `--line-2` border, `object-fit: cover`. With no photo: a circle filled `--primary-subtle` with the user's initials (Inter 600 13 px, `--primary`).
    - **Text block** (fills the width): first line the user's **first name** (the first word of `full_name`), 15 px 600 `--ink`, one line with ellipsis; second line the **employee ID**, mono 12 px 500 `--ink-3`. With no employee ID the second line shows the role name in Inter 12 px.
    - Photo and text block together are one link to `/profile`, tooltip "My profile".
-   - **Sign out button** at the right: 32 px icon button, `log-out` icon in `--bad` (the door bracket on the left and the arrow pointing **right**, out of the door; never mirrored), tooltip "Sign out". Hover: background `--bad` light (`#FDECEA`), border `#F1B8B2`. It submits the sign-out server action immediately, with no confirmation (07 3.4). If the front desk device holds unsynced offline events, sign out is held and a dialog explains: "3 actions made offline are still sending. Stay signed in until they finish." with one button "Stay signed in" (this is the only case with a dialog).
+   - **Sign out button** at the right: 32 px icon button, `log-out` icon in `--bad` (the door bracket on the left and the arrow pointing **right**, out of the door; never mirrored), tooltip "Sign out". Hover: background `--bad` light (`#FDECEA`), border `#F1B8B2`. It submits the sign-out server action immediately, with no confirmation (07 3.4). If the front desk device holds check-ins that are not sent yet, a dialog says how many and offers "Stay signed in" (main button) and "Sign out anyway"; they then stay locked on the computer (D-0347; this is the only case with a dialog).
 3. **Powered line**: removed at the owner's request (D-0231).
 
 Collapsed (64 px): Settings becomes an icon tile; the profile row becomes a column of the 36 px photo (link to profile) and the sign-out icon button below it, with no box.
@@ -527,7 +527,7 @@ Shown between the top bar and the workspace area, full width, 40 px high, never 
 | Banner | When | Style | Content |
 | --- | --- | --- | --- |
 | New version | `/api/version` returns a new SHA (07 3.4) | Update pill (D-0100) | Not a full-width banner: a small floating pill, top centre below the top bar, that slides in: "A new update is available" + "Update". One click reloads. Not dismissible, never reloads by itself on a staff screen. TVs reload themselves when quiet instead. |
-| Offline | No network | Warning | "You are offline. {token_plural} are issued from this device's reserved numbers (3 left) and will send when you are back online." Front desk only; other counters: "You are offline. Actions are paused until the connection returns." |
+| Offline | No network | Warning | "You are offline. {token_plural} are issued from this device's reserved numbers (23 left) and will send when you are back online." Front desk only; other counters: "You are offline. Actions are paused until the connection returns." |
 | Suspended organisation | Org suspended | Bare page instead (template J) | |
 | Support access | A platform operator is in the org under audited support access | Danger | "Platform support is viewing this organisation until 11:30 AM. Every action is audited." |
 
@@ -775,7 +775,7 @@ For the last-visit guard (5 s, `05` #40) and booking without mobile (10 s, #6):
 
 ### 6.26 Read-back block
 
-Inside Book token before Confirm: a 2-column definition list (labels 13 px `--ink-3`, values 13 px 500), with the mobile in mono, then the consent line (12 px `--ink-3`, from `07` privacy). The footer helper text reads "Read the details back before you confirm."
+Inside Book token before Confirm: a 2-column definition list (labels 13 px `--ink-3`, values 13 px 500), with the mobile in mono, then the consent line (12 px `--ink-3`, from `07` privacy) and under it the tick "Read out and agreed", empty at first (D-0341). The footer helper text reads "Read the details back before you confirm."
 
 ### 6.27 Progress and fill bars
 
@@ -911,7 +911,7 @@ Last 5 tokens issued at this counter: {token} · {person} · {provider} · Check
 
 1. Panel "{provider_plural} now" with meta "places left today": table {provider} (name 600 + counter 12 px `--ink-3`) · Waiting (red text when the wait-gap or overrun prompt is active for that provider) · Pre-book "4/10" · Walk-in "0/8" plus a danger "Hard" badge when a hard cap is reached · Online. Under the table, the hall fill bar: legend "Lounge 23 of 40 seats · 58%" and a 10 px bar in the fill-band colour.
 2. Panel "Messages from {provider_plural}" (only when `03` #21 is on): list rows with time (mono) and sender name (600) over the message. Newest first, today only.
-3. Panel "This desk today" (grow): definition list Check-ins, Walk-ins issued, Bookings made, Without mobile (red when above 0), Cap overrides, Offline {token_plural} left ("5 of 5").
+3. Panel "This desk today" (grow): definition list Check-ins, Walk-ins issued, Bookings made, Without mobile (red when above 0), Cap overrides, Offline {token_plural} left ("23").
 
 **Check-in flow (all in dialogs)**
 
@@ -922,7 +922,7 @@ Last 5 tokens issued at this counter: {token} · {person} · {provider} · Check
 
 **Walk-in** (`W`): the Book token dialog fixed to today (section 10.2) with the date step hidden and the bracket step replaced by the providers' walk-in places left. Its primary button is "Issue {token}". Hard cap: the provider's option chip is disabled with "Limit reached" on line 2. Soft cap: choosing it opens a reason field (required, 4 preset reasons as option chips plus free text) inside the dialog before Issue enables.
 
-**Offline**: the offline banner (4.9); tokens issued show an "Offline" warning badge in the Waiting tab until replayed; Book token is disabled with the tooltip "Booking needs a connection".
+**Offline**: the offline banner (4.9); tokens issued show an "Offline" warning badge in the Waiting tab until replayed; Book token is disabled with the tooltip "Booking needs a connection". Opening the desk without a connection shows the kept offline page (06 §5).
 
 ### 10.2 Book token (dialog, large 760 px)
 
@@ -1127,7 +1127,7 @@ Reached from the profile row or the Settings row (for users without settings). T
   - Photo row: 72 px avatar, secondary "Upload photo" (accepts JPG or PNG up to 2 MB, square-cropped in a crop dialog with a circular mask and a zoom slider), ghost "Remove photo", helper "Square JPG or PNG, at least 160 px."
   - Form: Full name, Employee ID (mono; this is the value shown under the first name in the sidebar), Username (read-only), Sign-in email (read-only unless org super-admin), Phone (optional, E.164 field), Role (read-only), {location_plural} (read-only), Counters (read-only).
   - Footer: Cancel, primary Save. On save the sidebar profile row updates immediately.
-- **4 columns, "This device"**: Appearance (a segmented control Light | Dark, saved to the user's profile, the same choice as the top-bar theme switch), Menu ("Expanded · press [ to toggle"), Clock ("{location} time, {zone}"), Printer status, Offline {token_plural} reserved ("5"), and a ghost "Keyboard shortcuts" button opening the shortcut sheet.
+- **4 columns, "This device"**: Appearance (a segmented control Light | Dark, saved to the user's profile, the same choice as the top-bar theme switch), Menu ("Expanded · press [ to toggle"), Clock ("{location} time, {zone}"), Printer status, Offline {token_plural} reserved ("23"), and a ghost "Keyboard shortcuts" button opening the shortcut sheet.
 - Who may edit what follows `07` 3.7; read-only fields render as disabled inputs.
 
 ### 10.17 Sign in (template J)

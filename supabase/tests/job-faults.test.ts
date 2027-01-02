@@ -40,6 +40,8 @@ const repair = (table: string) => sql(`drop trigger if exists test_damage on pub
 beforeAll(async () => {
   a = await makeOrg("faulta");
   b = await makeOrg("faultb");
+  // Another file may have raised an alarm on purpose: these tests count their own, whatever ran before.
+  await forget();
 });
 afterAll(async () => {
   await repair("visits");

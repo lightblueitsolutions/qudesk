@@ -1,8 +1,8 @@
 /**
  * Offline check-in (06 §5, 08 phase 10 check): with the network off the desk issues 2
  * tokens from reserved numbers; when the network returns both appear in the right queue
- * with their real arrival times. Replays are idempotent, flagged for review where needed,
- * and refused from an earlier business day.
+ * with their real arrival times. Replays are idempotent and flagged for review where needed.
+ * Outages that last longer are in offline-long.test.ts.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -46,16 +46,16 @@ afterAll(closeDb);
 describe("offline check-in", () => {
   let reserve: Reserve;
 
-  it("reserves 5 numbers per device, topped up, never reused online", async () => {
+  it("reserves at least 20 numbers per device, topped up, never reused online", async () => {
     reserve = await call<Reserve>(desk, "reserve_tokens", [org.locationId, device]);
-    expect(reserve.numbers).toHaveLength(5);
+    expect(reserve.numbers).toHaveLength(20);
     expect(reserve.shifts.map((s) => s.provider).sort()).toEqual(["Arjun", "Leena"]);
     const again = await call<Reserve>(desk, "reserve_tokens", [org.locationId, device]);
     expect(again.numbers).toEqual(reserve.numbers);
-    // An online walk-in takes the next number after the reserved ones.
+    // An online walk-in never takes a reserved number: the desk counts on from the start (D-0344).
     const online = await call<{ token_number: number }>(desk, "walk_in", [cid(), { shift_id: shiftA, phone: "+919822200001", name: "Online", source_counter_id: deskCounter }]);
     expect(reserve.numbers).not.toContain(online.token_number);
-    expect(online.token_number).toBeGreaterThan(Math.max(...reserve.numbers));
+    expect(online.token_number).toBeLessThan(Math.min(...reserve.numbers));
   });
 
   it("two offline tokens replay into the right queues with their real arrival times", async () => {
@@ -84,11 +84,12 @@ describe("offline check-in", () => {
     expect(q[0].state).toBe("waiting");
     const ev = (await c.query(`select client_occurred_at from public.events where visit_id = $1 and kind = 'visit.walk_in'`, [r1.visit_id])).rows[0];
     expect(new Date(ev.client_occurred_at).toISOString()).toBe(t1);
-    // The reservation is spent; the device is topped up to 5 again.
+    // The reservation is spent; the device is topped up to 20 again.
     expect(await errorOf(call(desk, "offline_check_in",
       [cid(), org.locationId, { ...base, token_number: reserve.numbers[0], occurred_at: t1, shift_id: shiftA, name: "X", phone: "+919822200009" }]))).toBe("reservation_used");
     const top = await call<Reserve>(desk, "reserve_tokens", [org.locationId, device]);
-    expect(top.numbers).toHaveLength(5);
+    expect(top.numbers).toHaveLength(20);
+    expect(top.numbers).not.toContain(reserve.numbers[0]);
   });
 
   it("flags a possible duplicate and a hard cap passed, and lists them for a manager", async () => {
@@ -106,10 +107,10 @@ describe("offline check-in", () => {
     expect(after.find((x) => x.id === flagged.id)!.reviewed).toBe(true);
   });
 
-  it("refuses a replay from an earlier business day and an unknown number", async () => {
+  it("refuses a number that this device did not hold on that day", async () => {
     const base = { device_key: device, source_counter_id: deskCounter, shift_id: shiftA, name: "Late", phone: "+919822200005" };
     expect(await errorOf(call(desk, "offline_check_in", [cid(), org.locationId, { ...base, business_date: "2026-01-01", token_number: reserve.numbers[3] }])))
-      .toBe("offline_day_over");
+      .toBe("reservation_unknown");
     expect(await errorOf(call(desk, "offline_check_in", [cid(), org.locationId, { ...base, business_date: reserve.business_date, token_number: 9999 }])))
       .toBe("reservation_unknown");
     expect(await errorOf(call(desk, "offline_check_in", [cid(), org.locationId,

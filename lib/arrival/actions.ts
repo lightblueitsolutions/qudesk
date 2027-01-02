@@ -74,7 +74,7 @@ export async function declineSwitchAction(cid: string, bookingId: string): Promi
 const walkInInput = z.object({
   cid: uuid, locationId: uuid, counterId: uuid.optional(), shiftId: uuid,
   personId: uuid.optional(), phone: z.string().regex(/^\+[1-9][0-9]{6,14}$/).optional(), name: z.string().trim().max(80).optional(),
-  noMobile: z.boolean().default(false), overrideReason: z.string().trim().max(200).optional(), consent: z.boolean().default(false),
+  noMobile: z.boolean().default(false), overrideReason: z.string().trim().max(200).optional(), consentAgreed: z.boolean().default(false),
   headcount: z.number().int().min(1).max(50).default(1), prompt,
   /** Issued from Book token in the top bar, not at a front desk: no source counter (D-0117). */
   outsideDesk: z.boolean().default(false),
@@ -95,7 +95,7 @@ export async function walkInAction(input: z.input<typeof walkInInput>): Promise<
     p_client_event_id: i.cid,
     p: {
       shift_id: i.shiftId, person_id: i.noMobile ? null : i.personId ?? null, phone: i.noMobile ? null : i.phone ?? null,
-      name: i.name || null, no_mobile: i.noMobile, override_reason: i.overrideReason || null, consent: i.consent,
+      name: i.name || null, no_mobile: i.noMobile, override_reason: i.overrideReason || null, consent_agreed: i.consentAgreed,
       headcount: i.headcount, source_counter_id: i.outsideDesk ? null : await sourceCounter(i.locationId, i.counterId), prompt: i.prompt ?? null,
     },
   });

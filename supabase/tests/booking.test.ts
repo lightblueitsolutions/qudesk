@@ -36,7 +36,7 @@ const book = (user: string, p: Record<string, unknown>) => call<{ booking_id: st
 
 describe("booking at the desk", () => {
   it("creates the contact and person, a reference, and a booking.created event without names or phones", async () => {
-    const r = await book(desk, { phone: "+919800000001", name: "Test Visitor", shift_id: shiftSoft, bracket_start: at("09:00"), consent: true, source_counter_id: desk1 });
+    const r = await book(desk, { phone: "+919800000001", name: "Test Visitor", shift_id: shiftSoft, bracket_start: at("09:00"), consent_agreed: true, source_counter_id: desk1 });
     expect(r.reference).toMatch(/^BK-0203-\d{3}$/);
     const ev = await (await db()).query(`select kind, data::text d, actor_user_id from public.events where booking_id = $1`, [r.booking_id]);
     expect(ev.rows.map((e) => e.kind)).toEqual(["booking.created"]);

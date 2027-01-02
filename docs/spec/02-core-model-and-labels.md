@@ -167,7 +167,7 @@ A token number is born only at check-in, is unique for the day within its branch
 - **D-series for direct tokens.** When a provider issues a direct token (the visitor walked straight up to the counter), the number comes from a separate daily sequence printed as D-1, D-2. Direct tokens never disturb the main sequence.
 - **P-series for pipeline-only visitors.** (Builder's call.) A pipeline entry counter can issue P-1, P-2 to someone who came only for the pipeline (for example only to collect an item). It creates a visit with no service queue that goes straight into the pipeline, so pipeline-only traffic is measurable on its own.
 - **Optional display prefix.** A provider can have a display-only letter (for example "S"), shown on the TV and print as S-23. The stored number stays 23, and the prefix is not part of search or uniqueness.
-- **Offline reserved numbers.** Each front desk device holds 5 reserved numbers for offline use. Unused reserved numbers leave gaps; gaps are acceptable.
+- **Offline reserved numbers.** Each front desk device holds at least 20 reserved numbers a day for offline use, from 999 downward, so that they never mix with the numbers given at the desk (D-0344). Unused reserved numbers leave gaps; gaps are acceptable.
 - **Business day** is computed in the branch's time zone with a day-start hour (Default 04:00). "Today" means this day on every screen, in the token numbers and in the reports (D-0310): at 1:30 AM it is still yesterday's date.
 - **Nights.** A shift may run past midnight, up to the start of the next business day; it belongs to the business day it starts in (D-0311).
 - **Search** at any counter accepts the plain number ("23"), the number with prefix ("S-23"), "D-4" or "P-2".

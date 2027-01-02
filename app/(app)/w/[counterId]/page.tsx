@@ -7,7 +7,7 @@ import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { listProviders, listShifts } from "@/lib/setup/data";
 import { FrontDesk, type DeskView } from "@/components/arrival/front-desk";
-import { OfflineDesk } from "@/components/arrival/offline-desk";
+import { OfflineDesk } from "@/components/arrival/offline-desk-part";
 import { ProviderScreen } from "@/components/calling/provider-screen";
 import type { CounterView } from "@/components/calling/types";
 import type { TouchpointView } from "@/components/onward/touchpoint-screen";
@@ -77,9 +77,12 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
         {tabs}
         {view.ok ? (
           <>
-          {can("visits.walk_in") ? (
-            <OfflineDesk labels={ctx.labels} locationId={loc.id} counterId={counter.id} countryCode={phoneCodeOf(ctx)}
-              timeZone={loc.timeZone} timeFormat={ctx.clock.timeFormat} canNoMobile={can("bookings.no_mobile")} />
+          {can("visits.walk_in") || can("visits.create") ? (
+            <OfflineDesk frame={{
+              entity_id: ctx.organisation.id, user_id: ctx.user.id, location_id: loc.id, counter_id: counter.id, organisation: ctx.organisation.name, location: loc.name,
+              labels: ctx.labels, country_code: phoneCodeOf(ctx), time_zone: loc.timeZone, time_format: ctx.clock.timeFormat, date_format: ctx.clock.dateFormat,
+              can_walk_in: can("visits.walk_in"), can_no_mobile: can("bookings.no_mobile"),
+            }} />
           ) : null}
           <FrontDesk
             labels={ctx.labels} view={view.data} locationId={loc.id} counterId={counter.id} countryCode={phoneCodeOf(ctx)}
@@ -131,7 +134,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
       <PageFrame ctx={ctx} actions={chips} crumb={`Workspaces / ${t("{Counter_type.pipeline}")}`} title={counter.name}>
         {view.ok ? (
           <PipelineScreen labels={ctx.labels} view={view.data} timeZone={loc.timeZone ?? ctx.clock.timeZone} timeFormat={ctx.clock.timeFormat}
-            countryCode={phoneCodeOf(ctx)} canCreate={can("orders.create")} canOtc={can("orders.otc_token")}
+            countryCode={phoneCodeOf(ctx)} organisationName={ctx.organisation.name} canCreate={can("orders.create")} canOtc={can("orders.otc_token")}
             canAdvance={can("orders.advance")} autoSlip />
         ) : <Panel><p className="text-body text-bad">{t("This {counter} could not load. Refresh to try again.")}</p></Panel>}
       </PageFrame>

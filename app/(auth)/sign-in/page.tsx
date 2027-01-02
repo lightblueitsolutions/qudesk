@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CloseDesk } from "@/components/offline/close-desk";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { SignInLayout } from "@/components/auth/sign-in-layout";
 
@@ -13,6 +14,7 @@ export default function SignInPage() {
   return (
     <SignInLayout>
       <SignInForm />
+      <CloseDesk />
     </SignInLayout>
   );
 }

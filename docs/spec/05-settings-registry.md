@@ -119,7 +119,7 @@ These come up in the flows; they are fixed and must not grow switches.
 | Quiet hours for automatic messages | 9 PM to 8 AM branch time |
 | TV heartbeat; offline alert | Every 30 s; alert after 5 min |
 | Pairing code | 6 digits, valid 15 minutes |
-| Offline reserved numbers per front desk device | 5 |
+| Offline reserved numbers per front desk device and day | As many visits as the busiest day of the last 4 weeks, at least 20, at most 200 (D-0344) |
 | Shift patterns generate ahead | 12 weeks |
 | Service-time exclusions | Under 30 s; over 4x the usual time (30-day median from 30 services on, the target until then); low-confidence; incomplete; missed |
 

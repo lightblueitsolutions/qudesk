@@ -69,7 +69,7 @@ describe("data requests", () => {
     expect(await errorOf(call(manager, "data_requests_list", [0]))).toBe("forbidden");
   });
 
-  it("access gives everything held for the mobile, audited by id; the log keeps only the last 4 digits", async () => {
+  it("access gives everything held for the mobile, audited by id; the log keeps only the last 4 digits; a button closes the request", async () => {
     const x = await person("+919811100001");
     const r = await call<{ id: string; found: boolean }>(officer, "data_request_open", [cid(), "+919811100001", "access"]);
     expect(r.found).toBe(true);
@@ -80,8 +80,13 @@ describe("data requests", () => {
     expect(file.bookings).toHaveLength(1);
     expect(file.consents).toHaveLength(1);
     const c = await db();
-    const req = (await c.query(`select phone_last4, status, result from public.data_requests where id = $1`, [r.id])).rows[0];
-    expect(req).toEqual({ phone_last4: "0001", status: "done", result: "file_given" });
+    const req = async () => (await c.query(`select phone_last4, status, result, done_by from public.data_requests where id = $1`, [r.id])).rows[0];
+    // Reading the file is not handing it over (D-0343).
+    expect(await req()).toEqual({ phone_last4: "0001", status: "open", result: null, done_by: null });
+    await call(officer, "data_request_access", [r.id]);
+    await call(officer, "data_request_close", [cid(), r.id]);
+    expect(await req()).toEqual({ phone_last4: "0001", status: "done", result: "file_given", done_by: officer });
+    expect(await errorOf(call(officer, "data_request_close", [cid(), r.id]))).toBe("invalid_value");
     const audit = (await c.query(`select diff::text d from public.audit_logs where entity_id = $1 and action like 'privacy.%'`, [org.entityId])).rows.map((a) => a.d).join(" ");
     expect(audit).not.toMatch(/9811100001|Fixture/);
     expect(audit).toContain(x.contact);

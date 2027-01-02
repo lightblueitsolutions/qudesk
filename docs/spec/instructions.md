@@ -73,7 +73,7 @@ Break none of these. If one seems to block you, write a decision-log row explain
 - **Live updates:** narrow Realtime channels carrying only kinds and ids; screens re-read on message, plus a 20-second safety re-read while visible (D-0162).
 - **Jobs:** pg_cron for display health, idle checkout, day-end sweep per branch, shift generation, retention, audit chain check, aggregates; a protected route for the outbox sender.
 - **Devices:** TVs pair with a code and hold a revocable secret; the TV page is a web page wrapped by a thin Android TV app. Printing is 80 mm HTML via Chrome kiosk printing.
-- **Offline:** only the front desk works offline, with 5 reserved token numbers per device and an IndexedDB replay queue.
+- **Offline:** only the front desk works offline, with at least 20 reserved token numbers per device and day and an IndexedDB replay queue.
 
 ### Suggested repository layout
 

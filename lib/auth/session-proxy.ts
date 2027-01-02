@@ -80,7 +80,8 @@ export async function checkSession(request: NextRequest, response: NextResponse)
       return to;
     }
     if (now - seen > IDLE_REFRESH_SECONDS) out.cookies.set(IDLE_COOKIE, await sign(String(now), secret), secureCookie(IDLE_LIMIT_SECONDS));
-    if (secondStep && path !== "/two-factor" && !isPublicPath(path)) {
+    // The desk's door may still sign out in this state; the database refuses it everything else.
+    if (secondStep && path !== "/two-factor" && path !== "/api/desk" && !isPublicPath(path)) {
       const to = NextResponse.redirect(new URL("/two-factor", request.url));
       for (const c of out.cookies.getAll()) to.cookies.set(c);
       return to;
