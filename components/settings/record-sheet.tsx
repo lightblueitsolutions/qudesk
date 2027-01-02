@@ -36,12 +36,15 @@ export function RecordSheet({
   /** The record a save made before something of it was refused: the next press changes that one. */
   const [half, setHalf] = useState<string | null>(null);
   const formId = `rec-${id ?? "new"}-${title.length}`;
-  const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
+  const [answer, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
     const r = await orLineLostAdding(save)(prev, f);
     if (!r.ok && r.id && !id) setHalf(r.id);
     if (r.ok && !r.link) setOpen(false);
     return r;
   }, {} as ActionState);
+  /** What an earlier opening of this form was told is not said again in a new one. */
+  const [old, setOld] = useState<ActionState | null>(null);
+  const state: ActionState = answer === old ? {} : answer;
   const [delState, delAction, delPending] = useActionState(async (prev: ActionState, f: FormData) => {
     const r = await orLineLost(remove!)(prev, f);
     if (r.ok) setOpen(false);
@@ -64,7 +67,7 @@ export function RecordSheet({
 
   return (
     <>
-      <button type="button" className={triggerClass} onClick={() => { setCids({ save: crypto.randomUUID(), del: crypto.randomUUID() }); setHalf(null); setOpen(true); }}>
+      <button type="button" className={triggerClass} onClick={() => { setCids({ save: crypto.randomUUID(), del: crypto.randomUUID() }); setHalf(null); setOld(answer); setOpen(true); }}>
         {triggerLabel}
       </button>
       <SideSheet

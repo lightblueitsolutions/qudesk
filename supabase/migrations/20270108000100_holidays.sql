@@ -212,10 +212,12 @@ begin
     from (
       select l.id, t.today, h.repeats_yearly and h.ends_on < t.today as yearly,
         case when h.ends_on >= t.today then t.today - 1 else h.ends_on end as ends_on,
-        case when h.repeats_yearly and h.ends_on < t.today then least(h.repeat_until, t.today - 1) else h.repeat_until end as until,
+        case when h.repeats_yearly and h.ends_on < t.today then least(h.repeat_until, case when t.running then t.today - 1 else v_last - 1 end) else h.repeat_until end as until,
         h.ends_on >= t.today or (h.repeats_yearly and coalesce(h.repeat_until >= t.today, true)) as changes
       from public.locations l
-      cross join lateral (select case when l.deleted_at is null then private.business_date(l.id) else v_last end as today) t
+      cross join lateral (select case when l.deleted_at is null then private.business_date(l.id) else v_last end as today) d
+      -- Not on from its today to the newest one: every end in between is the same, and the holiday stays one row.
+      cross join lateral (select d.today, exists (select 1 from private.holidays_at(l.id, d.today, v_last) a where a.holiday_id = h.id) as running) t
       where l.entity_id = p_entity and (h.location_ids is null or l.id = any (h.location_ids))) x
     group by x.ends_on, x.yearly, x.until) g;
   if not exists (select 1 from jsonb_array_elements(v_ends) e where (e ->> 'changes')::boolean) then perform private.fail('holiday_past'); end if;

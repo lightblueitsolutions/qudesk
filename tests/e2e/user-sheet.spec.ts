@@ -102,7 +102,11 @@ test("a user added on a lost line, or only half, is not called saved with a late
   await expect(sheet.getByRole("alert")).toContainText(/taken|already/i);
   await expect(sheet.getByRole("alert")).not.toContainText("connection");
   expect(await names(`${tag}a`)).toEqual([{ last_name: "Before" }]);
-  await sheet.getByRole("button", { name: "Back" }).click();
+  await sheet.getByRole("button", { name: /Details/ }).click();
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: /^Add / }).first().click();
+  await expect(sheet.getByLabel("First name")).toBeVisible();
+  await expect(sheet.getByRole("alert"), "a new form does not start with the old refusal").toHaveCount(0);
   await page.reload();
 
   await fill(`${tag}b`);

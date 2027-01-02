@@ -138,6 +138,12 @@ test("Counters: a save that was refused half way is finished by the next press, 
   await save.click();
   await expect(sheet.getByRole("alert")).toBeVisible();
   expect(await made(), "only an entry counter runs waiting areas: refused before anything is saved").toEqual([]);
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: /^Add / }).first().click();
+  await expect(box).toHaveValue("");
+  await expect(sheet.getByRole("alert"), "a new form does not start with the old refusal").toHaveCount(0);
+  await box.fill(name);
+  await tick.check();
   await sheet.locator('select[name="type"]').selectOption("front_desk");
   await query(`update public.halls set deleted_at = now() where id = $1`, [hall!.id]);
   await save.click();

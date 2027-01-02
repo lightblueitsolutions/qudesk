@@ -213,6 +213,10 @@ describe("holidays", () => {
       await call(org.adminId, "remove_holiday", [cid(), yearly]);
       expect(await on("Each year", behind, add(behind, 365), add(behind, 366))).toEqual([true, false, false, false, false, false]);
       expect(await errorOf(call(org.adminId, "remove_holiday", [cid(), yearly]))).toBe("holiday_past");
+      // One that is not on today at either of them ends at both alike, and stays one line in the list.
+      const quiet = await add2("Quiet", add(behind, -40), add(behind, -39), 2);
+      await call(org.adminId, "remove_holiday", [cid(), quiet]);
+      expect((await c.query(`select location_ids l from public.holidays where name = 'Quiet' and entity_id = $1`, [org.entityId])).rows).toEqual([{ l: both }]);
       // Several days that begin today behind: nothing of it is over there, one press takes all of it off.
       const long = await add2("Long", behind, add(behind, 5), 0);
       await call(org.adminId, "remove_holiday", [cid(), long]);
@@ -224,7 +228,7 @@ describe("holidays", () => {
       expect((await c.query(`select ends_on::text e from public.holidays where name = 'Begun' and entity_id = $1 order by 1`, [org.entityId])).rows.map((r) => r.e)).toEqual([add(behind, -1), add(ahead, -1)]);
     } finally {
       await one(`update public.locations set time_zone = $2, day_start_hour = $3 where id = any ($1)`, [both, was.time_zone, was.day_start_hour]);
-      await c.query(`delete from public.holidays where name in ('Each year', 'Long', 'Begun') and entity_id = $1`, [org.entityId]);
+      await c.query(`delete from public.holidays where name in ('Each year', 'Quiet', 'Long', 'Begun') and entity_id = $1`, [org.entityId]);
     }
   });
 

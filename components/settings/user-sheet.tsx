@@ -119,7 +119,7 @@ export function UserSheet(p: Props) {
     f.set("cid_rename", rename);
     setCids((c) => ({ ...c, save, rename }));
   };
-  const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
+  const [answer, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
     sent.current = f;
     const r = await orLineLostAdding(saveUserAction)(prev, f);
     // A new user with an invite link stays open on the link, which is shown only once.
@@ -129,6 +129,9 @@ export function UserSheet(p: Props) {
     if (!r.ok && !u && r.id) setHalf(true);
     return r;
   }, {} as ActionState);
+  /** What an earlier opening of this form was told is not said again in a new one. */
+  const [old, setOld] = useState<ActionState | null>(null);
+  const state: ActionState = answer === old ? {} : answer;
   const [statusState, statusAction] = useActionState(setUserStatusAction, {} as ActionState);
   const [inviteState, inviteAction, invitePending] = useActionState(inviteLinkAction, {} as ActionState);
   const [resetState, resetAction] = useActionState(forceResetAction, {} as ActionState);
@@ -182,7 +185,7 @@ export function UserSheet(p: Props) {
     setCids(freshCids());
     setRoleId(u?.role_id ?? ""); setLocIds(initialLocs); setExcl(u ? u.exclusions : {});
     setDeskIds(u ? p.desks.filter((d) => d.assignees.includes(u.id)).map((d) => d.id) : []); setHallIds(u?.hall_ids ?? []);
-    setLanding(u?.landing_page ?? ""); setStep("details"); setPwOpen(false); setNewLink(null); setHalf(false); setOpen(true);
+    setLanding(u?.landing_page ?? ""); setStep("details"); setPwOpen(false); setNewLink(null); setHalf(false); setOld(answer); setOpen(true);
   };
 
   return (
@@ -195,7 +198,7 @@ export function UserSheet(p: Props) {
         title={p.title}
         footer={
           <>
-            <span className="mr-auto self-center"><FormStatus state={!u && state.error && state.id && !half ? {} : state} /></span>
+            <span className="mr-auto self-center"><FormStatus state={state} /></span>
             {stepIndex > 0 ? (
               <button type="button" className="qd-btn qd-btn--ghost" onClick={() => setStep(steps[stepIndex - 1]!.id)}><ArrowLeft size={16} aria-hidden />Back</button>
             ) : <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setOpen(false)}>{half ? "Close" : "Cancel"}</button>}
