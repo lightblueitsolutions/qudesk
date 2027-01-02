@@ -144,8 +144,11 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   }, [p.locationId, p.today]);
 
   const chooseDay = (d: string) => { if (d === day) return; setShifts(null); chooseShift(null); setDay(d); };
+  // On a slow line an answer can come after another choice was made. It is then left aside.
   useEffect(() => {
-    void bookingDayAction(p.locationId, day).then((r) => (r.ok ? setShifts(r.data) : setError(r.error)));
+    let alive = true;
+    void bookingDayAction(p.locationId, day).then((r) => { if (!alive) return; if (r.ok) setShifts(r.data); else setError(r.error); });
+    return () => { alive = false; };
   }, [p.locationId, day]);
 
   useEffect(() => {
@@ -156,7 +159,9 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   function chooseShift(id: string | null) { setInputs(null); setReason(""); setShiftId(id); }
   useEffect(() => {
     if (!shiftId) return;
-    void bracketInputsAction(shiftId).then((r) => (r.ok ? setInputs(r.data) : setError(r.error)));
+    let alive = true;
+    void bracketInputsAction(shiftId).then((r) => { if (!alive) return; if (r.ok) setInputs(r.data); else setError(r.error); });
+    return () => { alive = false; };
   }, [shiftId]);
   function switchMode(next: Mode) { if (next === mode) return; setMode(next); setReason(""); setError(null); }
 

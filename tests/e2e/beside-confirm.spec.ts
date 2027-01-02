@@ -49,6 +49,28 @@ for (const size of [{ width: 1366, height: 768 }, { width: 768, height: 1024 }, 
   });
 }
 
+test("the shifts of a day that was left again never stand under the day that is chosen", async ({ page }) => {
+  const tag = String(Date.now()).slice(-6);
+  await page.context().addCookies([{ name: "qd_device", value: await trustThisBrowser(owner), url: E2E.appUrl }]);
+  await signIn(page, "demo", owner);
+  await page.goto("/bookings");
+  // A slow line: today's answer is still on its way when another day is chosen.
+  await page.route("**/*", async (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await new Promise((r) => setTimeout(r, 1_000));
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Book token" }).first().click();
+  await page.getByTestId("book-mobile").fill(`98${tag}31`);
+  await page.getByTestId("book-name").fill(`Slow ${tag}`);
+  await page.locator("dialog[open]").getByRole("button", { name: /^\w{3}, \d/ }).last().click();
+  await page.getByTestId("book-provider").first().click();
+  await expect(page.getByTestId("read-back")).toContainText(`Slow ${tag}`);
+  const read = await page.getByTestId("read-back").innerText();
+  await page.waitForTimeout(3_500);
+  await expect(page.getByTestId("read-back")).toBeVisible();
+  expect(await page.getByTestId("read-back").innerText()).toBe(read);
+});
+
 test("the provider would finish late: one tap books the walk-in into the next shift, and moves somebody who had a booking", async ({ page }) => {
   await signIn(page, "demo-reception");
   const [l] = await db<{ id: string }>(`select l.id from public.locations l join public.entities e on e.id = l.entity_id where e.slug = 'demo' order by l.created_at limit 1`);
