@@ -147,7 +147,8 @@ export async function ShiftWeekList({ ctx, week }: { ctx: ShellContext; week: st
                           <span className="block text-caption text-ink-3">{nextDayNote({ start: hhmm(s.starts_at), end: hhmm(s.ends_at) }, loc.dayStartHour)}</span>
                           <span className="block text-caption text-ink-3">{counterName.get(s.counter_id) ?? ""} · <span className="figures">{caps(s.prebook_cap, s.walkin_cap, s.online_cap)}</span></span>
                         </>}
-                        triggerClass="qd-shift w-full flex-col gap-0 hover:bg-hover">
+                        triggerClass="qd-shift w-full flex-col gap-0 hover:bg-hover" // words-ok: class name
+                      >
                         {shiftFields(s)}
                       </RecordSheet>
                     ))}

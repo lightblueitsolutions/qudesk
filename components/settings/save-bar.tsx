@@ -60,7 +60,8 @@ export function useDirty(ref: RefObject<HTMLFormElement | null>, { ok, at }: Act
 
 /**
  * The bar at the bottom of a settings form: what state the form is in, Discard and Save.
- * It sticks to the bottom of the screen so Save is always in reach on a long form.
+ * It sticks to the bottom of the screen so Save is always in reach on a long form. After a lost line Save stays live even
+ * when the form is put back as it was, because nobody knows whether that save arrived.
  */
 export function SaveBar({ dirty, pending, state, onDiscard, saveLabel = "Save changes", form }: {
   dirty: boolean; pending: boolean; state: ActionState; onDiscard: () => void; saveLabel?: string; /** The form it saves, where the bar stands outside it. */ form?: string;
@@ -75,7 +76,7 @@ export function SaveBar({ dirty, pending, state, onDiscard, saveLabel = "Save ch
     <div className={`qd-savebar ${unsaved ? "is-dirty" : ""}`}>
       <p className="qd-savebar__state" aria-live="polite">{status}</p>
       <button type="button" className="qd-btn qd-btn--secondary" onClick={onDiscard} disabled={!dirty || pending}>Discard</button>
-      <button type="submit" form={form} className="qd-btn qd-btn--primary" disabled={!dirty || pending}>{pending ? "Saving…" : saveLabel}</button>
+      <button type="submit" form={form} className="qd-btn qd-btn--primary" disabled={(!dirty && !state.error) || pending}>{pending ? "Saving…" : saveLabel}</button>
     </div>
   );
 }

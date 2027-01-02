@@ -7,7 +7,7 @@ export function PublicFrame({ logo, name, sub, progress, foot, testId, busy, chi
   return (
     <main className="qd-pub" data-testid={testId} aria-busy={busy || undefined}>
       {name ? (
-        <header className="qd-pub__head">
+        <header className={`qd-pub__head ${logo ? "flex-col items-start gap-2" : ""}`}>
           {/* eslint-disable-next-line @next/next/no-img-element -- static SVG asset from the design system */}
           {logo ?? <img src="/brand/qudesk-icon.svg" alt="" width={40} height={40} className="size-10" />}
           <div className="min-w-0"><p className="font-semibold">{name}</p>{sub ? <h1 className="text-ink-3">{sub}</h1> : null}</div>
@@ -15,7 +15,7 @@ export function PublicFrame({ logo, name, sub, progress, foot, testId, busy, chi
       ) : null}
       {progress !== undefined ? <div className="qd-pub__bar" aria-hidden><span style={{ width: `${progress}%` }} /></div> : null}
       {children}
-      <div className="qd-pub__foot">{foot}<p>Powered by QuDesk</p></div>
+      {foot ? <div className="qd-pub__foot">{foot}</div> : null}
     </main>
   );
 }

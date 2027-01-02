@@ -6,7 +6,7 @@ import { asDemo, query, signIn, trustThisBrowser, withSecondLocation } from "./h
 
 /**
  * v6.1 §9 (D-0203). Main screens fit 768 px; provider, touchpoint and monitoring screens work from 360 px wide
- * (owner decision 13: counter and settings screens are exempt), the menu opens as a drawer
+ * and since the new look (D-0490) every other page does too; the menu opens as a drawer
  * on a phone, and every checked page passes the automatic accessibility rules (WCAG 2.1 A
  * and AA, serious and critical findings).
  */
@@ -25,10 +25,13 @@ async function counterOf(type: "service" | "touchpoint" | "front_desk" | "pipeli
   }
 }
 
-/** Sideways scrolling, if the page is wider than the screen. Findings are gathered so one run lists them all. */
+/** Sideways scrolling, if the page, or the part of it under the top bar, is wider than its place. Findings are gathered so one run lists them all. */
 async function widthProblems(page: Page, name: string): Promise<string[]> {
-  const { scroll, width } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
-  return scroll <= width + 1 ? [] : [`${name}: page is ${scroll}px wide on a ${width}px screen`];
+  const over = await page.evaluate(() => {
+    const work = document.getElementById("workspace");
+    return Math.max(document.documentElement.scrollWidth - window.innerWidth, work ? work.scrollWidth - work.clientWidth : 0);
+  });
+  return over <= 1 ? [] : [`${name}: ${over}px too wide`];
 }
 
 async function axeProblems(page: Page, name: string): Promise<string[]> {
@@ -136,6 +139,28 @@ test("main screens fit a 768 px tablet with no sideways scroll", async ({ page }
       problems.push(...(await widthProblems(page, `${href} (768)`)));
     };
     await (href === "/all" ? withSecondLocation(look) : look());
+  }
+  expect(problems).toEqual([]);
+});
+
+test("every other page fits a 360 px phone too, and so does every settings page (D-0490)", async ({ page }) => {
+  test.setTimeout(150_000);
+  const email = "demo-owner@example.invalid";
+  const device = await trustThisBrowser(email);
+  await page.context().addCookies([{ name: "qd_device", value: device, url: E2E.appUrl }]);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signIn(page, "demo", email);
+  await page.goto("/settings");
+  await page.waitForURL(/\/settings\/[a-z-]+/);
+  const settings = await page.locator('a[href^="/settings/"]').evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href")!.split("?")[0]!))]);
+  expect(settings.length).toBeGreaterThan(20);
+  const [hall] = await query<{ id: string }>("select h.id from public.halls h join public.entities e on e.id = h.entity_id and e.slug = 'demo' where h.deleted_at is null limit 1");
+  const problems: string[] = [];
+  for (const href of [`/w/${await counterOf("front_desk")}`, `/w/${await counterOf("pipeline")}`, `/w/hall/${hall!.id}`, "/bookings", "/bookings/list", "/shifts", "/shifts?view=day", "/shifts?view=list", "/register", "/notifications", "/profile", "/displays/preview", "/reports/heatmap", "/reports/mix", ...settings]) {
+    await page.goto(href);
+    await expect(page.locator("main")).toBeVisible();
+    await page.waitForLoadState("load").catch(() => {});
+    problems.push(...(await widthProblems(page, `${href} (360)`)));
   }
   expect(problems).toEqual([]);
 });

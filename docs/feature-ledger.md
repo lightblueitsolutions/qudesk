@@ -8,14 +8,14 @@ The counts below are those of `release/m11`, with rows 241 to 243, 261 to 263, 2
 
 | State | Count | Meaning |
 | --- | --- | --- |
-| BUILT | 187 | Works from start to end in the tests and the code. Every one is walked again in M15. |
-| HALF BUILT | 6 | In the product, and a milestone still completes or changes it. |
+| BUILT | 192 | Works from start to end in the tests and the code. Every one is walked again in M15. |
+| HALF BUILT | 5 | In the product, and a milestone still completes or changes it. |
 | SCREEN ONLY | 0 | A screen with nothing behind it. |
 | BACKEND ONLY | 0 | Built inside, but people cannot use it yet. |
-| NOT BUILT | 18 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
+| NOT BUILT | 16 | Does not exist yet. A milestone builds it, unless it is parked or left out. |
 | SAFETY | 57 | About sign-in, permissions, privacy or keeping the product running. All such rows carry this one mark, finished or not. Their true state and proof are in the private copy of this list. |
 | DROPPED | 3 | The owner decided against it. |
-| **Total** | **271** | |
+| **Total** | **273** | |
 
 **How to read it**
 
@@ -181,7 +181,7 @@ The counts below are those of `release/m11`, with rows 241 to 243, 261 to 263, 2
 | # | Promise | Source | State | Proof | Milestone | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | 82 | One screen: arrivals, waiting areas, search, checkout | Spec 04, D-0048 | BUILT | db: `workspace-view`, browser: `walk-in-and-call`, browser: `small-faults` | M4 | The search icon no longer covers the text (D-0313). |
-| 83 | Check in, Walk-in and Book buttons on every page | D-0120, D-0231 | BUILT | browser: `check-in` | M13 | M13 gives page titles their space back. |
+| 83 | Check in, Walk-in and Book buttons on every page | D-0120, D-0231 | BUILT | browser: `check-in` | M13 | Page titles have their space back (D-0490). |
 | 84 | Tags on visits | Spec 05 #53 | BUILT | db: `onward` | M15 |  |
 | 85 | Keyboard shortcuts | Spec 04, D-0471 | HALF BUILT | `components/calling/provider-screen.tsx`, db: `v41-profile`, browser: `profile` | M13 | Each person can switch the letter keys off (M11). Three keys of the spec do not exist: `/` for search, `?` for a list of the keys, Alt with a number for a workspace. |
 
@@ -392,7 +392,7 @@ The counts below are those of `release/m11`, with rows 241 to 243, 261 to 263, 2
 | 206 | Malayalam wording on the TV, prints and messages checked by a native speaker | Spec 02 §5.3, chat 5 Dec | NOT BUILT | Not proven | M12 | The words exist. No native speaker has read them. |
 | 207 | Counter PC and TV set-up explained on one page each | Spec 07 §2 | BUILT | `docs/sop/counter-pc-printing.md`, `docs/sop/tv-setup.md` | M12, M16 | Not yet followed by a new employee. |
 | 208 | Breach response steps | Spec 07 §5 | BUILT | `docs/runbook.md` | M16 | Read again at handover. |
-| 209 | Credit line "Built by LIGHT BLUE IT SOLUTIONS" | Owner, 26 Dec | NOT BUILT | Not proven | M13 | Goes on the screen list so the prototype gives it a place. In the README now. |
+| 209 | Credit line "Built by LIGHT BLUE IT SOLUTIONS" | Owner, 26 Dec | BUILT | `app/(app)/profile/page.tsx` | M13 | At the foot of "Need help?" on My profile, and in the README. |
 
 ### Asked by the finish plan and standard v8.1
 
@@ -410,10 +410,10 @@ The counts below are those of `release/m11`, with rows 241 to 243, 261 to 263, 2
 | 219 | "Applies to all or selected branches" on lists | v8.1 §8.10, D-0460, D-0462 | BUILT | db: `holidays`, db: `reasons`, browser: `settings-lists` | M11 | Holidays, reasons and tags. |
 | 220 | First, last and preferred name | v8.1 §7.2, §7.4, D-0464 | BUILT | db: `names`, unit: `people/names`, browser: `user-sheet`, `profile` | M11 |  |
 | 221 | Remaining company and branch fields | v8.1 §2.3, §3.3, D-0467 | BUILT | db: `organisation-fields`, unit: `regions/financial-year`, browser: `organisation` | M11 |  |
-| 222 | Shared loading, list, button and message parts | v8.1 §25.8, D-0461, D-0473 | BUILT | `components/ui/blocks.test.ts`, browser: `settings-lists` | M11, M13 | Plain until the new design; styled in M13. |
+| 222 | Shared loading, list, button and message parts | v8.1 §25.8, D-0461, D-0473 | BUILT | `components/ui/blocks.test.ts`, browser: `settings-lists` | M11, M13 | In the new look since M13 (D-0490). |
 | 223 | A page a person may not open leads to one they may | v8.1 §8.4, D-0470 | BUILT | unit: `nav/allowed`, browser: `small-faults` | M11 |  |
-| 224 | Every page works on a phone from 360 px | v8.1 §9.7 | HALF BUILT | browser: `phone-and-a11y` | M13 | Provider, touchpoint and monitoring pages do today (D-0188). |
-| 225 | Final screens from a frozen prototype | Plan M13 | NOT BUILT | Not proven | M13 | Starts only when the owner says "frozen". |
+| 224 | Every page works on a phone from 360 px | v8.1 §9.7 | BUILT | browser: `phone-and-a11y` | M13 | Every page and every settings page is measured at 360 px (D-0491). The Product Admin Console is not. |
+| 225 | Final screens from a frozen prototype | Plan M13 | BUILT | D-0490, browser: `phone-and-a11y`, browser: `every-nav-link`, browser: `nav-per-role` | M13 | Frozen by the owner on 2 January 2027. The functions that only the prototype has are not part of this. |
 | 226 | Every rule of standard v8.1 checked again | Plan M14 | NOT BUILT | Not proven | M14 |  |
 | 227 | Seven rehearsal days in the demo company | Plan M15 | NOT BUILT | Not proven | M15 |  |
 | 228 | One-page steps for each job at a branch | Plan M16 | NOT BUILT | Not proven | M16 |  |
@@ -465,3 +465,5 @@ The counts below are those of `release/m11`, with rows 241 to 243, 261 to 263, 2
 | 422 | The browser draws each page as the server drew it | D-0472 | BUILT | browser: `small-faults`, `walk-in-and-call` | M11 | Also with a device clock that is wrong. |
 | 423 | Every setting of one record can be changed on that record | Spec 05, D-0475 | BUILT | unit: `settings/record-keys`, browser: `record-settings` | M11 | Six could not be changed anywhere before. |
 | 424 | See how many bookings each public link brought this month | ux-spec §10.15, D-0477 | BUILT | db: `log-and-links`, browser: `log-and-links` | M11 |  |
+| 441 | The new look on every page, light and dark, on PC, tablet and phone | Owner, 2 Jan 2027, D-0490 | BUILT | browser: `phone-and-a11y`, unit: `nav/menu`, unit: `reports/families` | M13 | Compared side by side with the frozen prototype by the builder. The owner's own comparison is still to come. |
+| 442 | Table rows are cards on a phone; buttons of a wide table stay in sight | D-0491 | BUILT | browser: `phone-and-a11y`, browser: `booking-list` | M13 |  |

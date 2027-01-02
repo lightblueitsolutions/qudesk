@@ -9,7 +9,8 @@ import { MenuLink } from "@/components/shell/menu-link";
 import { IconButton } from "@/components/ui/icon-button";
 import { useSingleKeys } from "@/components/ui/single-keys";
 import type { MenuFold, MenuState } from "@/lib/context/types";
-import { isHere, type Menu, type NavLink } from "@/lib/nav/menu";
+import { isHere } from "@/lib/nav/here";
+import type { Menu, NavLink } from "@/lib/nav/menu";
 import type { WorkspaceItem } from "@/lib/nav/workspaces";
 import { NavIcon } from "./nav-icon";
 
@@ -170,7 +171,7 @@ function Counters({ groups, path, group }: { groups: Menu["counters"]["groups"];
   );
   return (
     <>
-      {many ? <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find by name" aria-label="Find by name" className="qd-input qd-side__words my-1" /> : null}
+      {many ? <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter workspaces" aria-label="Filter workspaces" className="qd-input qd-side__words my-1" /> : null}
       {groups.map((g) => {
         const items = filter ? g.items.filter((i) => i.label.toLowerCase().includes(filter.toLowerCase())) : g.items;
         if (!items.length) return null;

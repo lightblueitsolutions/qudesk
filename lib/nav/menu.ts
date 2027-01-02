@@ -27,8 +27,6 @@ export interface Menu { overview: NavGroup; counters: { id: string; label: strin
 
 export interface MenuInput { t: T; can: (permission: string) => boolean; workspaces?: WorkspaceItem[] }
 
-export const isHere = (paths: string[], path: string) => paths.some((p) => path === p || path.startsWith(`${p}/`));
-
 /**
  * Central dashboard (D-0230): a fixed item at the foot of the menu, just above Settings, for
  * anyone who sees two or more locations. It sits outside the scrolling list, so it never moves.

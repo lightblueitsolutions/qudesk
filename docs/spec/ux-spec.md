@@ -4,6 +4,8 @@ This file decides how every QuDesk screen looks, moves and behaves. The context 
 
 A clickable reference prototype exists: the "QuDesk Prototype" page in the project files (`prototype/index.html`). Where this file and the prototype differ, **this file wins**. The prototype uses made-up sample data for the demo tenant.
 
+> **Changed on 2 January 2027 (D-0490, D-0491).** The owner froze a new prototype, and the screens follow its look. For colours, letters, sizes, the left menu, the top bar, the arrangement of each page, the TV's letters and tables on a phone, D-0490 and D-0491 win over sections 1 to 6 and 10 of this file; the values themselves are in `app/styles/ds/tokens.css` and `app/styles/`. Behaviour, copy, keyboard, live data, forms, accessibility and routes stay as written here.
+
 ---
 
 ## 0. How to use this file

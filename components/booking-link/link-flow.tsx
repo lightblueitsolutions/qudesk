@@ -122,7 +122,7 @@ export function LinkFlow(p: {
     setError(t(r.error));
   }
 
-  const logo = p.logo ? <ReservedImage src={p.logo} alt={p.organisation} width={96} height={40} eager align="left" /> : undefined;
+  const logo = p.logo ? <ReservedImage src={p.logo} alt={p.organisation} width={192} height={56} eager align="left" /> : undefined;
   const call = p.phone ? <p className="mb-2">Or call <a className="figures underline" href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a>.</p> : null;
 
   if (done) {

@@ -16,7 +16,7 @@ export function ListSearch({ path, q, show, label, options, add }: { path: strin
       <form action={path} className="flex min-w-60 flex-1 items-center gap-2 tablet:max-w-96" role="search">
         {show ? <input type="hidden" name="show" value={show} /> : null}
         <span className="qd-find flex-1"><Search size={16} aria-hidden /><input type="search" name="q" defaultValue={q} maxLength={60} placeholder={label} aria-label={label} className="qd-input" /></span>
-        <button type="submit" className="qd-btn qd-btn--secondary">Search</button>
+        <button type="submit" className="qd-btn qd-btn--secondary">Show</button>
       </form>
       <nav className="qd-seg" aria-label="Show">
         {options.map((o) => <Link key={o.id} href={href(o.id)} aria-current={o.id === show ? "page" : undefined}>{o.label}</Link>)}

@@ -36,17 +36,21 @@ for (const role of ROLES) {
     // Sub-menus only for the sections this role has.
     const more: string[] = [];
     if (links.some((h) => h.startsWith("/settings"))) {
-      // /settings and /reports redirect to their first section; read the sub-menu there.
+      // /settings redirects to its first section; the sub-menu is there.
       await page.goto("/settings");
       await page.waitForURL(/\/settings\/[a-z-]+/);
       await page.locator('a[href^="/settings/"]').first().waitFor();
       more.push(...(await hrefs(page, 'a[href^="/settings/"]')));
     }
     if (links.some((h) => h.startsWith("/reports"))) {
+      // One link for each family of reports; the reports this person may see are the tabs of its pages (D-0490).
       await page.goto("/reports");
       await page.waitForURL(/\/reports\/[a-z_]+/);
-      await page.locator('main a[href^="/reports/"]').first().waitFor();
-      more.push(...(await hrefs(page, 'main a[href^="/reports/"]')));
+      for (const family of links.filter((h) => h.startsWith("/reports/"))) {
+        await page.goto(family);
+        await page.locator('main a[href^="/reports/"]').first().waitFor();
+        more.push(...(await hrefs(page, 'main a[href^="/reports/"]')));
+      }
     }
 
     const broken: string[] = [];

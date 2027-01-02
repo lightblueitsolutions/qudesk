@@ -50,7 +50,9 @@ export function Clock({ settings, initial, locationName, compact = false }: Cloc
         {zone ? <span className="text-caption font-normal text-ink-3">{zone}</span> : null}
       </span>
       {settings.showDate && !compact ? (
-        <span className="figures text-caption leading-3.5 text-ink-3" data-testid="clock-date">{reading.date}</span>
+        <span className="figures text-caption leading-3.5 text-ink-3" data-testid="clock-date">
+          {reading.date}
+        </span>
       ) : null}
     </div>
   );

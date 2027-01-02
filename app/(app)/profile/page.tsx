@@ -50,12 +50,10 @@ export default async function ProfilePage() {
       <dl className="flex flex-col gap-3.5">
         <div><dt className="font-medium">Appearance</dt><dd className="text-small text-ink-3">Switch to dark or light in the menu under your picture, at the top right; it follows you to every device.</dd></div>
         <div><dt className="font-medium">Menu</dt><dd className="text-small text-ink-3">{ctx.user.singleKeys ? <>Press <kbd className="qd-kbd">[</kbd> to fold or open it.</> : "The button at the left of the top bar folds and opens it."}</dd></div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="min-w-48 flex-1">
-            <dt className="font-medium">Letter keys</dt>
-            <dd className="text-small text-ink-3">{ctx.user.singleKeys ? t("On: one letter, such as B to book a {token}, does its job at once.") : "Off: a letter pressed by accident does nothing. Enter and the arrow keys still work."} It follows you to every device.</dd>
-          </div>
-          <dd><ActionButton action={singleKeysAction} fields={{ on: ctx.user.singleKeys ? "" : "1" }} testId="letter-keys">{ctx.user.singleKeys ? "Switch off letter keys" : "Switch on letter keys"}</ActionButton></dd>
+        <div className="grid items-center gap-x-4 gap-y-2 tablet:grid-cols-[minmax(0,1fr)_auto] tablet:gap-y-0">
+          <dt className="font-medium">Letter keys</dt>
+          <dd className="text-small text-ink-3 tablet:row-start-2">{ctx.user.singleKeys ? t("On: one letter, such as B to book a {token}, does its job at once.") : "Off: a letter pressed by accident does nothing. Enter and the arrow keys still work."} It follows you to every device.</dd>
+          <dd className="tablet:col-start-2 tablet:row-span-2 tablet:row-start-1"><ActionButton action={singleKeysAction} fields={{ on: ctx.user.singleKeys ? "" : "1" }} testId="letter-keys">{ctx.user.singleKeys ? "Switch off letter keys" : "Switch on letter keys"}</ActionButton></dd>
         </div>
         <div><dt className="font-medium">Clock</dt><dd className="text-small text-ink-3">{t("{location} time", {})}, {ctx.clock.timeZone}</dd></div>
         <div><dt className="font-medium">Start page</dt><dd className="text-small text-ink-3">{startPage}{landing ? ". Set by your administrator" : null}</dd></div>
@@ -64,7 +62,7 @@ export default async function ProfilePage() {
     </Panel>
   );
   const help = (
-    <Panel title="Need help?" meta={t("Your {organisation}'s support desk")} id="help" className="scroll-mt-20">
+    <Panel title="Need help?" meta={t("Your {organisation}'s support desk")} id="help" className="scroll-mt-20" foot={<span className="text-small text-ink-3">Built by LIGHT BLUE IT SOLUTIONS</span>}>
       {support?.support_name ? (
         <div data-testid="support-contact">
           <p className="font-medium">{support.support_name}</p>
