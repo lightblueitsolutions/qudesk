@@ -373,7 +373,7 @@ The counts below are those of `release/m11`, with rows 241 to 243, 261 to 263, 2
 | 187 | Estimated wait shown and printed as a range | Spec 03 §5.4, spec 05 #60 | BUILT | db: `arrival`, unit: `derivations/estimate` | M15 |  |
 | 188 | Direct token at a service counter (D-series) | Spec 03 §5.5 | BUILT | db: `calling` | M15 |  |
 | 189 | Doubtful services kept out of the averages | Spec 03 §6 | BUILT | db: `typical-time`, db: `reports` | M15 | The same rule live and in the reports (D-0306). |
-| 190 | Show other providers' waiting counts to a provider | Spec 05 #17, D-0475 | BUILT | `components/calling/provider-screen.tsx`, browser: `record-settings` | M15 | No test of its own yet; M15 adds one. |
+| 190 | Show other providers' waiting counts to a provider | Spec 05 #17, D-0475 | BUILT | `components/calling/provider-screen.tsx`, browser: `record-settings` | M15 | |
 | 191 | TV health shown at each counter | Spec 03 §12 | BUILT | `components/tv/health-chip.tsx`, unit: `derivations/display` | M15 |  |
 | 192 | Calls missed while a TV was offline are not replayed | Spec 03 §12 | BUILT | db: `displays` | M15 |  |
 | 193 | Number of QR scans per branch | Spec 03 §13 | BUILT | db: `counted-day` | M5 | In report 11 (D-0326). |
