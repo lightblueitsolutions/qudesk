@@ -15,6 +15,7 @@ import { BRAND_HEX, DEFAULT_BRAND_HEX } from "@/lib/theme/brand-colour";
 import { MONTHS, usualYearStart } from "@/lib/regions/financial-year";
 import { HEAD_WORD_PRESETS, LOCATION_WORD_PRESETS, presetOf } from "@/lib/settings/location-words";
 import { FormRow, SettingsCard } from "./layout";
+import { orLineLost } from "@/lib/ui/submit";
 import { SaveBar, useDirty } from "./save-bar";
 
 export interface OrgValues {
@@ -36,7 +37,7 @@ export interface OrgValues {
  */
 export function OrganisationForm({ org, canEdit, labels }: { org: OrgValues; canEdit: boolean; labels: Labels }) {
   const t = createT(labels);
-  const [state, action, saving] = useActionState(saveOrganisationAction, {} as ActionState);
+  const [state, action, saving] = useActionState(orLineLost(saveOrganisationAction), {} as ActionState);
   const [submitting, startSubmit] = useTransition();
   const pending = saving || submitting;
   const [cid, setCid] = useState(() => crypto.randomUUID());

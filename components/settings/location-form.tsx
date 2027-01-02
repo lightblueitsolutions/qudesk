@@ -10,6 +10,7 @@ import { countryName } from "@/lib/regions/countries";
 import { currencyFor } from "@/lib/regions/currencies";
 import { createT, type Labels } from "@/lib/labels/format";
 import { DATE_FORMATS } from "@/lib/time/zones";
+import { numbered, orLineLostAdding } from "@/lib/ui/submit";
 import { SaveBar, useDirty } from "./save-bar";
 
 export interface LocationValues {
@@ -50,10 +51,11 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
   labels: Labels; countryCode?: string; part?: LocationPart; org: OrgRegional; users: { id: string; full_name: string }[];
   loc: LocationValues; canDetails: boolean; canRegional: boolean; idLabel: string; onSaved?: () => void;
 }) {
-  const [state, action, saving] = useActionState(saveLocationAction, {} as ActionState);
+  const [state, action, saving] = useActionState(orLineLostAdding(saveLocationAction), {} as ActionState);
   const [submitting, startSubmit] = useTransition();
   const pending = saving || submitting;
   const [cid, setCid] = useState(() => crypto.randomUUID());
+  const [numberOf] = useState(numbered);
   const ref = useRef<HTMLFormElement>(null);
   const { dirty, discard } = useDirty(ref, state);
   useEffect(() => { if (state.ok) onSaved?.(); }, [state, onSaved]);
@@ -73,7 +75,8 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
-        startSubmit(() => { action(f); setCid(crypto.randomUUID()); });
+        const number = numberOf(f);
+        startSubmit(() => { action(f); setCid(number); });
       }}>
       <input type="hidden" name="cid" value={cid} />
       {loc.id ? <input type="hidden" name="id" value={loc.id} /> : null}

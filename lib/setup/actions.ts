@@ -117,22 +117,21 @@ export async function saveRecordAction(kind: RecordKind, _: ActionState, f: Form
   if (id && !uuid.safeParse(id).success) return failed("not_found");
   const args: Record<string, unknown> = { p_client_event_id: cidOf(f), [spec.idArg]: id, p: body.p };
   if (spec.byLocation) args.p_location_id = str(f, "location_id");
+  // A front desk's waiting areas (D-0139), sent only when the form showed the list. Looked at before anything is saved.
+  const halls = kind === "counter" && f.has("desk_hall_ids__present") ? z.array(uuid).max(100).safeParse(f.getAll("desk_hall_ids").map(String)) : null;
+  if (halls && (!halls.success || (!id && halls.data.length && str(f, "type") !== "front_desk"))) return failed("invalid_setting");
   const r = await rpc<{ id?: string }>(spec.save, args);
   if (!r.ok) return failed(r.code);
-  // A front desk's waiting areas (D-0139), sent only when the form showed the list.
-  if (kind === "counter" && f.has("desk_hall_ids__present")) {
-    const counterId = id ?? r.data?.id;
-    const halls = z.array(uuid).max(100).safeParse(f.getAll("desk_hall_ids").map(String));
-    if (!halls.success) return failed("invalid_setting");
-    if (counterId) {
-      const h = await rpc("set_counter_halls", { p_client_event_id: randomUUID(), p_counter_id: counterId, p_hall_ids: halls.data });
-      if (!h.ok) return failed(h.code);
-    }
-  }
   const saved = id ?? r.data?.id;
+  // The record is there now: a refusal from here on names it, so that the next press changes it and adds no second one.
+  const half = async (code: string): Promise<ActionState> => ({ ...(await failed(code)), id: saved });
+  if (halls?.success && saved) {
+    const h = await rpc("set_counter_halls", { p_client_event_id: randomUUID(), p_counter_id: saved, p_hall_ids: halls.data });
+    if (!h.ok) return half(h.code);
+  }
   if (saved && (kind === "counter" || kind === "provider" || kind === "display")) {
     const code = await saveRecordSettings(kind, saved, f);
-    if (code) return failed(code);
+    if (code) return half(code);
   }
   revalidatePath(spec.path);
   if (spec.path === "/settings/shift-patterns") revalidatePath("/shifts");

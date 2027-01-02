@@ -9,7 +9,7 @@ import { createT, type Labels } from "@/lib/labels/format";
 import { FOOT_LINES, HEAD_LINES, LINE_MAX, letterheadFrom, type HeadSwitch, type Letterhead } from "@/lib/print/letterhead";
 import { saveLetterheadAction } from "@/lib/print/letterhead-actions";
 import { DEFAULTS, type HeadData } from "@/lib/print/token-fields";
-import { keepTyped } from "@/lib/ui/submit";
+import { keepTyped, orLineLost } from "@/lib/ui/submit";
 import { SaveBar, useDirty } from "./save-bar";
 
 const POSITIONS = [["left", "Left"], ["centre", "Centre"], ["right", "Right"]] as const;
@@ -27,7 +27,7 @@ export function LetterheadForm(props: Props) {
 
 function Fields({ labels, locationId, value, head, canEdit, sample }: Props) {
   const t = createT(labels);
-  const [state, action, pending] = useActionState(saveLetterheadAction, {} as ActionState);
+  const [state, action, pending] = useActionState(orLineLost(saveLetterheadAction), {} as ActionState);
   const [cid, setCid] = useState(() => crypto.randomUUID());
   const [live, setLive] = useState(value);
   const ref = useRef<HTMLFormElement>(null);

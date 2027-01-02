@@ -207,6 +207,9 @@ declare v_today date := private.holiday_last_today(p_entity, h.location_ids);
 begin
   if h.starts_on >= v_today then delete from public.holidays where id = h.id;
   elsif h.ends_on >= v_today then update public.holidays set ends_on = v_today - 1, repeats_yearly = false where id = h.id;
+  elsif h.ends_on >= private.holiday_today(p_entity, h.location_ids) then -- over at some locations, still running at others: these open
+    update public.holidays set repeats_yearly = false, location_ids = array(select l.id from public.locations l where l.entity_id = p_entity
+      and (h.location_ids is null or l.id = any (h.location_ids)) and (l.deleted_at is not null or private.business_date(l.id) > h.ends_on)) where id = h.id;
   elsif h.repeats_yearly and (h.repeat_until is null or h.repeat_until >= v_today) then update public.holidays set repeat_until = v_today - 1 where id = h.id;
   else perform private.fail('holiday_past');
   end if;
@@ -333,6 +336,7 @@ begin
   if p_date is null then perform private.fail('invalid_date'); end if;
   if p_closed then
     if private.holiday_on(p_location_id, p_date) is null then
+      if p_date < private.business_date(p_location_id) then perform private.fail('holiday_past'); end if;
       insert into public.holidays (entity_id, name, starts_on, ends_on, location_ids)
       values (v_entity, left(coalesce(nullif(btrim(p_reason), ''), 'Closed'), 80), p_date, p_date, array[p_location_id]) returning * into h;
       perform private.audit(v_entity, 'holidays.created', 'holiday', h.id::text, jsonb_build_object('after',

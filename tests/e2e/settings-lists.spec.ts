@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E } from "./env";
-import { signIn, trustThisBrowser } from "./helpers";
+import { query, signIn, trustThisBrowser } from "./helpers";
 
 /** The Settings lists of milestone 11 (v8.1 §8.10 to §8.14), as the Super Admin of the demo centre. */
 const EMAIL = "demo-owner@example.invalid";
@@ -120,6 +120,36 @@ test("Holidays: after a lost line a corrected save is saved, and a list is sent 
   await open("Edit", () => page.getByLabel("Name", { exact: true }), list.getByRole("row", { name: /Line Day/ }));
   await page.getByRole("button", { name: "Remove holiday" }).click();
   await expect(list).not.toContainText("Line Day");
+});
+
+test("Counters: a save that was refused half way is finished by the next press, and adds one counter (D-0484)", async ({ page }) => {
+  await owner(page);
+  const name = `Half ${Date.now() % 100000}`;
+  const made = () => query<{ id: string; name: string; type: string }>(`select c.id, c.name, c.type from public.counters c join public.entities e on e.id = c.entity_id and e.slug = 'demo' where c.name like $1`, [`${name}%`]);
+  // A waiting area that somebody else takes away while this form is open.
+  const [hall] = await query<{ id: string }>(`insert into public.halls (entity_id, location_id, name) select e.id, l.id, $1 from public.entities e join public.locations l on l.entity_id = e.id and l.deleted_at is null where e.slug = 'demo' order by l.created_at limit 1 returning id`, [`Hall of ${name}`]);
+  await page.goto("/settings/counters");
+  const box = page.getByLabel("Name", { exact: true });
+  await expect(async () => { await page.getByRole("button", { name: /^Add / }).first().click(); await expect(box).toBeVisible({ timeout: 1_000 }); }).toPass();
+  const sheet = page.locator("dialog[open]"), save = page.getByRole("button", { name: "Save", exact: true });
+  await box.fill(name);
+  const tick = sheet.locator(`input[name="desk_hall_ids"][value="${hall!.id}"]`);
+  await tick.check();
+  await save.click();
+  await expect(sheet.getByRole("alert")).toBeVisible();
+  expect(await made(), "only an entry counter runs waiting areas: refused before anything is saved").toEqual([]);
+  await sheet.locator('select[name="type"]').selectOption("front_desk");
+  await query(`update public.halls set deleted_at = now() where id = $1`, [hall!.id]);
+  await save.click();
+  await expect.poll(async () => (await made()).length).toBe(1);
+  await expect(sheet.getByRole("alert")).toBeVisible();
+  await tick.uncheck();
+  await box.fill(`${name} desk`);
+  await save.click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  const after = await made();
+  expect(after.map((c) => [c.name, c.type])).toEqual([[`${name} desk`, "front_desk"]]);
+  await query(`update public.counters set deleted_at = now() where id = $1`, [after[0]!.id]);
 });
 
 test("Printing: a refused save keeps the text, and Save stays live (D-0484)", async ({ page }) => {

@@ -19,6 +19,7 @@ import { IdLine } from "@/components/ui/id-line";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { NameFields } from "@/components/people/name-fields";
 import { SideSheet } from "@/components/ui/side-sheet";
+import { numbered, orLineLost } from "@/lib/ui/submit";
 import { createT, type Labels } from "@/lib/labels/format";
 import { optionsFor, startPage, type LandingOption } from "@/lib/nav/landing";
 import type { GroupIcon, LocationScope } from "@/lib/permissions/groups";
@@ -107,9 +108,18 @@ export function UserSheet(p: Props) {
   const [newLink, setNewLink] = useState<{ link: string; name?: string } | null>(null);
   /** Making two-factor weaker for oneself waits for a fresh code; then the same save is sent again (D-0287). */
   const sent = useRef<FormData | null>(null);
+  const [numberOf] = useState(numbered);
+  /** Changed after a refusal: a save of its own, or the server would answer with the first one and drop the change. */
+  const renumber = (f: FormData) => {
+    const was = f.get("cid"), save = numberOf(f);
+    if (save === was) return;
+    const rename = newCid();
+    f.set("cid_rename", rename);
+    setCids((c) => ({ ...c, save, rename }));
+  };
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
     sent.current = f;
-    const r = await saveUserAction(prev, f);
+    const r = await orLineLost(saveUserAction)(prev, f);
     // A new user with an invite link stays open on the link, which is shown only once.
     if (r.ok && !u && !r.link) setOpen(false);
     if (r.ok && !u && r.link) setNewLink({ link: r.link, name: r.linkFor });
@@ -225,7 +235,7 @@ export function UserSheet(p: Props) {
           id={formId}
           // Submitted by hand, not with action={...}: React resets a form after its action,
           // which moved the role and {location_plural} on screen away from the state (D-0136).
-          onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }}
+          onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); if (u) renumber(fd); startTransition(() => action(fd)); }}
           onInvalidCapture={(e) => { if (!(e.target as HTMLElement).closest?.("[data-step='signin']")) setStep("details"); }}
           className="flex flex-col gap-4"
           hidden={!!newLink}

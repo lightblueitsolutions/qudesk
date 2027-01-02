@@ -18,7 +18,7 @@ export const keepTyped = (run: (f: FormData) => void) => (e: FormEvent<HTMLFormE
 export function numbered(): (f: FormData) => string {
   let last: { cid: string; what: string } | null = null;
   return (f) => {
-    const what = JSON.stringify([...f].filter(([k]) => k !== "cid").map(([k, v]) => [k, typeof v === "string" ? v : `${v.name} ${v.size} ${v.lastModified}`]));
+    const what = JSON.stringify([...f].filter(([k]) => !k.startsWith("cid")).map(([k, v]) => [k, typeof v === "string" ? v : `${v.name} ${v.size} ${v.lastModified}`]));
     let cid = String(f.get("cid"));
     if (last && last.cid === cid && last.what !== what) f.set("cid", (cid = crypto.randomUUID()));
     last = { cid, what };
@@ -29,3 +29,9 @@ export function numbered(): (f: FormData) => string {
 /** A server action whose lost connection is said in the form, where what was typed still stands. */
 export const orLineLost = <S extends ActionState>(act: (prev: S, f: FormData) => Promise<S>, kept?: (prev: S) => Partial<S>) => (prev: S, f: FormData): Promise<S> =>
   act(prev, f).catch((e: unknown) => { unstable_rethrow(e); return { ...kept?.(prev), error: LINE_LOST } as S; });
+
+/** The same for a form that adds a record when it has no `id`: changed and sent again it would add a second one, so it says where to look. */
+export const orLineLostAdding = (act: (prev: ActionState, f: FormData) => Promise<ActionState>) => async (prev: ActionState, f: FormData): Promise<ActionState> => {
+  const r = await orLineLost(act)(prev, f);
+  return r.error === LINE_LOST && !f.get("id") ? { error: `${LINE_LOST} Before you change anything here, look at the list: it may be saved already.` } : r;
+};

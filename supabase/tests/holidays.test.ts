@@ -182,6 +182,25 @@ describe("holidays", () => {
     }
   });
 
+  it("a holiday of today for branches in two zones comes off where the day still runs, and stays where it is over", async () => {
+    const zone = async (loc: string, tz: string) => { await one(`update public.locations set time_zone = $2, day_start_hour = 0 where id = $1`, [loc, tz]); return (await one<{ d: string }>(`select private.business_date($1)::text d`, [loc])).d; };
+    const was = await one<{ time_zone: string; day_start_hour: number }>(`select time_zone, day_start_hour from public.locations where id = $1`, [locs[2]]);
+    await zone(locs[2]!, "Pacific/Kiritimati"); const behind = await zone(locs[3]!, "Pacific/Pago_Pago");
+    const both = [locs[2]!, locs[3]!];
+    try {
+      const h = await save(org.adminId, { name: "Half over", starts_on: behind, ends_on: behind, location_ids: both });
+      await call(org.adminId, "remove_holiday", [cid(), h.id]);
+      expect(await one(`select location_ids from public.holidays where id = $1`, [h.id])).toEqual({ location_ids: [locs[2]] });
+      expect(await errorOf(call(org.adminId, "remove_holiday", [cid(), h.id]))).toBe("holiday_past");
+    } finally {
+      await one(`update public.locations set time_zone = $2, day_start_hour = $3 where id = any ($1)`, [both, was.time_zone, was.day_start_hour]);
+    }
+  });
+
+  it("the older website cannot close a day that is over", async () => {
+    expect(await errorOf(call(org.adminId, "set_closed_date", [cid(), locs[3], plus(-20), true, "x"]))).toBe("holiday_past");
+  });
+
   it("a branch that went inactive does not lock a holiday for the manager of the others", async () => {
     const gone = (await call<{ id: string }>(org.adminId, "create_location", [cid(), { name: "Gone branch", short_name: "Gone", phone: "+919800000001", email: "b@example.test" }])).id;
     const mgr = await makeUser(org, "branch_manager", [locs[2]!]);
