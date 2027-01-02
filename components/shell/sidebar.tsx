@@ -4,11 +4,13 @@ import { LogOut, PanelLeft } from "lucide-react";
 import { MenuLink } from "@/components/shell/menu-link";
 import { useSelectedLayoutSegments } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { Avatar } from "@/components/people/avatar";
 import { SignOutForm } from "@/components/offline/sign-out-form";
 import type { NavEntry, NavLink } from "@/lib/nav/menu";
 import type { WorkspaceItem } from "@/lib/nav/workspaces";
 import { NavIcon } from "./nav-icon";
 import { WorkspacesGroup } from "./workspaces-group";
+import { useSingleKeys } from "@/components/ui/single-keys";
 
 export interface SidebarProps {
   entries: NavEntry[];
@@ -18,7 +20,7 @@ export interface SidebarProps {
   settings?: { href: string; label: string; icon: "settings" | "user"; segment: string };
   /** Fixed item just above Settings (Central dashboard, D-0230). */
   pinned?: NavLink | null;
-  profile: { firstName: string; secondLine: string; secondLineIsId: boolean; avatarUrl: string | null; initials: string };
+  profile: { name: string; role: string; avatarUrl: string | null; fullName: string };
   initialCollapsed: boolean;
 }
 
@@ -44,6 +46,7 @@ function isTextField(el: Element | null) {
  * it; a link, the close button, the scrim or Esc closes it. Closed, it is inert (no tab stops).
  */
 export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings, pinned, profile, initialCollapsed }: SidebarProps) {
+  const keys = useSingleKeys();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [open, setOpen] = useState(false);
   const isPhone = useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE).matches, () => false);
@@ -62,6 +65,7 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
   }, []);
 
   useEffect(() => {
+    if (!keys) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "[" && !e.metaKey && !e.ctrlKey && !e.altKey && !isTextField(document.activeElement)) {
         e.preventDefault();
@@ -70,7 +74,7 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [toggle]);
+  }, [toggle, keys]);
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
@@ -118,7 +122,7 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
           type="button"
           onClick={isPhone ? () => setOpen(false) : toggle}
           aria-label={isPhone ? "Close menu" : rail ? "Expand menu" : "Collapse menu"}
-          title={rail ? "Expand menu  [" : "Collapse menu  ["}
+          title={`${rail ? "Expand menu" : "Collapse menu"}${keys ? "  [" : ""}`}
           className="inline-flex size-8 shrink-0 items-center justify-center rounded-control text-ink-3 hover:bg-hover hover:text-ink"
           data-testid="collapse"
         >
@@ -192,18 +196,11 @@ export function Sidebar({ entries, workspaces = [], homeHref, subtitle, settings
           data-testid="profile-row"
         >
           <MenuLink href="/profile" title="My profile" className="flex min-w-0 flex-1 items-center gap-2">
-            {profile.avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element -- avatar served resized from storage
-              <img src={profile.avatarUrl} alt="" className={`${rail ? "size-9" : "size-9.5"} shrink-0 rounded-full border border-line-strong object-cover`} />
-            ) : (
-              <span className={`${rail ? "size-9" : "size-9.5"} flex shrink-0 items-center justify-center rounded-full bg-brand-subtle text-small font-semibold text-brand-text`} aria-hidden>
-                {profile.initials}
-              </span>
-            )}
+            <Avatar url={profile.avatarUrl} name={profile.fullName} className={`${rail ? "size-9" : "size-9.5"} text-small`} />
             {!rail ? (
               <span className="flex min-w-0 flex-col">
-                <span className="truncate text-body font-semibold text-ink" data-testid="profile-first-name">{profile.firstName}</span>
-                <span className={`truncate text-caption text-ink-3 ${profile.secondLineIsId ? "figures font-medium" : ""}`}>{profile.secondLine}</span>
+                <span className="truncate text-body font-semibold text-ink" data-testid="profile-name">{profile.name}</span>
+                <span className="truncate text-caption text-ink-3">{profile.role}</span>
               </span>
             ) : null}
           </MenuLink>

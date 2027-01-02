@@ -39,3 +39,17 @@ export async function removeOrganisations(db: SupabaseClient): Promise<number> {
   if (gone.length || emptied.length) await db.rpc("job_deletion_done", { p_accounts: gone, p_files: emptied });
   return gone.length + emptied.length;
 }
+
+/** Removes uploads nobody uses, a day after they came (D-0466). What fails is tried again at the next minute. */
+export async function removeUnusedFiles(db: SupabaseClient): Promise<number> {
+  const { data, error } = await db.rpc("job_unused_files");
+  if (error) throw new Error("unused_files_failed");
+  const files = data as { bucket: string; name: string }[];
+  const gone: typeof files = [];
+  for (const bucket of new Set(files.map((f) => f.bucket))) {
+    const those = files.filter((f) => f.bucket === bucket);
+    if (!(await db.storage.from(bucket).remove(those.map((f) => f.name))).error) gone.push(...those);
+  }
+  if (gone.length) await db.rpc("job_unused_files_done", { p_files: gone });
+  return gone.length;
+}

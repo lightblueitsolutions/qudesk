@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BookToken } from "@/components/booking/book-token";
 import { BookingsTable, BracketGrid, CallListButton } from "@/components/booking/bookings-client";
-import { Forbidden } from "@/components/shell/forbidden";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
@@ -26,9 +26,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const loc = ctx.currentLocation;
-  if (!loc || !can("bookings.view")) {
-    return <PageFrame ctx={ctx} crumb="" title={t("{Booking_plural}")}><Forbidden ctx={ctx} /></PageFrame>;
-  }
+  if (!loc || !can("bookings.view")) toAllowedPage(ctx);
   const today = businessDate(new Date(), loc.timeZone, loc.dayStartHour);
   const asked = one((await searchParams).date);
   const date = realDate(asked) ?? today;
@@ -78,7 +76,12 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
         bodyClassName=""
         title={t("{Booking_plural} for {d}", { d: formatBusinessDate(date, ctx.clock.dateFormat, true) })}
         meta={`${live.length}`}
-        actions={can("bookings.create") ? <BookToken {...bookProps} variant="inline" /> : null}
+        actions={can("bookings.create") ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <Link href="/bookings/list" className="qd-btn qd-btn--secondary qd-btn--sm">Book from a list</Link>
+            <BookToken {...bookProps} variant="inline" />
+          </span>
+        ) : null}
       >
         <BookingsTable
           labels={ctx.labels}

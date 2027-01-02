@@ -6,7 +6,7 @@ import { rpc } from "@/lib/server/rpc";
 import { Unreachable } from "@/lib/server/trouble";
 
 export interface DayBooking {
-  id: string; reference: string; shift_id: string; provider_id: string; provider_name: string; bracket_start: string;
+  id: string; reference: string; shift_id: string; provider_id: string; provider_name: string; starts_at: string; ends_at: string;
   person_name: string | null; phone: string | null; no_mobile: boolean; source_kind: "counter" | "link";
   booked_by: string | null; created_at: string; status: string; outcome: string | null;
 }

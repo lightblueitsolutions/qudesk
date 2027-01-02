@@ -2,6 +2,9 @@
 export const IDLE_COOKIE = "qd_seen";
 export const PENDING_COOKIE = "qd_pending";
 export const DEVICE_COOKIE = "qd_device";
+/** Tells one browser from another, for the notice of a sign-in from a new device (D-0445). It opens nothing. */
+export const BROWSER_COOKIE = "qd_browser";
+export const BROWSER_TTL_SECONDS = 400 * 24 * 60 * 60;
 /** Where to go after signing in: only the AI connect page (v6.1 §22.2) uses it. */
 export const NEXT_COOKIE = "qd_next";
 export const NEXT_TTL_SECONDS = 15 * 60;
@@ -39,6 +42,8 @@ export function isPublicPath(pathname: string): boolean {
     pathname.startsWith("/sign-in/") ||
     pathname.startsWith("/api/version") ||
     pathname.startsWith("/api/jobs/") ||
+    // Replies of visitors, handed on by the SMS or WhatsApp company: a secret address for each connection (D-0443).
+    pathname.startsWith("/api/replies/") ||
     pathname.startsWith("/tv") ||
     // The TV page's only door to the database; a TV has no session, only its device secret (D-0114).
     pathname === "/api/tv" ||

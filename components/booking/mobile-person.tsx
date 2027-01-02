@@ -3,6 +3,7 @@
 import { CountryPrefix } from "@/components/ui/phone-input";
 import { useEffect, useState } from "react";
 import { lookupMobileAction, type LookupPerson } from "@/lib/booking/actions";
+import type { MessageState } from "./consent-tick";
 import type { createT } from "@/lib/labels/format";
 import { formatBusinessDate } from "@/lib/time/clock";
 import { nationalDigits, nationalLength, toE164 } from "@/lib/derivations/phone";
@@ -20,7 +21,7 @@ export function useMobilePerson(locationId: string, defaultCountryCode: string) 
   // The code starts at the {location}'s and can be changed for a number from another country (v4.1 §12.4).
   const [countryCode, setCountryCodeRaw] = useState(defaultCountryCode);
   const [national, setNationalRaw] = useState("");
-  const [found, setFound] = useState<{ for: string; persons: LookupPerson[]; error: string | null } | null>(null);
+  const [found, setFound] = useState<{ for: string; persons: LookupPerson[]; error: string | null; messages?: MessageState } | null>(null);
   // The desk's own pick for one number; until it picks, the default follows the lookup (D-0119).
   const [pick, setPick] = useState<{ for: string; choice: PersonChoice } | null>(null);
   const [name, setName] = useState("");
@@ -44,7 +45,7 @@ export function useMobilePerson(locationId: string, defaultCountryCode: string) 
     const h = setTimeout(async () => {
       try {
         const r = await lookupMobileAction(locationId, mobile);
-        if (alive) setFound({ for: mobile, persons: r.ok ? r.data.persons ?? [] : [], error: r.ok ? null : r.error });
+        if (alive) setFound({ for: mobile, persons: r.ok ? r.data.persons ?? [] : [], error: r.ok ? null : r.error, messages: r.ok ? { stoppedAt: r.data.stopped_at, stopWorks: r.data.stop_works } : undefined });
       } catch {
         if (alive) setFound({ for: mobile, persons: [], error: "Could not look up this number. You can still add a name." });
       }
@@ -54,7 +55,7 @@ export function useMobilePerson(locationId: string, defaultCountryCode: string) 
 
   const personName = person?.kind === "existing" ? persons?.find((x) => x.id === person.id)?.name ?? "" : name.trim();
   const personOk = !!mobile && (person?.kind === "existing" || (person?.kind === "new" && name.trim().length > 0));
-  return { national, setNational, mobile, persons, looking, lookupError, person, choose, name, setName, personName, personOk, countryCode, setCountryCode };
+  return { national, setNational, mobile, persons, looking, lookupError, person, choose, name, setName, personName, personOk, countryCode, setCountryCode, messages: result?.messages };
 }
 export type MobilePerson = ReturnType<typeof useMobilePerson>;
 

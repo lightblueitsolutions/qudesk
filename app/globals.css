@@ -6,6 +6,7 @@
 @import "./styles/tv.css";
 @import "./styles/update-pill.css";
 @import "./styles/sign-in.css";
+@import "./styles/blocks.css";
 
 /* Dark theme is chosen by data-theme on <html>, rendered by the server (no flash). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
@@ -17,6 +18,7 @@
 @theme inline {
   --color-*: initial;
   --color-white: #ffffff;
+  --color-black: #000000;
   --color-transparent: transparent;
   --color-current: currentColor;
   --color-page: var(--surface-page);
@@ -64,6 +66,10 @@
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
+  --color-on-chart-1: var(--on-chart-1);
+  --color-on-chart-2: var(--on-chart-2);
+  --color-on-chart-3: var(--on-chart-3);
+  --color-on-chart-4: var(--on-chart-4);
   --color-chart-grid: var(--chart-grid);
   /* Tag colours (ux-spec §6.6): tenant data, the same in light and dark. */
   --color-tag-red: #c8372d;

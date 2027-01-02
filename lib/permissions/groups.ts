@@ -62,7 +62,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
       "halls.view", "halls.manage", "halls.delete", "counters.view", "counters.manage", "counters.delete", "queues.manage",
       "providers.view", "providers.manage", "providers.delete", "shifts.view", "shifts.manage",
       "pipelines.view", "pipelines.manage", "pipelines.delete", "displays.view", "displays.manage", "displays.delete",
-      "booking_links.view", "booking_links.manage", "booking_links.delete", "holidays.view", "holidays.manage", "holidays.delete",
+      "booking_links.view", "booking_links.manage", "booking_links.delete", "holidays.view", "holidays.manage", "holidays.delete", "reasons.view", "reasons.manage", "reasons.delete", "letterheads.view", "letterheads.manage", "letterheads.delete",
       "shift_patterns.view", "shift_patterns.manage", "shift_patterns.delete",
       "messaging.view", "messaging.manage", "templates.view", "templates.manage",
     ],
@@ -77,7 +77,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
     summary: "The {organisation} profile, subscription, words and every Rule Settings screen.",
     keys: [
       "organisation.view", "organisation.manage", "subscription.view", "terminology.view", "terminology.manage",
-      "general_rules.view", "general_rules.manage", "ai_assistant.view", "ai_assistant.manage", "retention.view", "retention.manage", "queue_rules.view", "queue_rules.manage",
+      "general_rules.view", "general_rules.manage", "retention.view", "retention.manage", "queue_rules.view", "queue_rules.manage",
       "prompt_rules.view", "prompt_rules.manage", "checkout_rules.view", "checkout_rules.manage", "booking_rules.view", "booking_rules.manage",
     ],
   },

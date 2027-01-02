@@ -31,7 +31,7 @@ export function landingNeed(path: string): LandingNeed | null {
     case "/bookings": return { any: ["bookings.view"] };
     case "/register": return { any: ["contacts.view"] };
     case "/shifts": return { any: ["shifts.view", "shifts.manage"] };
-    case "/displays/preview": return { any: ["displays.view"] };
+    case "/displays/preview": return { any: ["displays.manage"] }; // as the page, the menu and display_preview ask
     case "/counter": case "/notifications": case "/profile": return { any: [] };
   }
   let m = /^\/reports\/([a-z_]+)$/.exec(path);

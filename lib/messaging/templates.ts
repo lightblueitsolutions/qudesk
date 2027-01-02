@@ -11,16 +11,21 @@ export const PROVIDED_TEMPLATES = {
   "messages.token_template": "Your {token} at {{organisation}}, {{location}}: {{token}}.",
 } as const;
 
-export type MessageKind = "booking_confirmation" | "token_issued" | "places_away" | "ready_for_pickup" | "link_code" | "tv_offline";
-export const MESSAGE_KINDS: readonly MessageKind[] = ["booking_confirmation", "token_issued", "places_away", "ready_for_pickup", "link_code", "tv_offline"];
+export type MessageKind = "booking_confirmation" | "token_issued" | "places_away" | "ready_for_pickup" | "link_code" | "tv_offline" | "staff_code";
+/** What has a text for SMS and WhatsApp. */
+export const MESSAGE_KINDS: readonly MessageKind[] = ["booking_confirmation", "token_issued", "places_away", "ready_for_pickup", "link_code", "tv_offline", "staff_code"];
+/** What has a channel of its own. An offline display is a notice to the team: it goes by the ways chosen for those (D-0446). */
+export const CHANNEL_KINDS: readonly MessageKind[] = MESSAGE_KINDS.filter((k) => k !== "tv_offline");
 export type MessageLanguage = "en" | "ml";
+/** What goes to the team goes in English, the language of QuDesk; the rest in the visitors' language. */
+export const messageLanguages = (k: MessageKind): readonly MessageLanguage[] => (k === "staff_code" || k === "tv_offline" ? ["en"] : ["en", "ml"]);
 
 /**
  * Provided texts for the automatic messages, per kind and visitor language, used until
  * the organisation saves its own (Settings, Messaging). English booking and token texts
  * are settings #5 and #54. The Malayalam texts await a native speaker's review (owner list).
  */
-export const PROVIDED_MESSAGES: Record<MessageKind, Record<MessageLanguage, string>> = {
+export const PROVIDED_MESSAGES: Record<MessageKind, { en: string; ml?: string }> = {
   booking_confirmation: {
     en: PROVIDED_TEMPLATES["messages.booking_reference_template"],
     ml: "{{organisation}}, {{location}}: {{date}}, {{bracket}}, {{provider}}. നമ്പർ {{reference}}. വരുമ്പോൾ ഇത് കാണിക്കുക.",
@@ -41,9 +46,11 @@ export const PROVIDED_MESSAGES: Record<MessageKind, Record<MessageLanguage, stri
     en: "{{code}} is your code for {{organisation}}. It expires in 10 minutes.",
     ml: "{{organisation}}: നിങ്ങളുടെ കോഡ് {{code}}. 10 മിനിറ്റിനുള്ളിൽ ഉപയോഗിക്കുക.",
   },
+  staff_code: {
+    en: "{{code}} is your sign-in code for {{organisation}}. It expires in 10 minutes. Never share it.",
+  },
   tv_offline: {
     en: "{{organisation}}, {{location}}: {counter_type.display} {{display}} has been offline for 5 minutes.",
-    ml: "{{organisation}}, {{location}}: {{display}} 5 മിനിറ്റായി ഓഫ്‌ലൈനാണ്.",
   },
 };
 
@@ -72,7 +79,7 @@ export function waMeLink(phoneE164: string | null, text: string): string {
  * any other field is refused, so a message never goes out with a blank where a value was meant.
  */
 export const ALLOWED_FIELDS: Record<MessageKind, readonly string[]> = Object.fromEntries(
-  MESSAGE_KINDS.map((k) => [k, [...new Set([...templateFields(PROVIDED_MESSAGES[k].en), ...templateFields(PROVIDED_MESSAGES[k].ml)])]]),
+  MESSAGE_KINDS.map((k) => [k, [...new Set([...templateFields(PROVIDED_MESSAGES[k].en), ...templateFields(PROVIDED_MESSAGES[k].ml ?? "")])]]),
 ) as unknown as Record<MessageKind, readonly string[]>;
 
 /** The {{fields}} in a text that its message does not have. */
@@ -84,7 +91,7 @@ export function unknownFields(kind: MessageKind, body: string): string[] {
 /** Made-up values for the preview beside the editor (§11.4). Never real data. */
 export const SAMPLE_VALUES: Record<string, string> = {
   organisation: "Sample Service Centre", location: "Main Road", token: "A-012", reference: "BK-4821",
-  date: "Mon 14 Dec", bracket: "10:30 AM", provider: "Arjun", position: "3", counter: "Desk 1", code: "482913", display: "Hall TV",
+  date: "Mon 14 Dec", bracket: "9:00 AM - 1:00 PM", provider: "Arjun", position: "3", counter: "Desk 1", code: "482913", display: "Hall TV",
 };
 
 /** Characters that fit the plain SMS alphabet (GSM 03.38); the extension set counts twice. */
@@ -114,9 +121,16 @@ export function smsLength(text: string): { chars: number; segments: number; unic
 export const MESSAGE_KIND_ADDED: Record<MessageKind, string> = {
   booking_confirmation: "2026-12-05", token_issued: "2026-12-05", places_away: "2026-12-05",
   ready_for_pickup: "2026-12-05", link_code: "2026-12-05", tv_offline: "2026-12-05",
+  staff_code: "2026-12-27",
 };
 
 export function isNewKind(kind: MessageKind, now: Date): boolean {
   const added = Date.parse(`${MESSAGE_KIND_ADDED[kind]}T00:00:00Z`);
   return now.getTime() - added < 30 * 86_400_000;
 }
+
+/** The languages a WhatsApp template is approved in here. "en" and "en_US" are two different ones to Meta (D-0442). */
+export const APPROVED_LANGUAGES = ["en", "en_US", "en_GB", "en_IN", "ml"] as const;
+export const ENGLISH_LANGUAGES: { id: (typeof APPROVED_LANGUAGES)[number]; label: string }[] = [
+  { id: "en", label: "English" }, { id: "en_US", label: "English (US)" }, { id: "en_GB", label: "English (UK)" }, { id: "en_IN", label: "English (IND)" },
+];

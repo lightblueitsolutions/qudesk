@@ -3,6 +3,8 @@ import { Client } from "pg";
 import { E2E } from "./env";
 import { signIn, trustThisBrowser } from "./helpers";
 
+const STOLEN = "Stolen-e2e-1"; // the one that stolen-password-stand-in.mjs holds
+
 /**
  * A right username and password used straight at the database service, past QuDesk's sign-in
  * page, open nothing and change nothing (D-0280, D-0282). Runs against the real Supabase
@@ -41,6 +43,8 @@ test("changing a password asks for the current one", async ({ page }) => {
   };
   await save("not-my-password-1", fresh);
   await expect(page.getByText("That is not your current password.")).toBeVisible();
+  await save(E2E.password, STOLEN);
+  await expect(page.getByText("This password is on a public list of stolen passwords.")).toBeVisible();
   for (const [current, next] of [[E2E.password, fresh], [fresh, E2E.password]] as const) {
     await save(current, next);
     await page.waitForURL((u) => !u.pathname.startsWith("/set-password"));

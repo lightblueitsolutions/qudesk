@@ -47,6 +47,14 @@ test("walk-in at reception, called at the advisor's desk", async ({ browser }) =
   }
   await expect(adv.getByTestId("current-token")).toHaveText(token);
 
+  // With a stopwatch running, a device whose own clock is five minutes off wakes the page as the server drew it (D-0472).
+  const faults: string[] = [];
+  adv.on("pageerror", (e) => faults.push(e.message.slice(0, 160)));
+  await adv.clock.install({ time: Date.now() + 300_000 });
+  await adv.reload();
+  await adv.waitForLoadState("networkidle");
+  expect(faults).toEqual([]);
+
   // Finish: the visitor is done and nobody else is called (D-0300).
   await adv.getByRole("button", { name: "Finish", exact: true }).click();
   await expect(adv.getByTestId("current-token")).toHaveText("—");

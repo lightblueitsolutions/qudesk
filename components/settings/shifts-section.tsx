@@ -2,16 +2,16 @@ import { deleteRecordAction, saveRecordAction } from "@/lib/setup/actions";
 import type { ShellContext } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { ERROR_MESSAGES } from "@/lib/server/errors";
-import { listClosedDates, listCounters, listHalls, listPatterns, listProviders, listShifts, type PatternRow, type ShiftRow } from "@/lib/setup/data";
+import { closedDays } from "@/lib/holidays/data";
+import { listCounters, listHalls, listPatterns, listProviders, listShifts, type PatternRow, type ShiftRow } from "@/lib/setup/data";
 import { Field, TextInput } from "@/components/ui/field";
 import { Table, Td } from "@/components/ui/panel";
 import { EmptyNote, Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
 import { CapField, Select } from "./fields";
 import { RecordSheet } from "./record-sheet";
 import { nextDayNote } from "@/lib/shifts/board";
-import { businessDate, formatBusinessDate, formatDayMonth, formatPlainDate } from "@/lib/time/clock";
+import { businessDate, formatDayMonth, formatPlainDate } from "@/lib/time/clock";
 import { screenById } from "@/lib/settings/screens";
-import { ClosedDateForm } from "./setup-client";
 import { DateBox } from "@/components/ui/date-box";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
@@ -32,7 +32,7 @@ type Loc = NonNullable<ShellContext["currentLocation"]>;
 /** Fixed English screen name (v6 §8.2). */
 const PATTERNS_NAME = screenById("shift-patterns")!.name;
 
-/** Data and form fields shared by the week list (/shifts), Shift Patterns and Holidays. */
+/** Data and form fields shared by the week list (/shifts), and Shift Patterns. */
 async function shiftKit(ctx: ShellContext, loc: Loc, week: string | null) {
   const t = createT(ctx.labels);
   const tz = loc.timeZone ?? ctx.clock.timeZone;
@@ -42,7 +42,7 @@ async function shiftKit(ctx: ShellContext, loc: Loc, week: string | null) {
   const can = (k: string) => ctx.user.isSuperAdmin || ctx.permissions.has(k);
 
   const [shifts, counters, halls, { rows: providers, locations: provLocs }, patterns, closed] = await Promise.all([
-    listShifts(loc.id, monday, sunday), listCounters(loc.id), listHalls(loc.id), listProviders(), listPatterns(loc.id), listClosedDates(loc.id, today),
+    listShifts(loc.id, monday, sunday), listCounters(loc.id), listHalls(loc.id), listProviders(), listPatterns(loc.id), closedDays(loc.id, monday, sunday),
   ]);
   const here = providers.filter((p) => (provLocs.get(p.id) ?? []).includes(loc.id));
   const service = counters.filter((c) => c.type === "service");
@@ -141,7 +141,7 @@ export async function ShiftWeekList({ ctx, week }: { ctx: ShellContext; week: st
                   <div className="flex flex-col gap-1">
                     {closed.some((c) => c.date === d.date) ? <span className="text-caption text-ink-3">Closed</span> : null}
                     {shifts.filter((s) => s.provider_id === p.id && s.business_date === d.date).map((s) => (
-                      <RecordSheet key={s.id} title={`${p.name} · ${d.label} ${formatDayMonth(d.date, ctx.clock.dateFormat)}`} id={s.id} locationId={loc.id} save={saveShift} remove={cancelShift} removeLabel={t("Cancel {shift}")} removeReason canEdit={canEdit}
+                      <RecordSheet key={s.id} title={`${p.name} · ${d.label} ${formatDayMonth(d.date, ctx.clock.dateFormat)}`} id={s.id} locationId={loc.id} save={saveShift} remove={cancelShift} removeLabel={t("Cancel {shift}")} removeReason="cancel_shift" canEdit={canEdit}
                         triggerLabel={<>
                           <span className="figures block whitespace-nowrap font-semibold text-ink">{time(s.starts_at)}–{time(s.ends_at)}</span>
                           <span className="block text-caption text-ink-3">{nextDayNote({ start: hhmm(s.starts_at), end: hhmm(s.ends_at) }, loc.dayStartHour)}</span>
@@ -190,34 +190,6 @@ export async function ShiftPatternsSection({ ctx }: { ctx: ShellContext }) {
             ))}
           </Table>
         )}
-      </SettingsCard>
-    </SettingsPage>
-  );
-}
-
-/** Holidays (v6 §8.3, D-0156): days the {location} is shut. Patterns skip them. */
-export async function HolidaysSection({ ctx }: { ctx: ShellContext }) {
-  const loc = ctx.currentLocation;
-  const t = createT(ctx.labels);
-  if (!loc) return <SettingsPage title="Holidays" description="">{needLocation(ctx)}</SettingsPage>;
-  const k = await shiftKit(ctx, loc, null);
-  const { closed } = k;
-  const canAdd = k.can("holidays.manage");
-  const canReopen = k.can("holidays.delete");
-  return (
-    <SettingsPage title="Holidays" description={t("Days this {location} is shut. Patterns skip them; {shift_plural} already made on them are removed.")}
-      scope={`${loc.name} · every change is audited`}>
-      {canAdd ? <SettingsCard title="Close a date"><ClosedDateForm locationId={loc.id} closed label="Close a date" /></SettingsCard> : null}
-      <SettingsCard title="Closed dates ahead" actions={<span className="text-caption text-ink-3">{closed.length ? `${closed.length} ahead` : "None ahead"}</span>} flush>
-        <Table head={["Date", "Reason", ""]} empty={closed.length ? undefined : "No closed dates ahead."}>
-          {closed.map((c) => (
-            <tr key={c.date}>
-              <Td mono>{formatBusinessDate(c.date, ctx.clock.dateFormat, true)}</Td>
-              <Td className="text-ink-2">{c.reason || "—"}</Td>
-              <Td><RowActions>{canReopen ? <ClosedDateForm locationId={loc.id} date={c.date} closed={false} label="Reopen" /> : null}</RowActions></Td>
-            </tr>
-          ))}
-        </Table>
       </SettingsCard>
     </SettingsPage>
   );

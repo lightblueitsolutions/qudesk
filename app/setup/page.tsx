@@ -5,6 +5,9 @@ import { Check, Circle } from "lucide-react";
 import { AddLocation } from "@/components/settings/add-location";
 import { LocationForm } from "@/components/settings/location-form";
 import { OrganisationForm } from "@/components/settings/organisation-form";
+import { ActionButton } from "@/components/ui/action-button";
+import { Toaster } from "@/components/ui/toaster";
+import { setupStepsAction } from "@/lib/setup/wizard-actions";
 import { FinishSetup } from "@/components/setup/finish-setup";
 import { openShell } from "@/lib/context/shell";
 import { phoneCodeOf } from "@/lib/context/types";
@@ -56,6 +59,7 @@ export default async function SetupPage() {
   return (
     <main className="min-h-dvh bg-page">
       <FinishLeaving />
+      <Toaster />
       <div className="mx-auto flex max-w-240 flex-col gap-8 p-4 tablet:p-8">
         <div>
           {/* eslint-disable-next-line @next/next/no-img-element -- static SVG asset from the design system */}
@@ -93,6 +97,10 @@ export default async function SetupPage() {
             </p>
           ) : null}
           <FinishSetup ready={missing.size === 0} />
+          <div className="flex flex-wrap items-center gap-3">
+            <ActionButton action={setupStepsAction} fields={{ on: "0" }} className="qd-btn qd-btn--ghost" busy="Closing…" testId="skip-setup">Don&apos;t show setup again</ActionButton>
+            <p className="text-small text-ink-3">{t("You can fill in the rest in Settings, and switch these steps on again in {Organisation} details.")}</p>
+          </div>
         </div>
       </div>
     </main>

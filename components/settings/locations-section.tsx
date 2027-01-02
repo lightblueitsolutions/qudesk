@@ -6,7 +6,8 @@ import { getOrganisation, linkedPeople, listLocations, listUserNames, storedSett
 import { subdivisionName } from "@/lib/regions/subdivisions";
 import { listCounters } from "@/lib/setup/data";
 import { logoUrl } from "@/lib/tv/brand";
-import { tokenFieldsOf, type HeadData } from "@/lib/print/token-fields";
+import { tokenFieldsOf } from "@/lib/print/token-fields";
+import { headOf, letterheadFor, listLetterheads } from "@/lib/print/letterhead-data";
 import { SETTINGS } from "@/lib/settings/registry";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { phoneText } from "@/lib/print/phone-text";
@@ -119,22 +120,17 @@ async function LocationPage({ ctx, loc, org, regional, users, tab, idLabel }: {
 
   let body: React.ReactNode;
   if (tab === "printing") {
-    const [stored, counters] = await Promise.all([storedSettings(), listCounters(loc.id)]);
+    const [stored, counters, letterheads] = await Promise.all([storedSettings(), listCounters(loc.id), listLetterheads()]);
     const effective = (key: string): unknown => {
       const own = stored.find((v) => v.key === key && v.level === "location" && v.scope_id === loc.id);
       const orgVal = stored.find((v) => v.key === key && v.level === "organisation");
       return own?.value ?? orgVal?.value ?? SETTINGS.find((s) => s.key === key)?.default;
     };
-    const head: HeadData = {
-      organisation_name: org.name, organisation_logo: org.logo_path, location_logo: loc.logo_path, location_name: loc.name, local_name: loc.local_name,
-      address_line1: loc.address_line1, address_line2: loc.address_line2, city: loc.city, region: subdivisionName(loc.region), postal_code: loc.postal_code,
-      country: loc.address_country, phone: loc.phone,
-    };
     const service = counters.find((c) => c.type === "service");
     body = (
-      <PrintingForm labels={ctx.labels} locationId={loc.id} canEdit={can("templates.manage")} head={head}
+      <PrintingForm labels={ctx.labels} locationId={loc.id} canEdit={can("templates.manage")} seesLetterhead={can("letterheads.view")} head={headOf(org, loc)}
         sample={{ provider: "Arjun Menon", counter: service?.name ?? "Desk 1", hall: t("{Hall}") }}
-        fields={tokenFieldsOf(effective("print.token_template"))} showsWait={effective("print.token_shows_wait") !== false}
+        fields={{ ...tokenFieldsOf(effective("print.token_template")), ...letterheadFor(letterheads, loc.id) }} showsWait={effective("print.token_shows_wait") !== false}
         qrEnabled={effective("print.qr_enabled") === true} qrDestination={String(effective("print.qr_destination") ?? "")} />
     );
   } else {

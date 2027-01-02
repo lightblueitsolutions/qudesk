@@ -3,9 +3,12 @@ import { isJobRequest } from "@/lib/jobs/auth";
 import { runOutbox } from "@/lib/messaging/sender";
 import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
 
+/** A run takes nothing new after 45 seconds and ends within 90: far before the database gives a message to the next sender. */
+export const maxDuration = 120;
+
 /**
  * Sends due automatic messages. Called by actions right after they queue one, and every
- * minute by the database's own schedule (with its Vault token) once the app address is set.
+ * minute by the database's own schedule (with its Vault token). The every-minute job sends too.
  */
 export async function POST(request: Request) {
   if (!isJobRequest(request) && !(await isDatabaseKick(request))) return NextResponse.json({ error: "forbidden" }, { status: 403 });

@@ -22,7 +22,7 @@ export type ScreenIcon =
   | "building-2" | "users" | "languages" | "list" | "megaphone" | "calendar-clock" | "sliders-horizontal" | "message-square"
   | "shield-check" | "landmark" | "credit-card" | "map-pin" | "user" | "type" | "file-text" | "link" | "calendar-x" | "tag"
   | "armchair" | "layout-grid" | "user-round" | "workflow" | "monitor" | "repeat" | "archive" | "list-ordered" | "bell-ring"
-  | "log-out" | "calendar-check" | "scroll-text" | "bot";
+  | "log-out" | "calendar-check" | "scroll-text" | "bot" | "list-checks" | "receipt-text";
 
 /** The icons a group tile may use: the Settings menu ships only these to the browser. */
 export type GroupIcon = Extract<ScreenIcon,
@@ -46,6 +46,8 @@ export interface SettingsScreen {
   organisationLevel: boolean;
   /** One line under the screen title. May carry label placeholders. */
   description: string;
+  /** True for a screen only the Super Admin opens: it has no permission keys and no row in the Role Master grid. */
+  superAdminOnly?: boolean;
 }
 
 export const SETTINGS_HEADS: readonly { id: SettingsHead; name: string }[] = [
@@ -72,7 +74,7 @@ const VE = ["view", "manage"] as const;
 const VED = ["view", "manage", "delete"] as const;
 
 export const SETTINGS_SCREENS: readonly SettingsScreen[] = [
-  // Master Settings, in the v6 §8.3 order.
+  // Master Settings, in the v8.1 §8.3 order.
   { id: "organisation", name: "Organisation Profile", group: "organisation", icon: "landmark", prefix: "organisation", actions: VE, extras: [], organisationLevel: true,
     description: "Who you are: your name, logo, colour, support contact and regional defaults." },
   { id: "subscription", name: "Subscription", group: "organisation", icon: "credit-card", prefix: "subscription", actions: ["view"], extras: [], organisationLevel: true,
@@ -83,14 +85,18 @@ export const SETTINGS_SCREENS: readonly SettingsScreen[] = [
     description: "Everyone who signs in: their role, {location_plural}, {counter_plural} and modules." },
   { id: "roles", name: "Role Master", group: "people", icon: "shield-check", prefix: "roles", actions: VED, extras: [], organisationLevel: true,
     description: "What each role may do. Template roles are built in: use one as it is, or copy it and adjust the copy." },
-  { id: "words", name: "Terminology", group: "words", icon: "type", prefix: "terminology", actions: VE, extras: [], organisationLevel: true,
-    description: "Rename the words your {person_plural} and {user_plural} see. QuDesk fixes the keys; you change the words." },
   { id: "templates", name: "Template Master", group: "words", icon: "file-text", prefix: "templates", actions: VE, extras: [], organisationLevel: true,
     description: "Every message text, filtered by type. The delivery log is a tab here." },
+  { id: "words", name: "Terminology Master", group: "words", icon: "type", prefix: "terminology", actions: VE, extras: [], organisationLevel: true,
+    description: "Rename the words your {person_plural} and {user_plural} see. QuDesk fixes the keys; you change the words." },
   { id: "booking-links", name: "Booking Links", group: "lists", icon: "link", prefix: "booking_links", actions: VED, extras: [], organisationLevel: true,
     description: "Public links where {person_plural} book a {token} themselves." },
-  { id: "holidays", name: "Holidays", group: "lists", icon: "calendar-x", prefix: "holidays", actions: VED, extras: [], organisationLevel: false,
-    description: "Days a {location} is closed. No {shift_plural} are made on them." },
+  { id: "holidays", name: "Holidays", group: "lists", icon: "calendar-x", prefix: "holidays", actions: VED, extras: [], organisationLevel: true,
+    description: "Days one, some or all {location_plural} are closed. No {shift_plural} are made on them." },
+  { id: "reasons", name: "Reasons", group: "lists", icon: "list-checks", prefix: "reasons", actions: VED, extras: [], organisationLevel: true,
+    description: "What your {user_plural} pick when they cancel something or go past a limit." },
+  { id: "letterhead", name: "Letterhead", group: "lists", icon: "receipt-text", prefix: "letterheads", actions: VED, extras: [], organisationLevel: true,
+    description: "The top and the bottom of everything that prints." },
   { id: "tags", name: "Tags", group: "lists", icon: "tag", prefix: "tags", actions: VED, extras: [], organisationLevel: true,
     description: "The {tag_plural} everyone can pick from." },
   { id: "halls", name: "Waiting Areas", group: "queue", icon: "armchair", prefix: "halls", actions: VED, extras: [], organisationLevel: false,
@@ -108,8 +114,11 @@ export const SETTINGS_SCREENS: readonly SettingsScreen[] = [
   // Rule Settings.
   { id: "general-rules", name: "General Rules", group: "general-rules", icon: "sliders-horizontal", prefix: "general_rules", actions: VE, extras: [], organisationLevel: false,
     description: "The clock, country, languages, notification channels and two-factor sign-in." },
-  { id: "ai-assistant", name: "AI Assistant", group: "general-rules", icon: "bot", prefix: "ai_assistant", actions: VE, extras: [], organisationLevel: true,
-    description: "Let {user_plural} connect an AI assistant to their own account, see every connection and its AI Activity." },
+  // Who may connect is the one "AI assistant (MCP)" tick per role in Role Master (owner, 13 Dec 2026);
+  // this screen only lists connections and AI Activity, for the Super Admin.
+  { id: "ai-assistant", name: "AI Assistant", group: "general-rules", icon: "bot", prefix: "ai_assistant", actions: [], extras: [], organisationLevel: true,
+    superAdminOnly: true,
+    description: "Every AI app connected by your {user_plural}, and everything done through them." },
   { id: "data-retention", name: "Data Retention", group: "general-rules", icon: "archive", prefix: "retention", actions: VE, extras: [], organisationLevel: true,
     description: "How long {person} names and mobile numbers are kept." },
   { id: "queue-rules", name: "Queue Rules", group: "queue-rules", icon: "list-ordered", prefix: "queue_rules", actions: VE, extras: [], organisationLevel: false,
@@ -139,9 +148,12 @@ export const screenKey = (s: SettingsScreen, a: ScreenAction) => `${s.prefix}.${
 export const screenKeys = (s: SettingsScreen): string[] => [...s.actions.map((a) => screenKey(s, a)), ...s.extras];
 /** Keys that let a user see a screen in the menu: its View key (v6 §8.4). */
 export const viewKey = (s: SettingsScreen) => screenKey(s, "view");
+/** A key no role can hold: a screen that needs it opens only for the Super Admin, who passes every check. */
+export const SUPER_ADMIN_ONLY = "super_admin.only";
 /** Keys any one of which opens a screen: its View key, and for Audit Trail also privacy.manage
  * (someone who only handles privacy requests reaches them on the Audit Trail's Privacy tab). */
-export const openKeys = (s: SettingsScreen): string[] => (s.id === "audit" ? [viewKey(s), "privacy.manage"] : [viewKey(s)]);
+export const openKeys = (s: SettingsScreen): string[] =>
+  s.superAdminOnly ? [SUPER_ADMIN_ONLY] : s.id === "audit" ? [viewKey(s), "privacy.manage"] : [viewKey(s)];
 
 export const screenById = (id: string) => SETTINGS_SCREENS.find((s) => s.id === id);
 export const groupOf = (s: SettingsScreen) => SCREEN_GROUPS.find((g) => g.id === s.group)!;

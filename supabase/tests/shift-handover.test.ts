@@ -41,6 +41,19 @@ describe("15 minutes before the change of shift", () => {
     expect([col(first).calls_now, col(second).calls_now]).toEqual([true, false]);
   });
 
+  it("the waiting area's desk shows whole numbers only to somebody who may see them (D-0485)", async () => {
+    const hall = await one<{ hall_id: string }>(`select hall_id from public.shifts where id = $1`, [first]);
+    const phones = async () => JSON.stringify(await call<Hall>(b.manager, "hall_desk_view", [hall.hall_id])).match(/"phone":"[^"]*"/g) ?? [];
+    const whole = await phones();
+    expect(whole.length).toBeGreaterThan(0);
+    expect(whole.every((p) => /\+\d{12}"$/.test(p)), whole.join()).toBe(true);
+    const gone = await one<{ role_id: string }>(`delete from public.role_permissions p using public.users u where u.id = $1 and p.role_id = u.role_id and p.permission_key = 'contacts.phone_full' returning p.role_id`, [b.manager]);
+    const masked = await phones();
+    expect(masked).toHaveLength(whole.length);
+    expect(masked.some((p) => /\d{6}/.test(p)), masked.join()).toBe(false);
+    await one(`insert into public.role_permissions (role_id, permission_key, entity_id) select id, 'contacts.phone_full', entity_id from public.roles where id = $1`, [gone.role_id]);
+  });
+
   it("each token is told how many go before it", async () => {
     const ahead = async (t: Token) => (await call<{ ahead: number }>(b.desk, "token_view", [t.visit_id])).ahead;
     expect([await ahead(a1), await ahead(a2), await ahead(early)]).toEqual([0, 1, 2]);

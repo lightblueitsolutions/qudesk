@@ -1,13 +1,17 @@
 "use server";
 
+import { promptSchema, type Prompt } from "@/lib/arrival/prompt";
 import { createHash, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { pickedSchema } from "@/lib/reasons/schema";
+import { overrideOf, type Picked } from "@/lib/reasons/types";
 import { readPayload, signPayload } from "@/lib/auth/signed";
 import { loadShell } from "@/lib/context/shell";
 import type { BracketInputs } from "@/lib/derivations/bracket-fill";
 import { toBracketInputs, type RawBracketInputs } from "@/lib/booking/bracket-inputs";
+import { sourceCounter } from "@/lib/booking/source-counter";
 import { formatText, GENERIC_LABELS } from "@/lib/labels/format";
 import { messageFor } from "@/lib/server/errors";
 import { kickOutbox } from "@/lib/jobs/auth";
@@ -56,7 +60,9 @@ async function userId(): Promise<string | null> {
 // ---------------------------------------------------------------- reads
 
 export interface LookupPerson { id: string; name: string | null; last_date: string | null; last_provider: string | null }
-export async function lookupMobileAction(locationId: string, mobile: string): Promise<Result<{ persons: LookupPerson[] }>> {
+/** `stopped_at`: this mobile replied STOP. `stop_works`: such replies arrive, so the desk may promise it (D-0443). */
+export interface ContactLookup { persons: LookupPerson[]; stopped_at: string | null; stop_works: boolean }
+export async function lookupMobileAction(locationId: string, mobile: string): Promise<Result<ContactLookup>> {
   if (!uuid.safeParse(locationId).success || !phone.safeParse(mobile).success) return fail("invalid_phone");
   return call("desk_contact_lookup", { p_location_id: locationId, p_phone: mobile });
 }
@@ -65,6 +71,8 @@ export interface DayShift {
   shift_id: string; provider_id: string; provider_name: string; counter_id: string;
   starts_at: string; ends_at: string; prebook_cap: number | null; prebook_block: "hard" | "soft";
   walkin_cap: number | null; online_cap: number | null; booked: number;
+  /** Over, or so close to its end that a same-day {booking} makes no sense any more (05 #34). */
+  too_late: boolean;
 }
 export async function bookingDayAction(locationId: string, day: string): Promise<Result<DayShift[]>> {
   if (!uuid.safeParse(locationId).success || !date.safeParse(day).success) return fail("invalid_date");
@@ -111,23 +119,17 @@ const bookInput = z.object({
   name: z.string().trim().max(80).optional(),
   noMobile: z.boolean().default(false),
   shiftId: uuid,
-  bracketStart: z.iso.datetime({ offset: true }),
-  overrideReason: z.string().trim().max(200).optional(),
+  override: pickedSchema.optional(),
   /** Somebody ticked "read out and agreed" (D-0341). Nothing else records a consent. */
   consentAgreed: z.boolean().default(false),
   quieter: z.object({ offered: z.string(), taken: z.boolean() }).optional(),
+  prompt: promptSchema,
 });
 export type BookInput = z.input<typeof bookInput>;
 
 export interface Booked {
-  booking_id: string; reference: string; business_date: string; bracket_start: string; no_mobile: boolean;
+  booking_id: string; reference: string; business_date: string; starts_at: string; ends_at: string; no_mobile: boolean;
   provider_name: string; location_name: string; organisation_name: string; template: unknown;
-}
-
-/** The source counter is the counter this user chose today at this branch, if any (03 §2 Source). */
-async function sourceCounter(locationId: string): Promise<string | null> {
-  const [loc, id] = ((await cookies()).get("qd_counter")?.value ?? "").split(":");
-  return loc === locationId && id && uuid.safeParse(id).success ? id : null;
 }
 
 export async function bookAction(input: BookInput): Promise<Result<Booked>> {
@@ -143,11 +145,11 @@ export async function bookAction(input: BookInput): Promise<Result<Booked>> {
       name: i.name || null,
       no_mobile: i.noMobile,
       shift_id: i.shiftId,
-      bracket_start: i.bracketStart,
       source_counter_id: await sourceCounter(i.locationId),
-      override_reason: i.overrideReason || null,
+      ...overrideOf(i.override),
       consent_agreed: i.consentAgreed,
       quieter: i.quieter ?? null,
+      prompt: i.prompt ?? null,
     },
   });
   if (r.ok) {
@@ -166,27 +168,32 @@ export async function bookAction(input: BookInput): Promise<Result<Booked>> {
   return r;
 }
 
-export async function cancelBookingAction(bookingId: string, reason: string, clientEventId?: string): Promise<Result<{ ok: true }>> {
+export async function cancelBookingAction(bookingId: string, reason: Picked, clientEventId?: string): Promise<Result<{ ok: true }>> {
+  const why = pickedSchema.safeParse(reason);
   if (!uuid.safeParse(bookingId).success) return fail("not_found");
-  const r = await call<{ ok: true }>("cancel_booking", { p_client_event_id: clientEventId ?? cid(), p_booking_id: bookingId, p_reason: reason.trim() });
+  if (!why.success) return fail("reason_required");
+  const r = await call<{ ok: true }>("cancel_booking", { p_client_event_id: clientEventId ?? cid(), p_booking_id: bookingId, p_reason: why.data.note, p_reason_id: why.data.id });
   if (r.ok) revalidatePath("/bookings");
   return r;
 }
 
 export async function moveBookingAction(
-  bookingId: string, to: { shiftId: string; bracketStart: string; overrideReason?: string }, clientEventId?: string,
-): Promise<Result<{ booking_id: string; reference: string }>> {
+  bookingId: string, to: { shiftId: string; override?: Picked; prompt?: Prompt }, clientEventId?: string,
+): Promise<Result<Booked>> {
   if (!uuid.safeParse(bookingId).success || !uuid.safeParse(to.shiftId).success) return fail("invalid_shift");
-  const r = await call<{ booking_id: string; reference: string }>("move_booking", {
+  const prompt = promptSchema.safeParse(to.prompt);
+  const override = pickedSchema.optional().safeParse(to.override);
+  if (!prompt.success || !override.success) return fail("invalid_value");
+  const r = await call<Booked>("move_booking", {
     p_client_event_id: clientEventId ?? cid(), p_booking_id: bookingId,
-    p: { shift_id: to.shiftId, bracket_start: to.bracketStart, override_reason: to.overrideReason?.trim() || null },
+    p: { shift_id: to.shiftId, prompt: prompt.data ?? null, ...overrideOf(override.data) },
   });
   if (r.ok) revalidatePath("/bookings");
   return r;
 }
 
 export interface CallItem {
-  id: string; booking_id: string; reference: string; business_date: string; bracket_start: string;
+  id: string; booking_id: string; reference: string; business_date: string; starts_at: string; ends_at: string;
   provider_name: string; person_name: string | null; phone: string | null; wa_phone: string | null; reached_at: string | null;
 }
 export async function callListAction(locationId: string): Promise<Result<CallItem[]>> {

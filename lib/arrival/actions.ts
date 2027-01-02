@@ -1,8 +1,11 @@
 "use server";
 
+import { promptSchema } from "./prompt";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { pickedSchema } from "@/lib/reasons/schema";
+import { overrideOf } from "@/lib/reasons/types";
 import { readPayload } from "@/lib/auth/signed";
 import { loadShell } from "@/lib/context/shell";
 import { formatText, GENERIC_LABELS } from "@/lib/labels/format";
@@ -33,7 +36,7 @@ async function call<T>(fn: string, args: Record<string, unknown>): Promise<Resul
 }
 
 const uuid = z.uuid();
-const prompt = z.object({ prompt: z.string().regex(/^[a-z_]{3,30}$/), offered: z.unknown(), answer: z.unknown() }).optional();
+const prompt = promptSchema;
 
 export interface TokenView {
   visit_id: string; event_id: string | null; token_series: "main" | "D" | "P"; token_number: number; token: string; kind: string; status: string;
@@ -74,7 +77,7 @@ export async function declineSwitchAction(cid: string, bookingId: string): Promi
 const walkInInput = z.object({
   cid: uuid, locationId: uuid, counterId: uuid.optional(), shiftId: uuid,
   personId: uuid.optional(), phone: z.string().regex(/^\+[1-9][0-9]{6,14}$/).optional(), name: z.string().trim().max(80).optional(),
-  noMobile: z.boolean().default(false), overrideReason: z.string().trim().max(200).optional(), consentAgreed: z.boolean().default(false),
+  noMobile: z.boolean().default(false), override: pickedSchema.optional(), consentAgreed: z.boolean().default(false),
   headcount: z.number().int().min(1).max(50).default(1), prompt,
   /** Issued from Book token in the top bar, not at a front desk: no source counter (D-0117). */
   outsideDesk: z.boolean().default(false),
@@ -95,7 +98,7 @@ export async function walkInAction(input: z.input<typeof walkInInput>): Promise<
     p_client_event_id: i.cid,
     p: {
       shift_id: i.shiftId, person_id: i.noMobile ? null : i.personId ?? null, phone: i.noMobile ? null : i.phone ?? null,
-      name: i.name || null, no_mobile: i.noMobile, override_reason: i.overrideReason || null, consent_agreed: i.consentAgreed,
+      name: i.name || null, no_mobile: i.noMobile, ...overrideOf(i.override), consent_agreed: i.consentAgreed,
       headcount: i.headcount, source_counter_id: i.outsideDesk ? null : await sourceCounter(i.locationId, i.counterId), prompt: i.prompt ?? null,
     },
   });
@@ -114,7 +117,8 @@ export async function setHeadcountAction(cid: string, visitId: string, headcount
 export interface OverrunCheck {
   over: boolean; finish_at?: string; limit_at?: string; over_minutes?: number; provider_name?: string;
   alternatives?: { shift_id: string; provider_name: string; counter_name: string; finish_at: string }[];
-  next_shift?: { shift_id: string; business_date: string; starts_at: string } | null;
+  /** The next shift of the same provider with a free place, and what this person may do with it. */
+  next_shift?: { shift_id: string; business_date: string; starts_at: string; ends_at: string; can_book: boolean; can_move: boolean } | null;
 }
 export async function overrunCheckAction(shiftId: string): Promise<Result<OverrunCheck>> {
   if (!uuid.safeParse(shiftId).success) return fail("invalid_shift");
@@ -130,19 +134,11 @@ export async function undoAction(cid: string, eventId: string): Promise<Result<{
 
 export async function correctAction(cid: string, eventId: string, reason: string): Promise<Result<{ ok: true }>> {
   if (!uuid.safeParse(cid).success || !uuid.safeParse(eventId).success) return fail("not_found");
-  const r = await call<{ ok: true }>("correct_event", { p_client_event_id: cid, p_event_id: eventId, p_reason: reason.trim() });
+  const r = await call<{ ok: true }>("correct_event", { p_client_event_id: cid, p_event_id: eventId, p_reason: reason.trim().slice(0, 200) });
+  // "Ask a manager" is no answer for the manager.
+  if (!r.ok && r.code === "cannot_undo") return fail("cannot_correct");
   if (r.ok) revalidatePath("/w", "layout");
   return r;
-}
-
-export async function tokenViewAction(visitId: string): Promise<Result<TokenView>> {
-  if (!uuid.safeParse(visitId).success) return fail("not_found");
-  return call("token_view", { p_visit_id: visitId });
-}
-
-export async function findTokenAction(locationId: string, q: string): Promise<Result<TokenView | null>> {
-  if (!uuid.safeParse(locationId).success) return fail("not_found");
-  return call("find_token", { p_location_id: locationId, p_q: q.slice(0, 12) });
 }
 
 export interface WalkInSetup {

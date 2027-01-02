@@ -3,12 +3,16 @@
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { readSheet } from "read-excel-file/node";
 import { z } from "zod";
 import { messageFor } from "@/lib/server/errors";
 import { failWith } from "@/lib/server/fail";
 import { rpc } from "@/lib/server/rpc";
-import { parseCsv, parseShiftSheet } from "@/lib/shifts/sheet";
+import { readUpload } from "@/lib/server/upload";
+import { parseShiftSheet } from "@/lib/shifts/sheet";
+import { pickedSchema } from "@/lib/reasons/schema";
+import { REASON_TYPES } from "@/lib/reasons/types";
+import { appliesFrom } from "@/lib/settings/applies";
+import { saveRecordSettings } from "./record-settings";
 import type { ActionState } from "@/lib/admin/actions";
 
 /**
@@ -25,7 +29,7 @@ const cidOf = (f: FormData) => {
 const str = (f: FormData, k: string) => (typeof f.get(k) === "string" ? String(f.get(k)).trim() : "");
 const failed = (code: string) => failWith(code);
 
-type FieldKind = "text" | "note" | "int" | "bool" | "uuid" | "uuids" | "languages" | "time" | "date" | "cap" | "block" | "enum";
+type FieldKind = "text" | "note" | "int" | "bool" | "uuid" | "uuids" | "languages" | "time" | "date" | "cap" | "block" | "applies" | "enum";
 interface RecordSpec {
   save: string;
   remove?: string;
@@ -51,7 +55,8 @@ const SPECS = {
     fields: { name: "text", layout: { kind: "enum", options: ["calls_next_five", "columns_per_counter", "calls_only", "pipeline_board"] }, privacy: { kind: "enum", options: ["tokens_only", "masked_names"] }, voice_repeat: "int", hide_first_stage: "bool", counter_ids: "uuids", voice_languages: "languages", announcement: "note" },
   },
   booking_link: { save: "save_booking_link", remove: "delete_booking_link", idArg: "p_link_id", byLocation: true, path: "/settings/booking-links", fields: { label: "text", provider_id: "uuid", active: "bool", expires_on: "date" } },
-  tag: { save: "save_tag", remove: "delete_tag", idArg: "p_tag_id", byLocation: false, path: "/settings/tags", fields: { name: "text", colour: { kind: "enum", options: ["red", "amber", "blue", "green", "violet", "teal", "brown", "grey"] } } },
+  tag: { save: "save_tag", remove: "delete_tag", idArg: "p_tag_id", byLocation: false, path: "/settings/tags", fields: { name: "text", colour: { kind: "enum", options: ["red", "amber", "blue", "green", "violet", "teal", "brown", "grey"] }, applies: "applies" } },
+  reason: { save: "save_reason", remove: "delete_reason", idArg: "p_reason_id", byLocation: false, path: "/settings/reasons", fields: { type: { kind: "enum", options: REASON_TYPES.map((t) => t.key) }, name: "text", needs_note: "bool", sort: "int", applies: "applies" } },
   shift: {
     save: "save_shift", remove: "cancel_shift", idArg: "p_shift_id", byLocation: true, path: "/shifts",
     fields: { date: "date", start: "time", end: "time", counter_id: "uuid", provider_id: "uuid", hall_id: "uuid", prebook_cap: "cap", prebook_block: "block", walkin_cap: "cap", walkin_block: "block", online_cap: "cap", online_block: "block", overrun_minutes: "int" },
@@ -75,6 +80,7 @@ const SCHEMA: Record<FieldKind, z.ZodType> = {
   date: z.union([z.literal(""), z.iso.date()]),
   cap: z.union([z.literal(""), z.string().regex(/^\d{1,3}$/)]),
   block: z.enum(["hard", "soft"]),
+  applies: z.any(), // read whole by appliesFrom
   enum: z.string(),
 };
 
@@ -83,6 +89,13 @@ function payload(spec: RecordSpec, f: FormData): { ok: true; p: Record<string, u
   for (const [name, def] of Object.entries(spec.fields)) {
     const kind = typeof def === "string" ? def : def.kind;
     let value: unknown;
+    if (kind === "applies") {
+      if (!f.has("applies")) continue;
+      const to = appliesFrom(f);
+      if (!to) return { ok: false };
+      Object.assign(p, to);
+      continue;
+    }
     if (kind === "bool") { if (!f.has(name)) continue; value = f.getAll(name).some((v) => v === "on" || v === "true"); }
     else if (kind === "uuids" || kind === "languages") {
       if (!f.has(`${name}__present`)) continue; // the form did not show this list
@@ -104,17 +117,21 @@ export async function saveRecordAction(kind: RecordKind, _: ActionState, f: Form
   if (id && !uuid.safeParse(id).success) return failed("not_found");
   const args: Record<string, unknown> = { p_client_event_id: cidOf(f), [spec.idArg]: id, p: body.p };
   if (spec.byLocation) args.p_location_id = str(f, "location_id");
+  // A front desk's waiting areas (D-0139), sent only when the form showed the list. Looked at before anything is saved.
+  const halls = kind === "counter" && f.has("desk_hall_ids__present") ? z.array(uuid).max(100).safeParse(f.getAll("desk_hall_ids").map(String)) : null;
+  if (halls && (!halls.success || (!id && halls.data.length && str(f, "type") !== "front_desk"))) return failed("invalid_setting");
   const r = await rpc<{ id?: string }>(spec.save, args);
   if (!r.ok) return failed(r.code);
-  // A front desk's waiting areas (D-0139), sent only when the form showed the list.
-  if (kind === "counter" && f.has("desk_hall_ids__present")) {
-    const counterId = id ?? r.data?.id;
-    const halls = z.array(uuid).max(100).safeParse(f.getAll("desk_hall_ids").map(String));
-    if (!halls.success) return failed("invalid_setting");
-    if (counterId) {
-      const h = await rpc("set_counter_halls", { p_client_event_id: randomUUID(), p_counter_id: counterId, p_hall_ids: halls.data });
-      if (!h.ok) return failed(h.code);
-    }
+  const saved = id ?? r.data?.id;
+  // The record is there now: a refusal from here on names it, so that the next press changes it and adds no second one, and the list behind the form shows it.
+  const half = async (code: string): Promise<ActionState> => { revalidatePath(spec.path); return { ...(await failed(code)), id: saved }; };
+  if (halls?.success && saved) {
+    const h = await rpc("set_counter_halls", { p_client_event_id: randomUUID(), p_counter_id: saved, p_hall_ids: halls.data });
+    if (!h.ok) return half(h.code);
+  }
+  if (saved && (kind === "counter" || kind === "provider" || kind === "display")) {
+    const code = await saveRecordSettings(kind, saved, f);
+    if (code) return half(code);
   }
   revalidatePath(spec.path);
   if (spec.path === "/settings/shift-patterns") revalidatePath("/shifts");
@@ -127,7 +144,12 @@ export async function deleteRecordAction(kind: RecordKind, _: ActionState, f: Fo
   const id = str(f, "id");
   if (!uuid.safeParse(id).success) return failed("not_found");
   const args: Record<string, unknown> = { p_client_event_id: cidOf(f), [kind === "shift" ? "p_shift_id" : spec.idArg]: id };
-  if (kind === "shift") args.p_reason = str(f, "reason");
+  if (kind === "shift") {
+    const why = pickedSchema.safeParse({ id: str(f, "reason_id") || null, note: str(f, "reason") });
+    if (!why.success) return failed("reason_required");
+    args.p_reason = why.data.note;
+    args.p_reason_id = why.data.id;
+  }
   const r = await rpc(spec.remove, args);
   if (!r.ok) return failed(r.code);
   revalidatePath(spec.path);
@@ -147,11 +169,14 @@ export async function savePipelineAction(_: ActionState, f: FormData): Promise<A
     entry: z.array(uuid).max(100),
   }).safeParse({ name: str(f, "name"), capacity: str(f, "capacity"), stages, entry: f.getAll("entry_counter_ids").map(String) });
   if (!parsed.success) return failed(stages.length < 2 || stages.length > 5 ? "invalid_stage_count" : "invalid_name");
-  const r = await rpc("save_pipeline", {
+  const r = await rpc<{ id?: string }>("save_pipeline", {
     p_client_event_id: cidOf(f), p_location_id: str(f, "location_id"), p_pipeline_id: str(f, "id") || null,
     p: { name: parsed.data.name, capacity: parsed.data.capacity ? Number(parsed.data.capacity) : null, stages: parsed.data.stages, entry_counter_ids: parsed.data.entry },
   });
   if (!r.ok) return failed(r.code);
+  const saved = str(f, "id") || r.data?.id;
+  const code = saved ? await saveRecordSettings("pipeline", saved, f) : null;
+  if (code) return failed(code);
   revalidatePath("/settings/pipelines");
   return { ok: true, at: Date.now() };
 }
@@ -186,19 +211,9 @@ export async function unpairDisplayAction(_: ActionState, f: FormData): Promise<
 export interface UploadState extends ActionState { problems?: { row: number; column: string | null; problem: string }[]; saved?: number }
 
 export async function uploadShiftsAction(_: UploadState, f: FormData): Promise<UploadState> {
-  const file = f.get("file");
-  if (!(file instanceof File) || file.size === 0) return failed("empty_upload");
-  if (file.size > 2 * 1024 * 1024) return failed("upload_too_large");
-  let table: unknown[][];
-  try {
-    const name = file.name.toLowerCase();
-    if (name.endsWith(".csv")) table = parseCsv(await file.text());
-    else if (name.endsWith(".xlsx")) table = (await readSheet(Buffer.from(await file.arrayBuffer()))) as unknown[][];
-    else return failed("upload_wrong_type");
-  } catch {
-    return failed("upload_unreadable");
-  }
-  const parsed = parseShiftSheet(table);
+  const sheet = await readUpload(f.get("file"));
+  if (!sheet.ok) return failed(sheet.code);
+  const parsed = parseShiftSheet(sheet.table);
   if (!parsed.ok) return { ...(await failed(`upload_${parsed.problem}`)), problems: parsed.columns?.map((c) => ({ row: 1, column: c, problem: "missing_column" })) };
   const r = await rpc<{ ok: boolean; saved?: number; errors?: UploadState["problems"] }>("upload_shifts", {
     p_client_event_id: cidOf(f), p_location_id: str(f, "location_id"), p_rows: parsed.rows,
@@ -223,33 +238,7 @@ export async function copyLastWeekAction(_: CopyState, f: FormData): Promise<Cop
   return { ok: true, at: Date.now(), ...r.data };
 }
 
-export async function setClosedDateAction(_: ActionState, f: FormData): Promise<ActionState> {
-  const date = z.iso.date().safeParse(str(f, "date"));
-  if (!date.success) return failed("invalid_date");
-  const r = await rpc("set_closed_date", {
-    p_client_event_id: cidOf(f), p_location_id: str(f, "location_id"), p_date: date.data,
-    p_closed: str(f, "closed") !== "false", p_reason: str(f, "reason").slice(0, 120),
-  });
-  if (!r.ok) return failed(r.code);
-  revalidatePath("/settings/holidays");
-  revalidatePath("/shifts");
-  return { ok: true, at: Date.now() };
-}
-
-// ---------------------------------------------------------------- staff assignments and today's counter
-
-export async function setAssignmentsAction(_: ActionState, f: FormData): Promise<ActionState> {
-  const counters = z.array(uuid).max(500).safeParse(f.getAll("counter_ids").map(String));
-  const halls = z.array(uuid).max(500).safeParse(f.getAll("hall_ids").map(String));
-  if (!counters.success || !halls.success) return failed("invalid_setting");
-  const r = await rpc("set_user_assignments", {
-    p_client_event_id: cidOf(f), p_user_id: str(f, "user_id"), p_location_id: str(f, "location_id"),
-    p_counter_ids: counters.data, p_hall_ids: halls.data,
-  });
-  if (!r.ok) return failed(r.code);
-  revalidatePath("/settings/staff");
-  return { ok: true, at: Date.now() };
-}
+// ---------------------------------------------------------------- today's counter
 
 /** Today's counter (03 §1.5): checked against my_counters, kept in a cookie for the session. */
 export async function chooseCounterAction(_: ActionState, f: FormData): Promise<ActionState> {

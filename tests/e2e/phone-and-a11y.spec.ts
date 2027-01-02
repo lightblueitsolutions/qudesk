@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { E2E } from "./env";
-import { signIn, trustThisBrowser, withSecondLocation } from "./helpers";
+import { asDemo, query, signIn, trustThisBrowser, withSecondLocation } from "./helpers";
 
 /**
  * v6.1 §9 (D-0203). Main screens fit 768 px; provider, touchpoint and monitoring screens work from 360 px wide
@@ -11,7 +11,7 @@ import { signIn, trustThisBrowser, withSecondLocation } from "./helpers";
  * and AA, serious and critical findings).
  */
 
-async function counterOf(type: "service" | "touchpoint"): Promise<string> {
+async function counterOf(type: "service" | "touchpoint" | "front_desk" | "pipeline"): Promise<string> {
   const c = new Client({ connectionString: E2E.dbUrl });
   await c.connect();
   try {
@@ -53,6 +53,10 @@ test("provider, touchpoint and monitoring screens work at 360 px with the phone 
   await page.context().addCookies([{ name: "qd_device", value: device, url: E2E.appUrl }]);
   await page.setViewportSize({ width: 360, height: 740 });
   await signIn(page, "demo", email);
+  // Something the live log offers to correct, so that its last column is there too.
+  const [v] = await query<{ id: string; headcount: number }>(`select v.id, v.headcount from public.visits v join public.entities e on e.id = v.entity_id and e.slug = 'demo'
+    where v.status = 'open' and v.business_date = private.business_date(v.location_id) limit 1`);
+  await asDemo("demo-manager", `select public.set_headcount(gen_random_uuid(), $1, $2) r`, [v!.id, v!.headcount + 1]);
 
   const screens = [
     `/w/${await counterOf("service")}`,
@@ -68,6 +72,7 @@ test("provider, touchpoint and monitoring screens work at 360 px with the phone 
     if (href === "/reports") await page.waitForURL(/\/reports\/[a-z_]+/);
     if (href === "/all") await expect(page).toHaveURL(/\/all$/);
     await expect(page.locator("main")).toBeVisible();
+    if (href === "/live") await expect(page.getByRole("button", { name: /^Correct: / }).first()).toBeAttached();
     await page.waitForLoadState("load").catch(() => {});
     problems.push(...(await widthProblems(page, `${href} (360)`)), ...(await axeProblems(page, `${href} (360)`)));
   };
@@ -100,7 +105,8 @@ test("desktop pages pass the accessibility rules", async ({ page }) => {
   await page.context().addCookies([{ name: "qd_device", value: device, url: E2E.appUrl }]);
   await signIn(page, "demo", email);
   const problems: string[] = [];
-  for (const href of ["/today", "/live", "/bookings", "/profile", `/w/${await counterOf("service")}`]) {
+  for (const href of ["/today", "/live", "/bookings", "/profile", "/shifts", "/settings/roles", "/settings/organisation", "/settings/holidays", "/settings/reasons", "/settings/letterhead", "/reports/mix", "/reports/heatmap", "/all",
+    `/w/${await counterOf("service")}`, `/w/${await counterOf("front_desk")}`, `/w/${await counterOf("touchpoint")}`, `/w/${await counterOf("pipeline")}`]) {
     await page.goto(href);
     await expect(page.locator("main")).toBeVisible();
     await page.waitForLoadState("load").catch(() => {});

@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PhotoRow } from "@/components/profile/photo-row";
 import { ProfileForm } from "@/components/profile/profile-form";
+import { CodeMobileCard, type CodeMobile } from "@/components/profile/code-mobile-card";
 import { TwoFactorCard, type MyTwoFactor } from "@/components/profile/two-factor-card";
 import { PageFrame } from "@/components/shell/page-frame";
+import { ActionButton } from "@/components/ui/action-button";
 import { IdLine } from "@/components/ui/id-line";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { phoneCodeOf } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
+import { singleKeysAction } from "@/lib/people/keys-action";
 import { landingNeed, landingOptions } from "@/lib/nav/landing";
 import { MY_PROFILE_COLUMNS } from "@/lib/admin/profile-columns";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -17,7 +21,7 @@ import { SessionList } from "@/components/sessions/session-list";
 import { toSessionViews, type SessionRow } from "@/lib/sessions/view";
 import { formatWhen } from "@/lib/time/clock";
 
-interface SignInRow { at: string; method: "password" | "code"; ip: string | null; user_agent: string | null }
+interface SignInRow { at: string; method: "password" | "code" | "mobile_code"; ip: string | null; user_agent: string | null }
 
 export const metadata: Metadata = { title: "My profile" };
 
@@ -26,12 +30,13 @@ export default async function ProfilePage() {
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const db = await supabaseServer();
-  const [{ data: me }, { data: support }, { data: signIns }, { data: twoFactor }, { data: sessions }] = await Promise.all([
+  const [{ data: me }, { data: support }, { data: signIns }, { data: twoFactor }, { data: sessions }, { data: codeMobile }] = await Promise.all([
     db.from("users").select(MY_PROFILE_COLUMNS).eq("id", ctx.user.id).single(),
     db.from("entities").select("support_name, support_email, support_phone").single(),
     db.rpc("my_sign_ins"),
     db.rpc("my_two_factor"),
     db.rpc("my_sessions"),
+    db.rpc("my_code_mobile"),
   ]);
   const recent = ((signIns as SignInRow[] | null) ?? []).slice(0, 10);
   const landing = (me?.landing_page as string | null | undefined) ?? null;
@@ -43,6 +48,7 @@ export default async function ProfilePage() {
     <PageFrame ctx={ctx} crumb="" title="My profile">
       <div className="grid grid-cols-1 gap-4 narrow:grid-cols-12">
         <Panel title="My profile" meta="Shown at the bottom of the menu" className="narrow:col-span-8">
+          <PhotoRow url={ctx.user.avatarUrl} name={ctx.user.fullName} />
           {me ? (
             <ProfileForm
               me={me}
@@ -61,13 +67,20 @@ export default async function ProfilePage() {
         <Panel title="This device" className="narrow:col-span-4">
           <dl className="flex flex-col gap-3 text-table">
             <div><dt className="text-caption text-ink-3">Appearance</dt><dd>Use the sun and moon switch in the top bar; it follows you to every device.</dd></div>
-            <div><dt className="text-caption text-ink-3">Menu</dt><dd>Press <kbd className="qd-kbd">[</kbd> to collapse or expand.</dd></div>
+            <div><dt className="text-caption text-ink-3">Menu</dt><dd>{ctx.user.singleKeys ? <>Press <kbd className="qd-kbd">[</kbd> to collapse or expand.</> : "The button at the bottom of the menu collapses it."}</dd></div>
+            <div>
+              <dt className="text-caption text-ink-3">Letter keys</dt>
+              <dd className="flex flex-col items-start gap-2">
+                <span>{ctx.user.singleKeys ? t("On: one letter, such as B to book a {token}, does its job at once.") : "Off: a letter pressed by accident does nothing. Enter and the arrow keys still work."} It follows you to every device.</span>
+                <ActionButton action={singleKeysAction} fields={{ on: ctx.user.singleKeys ? "" : "1" }} testId="letter-keys">{ctx.user.singleKeys ? "Switch off letter keys" : "Switch on letter keys"}</ActionButton>
+              </dd>
+            </div>
             <div><dt className="text-caption text-ink-3">Clock</dt><dd>{t("{location} time", {})}, {ctx.clock.timeZone}</dd></div>
             <div><dt className="text-caption text-ink-3">Start page</dt><dd>{startPage}{landing ? <span className="block text-caption text-ink-3">Set by your administrator</span> : null}</dd></div>
             <div><dt className="text-caption text-ink-3">Password</dt><dd><Link href="/set-password" className="text-brand underline">Change my password</Link></dd></div>
           </dl>
         </Panel>
-        <Panel title="Need help?" meta={t("Your {organisation}'s support desk")} className="narrow:col-span-4 narrow:col-start-9">
+        <Panel title="Need help?" meta={t("Your {organisation}'s support desk")} id="help" className="scroll-mt-20 narrow:col-span-4 narrow:col-start-9">
           {support?.support_name ? (
             <dl className="flex flex-col gap-3 text-table" data-testid="support-contact">
               <div><dt className="text-caption text-ink-3">Name</dt><dd>{support.support_name}</dd></div>
@@ -81,6 +94,11 @@ export default async function ProfilePage() {
             <TwoFactorCard s={twoFactor as MyTwoFactor} />
           </Panel>
         ) : null}
+        {(codeMobile as CodeMobile | null)?.available ? (
+          <Panel title="Sign-in codes on your mobile" meta="By SMS or WhatsApp" className="narrow:col-span-8">
+            <CodeMobileCard s={codeMobile as CodeMobile} />
+          </Panel>
+        ) : null}
         <Panel title="Signed-in devices" meta="Where you are signed in now. Sign out any device you do not recognise." className="narrow:col-span-8">
           <SessionList rows={toSessionViews(sessions as SessionRow[] | null, ctx.clock)} mode="own"
             empty="Only this device. Others show here after their next page load." />
@@ -91,7 +109,7 @@ export default async function ProfilePage() {
               {recent.map((s) => (
                 <li key={s.at} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
                   <span className="figures">{formatWhen(s.at, ctx.clock)}</span>
-                  <span className="text-ink-2">{describeUserAgent(s.user_agent)}{s.method === "code" ? " · emailed code" : ""}</span>
+                  <span className="text-ink-2">{describeUserAgent(s.user_agent)}{s.method === "code" ? " · emailed code" : s.method === "mobile_code" ? " · code on your mobile" : ""}</span>
                   <span className="figures text-caption text-ink-3">{s.ip || "Address unknown"}</span>
                 </li>
               ))}

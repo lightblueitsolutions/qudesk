@@ -64,4 +64,13 @@ describe("the fresh code", () => {
     await verifyStepUp("123456");
     expect(world.calls.filter((c) => /^auth_otp_(can_try|result)$/.test(c.name)).map((c) => [c.name, c.args.p_request])).toEqual([["auth_otp_can_try", "r1"], ["auth_otp_result", "r1"]]);
   });
+
+  it("asked for on the mobile confirms a mobile and nothing else, and the other way round (D-0444)", async () => {
+    await sendStepUpCode("mobile");
+    expect(await verifyStepUp("123456")).toMatchObject({ ok: false });
+    expect(called("verify"), "not even tried").toEqual([]);
+    expect(await verifyStepUp("123456", "mobile")).toEqual({ ok: true });
+    await sendStepUpCode();
+    expect(await verifyStepUp("123456", "mobile")).toMatchObject({ ok: false });
+  });
 });

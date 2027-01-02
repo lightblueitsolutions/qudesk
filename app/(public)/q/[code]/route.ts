@@ -14,7 +14,7 @@ const page = (status: number, html: string) =>
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  const { data, error, status } = await supabaseAnon().rpc("qr_open", { p_secret: serverRpcSecret(), p_code: code.slice(0, 16), p_ip: await clientIp() });
+  const { data, error, status } = await supabaseAnon().rpc("qr_open", { p_secret: serverRpcSecret(), p_code: code.slice(0, 64), p_ip: await clientIp() });
   if (isTrouble(error, status)) {
     return page(503, barePage({ title: TROUBLE_TITLE, text: `This page opens again by itself: it tries every ${RETRY_SECONDS} seconds.`, retry: true }));
   }

@@ -13,11 +13,11 @@ export type SheetRecord = Partial<Record<SheetColumn, string>>;
 
 export const SHEET_REQUIRED: SheetColumn[] = ["date", "start", "end", "counter", "provider"];
 
-export type ParseResult = { ok: true; rows: SheetRecord[] } | { ok: false; problem: "empty" | "missing_columns" | "too_many_rows"; columns?: string[] };
+export type ParseResult<C extends string = SheetColumn> = { ok: true; rows: Partial<Record<C, string>>[] } | { ok: false; problem: "empty" | "missing_columns" | "too_many_rows"; columns?: string[] };
 
-const pad = (n: number) => String(n).padStart(2, "0");
+export const pad = (n: number) => String(n).padStart(2, "0");
 
-function cellText(v: unknown, column: SheetColumn): string {
+function cellText(v: unknown, column: string): string {
   if (v === null || v === undefined) return "";
   if (v instanceof Date) {
     // Spreadsheet times are dates on 30 Dec 1899; real dates are after 1900.
@@ -29,33 +29,35 @@ function cellText(v: unknown, column: SheetColumn): string {
     return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
   }
   const s = String(v).trim();
-  if (column === "date") {
+  if (column === "date" || column.endsWith("_on")) {
     const dmy = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
     if (dmy) return `${dmy[3]}-${pad(Number(dmy[2]))}-${pad(Number(dmy[1]))}`;
   }
   return s;
 }
 
-const normaliseHeader = (h: unknown) => String(h ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_").replace(/\(.*\)/, "").replace(/_+$/, "");
+export const normaliseHeader = (h: unknown) => String(h ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_").replace(/\(.*\)/, "").replace(/_+$/, "");
 
-/** First row is the header; blank rows are dropped. */
-export function parseShiftSheet(table: unknown[][], maxRows = 2000): ParseResult {
+/** The rows of any sheet whose first row names its columns; blank rows are dropped. */
+export function parseSheet<C extends string>(table: unknown[][], columns: readonly C[], required: readonly C[], maxRows: number): ParseResult<C> {
   const nonEmpty = table.filter((r) => r.some((c) => c !== null && c !== undefined && String(c).trim() !== ""));
   if (nonEmpty.length < 2) return { ok: false, problem: "empty" };
   const header = nonEmpty[0]!.map(normaliseHeader);
-  const missing = SHEET_REQUIRED.filter((c) => !header.includes(c));
+  const missing = required.filter((c) => !header.includes(c));
   if (missing.length) return { ok: false, problem: "missing_columns", columns: missing };
   const body = nonEmpty.slice(1);
   if (body.length > maxRows) return { ok: false, problem: "too_many_rows" };
   const rows = body.map((r) => {
-    const rec: SheetRecord = {};
+    const rec: Partial<Record<C, string>> = {};
     header.forEach((h, i) => {
-      if ((SHEET_COLUMNS as readonly string[]).includes(h)) rec[h as SheetColumn] = cellText(r[i], h as SheetColumn);
+      if ((columns as readonly string[]).includes(h)) rec[h as C] = cellText(r[i], h);
     });
     return rec;
   });
   return { ok: true, rows };
 }
+
+export const parseShiftSheet = (table: unknown[][], maxRows = 2000): ParseResult => parseSheet(table, SHEET_COLUMNS, SHEET_REQUIRED, maxRows);
 
 /** RFC 4180 CSV: commas, double-quoted fields, "" escapes, CRLF or LF. */
 export function parseCsv(text: string): string[][] {

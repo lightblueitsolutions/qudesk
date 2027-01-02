@@ -24,7 +24,3 @@ export function tvLine(key: TvPhrase, languages: string[]): string {
   }
   return out.join(" · ");
 }
-
-/** Kept for callers of the first version. */
-export const NOW_CALLING: Record<string, string> = TV_PHRASES.now_calling;
-export const nowCallingLine = (languages: string[]) => tvLine("now_calling", languages);

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Forbidden } from "@/components/shell/forbidden";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Badge, Panel } from "@/components/ui/panel";
 import { DisplayFrame, TestVoiceButton } from "@/components/tv/display-frame";
@@ -32,9 +32,7 @@ export default async function DisplayPreviewPage({ params }: PageProps<"/display
   const t = createT(ctx.labels);
   const title = t("{Counter_type.display} preview");
   const loc = ctx.currentLocation;
-  if (!loc || !(ctx.user.isSuperAdmin || ctx.permissions.has("displays.manage"))) {
-    return <PageFrame ctx={ctx} crumb="" title={title}><Forbidden ctx={ctx} /></PageFrame>;
-  }
+  if (!loc || !(ctx.user.isSuperAdmin || ctx.permissions.has("displays.manage"))) toAllowedPage(ctx);
   const [{ rows, counters: bound }, counters] = await Promise.all([listDisplays(loc.id), listCounters(loc.id)]);
   const counterName = new Map(counters.map((c) => [c.id, c.name]));
   const d = rows.find((r) => r.id === displayId?.[0]) ?? rows[0];

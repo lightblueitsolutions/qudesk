@@ -22,10 +22,10 @@ Every variable is listed in `.env.example` with an empty value. Values live only
 | `SUPABASE_SECRET_KEY` | Vercel, Production, server only | Background jobs only; never in a user request path |
 | `SERVER_RPC_SECRET` | Vercel, Production, server only | Proves to the database that a call comes from the app's server. The database keeps only its SHA-256 |
 | `CRON_SECRET` | Vercel, Production, server only | Protects the job routes |
-| `MESSAGING_KEYS_SECRET` | Vercel, Production, server only | Encrypts each organisation's messaging keys at rest |
+| `MESSAGING_KEYS_SECRET` | Vercel, Production, server only | Encrypts each organisation's messaging keys at rest, and makes the secret addresses for replies (D-0443). A new value means: every organisation saves its keys again and gives its provider the new reply address |
 | `QD_MESSAGING_TEST_PROVIDER` | CI and a local build only | `1` allows the message sender that sends nothing |
 | `QD_AUTH_EMAIL_READY` | Vercel, Production | `1` once staff email works (D-0200, D-0211) |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Vercel, Production | The app's own Resend key and sender for every staff email (D-0243) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Vercel, Production | The only Resend key, and the sender, for every staff email (D-0243, D-0447) |
 | `CONSOLE_HOST` | CI and a local build only | The address of the Product Admin Console. Without it: `product.admin.console.qudesk.in` (D-0370) |
 | `RESEND_BASE_URL` | CI only | Points the browser tests at a mailbox of their own. Never set it in Vercel |
 | `ALARM_EMAIL` | Vercel, Production | Where the alarm emails go (D-0259). Without it they wait in the database |
@@ -39,7 +39,7 @@ Every variable is listed in `.env.example` with an empty value. Values live only
 | `SUPABASE_ACCESS_TOKEN` | GitHub secrets | The sign-in settings job. It has an end date: see `private.deadlines` |
 | `BACKUP_ENCRYPTION_PASSWORD` | GitHub secrets, and the owner's password manager first | Not used now (D-0272). Locks and opens the backups. At least 24 characters. Lost means every copy is lost (D-0262) |
 | `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | GitHub secrets only | Not set, not used now (D-0272). The address and the key of the private backup store in Cloudflare R2. The key reaches the one bucket `qudesk-backups` and cannot change its rules (D-0271) |
-| `TV_KEYSTORE_BASE64`, `TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS`, `TV_KEY_PASSWORD` | GitHub secrets | Sign the TV app. Without them the build is a debug build |
+| `TV_KEYSTORE_BASE64`, `TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS`, `TV_KEY_PASSWORD` | GitHub environment `tv-app-key`, for `main` only | Sign the TV app (D-0403). Without them no TV app is offered for download |
 
 ## Migrations
 

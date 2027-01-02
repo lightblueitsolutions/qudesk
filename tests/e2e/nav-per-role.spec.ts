@@ -27,7 +27,8 @@ for (const role of ROLES) {
   test(`${role.template}: every menu entry opens`, async ({ page }) => {
     test.setTimeout(120_000);
     await signIn(page, role.username, `${role.username}@example.invalid`);
-    await page.goto("/today");
+    // "/" opens the person's own start page. Another page would lead there a moment later (D-0470), under the test's hands.
+    await page.goto("/");
     await expect(page.getByRole("navigation", { name: "Main menu" })).toBeAttached();
     const links = await hrefs(page, 'nav[aria-label="Main menu"] a[href]');
     expect(links.length, `${role.username} has a menu`).toBeGreaterThan(0);

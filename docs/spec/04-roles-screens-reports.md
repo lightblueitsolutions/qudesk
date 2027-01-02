@@ -86,6 +86,7 @@ CI tests prove each template role can call exactly the actions in its row (`07-p
 | Front desk | Front desk (+ queue) | Tabs, search, Book Token, walk-in, token screen, live strip, provider messages | Check in |
 | Hall desk | Front desk + queue | Each provider's queue in its halls as columns, the wait-gap and overrun prompts, missed list, occupancy seat map | Call for a provider, or Move |
 | Provider | Provider | Current token, the state-driven big button, side panel, stats strip, overrun banner, pressure alert, message operators | Call Next / Call Again / Move back and call next / Finish |
+| Bookings from a list | Whoever may book | Upload a sheet, the rows with a mistake and why, the consent question, then one WhatsApp button per booked visitor | Confirm {n} bookings |
 | Touchpoint | Touchpoint staff | An always-focused search box over today's checked-in tokens; today's taps at this counter | Tap (Enter) |
 | Pipeline entry | Pipeline entry | Search, the visit trail and last visits (if allowed), today's orders | Send to {pipeline} |
 | Pipeline stage | Pipeline stage | Orders first in, first out, stopwatch, Ready list with Collected | Start / Move to {next stage} / Ready |

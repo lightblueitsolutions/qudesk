@@ -1,15 +1,18 @@
 "use server";
 
 import { createHash, randomBytes } from "node:crypto";
+import { describeUserAgent } from "@/lib/format/user-agent";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
-import { DEVICE_COOKIE, IDLE_COOKIE, IDLE_LIMIT_SECONDS, PENDING_COOKIE, PENDING_TTL_SECONDS, secureCookie } from "@/lib/auth/cookies";
+import { BROWSER_COOKIE, BROWSER_TTL_SECONDS, DEVICE_COOKIE, IDLE_COOKIE, IDLE_LIMIT_SECONDS, PENDING_COOKIE, PENDING_TTL_SECONDS, secureCookie } from "@/lib/auth/cookies";
+import { LOCKED, wrongCurrentPassword } from "@/lib/auth/current-password";
 import { endThisSession } from "@/lib/auth/sign-out";
 import { sign } from "@/lib/auth/signed";
 import { PASSWORD_RULE_TEXT, PasswordRule } from "@/lib/validation/password";
 import { hashPassword } from "@/lib/auth/hash-password";
+import { isStolen, STOLEN_PASSWORD_TEXT } from "@/lib/auth/stolen-password";
 import { appCode, BACKUP_CODE, backupCode, clientIp, landing, type TwoFactor } from "@/lib/auth/second-factor";
 import { seal, unseal } from "@/lib/auth/seal";
 import { groupKey, newTotpSecret, otpauthUri, verifyTotp } from "@/lib/auth/totp";
@@ -47,13 +50,13 @@ export interface SignInState {
 }
 
 const WRONG = "Sign-in details incorrect.";
-const LOCKED = "Too many attempts. Try again in 15 minutes.";
-const CODE_WRONG = "That code is not right. Check the email and try again.";
+const CODE_WRONG = "That code is not right. Check it and try again.";
 const CODE_EXPIRED = "That code has expired or was tried too many times. Start again for a new one.";
 const TOO_MANY_CODES = "Too many codes asked for. Wait 5 minutes and try again.";
 const NOT_SENT = "The code could not be emailed. Try again in a minute.";
 const SENT = "We emailed a 6-digit code to confirm it is you.";
 const SENT_JUST_NOW = "We emailed you a code less than a minute ago. Use that one, or wait a minute for a new one.";
+const WAIT = "A code went to your mobile less than a minute ago, and it cannot be used here. Wait a minute, then try again.";
 const CODE_SENT = "If the account exists, a 6-digit code is on its way. It works for 10 minutes.";
 const APP_WRONG = "That code is not right. Check the time on your phone and try the newest code.";
 const NOT_JUDGED = "QuDesk could not check your sign-in. Try again in a minute.";
@@ -68,7 +71,7 @@ interface Pending {
   request?: string;
   /** second_factor: email code after the password. sign_in: email code first. app / enrol: authenticator after a first step. */
   purpose: "second_factor" | "sign_in" | "app" | "enrol";
-  first?: "password" | "code";
+  first?: "password" | "code" | "mobile_code";
   remember?: number;
   canEmail?: boolean;
   canBackup?: boolean;
@@ -89,7 +92,7 @@ type SecondStep = "app" | "email" | "backup" | "remembered" | "none";
  * sign-in, not as a fresh code.
  * False: the session could not be recorded, so it is ended and nobody is signed in.
  */
-async function finishSignIn(userId: string, method: "password" | "code", ip: string, accessToken: string | null | undefined, step: SecondStep): Promise<boolean> {
+async function finishSignIn(userId: string, method: "password" | "code" | "mobile_code", ip: string, accessToken: string | null | undefined, step: SecondStep): Promise<boolean> {
   const h = await headers();
   const ua = (h.get("user-agent") ?? "").slice(0, 300);
   const anon = supabaseAnon();
@@ -99,8 +102,11 @@ async function finishSignIn(userId: string, method: "password" | "code", ip: str
     await (await supabaseServer()).auth.signOut({ scope: "local" }).catch(() => null);
     return false;
   }
-  await anon.rpc("auth_record_sign_in", { p_secret: serverRpcSecret(), p_user_id: userId, p_method: method, p_ip: ip, p_user_agent: ua }).then(() => null, () => null);
   const jar = await cookies();
+  const kept = jar.get(BROWSER_COOKIE)?.value;
+  const browser = kept && kept.length >= 40 && kept.length <= 100 ? kept : randomBytes(32).toString("base64url");
+  jar.set(BROWSER_COOKIE, browser, secureCookie(BROWSER_TTL_SECONDS));
+  await anon.rpc("auth_record_sign_in", { p_secret: serverRpcSecret(), p_user_id: userId, p_method: method, p_ip: ip, p_user_agent: ua, p_device: browser, p_device_name: describeUserAgent(ua) }).then(() => null, () => null);
   jar.set(IDLE_COOKIE, await sign(String(Math.floor(Date.now() / 1000)), serverRpcSecret()), secureCookie(IDLE_LIMIT_SECONDS));
   return true;
 }
@@ -145,7 +151,7 @@ async function emailSecondStep(p: { uid: string; email: string; remember?: numbe
   const state: SignInState = { step: "code", email: maskEmail(p.email), canBackup: p.canBackup };
   const { data: req } = await supabaseAnon().rpc("auth_otp_request", { p_secret: serverRpcSecret(), p_identifier: p.email, p_purpose: "second_factor", p_ip: ip });
   const asked = (req ?? {}) as { ok?: boolean; reason?: string; request?: string };
-  let error = asked.reason === "locked" ? LOCKED : TOO_MANY_CODES;
+  let error = asked.reason === "locked" ? LOCKED : asked.reason === "wait" ? WAIT : TOO_MANY_CODES;
   if (asked.ok) {
     const sent = await sendCode(p.email, p.uid, { ...keep, request: asked.request });
     if (sent !== "failed") return { ok: true, state: { ...state, info: sent === "sent" ? info : SENT_JUST_NOW } };
@@ -278,12 +284,19 @@ export async function signInWithPassword(_: SignInState, form: FormData): Promis
   redirect(await landing(uid));
 }
 
+/** Does any company send sign-in codes by SMS or WhatsApp? The list of ways says the same to everybody. */
+export async function hasMobileWay(): Promise<boolean> {
+  const { data } = await supabaseAnon().rpc("auth_mobile_way", { p_secret: serverRpcSecret() });
+  return data === true;
+}
+
 export async function requestCode(_: SignInState, form: FormData): Promise<SignInState> {
   const identifier = z.string().trim().min(3).max(254).safeParse(form.get("identifier"));
   if (!identifier.success) return { step: "request_code", error: "Enter your username, email or mobile number." };
   const secret = serverRpcSecret();
   const anon = supabaseAnon();
-  const { data } = await anon.rpc("auth_otp_request", { p_secret: secret, p_identifier: identifier.data, p_purpose: "sign_in", p_ip: await clientIp() });
+  const { data } = await anon.rpc("auth_otp_request", { p_secret: secret, p_identifier: identifier.data, p_purpose: "sign_in", p_ip: await clientIp(),
+    p_by: form.get("way") === "mobile" ? "mobile" : "email" });
   const r = (data ?? {}) as { ok?: boolean; request?: string; user_id?: string; email?: string };
   if (!r.ok) return { step: "request_code", error: data ? TOO_MANY_CODES : NOT_SENT };
   const email = r.email;
@@ -303,7 +316,7 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
   if (!code.success) return { step: "code", error: CODE_WRONG };
   const anon = supabaseAnon();
   const ip = await clientIp();
-  const { data: canTry } = await anon.rpc("auth_otp_can_try", { p_secret: secret, p_user_id: pending.uid || null, p_request: pending.request });
+  const { data: canTry } = await anon.rpc("auth_otp_can_try", { p_secret: secret, p_user_id: pending.uid || null, p_request: pending.request, p_code: code.data });
   // After a password the way back is the password: an emailed code alone is not enough there.
   const back = pending.purpose === "second_factor" ? "password" as const : "request_code" as const;
   if (!canTry) return refuse(since, CODE_EXPIRED, back);
@@ -319,8 +332,9 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
 
   const probe = needsApp ? supabaseAnon() : await supabaseServer();
   const { data: auth, error } = await probe.auth.verifyOtp({ email: pending.email || NOBODY, token: code.data, type: "email" });
-  const { data: res } = await anon.rpc("auth_otp_result", { p_secret: secret, p_user_id: pending.uid || null, p_success: !error, p_ip: ip, p_request: pending.request });
-  const judged = (res ?? {}) as { ok?: boolean; tries_left?: number };
+  const { data: res } = await anon.rpc("auth_otp_result", { p_secret: secret, p_user_id: pending.uid || null, p_success: !error, p_ip: ip, p_request: pending.request, p_code: code.data });
+  const judged = (res ?? {}) as { ok?: boolean; tries_left?: number; by_mobile?: boolean };
+  const first = judged.by_mobile ? "mobile_code" as const : "code" as const;
   // The database has the last word: a right code after the last try, or while the second step is closed, is refused.
   if (error || !pending.uid || judged.ok !== true) {
     if (auth?.session) await probe.auth.signOut({ scope: "local" }).catch(() => null);
@@ -334,7 +348,7 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
       jar.delete(PENDING_COOKIE);
       return { step: "request_code", error: USE_PASSWORD };
     }
-    await setPending({ uid: pending.uid, email: pending.email, purpose: "app", first: "code", remember: tf.remember_days,
+    await setPending({ uid: pending.uid, email: pending.email, purpose: "app", first, remember: tf.remember_days,
       tokens: sealTokens(auth.session), canEmail: false, canBackup });
     return { step: "app", canEmail: false, canBackup };
   }
@@ -344,7 +358,7 @@ export async function verifyCode(_: SignInState, form: FormData): Promise<SignIn
     await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: pending.uid, p_success: true, p_ip: ip });
     await trustDevice(pending.uid, pending.remember ?? 0);
   }
-  if (!await finishSignIn(pending.uid, pending.purpose === "second_factor" ? "password" : "code", ip, auth.session?.access_token,
+  if (!await finishSignIn(pending.uid, pending.purpose === "second_factor" ? "password" : first, ip, auth.session?.access_token,
     pending.purpose === "second_factor" ? "email" : trusted ? "remembered" : "none")) return { step: back, error: NOT_FINISHED };
   redirect(await landing(pending.uid));
 }
@@ -387,7 +401,7 @@ export async function verifyApp(_: SignInState, form: FormData): Promise<SignInS
   jar.delete(PENDING_COOKIE);
   if (pending.first === "password") await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: pending.uid, p_success: true, p_ip: ip });
   await trustDevice(pending.uid, pending.remember ?? 0);
-  if (!await finishSignIn(pending.uid, pending.first === "code" ? "code" : "password", ip, adopted, backup && pending.purpose !== "enrol" ? "backup" : "app")) return { step: "password", error: NOT_FINISHED };
+  if (!await finishSignIn(pending.uid, pending.first ?? "password", ip, adopted, backup && pending.purpose !== "enrol" ? "backup" : "app")) return { step: "password", error: NOT_FINISHED };
   redirect(await landing(pending.uid));
 }
 
@@ -411,27 +425,6 @@ export async function resendSecondCode(): Promise<SignInState> {
 }
 
 export interface PasswordState { error?: string; currentError?: string }
-
-/** Is this the signed-in person's password? A wrong one counts like a wrong one at sign-in. Null: yes. */
-async function wrongCurrentPassword(email: string, password: string): Promise<string | null> {
-  const secret = serverRpcSecret();
-  const anon = supabaseAnon();
-  const ip = await clientIp();
-  const { data } = await anon.rpc("auth_login_lookup", { p_secret: secret, p_identifier: email, p_ip: ip, p_try: true });
-  const lookup = (data ?? {}) as { ok?: boolean; user_id?: string; reason?: string; try?: number };
-  if (!lookup.ok) return lookup.reason ? LOCKED : NOT_CHECKED;
-  const probe = supabaseAnon();
-  const { data: auth, error } = await probe.auth.signInWithPassword({ email, password });
-  if (error?.code === "invalid_credentials") {
-    await anon.rpc("auth_login_result", { p_secret: secret, p_user_id: lookup.user_id, p_success: false, p_ip: ip, p_try: lookup.try });
-  } else {
-    await anon.rpc("auth_try_done", { p_secret: secret, p_try: lookup.try, p_right: error ? null : true });
-    if (error) return NOT_CHECKED;
-  }
-  if (auth.session) await probe.auth.signOut({ scope: "local" }).catch(() => null);
-  return error ? "That is not your current password." : null;
-}
-const NOT_CHECKED = "Your current password could not be checked. Try again in a minute.";
 
 /**
  * Sets a new password (first sign-in, forced change, or by choice). By choice asks for the
@@ -457,6 +450,7 @@ export async function setPassword(_: PasswordState, form: FormData): Promise<Pas
     if (wrong) return { currentError: wrong };
   }
   if (await isPasswordOf(email, pw.data)) return { error: "Choose a password that is different from the one you have now." };
+  if (await isStolen(pw.data)) return { error: STOLEN_PASSWORD_TEXT };
   const { error } = await supabase.rpc("password_save", {
     p_secret: serverRpcSecret(), p_password_hash: await hashPassword(pw.data), p_current_ok: needs === "current",
   });
@@ -484,6 +478,7 @@ export async function acceptInvite(_: PasswordState, form: FormData): Promise<Pa
   const pw = PasswordRule.safeParse(form.get("password"));
   if (!pw.success) return { error: PASSWORD_RULE_TEXT };
   if (form.get("password") !== form.get("confirm")) return { error: "The two entries do not match." };
+  if (await isStolen(pw.data)) return { error: STOLEN_PASSWORD_TEXT };
   const { data } = await supabaseAnon().rpc("auth_invite_accept", {
     p_secret: serverRpcSecret(), p_token_hash: createHash("sha256").update(token).digest("hex"), p_password_hash: await hashPassword(pw.data),
   });

@@ -120,7 +120,7 @@ describe("names on old records", () => {
     const second = (await call(o.adminId, "create_location", [cid(), { name: "Second", location_code: "02", phone: "+914840000002", email: "s@example.invalid" }])).id as string;
     const manager = await makeUser(o, "branch_manager");
     const people = { left: await makeUser(o, "front_desk"), moved: await makeUser(o, "front_desk"), changed: await makeUser(o, "front_desk") };
-    for (const [k, id] of Object.entries(people)) await sql(`update public.users set full_name = $2 where id = $1`, [id, `Staff ${k}`]);
+    for (const [k, id] of Object.entries(people)) await sql(`update public.users set full_name = $2, first_name = $2, last_name = null where id = $1`, [id, `Staff ${k}`]);
     const visit = randomUUID();
     const c = await db();
     await c.query("begin");

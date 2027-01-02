@@ -51,10 +51,11 @@ const kickStamp = () => Date.now();
 /**
  * Asks the sender to run after a write that may have queued an automatic message, at
  * most once every 3 seconds per server instance; the minute schedule catches the rest.
+ * waiting: somebody has the page open for a one-time code, so it is asked in any case.
  */
-export function kickOutbox(): void {
+export function kickOutbox(waiting = false): void {
   const now = kickStamp();
-  if (now - lastOutboxKick < 3000) return;
+  if (!waiting && now - lastOutboxKick < 3000) return;
   lastOutboxKick = now;
   kickJob("/api/jobs/outbox");
 }

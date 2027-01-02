@@ -10,7 +10,7 @@ import { escapeHtml } from "@/lib/format/escape";
 
 export interface OfflineShift { shift_id: string; provider_id: string; provider: string; prefix: string | null; counter: string | null; starts_at: string; ends_at: string }
 /** One business day; `starts_at` and `ends_at` are the moments it begins and ends at the branch. */
-export interface Day { business_date: string; starts_at: string; ends_at: string; numbers: number[]; shifts: OfflineShift[] }
+export interface Day { business_date: string; /** Missing on a desk saved before D-0384. */ token_digits?: number; starts_at: string; ends_at: string; numbers: number[]; shifts: OfflineShift[] }
 export interface KeptBooking { booking_id: string; reference: string; name: string | null; mobile: string | null; shift_id: string; at: string }
 export interface Desk { entity_id: string; location_id: string; organisation: string; location: string; days: Day[];
   /** The last save, by the branch's clock, and how far that clock was ahead of this computer's (negative: behind). */

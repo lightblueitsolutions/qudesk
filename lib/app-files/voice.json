@@ -1,0 +1,14 @@
+{
+  "en": {
+    "path": "voice/en-dc4528328eba7eed.qdv",
+    "sha256": "dc4528328eba7eedaefa9c1f283c106022fef7055bc7f22304e7e9429b6f433c",
+    "bytes": 8284637,
+    "listBytes": 29665
+  },
+  "ml": {
+    "path": "voice/ml-8bdcf02cd4e2f393.qdv",
+    "sha256": "8bdcf02cd4e2f393fc8da921948e2cb98470dc9ef9f8319bccd95a49983cccf4",
+    "bytes": 9081895,
+    "listBytes": 30040
+  }
+}

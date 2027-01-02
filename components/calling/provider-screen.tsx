@@ -10,6 +10,7 @@ import { createOrderAction } from "@/lib/onward/actions";
 import { UndoBar, type UndoItem } from "@/components/arrival/undo-bar";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/panel";
+import { useSingleKeys } from "@/components/ui/single-keys";
 import {
   bigAction, effectiveState, formatDuration, GRACE_MINUTES, overrunMinutes, pressureAlert, statColour,
 } from "@/lib/derivations/calling";
@@ -35,6 +36,7 @@ const minutes = (iso: string, now: number) => Math.max(0, Math.round((now - new 
 export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, sendTo = [] }: Props) {
   const t = useMemo(() => createT(labels), [labels]);
   const router = useRouter();
+  const keys = useSingleKeys();
   const now = useNow();
   const time = (iso: string) => formatTimeOf(iso, timeZone, timeFormat);
   const counterId = view.counter.id;
@@ -80,7 +82,7 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
       const el = e.target as HTMLElement | null;
       if (document.querySelector("dialog[open]") || e.metaKey || e.ctrlKey || e.altKey) return;
       if (el && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el.tagName)) return;
-      const k = e.key.toLowerCase();
+      const k = keys ? e.key.toLowerCase() : "";
       if (e.key === "Enter") { e.preventDefault(); void big(); }
       else if (k === "n" && cur && !empty) { e.preventDefault(); void callNext(); }
       else if (k === "f" && cur) { e.preventDefault(); void finish(); }
@@ -166,16 +168,16 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
             </button>
             <div className="flex flex-wrap justify-center gap-2">
               {(action === "call_again" || action === "move_back") && !empty ? (
-                <button type="button" className="qd-btn qd-btn--secondary" onClick={() => void callNext()} disabled={busy} aria-keyshortcuts="N">Finish and call next</button>
+                <button type="button" className="qd-btn qd-btn--secondary" onClick={() => void callNext()} disabled={busy} aria-keyshortcuts={keys ? "N" : undefined}>Finish and call next</button>
               ) : null}
               {cur && action !== "finish" ? (
-                <button type="button" className="qd-btn qd-btn--secondary" onClick={() => void finish()} disabled={busy} aria-keyshortcuts="F">Finish</button>
+                <button type="button" className="qd-btn qd-btn--secondary" onClick={() => void finish()} disabled={busy} aria-keyshortcuts={keys ? "F" : undefined}>Finish</button>
               ) : null}
               {cur && state === "in_service" && cur.recall_count < view.rules.recall_limit ? (
                 <button type="button" className="qd-btn qd-btn--secondary" onClick={() => void callAgain()} disabled={busy}>Call again</button>
               ) : null}
               {canDirect ? (
-                <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setDirect(true)} disabled={!view.shift} aria-keyshortcuts="D">
+                <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setDirect(true)} disabled={!view.shift} aria-keyshortcuts={keys ? "D" : undefined}>
                   <Ticket size={16} aria-hidden /> {t("{Direct_token}")}
                 </button>
               ) : null}
@@ -186,7 +188,7 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
                 </button>
               )) : null}
               {view.can_message ? (
-                <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setMessage(true)} disabled={!view.shift} aria-keyshortcuts="M">
+                <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setMessage(true)} disabled={!view.shift} aria-keyshortcuts={keys ? "M" : undefined}>
                   <MessageSquare size={16} aria-hidden /> Message operators
                 </button>
               ) : null}
@@ -254,7 +256,7 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
               {view.waiting.length}{view.waiting[0] ? ` · oldest ${minutes(view.waiting[0].origin_checkin_at, now)} min` : ""}
             </span>
           </div>
-          <div role="list">
+          <div role={view.waiting.length ? "list" : undefined}>
             {view.waiting.length === 0 ? <p className="px-4 py-4 text-ink-3">No one waiting.</p> : view.waiting.map((r) => (
               <div key={r.id} role="listitem" className="qd-qrow group">
                 <span className="qd-qrow__token">{r.token}</span>

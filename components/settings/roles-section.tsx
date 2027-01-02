@@ -76,8 +76,8 @@ export async function RolesSection({ ctx, view }: {
           />
         ) : null}
         {existing ? (
-          <RoleAiAssistant roleId={existing.id} on={existing.ai_assistant} usersWord={t("{user_plural}")} offText={t("Switched off for your {organisation}.")}
-            canEdit={existing.tier === 1 ? ctx.user.isSuperAdmin : can("roles.manage")} />
+          <RoleAiAssistant roleId={existing.id} on={existing.ai_assistant} superAdminRole={existing.tier === 1} usersWord={t("{user_plural}")}
+            canEdit={existing.tier !== 1 && can("roles.manage")} />
         ) : null}
       </SettingsPage>
     );
@@ -135,7 +135,7 @@ export async function RolesSection({ ctx, view }: {
                       title={can("roles.manage") && r.tier !== 1 ? "Edit" : "View"} aria-label={`${can("roles.manage") && r.tier !== 1 ? "Edit" : "View"} ${label}`}><Pencil size={15} aria-hidden /></Link>
                     {can("roles.delete") && r.tier !== 1 ? (
                       count ? (
-                        <span className="qd-btn qd-btn--ghost qd-btn--sm cursor-not-allowed opacity-40" style={{ padding: 0, width: 32 }} title={t("Move its {user_plural} to another role first")} aria-label={`${label}: ${t("move its {user_plural} to another role first")}`}><Trash2 size={15} aria-hidden /></span>
+                        <span role="img" className="qd-btn qd-btn--ghost qd-btn--sm cursor-not-allowed opacity-40" style={{ padding: 0, width: 32 }} title={t("Move its {user_plural} to another role first")} aria-label={`${label}: ${t("move its {user_plural} to another role first")}`}><Trash2 size={15} aria-hidden /></span>
                       ) : (
                         <Link href={`/settings/roles?role=${r.id}&remove=1`} className="qd-btn qd-btn--ghost qd-btn--sm text-bad" style={{ padding: 0, width: 32 }} title="Mark inactive" aria-label={`Mark ${label} inactive`}><Trash2 size={15} aria-hidden /></Link>
                       )

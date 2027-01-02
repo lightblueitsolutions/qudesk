@@ -9,6 +9,8 @@ import type { ShiftBoardData } from "@/lib/shifts/board-data";
 import { CalendarCheck, Check, CircleDashed, GripVertical, Info, Lock, MousePointerClick, Move, Plus, Search, Ticket, Undo2, Users, X } from "lucide-react";
 import { formatBusinessDate, formatDayMonth } from "@/lib/time/clock";
 import { useDateStyle } from "@/components/ui/date-style";
+import { ReasonPick, useReasons } from "@/components/ui/reason-pick";
+import { NOTHING, pickedOk } from "@/lib/reasons/types";
 
 /**
  * The Shifts board (D-0122). Rows are the location's shift times, columns are days. A
@@ -37,12 +39,12 @@ interface Props {
 
 const uid = () => crypto.randomUUID();
 
-/** A stable colour per {provider}, from the design system's tag colours, so a person is easy to follow across the week. */
+/** A stable colour per {provider}, from the design system's tag colours, so a person is easy to follow across the week. The initials are black where white is too faint to read. */
 const TONES = [
-  { dot: "bg-tag-blue", edge: "border-l-tag-blue" }, { dot: "bg-tag-green", edge: "border-l-tag-green" },
-  { dot: "bg-tag-violet", edge: "border-l-tag-violet" }, { dot: "bg-tag-teal", edge: "border-l-tag-teal" },
-  { dot: "bg-tag-amber", edge: "border-l-tag-amber" }, { dot: "bg-tag-brown", edge: "border-l-tag-brown" },
-  { dot: "bg-tag-red", edge: "border-l-tag-red" }, { dot: "bg-tag-grey", edge: "border-l-tag-grey" },
+  { dot: "bg-tag-blue", on: "text-white", edge: "border-l-tag-blue" }, { dot: "bg-tag-green", on: "text-black", edge: "border-l-tag-green" },
+  { dot: "bg-tag-violet", on: "text-white", edge: "border-l-tag-violet" }, { dot: "bg-tag-teal", on: "text-white", edge: "border-l-tag-teal" },
+  { dot: "bg-tag-amber", on: "text-black", edge: "border-l-tag-amber" }, { dot: "bg-tag-brown", on: "text-white", edge: "border-l-tag-brown" },
+  { dot: "bg-tag-red", on: "text-white", edge: "border-l-tag-red" }, { dot: "bg-tag-grey", on: "text-white", edge: "border-l-tag-grey" },
 ] as const;
 const hash = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 
@@ -52,7 +54,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
   const [pending, setPending] = useState<Pending[]>([]);
   const [held, setHeld] = useState<Held | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(NOTHING);
   const [saving, startSaving] = useTransition();
   const [saved, setSaved] = useState<number | null>(null);
   const [query, setQuery] = useState("");
@@ -187,6 +189,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
 
   // ------------------------------------------------------------ confirm
   const cancels = pending.filter((p) => p.op === "cancel").length;
+  const reasons = useReasons("cancel_shift", locationId, cancels > 0);
   const bookedLost = pending.reduce((n, p) => n + (p.op === "cancel" ? shiftById.get(p.shiftId)?.booked ?? 0 : 0), 0);
   const confirm = () => {
     setNotice(null);
@@ -206,7 +209,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
       // A failed change keeps its place on the board with a fresh id, so trying again is a new attempt.
       setPending((ps) => ps.filter((p) => bad.has(p.cid)).map((p) => ({ ...p, cid: uid(), error: bad.get(p.cid) })));
       setSaved(r.results.length - bad.size);
-      if (!bad.size) setReason("");
+      if (!bad.size) setReason(NOTHING);
       setHeld(null);
       router.refresh();
     });
@@ -247,22 +250,22 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
   return (
     <div className="flex flex-col gap-3">
       {/* At a glance (D-0133): counts include the changes not saved yet. */}
-      <dl className="grid grid-cols-2 gap-2 tablet:grid-cols-4" data-testid="board-summary">
+      <ul aria-label="At a glance" className="grid grid-cols-2 gap-2 tablet:grid-cols-4" data-testid="board-summary">
         {[
           { k: "shifts", icon: <CalendarCheck className="size-4" aria-hidden />, label: t(days.length > 1 ? "{Shift_plural} this week" : "{Shift_plural} this day"), value: String(planned.length) },
           { k: "rota", icon: <Users className="size-4" aria-hidden />, label: t("{Provider_plural} with a {shift}"), value: `${onRota} of ${data.providers.length}` },
           { k: "empty", icon: <CircleDashed className="size-4" aria-hidden />, label: "Empty times ahead", value: openCells ? `${emptyCells} of ${openCells}` : "–", warn: emptyCells > 0 },
           { k: "booked", icon: <Ticket className="size-4" aria-hidden />, label: t("{Booking_plural} held"), value: String(heldBookings) },
         ].map((x) => (
-          <div key={x.k} className="flex items-center gap-3 rounded-panel border border-line bg-surface px-3 py-2">
+          <li key={x.k} className="flex items-center gap-3 rounded-panel border border-line bg-surface px-3 py-2">
             <span className={`grid size-8 shrink-0 place-items-center rounded-control ${x.warn ? "bg-warn-bg text-warn" : "bg-sunken text-ink-3"}`}>{x.icon}</span>
             <div className="min-w-0">
-              <dt className="text-caption leading-tight text-ink-3">{x.label}</dt>
-              <dd className="figures text-table font-semibold text-ink">{x.value}</dd>
+              <span className="block text-caption leading-tight text-ink-3">{x.label}</span>
+              <span className="figures block text-table font-semibold text-ink">{x.value}</span>
             </div>
-          </div>
+          </li>
         ))}
-      </dl>
+      </ul>
 
       <div className="flex flex-col gap-3">
         {/* Provider list: drag from here, tap one and then tap a time, or use + in an empty time. */}
@@ -305,7 +308,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                     className={`group flex w-full min-w-40 max-w-60 touch-none select-none items-center gap-2.5 rounded-control border px-2.5 py-1.5 text-left text-table transition-colors ${on ? "border-brand bg-brand-subtle ring-2 ring-brand/30" : "border-line bg-raised hover:border-line-strong hover:bg-hover"} ${canEdit ? "cursor-grab active:cursor-grabbing" : ""}`}
                     {...dragProps(w, p.name)}
                   >
-                    <span className={`grid size-8 shrink-0 place-items-center rounded-pill text-caption font-bold text-white ${tone(p.id).dot}`} aria-hidden>{initials(p.name)}</span>
+                    <span className={`grid size-8 shrink-0 place-items-center rounded-pill text-caption font-bold ${tone(p.id).dot} ${tone(p.id).on}`} aria-hidden>{initials(p.name)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold text-ink" title={p.name}>{p.name}</span>
                       <span className="block truncate text-caption text-ink-3">
@@ -424,7 +427,6 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                                     aria-pressed={isHeld(w)}
                                     disabled={!canEdit || locked || Boolean(cancel)}
                                     title={s.booked ? t("{n} {booking_plural} hold this {shift}; it stays where it is. Cancel it in Settings to move them.", { n: s.booked }) : name}
-                                    aria-label={`${name}, ${counterName.get(s.counterId) ?? ""}${moved ? ", moving" : ""}${cancel ? ", removing" : ""}`}
                                     className={`min-w-0 flex-1 touch-none select-none px-2 py-1 text-left ${canEdit && !locked && !cancel ? "cursor-grab" : ""}`}
                                     {...(locked || cancel ? {} : dragProps(w, name))}
                                   >
@@ -488,7 +490,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                                       <li key={pr.id}>
                                         <button type="button" disabled={busy} className="flex w-full items-center gap-2 rounded-control px-1.5 py-1 text-left text-caption hover:bg-hover disabled:opacity-40"
                                           onClick={() => { place({ kind: "provider", id: pr.id }, date, slot); setMenu(null); }}>
-                                          <span className={`grid size-5 shrink-0 place-items-center rounded-pill text-white ${tone(pr.id).dot}`} aria-hidden style={{ fontSize: 9 }}>{initials(pr.name)}</span>
+                                          <span className={`grid size-5 shrink-0 place-items-center rounded-pill ${tone(pr.id).dot} ${tone(pr.id).on}`} aria-hidden style={{ fontSize: 9 }}>{initials(pr.name)}</span>
                                           <span className="line-clamp-2 min-w-0 flex-1 leading-tight font-semibold break-words text-ink">{pr.name}</span>
                                         </button>
                                       </li>
@@ -498,7 +500,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                               </div>
                             ) : open ? (
                               <button type="button" data-testid="board-cell-add"
-                                className={`flex items-center justify-center gap-1 rounded-control border border-dashed border-line-strong px-2 text-caption text-ink-3 hover:border-brand hover:bg-brand-subtle/40 hover:text-brand-text focus-visible:opacity-100 ${empty ? "min-h-9 flex-1 opacity-70" : "h-7 opacity-0 group-hover/cell:opacity-100"}`}
+                                className={`flex items-center justify-center gap-1 rounded-control border border-dashed border-line-strong px-2 text-caption text-ink-3 hover:border-brand hover:bg-brand-subtle/40 hover:text-brand-text focus-visible:opacity-100 ${empty ? "min-h-9 flex-1" : "h-7 opacity-0 group-hover/cell:opacity-100"}`}
                                 onClick={() => { setMenu(key); setNotice(null); }} aria-label={t("Add a {provider} on {day} at {time}", { day: dayLabel(date), time: clock(slot.start) })}>
                                 <Plus className="size-3.5" aria-hidden />{empty ? "Add" : null}
                               </button>
@@ -528,14 +530,14 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                 {pending.length === 1 ? "1 change not saved yet" : `${pending.length} changes not saved yet`}
               </span>
               {cancels ? (
-                <label className="flex min-w-60 flex-1 items-center gap-2 text-caption text-ink-2">
-                  <span className="whitespace-nowrap">{t("Why remove {n} {shift}?", { n: cancels })}</span>
-                  <input className="qd-input h-9 flex-1" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="At least 5 characters" data-testid="board-reason" />
-                </label>
+                <div className="flex min-w-60 flex-1 flex-col gap-2 text-caption text-ink-2">
+                  <span>{t("Why remove {n} {shift}?", { n: cancels })}</span>
+                  <ReasonPick reasons={reasons} value={reason} onChange={setReason} testId="board-reason" />
+                </div>
               ) : <span className="flex-1" />}
               {bookedLost ? <span className="basis-full text-caption text-bad">{t("Removing cancels {n} {booking_plural}. They go on the call list.", { n: bookedLost })}</span> : null}
               <button type="button" className="qd-btn qd-btn--ghost" onClick={() => { setPending([]); setNotice(null); }} disabled={saving}>Discard</button>
-              <button type="button" className="qd-btn qd-btn--primary" onClick={confirm} disabled={saving || (cancels > 0 && reason.trim().length < 5)} data-testid="board-confirm">
+              <button type="button" className="qd-btn qd-btn--primary" onClick={confirm} disabled={saving || (cancels > 0 && !pickedOk(reason, reasons))} data-testid="board-confirm">
                 {saving ? "Saving…" : "Confirm"}
               </button>
             </div>

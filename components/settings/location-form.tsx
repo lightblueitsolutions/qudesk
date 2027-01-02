@@ -5,10 +5,12 @@ import { saveLocationAction, type ActionState } from "@/lib/admin/actions";
 import { Field, TextInput } from "@/components/ui/field";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { AddressFields } from "@/components/ui/address-fields";
-import { countries, countryName } from "@/lib/regions/countries";
-import { currencies, currencyFor } from "@/lib/regions/currencies";
+import { CountryOptions, CurrencyOptions, ZoneOptions } from "@/components/ui/long-options";
+import { countryName } from "@/lib/regions/countries";
+import { currencyFor } from "@/lib/regions/currencies";
 import { createT, type Labels } from "@/lib/labels/format";
-import { DATE_FORMATS, zoneOptions } from "@/lib/time/zones";
+import { DATE_FORMATS } from "@/lib/time/zones";
+import { numbered, orLineLostAdding } from "@/lib/ui/submit";
 import { SaveBar, useDirty } from "./save-bar";
 
 export interface LocationValues {
@@ -24,6 +26,9 @@ export interface OrgRegional {
   default_country: string; default_country_code: string; default_time_zone: string; default_time_format: string; default_date_format: string;
   default_region?: string | null; default_currency: string;
 }
+
+const SHORT = 15;
+const shortOf = (name: string) => name.trim().slice(0, SHORT).trim();
 
 /** Which tab of the {location} page the form is on; "all" for the Add sheet. */
 export type LocationPart = "details" | "address" | "regional" | "all";
@@ -46,13 +51,17 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
   labels: Labels; countryCode?: string; part?: LocationPart; org: OrgRegional; users: { id: string; full_name: string }[];
   loc: LocationValues; canDetails: boolean; canRegional: boolean; idLabel: string; onSaved?: () => void;
 }) {
-  const [state, action, saving] = useActionState(saveLocationAction, {} as ActionState);
+  const [state, action, saving] = useActionState(orLineLostAdding(saveLocationAction), {} as ActionState);
   const [submitting, startSubmit] = useTransition();
   const pending = saving || submitting;
   const [cid, setCid] = useState(() => crypto.randomUUID());
+  const [numberOf] = useState(numbered);
   const ref = useRef<HTMLFormElement>(null);
-  const { dirty, discard } = useDirty(ref, state.at);
+  const { dirty, discard } = useDirty(ref, state);
   useEffect(() => { if (state.ok) onSaved?.(); }, [state, onSaved]);
+  // Until somebody types one, the short name follows the name (v8.1 §3.3).
+  const [short, setShort] = useState(loc.short_name || shortOf(loc.name ?? ""));
+  const [typed, setTyped] = useState(!!loc.short_name);
   const t = createT(labels);
   const d = !canDetails;
   const [resetKey, setResetKey] = useState(0);
@@ -62,11 +71,12 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
 
   return (
     // Submitted by hand so a refused save keeps what was typed (a form action resets every field).
-    <form ref={ref} onReset={() => setResetKey((k) => k + 1)} className="flex flex-col gap-4"
+    <form ref={ref} onReset={() => { setResetKey((k) => k + 1); setShort(loc.short_name || shortOf(loc.name ?? "")); setTyped(!!loc.short_name); }} className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
-        startSubmit(() => { action(f); setCid(crypto.randomUUID()); });
+        const number = numberOf(f);
+        startSubmit(() => { action(f); setCid(number); });
       }}>
       <input type="hidden" name="cid" value={cid} />
       {loc.id ? <input type="hidden" name="id" value={loc.id} /> : null}
@@ -75,11 +85,11 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
         <>
           <Group title="Names">
             <Field label="Name" help="The full name, in English.">
-              <TextInput name="name" defaultValue={loc.name} required maxLength={120} disabled={d} />
+              <TextInput name="name" defaultValue={loc.name} onChange={(e) => { if (!typed) setShort(shortOf(e.target.value)); }} required maxLength={120} disabled={d} />
             </Field>
-            {loc.id ? <Field label="Short name" help={t("Up to 24 letters. Used wherever space is tight: the top bar, menus and page titles. Empty uses the full name.")}>
-              <TextInput name="short_name" defaultValue={loc.short_name ?? ""} maxLength={24} disabled={d} />
-            </Field> : null}
+            <Field label="Short name" help="1 to 15 characters. Used wherever space is tight: the top bar, menus, lists and page titles.">
+              <TextInput name="short_name" value={short} onChange={(e) => { setShort(e.target.value); setTyped(true); }} required maxLength={SHORT} disabled={d} />
+            </Field>
             {loc.id ? <Field label="Name in the local language" help={t("Optional. For example the Malayalam name. Can print on the {token} under the English name.")}>
               <TextInput name="local_name" defaultValue={loc.local_name ?? ""} maxLength={120} disabled={d} lang="ml" />
             </Field> : null}
@@ -141,7 +151,7 @@ function RegionalPart({ loc, org, disabled, t }: { loc: LocationValues; org: Org
   const set = (k: RegionalKey, v: string) => setVals((x) => ({ ...x, [k]: v }));
   const inherited = (k: RegionalKey) => vals[k] === orgOf(k);
   const note = (k: RegionalKey) => inherited(k)
-    ? <span>{t("Inherited from {organisation}")} ({k === "country" ? countryName(orgOf(k)) : orgOf(k)})</span>
+    ? <span suppressHydrationWarning>{t("Inherited from {organisation}")} ({k === "country" ? countryName(orgOf(k)) : orgOf(k)})</span>
     : <button type="button" className="text-caption font-semibold text-brand-text underline-offset-2 hover:underline" onClick={() => set(k, orgOf(k))} disabled={disabled}>{t("Reset to {organisation} default")}</button>;
   return (
     <fieldset className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-4" disabled={disabled}>
@@ -161,7 +171,7 @@ function RegionalPart({ loc, org, disabled, t }: { loc: LocationValues; org: Org
         <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2">
           <Field label="Country" help={note("country")}>
             <select name="country" value={vals.country} onChange={(e) => { set("country", e.target.value); const c = currencyFor(e.target.value); if (c) set("currency", c); }} className="qd-select">
-              {countries().map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+              <CountryOptions value={vals.country} />
             </select>
           </Field>
           <Field label="Phone country code" help={note("country_code")}>
@@ -169,7 +179,7 @@ function RegionalPart({ loc, org, disabled, t }: { loc: LocationValues; org: Org
           </Field>
           <Field label="Time zone" help={note("time_zone")}>
             <select name="time_zone" value={vals.time_zone} onChange={(e) => set("time_zone", e.target.value)} className="qd-select">
-              {zoneOptions(vals.time_zone).map((z) => <option key={z} value={z}>{z}</option>)}
+              <ZoneOptions value={vals.time_zone} />
             </select>
           </Field>
           <Field label="Clock" help={note("time_format")}>
@@ -180,7 +190,7 @@ function RegionalPart({ loc, org, disabled, t }: { loc: LocationValues; org: Org
           </Field>
           <Field label="Currency" help={note("currency")}>
             <select name="currency" value={vals.currency} onChange={(e) => set("currency", e.target.value)} className="qd-select">
-              {currencies(vals.currency).map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+              <CurrencyOptions value={vals.currency} />
             </select>
           </Field>
           <Field label="Date format" help={note("date_format")}>

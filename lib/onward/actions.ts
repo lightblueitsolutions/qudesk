@@ -52,6 +52,13 @@ export async function visitTrailAction(visitId: string): Promise<Result<Trail>> 
   return call("visit_trail", { p_visit_id: visitId }, false);
 }
 
+export interface LastVisit { date: string; provider_name: string | null }
+/** Up to three earlier visits; empty where the {counter}'s setting is off (05 #43). */
+export async function lastVisitsAction(counterId: string, visitId: string): Promise<Result<LastVisit[]>> {
+  if (!ids(counterId, visitId)) return fail("not_found");
+  return call("last_visits", { p_counter_id: counterId, p_visit_id: visitId }, false);
+}
+
 export async function tapAction(cid: string, counterId: string, visitId: string): Promise<Result<{ event_id: string; visit_id: string; credited_provider_name: string | null }>> {
   if (!ids(cid, counterId, visitId)) return fail("not_found");
   return call("tap", { p_client_event_id: cid, p_counter_id: counterId, p_visit_id: visitId });

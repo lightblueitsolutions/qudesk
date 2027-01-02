@@ -1,7 +1,7 @@
 "use server";
 
 import { isRefusedLocationWord } from "@/lib/settings/location-words";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { serverRpcSecret, supabaseAnon } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
@@ -11,15 +11,20 @@ import { kickJob } from "@/lib/jobs/auth";
 import { failWith } from "@/lib/server/fail";
 import { loadShell } from "@/lib/context/shell";
 import { rpc } from "@/lib/server/rpc";
+import { siteUrl } from "@/lib/server/site-url";
+import { newLongCode } from "@/lib/server/long-code";
 import { hashPassword } from "@/lib/auth/hash-password";
+import { isStolen } from "@/lib/auth/stolen-password";
 import { PasswordRule } from "@/lib/validation/password";
 import { isValidUsername, normaliseUsername, USERNAME_RE } from "@/lib/validation/username";
 import { parseAddress } from "@/lib/validation/address";
 import { isCountryCode } from "@/lib/regions/countries";
+import { usualYearStart } from "@/lib/regions/financial-year";
 import { regionOk } from "@/lib/regions/subdivisions";
 import { getOrganisation } from "@/lib/admin/data";
 import { withNeeds } from "@/lib/permissions/groups";
-import { TEXT_MAX, TOKEN_SWITCHES } from "@/lib/print/token-fields";
+import { saveRecordSettings } from "@/lib/setup/record-settings";
+import { BODY_SWITCHES, TEXT_MAX } from "@/lib/print/token-fields";
 import { isCurrencyCode } from "@/lib/regions/currencies";
 
 /**
@@ -28,7 +33,7 @@ import { isCurrencyCode } from "@/lib/regions/currencies";
  * `cid` is the screen's client_event_id, so a double press is recorded once.
  */
 
-export interface ActionState { ok?: boolean; error?: string; /** Why it was refused, where the screen can help. */ code?: string; field?: string; at?: number; id?: string; link?: string; linkFor?: string }
+export interface ActionState { ok?: boolean; error?: string; /** Said instead of the button's own words when it went well. */ note?: string; /** Why it was refused, where the screen can help. */ code?: string; field?: string; at?: number; id?: string; link?: string; linkFor?: string; /** The same address as a QR code. */ linkQr?: string; }
 
 // A settings change reaches the whole shell at once: sidebar, header, menus and buttons
 // all read from the root layout, so the root layout is revalidated, not just the page.
@@ -57,9 +62,12 @@ const phoneOf = (f: FormData, name = "phone") => {
 
 // ---------------------------------------------------------------- users
 
+const NAMES = { first_name: z.string().min(1).max(50), last_name: z.string().max(50), preferred_name: z.string().max(30) };
+const namesIn = (f: FormData) => ({ first_name: str(f, "first_name"), last_name: str(f, "last_name"), preferred_name: str(f, "preferred_name") });
+
 const UserForm = z.object({
   username: z.string().regex(USERNAME_RE),
-  full_name: z.string().min(1).max(120),
+  ...NAMES,
   email: z.email().max(254),
   employee_id: z.string().max(30),
   role_id: uuid,
@@ -72,7 +80,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
   // A sheet that cannot edit sends no username; a fixed valid placeholder keeps the check.
   const parsed = UserForm.safeParse({
     username: id && !f.has("username") ? "unchanged" : str(f, "username").toLowerCase(),
-    full_name: str(f, "full_name"),
+    ...namesIn(f),
     email: str(f, "email").toLowerCase(),
     employee_id: str(f, "employee_id"),
     role_id: str(f, "role_id"),
@@ -81,7 +89,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
   });
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
-    const code = { username: "invalid_username", email: "invalid_email", full_name: "invalid_name", role_id: "invalid_role" }[field] ?? "invalid_setting";
+    const code = { username: "invalid_username", email: "invalid_email", first_name: "invalid_name", last_name: "invalid_name", preferred_name: "invalid_name", role_id: "invalid_role" }[field] ?? "invalid_setting";
     return failed(code, field);
   }
   const { landing_page: landing, ...fields } = parsed.data;
@@ -97,7 +105,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
     }
     const r = await rpc("update_user", { p_client_event_id: cidOf(f), p_user_id: id, p: rest });
     if (!r.ok) return failed(r.code);
-    const extra = (await saveModulesAndDesks(id, f)) ?? (await saveTwoFactor(id, f));
+    const extra = (await saveModulesAndDesks(id, f)) ?? (await saveTwoFactor(id, f)) ?? (await saveOwnSettings(id, f));
     return extra ?? done("/settings/users");
   }
   // First password (v4.1 §5.2, D-0149): an invite link by default; or the admin types it twice.
@@ -109,6 +117,7 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
     const pw = PasswordRule.safeParse(password);
     if (!pw.success) return failed("invalid_password", "password");
     if (password !== String(f.get("password_confirm") ?? "")) return failed("password_mismatch", "password");
+    if (await isStolen(pw.data)) return failed("stolen_password", "password");
     hash = await hashPassword(pw.data);
   }
   const r = await rpc<{ id: string }>("create_user", {
@@ -118,13 +127,21 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
   kickJob("/api/jobs/provision");
   const newId = r.data?.id;
   const extra = newId ? (await saveModulesAndDesks(newId, f)) ?? (await saveTwoFactor(newId, f)) : null;
-  if (extra) return extra;
+  // The user is there now: a refusal from here on names them, and the list behind the form shows them.
+  const half = (why: ActionState): ActionState => { revalidatePath("/settings/users"); return { ...why, id: newId }; };
+  if (extra) return half(extra);
   if (route === "invite" && newId) {
     const link = await makeInviteLink(newId);
-    if (!link.ok) return link;
-    return { ...done("/settings/users"), link: link.link, linkFor: p.full_name ? String(p.full_name) : undefined, id: newId };
+    if (!link.ok) return half(link);
+    return { ...done("/settings/users"), link: link.link, linkFor: [p.first_name, p.last_name].filter(Boolean).join(" "), id: newId };
   }
   return done("/settings/users");
+}
+
+/** The settings of this one user (05 #58), when the form showed them. */
+async function saveOwnSettings(userId: string, f: FormData): Promise<ActionState | null> {
+  const code = await saveRecordSettings("user", userId, f);
+  return code ? failed(code) : null;
 }
 
 /** The user's two-factor switch and lock (v6.1 §5.7, D-0197), when the form showed them. */
@@ -137,13 +154,10 @@ async function saveTwoFactor(userId: string, f: FormData): Promise<ActionState |
 
 /** A single-use invite link (v4.1 §1.6): 32 random bytes; only the SHA-256 goes to the database. */
 async function makeInviteLink(userId: string): Promise<ActionState & { link?: string }> {
-  const raw = randomBytes(32).toString("base64url");
-  const r = await rpc("create_user_invite", { p_user_id: userId, p_token_hash: createHash("sha256").update(raw).digest("hex") });
+  const { code, hash } = newLongCode();
+  const r = await rpc("create_user_invite", { p_user_id: userId, p_token_hash: hash });
   if (!r.ok) return failed(r.code);
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
-  const base = (process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL) ?? `${h.get("x-forwarded-proto") ?? "https"}://${host}`;
-  return { ok: true, link: `${base.replace(/\/$/, "")}/invite/${raw}` };
+  return { ok: true, link: `${await siteUrl()}/invite/${code}` };
 }
 
 /** A new invite link for someone who has not signed in yet; the old link stops working. */
@@ -199,6 +213,7 @@ export async function setUserPasswordAction(_: ActionState, f: FormData): Promis
   const pw = PasswordRule.safeParse(f.get("password"));
   if (!pw.success) return failed("invalid_password", "password");
   if (pw.data !== String(f.get("password_confirm") ?? "")) return failed("password_mismatch", "password");
+  if (await isStolen(pw.data)) return failed("stolen_password", "password");
   const r = await rpc("set_user_password", {
     p_client_event_id: cidOf(f), p_user_id: str(f, "id"), p_password_hash: await hashPassword(pw.data), p_force_reset: f.get("force_reset") === "on",
     p_secret: serverRpcSecret(),
@@ -314,7 +329,7 @@ export async function savePrintingAction(_: ActionState, f: FormData): Promise<A
   const locationId = uuid.safeParse(f.get("location_id"));
   if (!locationId.success) return failed("invalid_setting");
   const template: Record<string, unknown> = { header: str(f, "header").slice(0, TEXT_MAX), footer: str(f, "footer").slice(0, TEXT_MAX) };
-  for (const k of TOKEN_SWITCHES) template[k] = f.get(k) === "on";
+  for (const k of BODY_SWITCHES) template[k] = f.get(k) === "on";
   const qrOn = f.get("qr_enabled") === "on";
   const link = str(f, "qr_destination");
   if (link && !/^https:\/\/[^\s]{3,490}$/.test(link)) return failed("invalid_setting", "qr_destination");
@@ -356,7 +371,11 @@ const pick = (f: FormData, keys: string[]) => {
 
 export async function saveOrganisationAction(_: ActionState, f: FormData): Promise<ActionState> {
   const p: Record<string, string> = pick(f, ["name", "location_word", "location_word_plural",
-    "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour", "default_region", "default_currency"]);
+    "default_country", "default_country_code", "default_time_zone", "default_time_format", "default_date_format", "theme_colour", "default_region", "default_currency", "financial_year_start", "location_head", "location_head_plural"]);
+  // The word for who runs a location is a label of its own, written only when somebody changed it.
+  if (f.get("was:location_head") === JSON.stringify([p.location_head, p.location_head_plural])) { delete p.location_head; delete p.location_head_plural; }
+  // The financial year goes on following the country until somebody chooses another month (D-0467).
+  if (f.get("was:financial_year_start") === "" && p.default_country && Number(p.financial_year_start) === usualYearStart(p.default_country)) p.financial_year_start = "";
   if (p.theme_colour && !/^#[0-9a-fA-F]{6}$/.test(p.theme_colour)) return failed("invalid_setting", "theme_colour");
   // v6.1 §3.2: never "Brand" (the database refuses it too, D-0205).
   if (isRefusedLocationWord(p.location_word ?? "") || isRefusedLocationWord(p.location_word_plural ?? "")) return failed("location_word_brand", "location_word");
@@ -420,9 +439,9 @@ export async function saveLocationAction(_: ActionState, f: FormData): Promise<A
 // ---------------------------------------------------------------- me
 
 export async function saveProfileAction(_: ActionState, f: FormData): Promise<ActionState> {
-  const name = z.string().min(1).max(120).safeParse(str(f, "full_name"));
-  if (!name.success) return failed("invalid_name", "full_name");
-  const r = await rpc("update_my_profile", { p: { full_name: name.data, employee_id: str(f, "employee_id").slice(0, 30), phone: phoneOf(f) || null } });
+  const names = z.object(NAMES).safeParse(namesIn(f));
+  if (!names.success) return failed("invalid_name", String(names.error.issues[0]?.path[0] ?? ""));
+  const r = await rpc("update_my_profile", { p: { ...names.data, employee_id: str(f, "employee_id").slice(0, 30), phone: phoneOf(f) || null } });
   if (!r.ok) return failed(r.code);
   revalidatePath("/", "layout");
   return { ok: true, at: Date.now() };

@@ -30,6 +30,8 @@ ${input("location_word", "What they call a branch", { value: v("location_word"),
 ${input("location_word_plural", "More than one", { value: v("location_word_plural"), required: false, attrs: html`maxlength="30"` })}
 ${input("location_name", "Name", { value: v("location_name"), attrs: html`maxlength="120"` })}
 ${input("location_code", "ID", { value: v("location_code"), required: false, hint: "1 to 15 capital letters, digits, hyphens or dots. Left empty: 01.", attrs: html`maxlength="15"` })}
+${input("location_phone", "Phone number", { type: "tel", value: v("location_phone"), hint: "With the country code, such as +91 484 000 0000.", attrs: html`maxlength="20" autocomplete="off"` })}
+${input("location_email", "Email", { type: "email", value: v("location_email"), attrs: html`maxlength="254" autocomplete="off"` })}
 <h2>Super Admin</h2>
 ${input("admin_name", "Full name", { value: v("admin_name"), attrs: html`maxlength="120" autocomplete="off"` })}
 ${input("admin_username", "Username", { value: v("admin_username"), attrs: html`maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="off"` })}
@@ -46,7 +48,7 @@ export async function add(c: Ctx): Promise<Response> {
     const r = await c.as<{ org_number: string }>("console_create_organisation", { p_client_event_id: uuidOr(field(c, "cid")), p: {
       name: f("name"), slug: f("slug").toLowerCase(), plan_id: uuidOr(f("plan")), term_start: dateOr(f("term_start")), term_end: dateOr(f("term_end")), time_zone: f("time_zone"),
       country: f("country").toUpperCase(), country_code: f("country_code"), location_word: f("location_word"), location_word_plural: f("location_word_plural"),
-      location: { name: f("location_name"), location_code: f("location_code").toUpperCase() },
+      location: { name: f("location_name"), location_code: f("location_code").toUpperCase(), phone: f("location_phone").replace(/[^\d+]/g, ""), email: f("location_email").toLowerCase() },
       admin: { username: f("admin_username").toLowerCase(), full_name: f("admin_name"), email: f("admin_email").toLowerCase(), phone: f("admin_phone").replace(/[^\d+]/g, "") || null },
     } });
     org = r.org_number;

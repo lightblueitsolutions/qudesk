@@ -3,7 +3,7 @@ import { firstOf } from "@/lib/format/shown";
 import { Kpi, KpiStrip } from "@/components/reports/kpi";
 import { LiveRefresh } from "@/components/reports/live-refresh";
 import { liveTopics } from "@/lib/reports/topics";
-import { Forbidden } from "@/components/shell/forbidden";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Badge, Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
@@ -13,7 +13,9 @@ import { formatCell } from "@/lib/reports/catalogue";
 import { messageFor } from "@/lib/server/errors";
 import { liveView } from "@/lib/reports/data";
 import { rpc } from "@/lib/server/rpc";
+import { CorrectEvent } from "@/components/reports/correct-event";
 import { ReviewButton } from "@/components/reports/offline-review";
+import { eventText } from "@/lib/live/event-text";
 import { formatTimeOf } from "@/lib/time/clock";
 import { placeSuffix } from "@/lib/context/types";
 
@@ -22,16 +24,6 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: `Live view${placeSuffix(ctx)}` };
 }
 
-/** Event kinds in plain words for the log; unknown kinds show their key. */
-const EVENT_TEXT: Record<string, string> = {
-  "visit.checked_in": "Checked in", "visit.checked_out": "{Checkout}", "queue.called": "Called", "queue.recalled": "Called again",
-  "queue.served": "Served", "queue.missed": "{Missed}", "queue.moved_back": "Moved back", "queue.transferred_out": "{Transferred} out",
-  "queue.transferred_in": "{Transferred} in", "queue.left": "Walked out", "queue.returned": "{Returning}", "touch.tapped": "Tapped",
-  "pipeline.opened": "{Order} opened", "pipeline.started": "{Order} started", "pipeline.ready": "{Ready}", "pipeline.collected": "Collected",
-  "booking.created": "{Booking} made", "booking.cancelled": "{Booking} cancelled", "booking.moved": "{Booking} moved",
-  "booking.refused": "{Booking} refused by the buffer", "prompt.shown": "Prompt raised", "prompt.answered": "Prompt answered",
-  "event.undone": "Undone", "guard.override": "Guard overridden", "no_mobile.used": "No-mobile {booking}",
-};
 const HALL_BAND = (pct: number) => (pct >= 100 ? "bg-fill-black" : pct >= 90 ? "bg-fill-red" : pct >= 70 ? "bg-fill-amber" : pct >= 40 ? "bg-fill-blue" : "bg-fill-green");
 
 const OFFLINE_REASON: Record<string, string> = {
@@ -39,13 +31,13 @@ const OFFLINE_REASON: Record<string, string> = {
   shift_over: "The {shift} was over when it was sent", booking_closed: "The {booking} was closed meanwhile", day_over: "Sent after the day had ended",
 };
 
-/** Live view (ux-spec 10.11, template C): read-only, refreshed live and every 15 seconds. */
+/** Live view (ux-spec 10.11, template C): refreshed live and every 15 seconds. */
 export default async function LivePage() {
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const loc = ctx.currentLocation;
-  if (!loc || !can("live.view")) return <PageFrame ctx={ctx} crumb="" title="Live view"><Forbidden ctx={ctx} /></PageFrame>;
+  if (!loc || !can("live.view")) toAllowedPage(ctx);
   const [res, offline] = await Promise.all([
     liveView(loc.id),
     rpc<{ id: string; occurred_at: string; reasons: string[]; token: string; provider: string | null; reviewed: boolean }[]>("offline_review_list", { p_location_id: loc.id }),
@@ -60,8 +52,11 @@ export default async function LivePage() {
     );
   }
   const d = res.data;
+  const correcting = d.events.some((e) => e.correctable);
+  /** Somebody with two shifts today has two rows; the hours tell them apart. */
+  const shiftsOf = (id: string) => d.providers.filter((x) => x.provider_id === id).length;
   const time = (iso: string) => formatTimeOf(iso, loc.timeZone, ctx.clock.timeFormat);
-  const seconds = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: loc.timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: ctx.clock.timeFormat === "12h" }).format(new Date(iso));
+  const seconds = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: loc.timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: ctx.clock.timeFormat === "12h" }).format(new Date(iso)).toUpperCase();
   const heartbeatAgo = d.last_heartbeat ? Math.max(0, Math.round((Date.parse(d.now) - Date.parse(d.last_heartbeat)) / 1000)) : null;
 
   return (
@@ -69,8 +64,8 @@ export default async function LivePage() {
       <LiveRefresh topics={liveTopics(loc.id, d.halls)} />
       <KpiStrip>
         <Kpi label="Check-ins" value={d.checkins} context="since opening" />
-        <Kpi label="Waiting" value={d.waiting} context={t("{n} {hall_plural}", { n: d.halls.length })} />
-        <Kpi label={t("With a {provider} now")} value={d.in_service} />
+        <Kpi label="Waiting" value={d.waiting} context={t(d.halls.length === 1 ? "{n} {hall}" : "{n} {hall_plural}", { n: d.halls.length })} />
+        <Kpi label={t("With {provider_plural} now")} value={d.in_service} />
         <Kpi label={t("{Counter_type.pipeline} open")} value={d.pipeline_open} context={t("{n} {ready}", { n: d.pipeline_ready })} />
         <Kpi label="Screens online" value={`${d.tvs_online} / ${d.tvs}`} tone={d.tvs_online < d.tvs ? "bad" : undefined}
           context={heartbeatAgo !== null ? `heartbeat ${heartbeatAgo} s ago` : "none paired"} />
@@ -91,7 +86,7 @@ export default async function LivePage() {
               <tbody>
                 {d.providers.map((p) => (
                   <tr key={p.shift_id} className="border-b border-line">
-                    <td className="h-11.5 px-3.5 font-semibold">{p.provider}</td>
+                    <td className="h-11.5 px-3.5 font-semibold">{p.provider}{shiftsOf(p.provider_id) > 1 ? <span className="figures block text-caption font-normal text-ink-3">{time(p.starts_at)} to {time(p.ends_at)}</span> : null}</td>
                     <td className="px-3.5 text-ink-2">{p.counter ?? "—"}</td>
                     <td className="figures px-3.5 text-right">{p.waiting}</td>
                     <td className="figures px-3.5 text-right">{formatCell("min", p.projected_wait_min)}</td>
@@ -151,18 +146,21 @@ export default async function LivePage() {
               <thead>
                 <tr className="h-10 bg-sunken text-left text-caption font-medium text-ink-3">
                   <th className="px-3.5">Time</th><th className="px-3.5">Event</th><th className="px-3.5">{t("{Token}")}</th>
-                  <th className="px-3.5">{t("{Counter}")}</th><th className="px-3.5">By</th><th className="px-3.5">Detail</th>
+                  <th className="px-3.5">{t("{Counter}")}</th><th className="px-3.5">By</th><th className="px-3.5">Detail</th>{correcting ? <th className="relative px-3.5"><span className="sr-only">Correct</span></th> : null}
                 </tr>
               </thead>
               <tbody>
                 {d.events.map((e) => (
                   <tr key={e.id} className="border-b border-line">
                     <td className="figures h-11.5 px-3.5 text-ink-2">{seconds(e.at)}</td>
-                    <td className="px-3.5">{t(EVENT_TEXT[e.kind] ?? e.kind)}</td>
+                    <td className="px-3.5">{t(eventText(e.kind))}</td>
                     <td className="figures px-3.5 font-semibold">{e.token ?? "—"}</td>
                     <td className="px-3.5 text-ink-2">{e.counter ?? "—"}</td>
                     <td className="px-3.5 text-ink-2">{e.by ?? "—"}</td>
                     <td className="px-3.5 text-caption text-ink-3">{[e.provider, e.undone ? "reverses an earlier action" : null].filter(Boolean).join(" · ")}</td>
+                    {correcting ? (
+                      <td className="px-3.5">{e.correctable ? <CorrectEvent id={e.id} what={[t(eventText(e.kind)), e.token, seconds(e.at)].filter(Boolean).join(" · ")} /> : null}</td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Kpi, KpiStrip } from "@/components/reports/kpi";
 import { LiveRefresh } from "@/components/reports/live-refresh";
 import { liveTopics } from "@/lib/reports/topics";
-import { Forbidden } from "@/components/shell/forbidden";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Badge, Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
@@ -40,7 +40,7 @@ export default async function TodayPage() {
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const loc = ctx.currentLocation;
-  if (!loc || !can("reports.view")) return <PageFrame ctx={ctx} crumb="" title="Today"><Forbidden ctx={ctx} /></PageFrame>;
+  if (!loc || !can("reports.view")) toAllowedPage(ctx);
   const res = await todaySummary(loc.id);
   if (!res.ok) {
     return (

@@ -9,7 +9,12 @@ import { canSee, settingsSections } from "@/lib/nav/settings";
 import { buildWorkspaces, type WorkspaceRow } from "@/lib/nav/workspaces";
 import { rpc } from "@/lib/server/rpc";
 import { deskHallLinks } from "@/lib/calling/data";
+import { Toaster } from "@/components/ui/toaster";
 import { DateStyleProvider } from "@/components/ui/date-style";
+import { DrawnAt } from "@/components/calling/use-now";
+import { SingleKeysProvider } from "@/components/ui/single-keys";
+
+const stamp = () => Date.now();
 
 /** Signed-in shell (ux-spec §3.1): sidebar plus the page column, as a full-height grid. */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
@@ -35,10 +40,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const settingsOpen = canOpenSettings(ctx.permissions, ctx.user.isSuperAdmin);
   // Link straight to the first section the user may open, so a click is one round trip, not a redirect and a second one.
   const firstSection = settingsOpen ? settingsSections(t).find((s) => canSee(s, can)) : undefined;
-  const initials = ctx.user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
   return (
     <DateStyleProvider format={ctx.clock.dateFormat}>
+    <DrawnAt at={stamp()}>
+    <SingleKeysProvider on={ctx.user.singleKeys}>
     <div className="qd-shell grid h-dvh grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-page">
       <Sidebar
         entries={entries}
@@ -54,18 +60,20 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             : { href: "/profile", label: "My profile", icon: "user", segment: "profile" }
         }
         profile={{
-          firstName: ctx.user.firstName,
-          secondLine: ctx.user.employeeId ?? formatText(ctx.user.roleName, ctx.labels),
-          secondLineIsId: !!ctx.user.employeeId,
+          name: ctx.user.displayName,
+          role: formatText(ctx.user.roleName, ctx.labels),
           avatarUrl: ctx.user.avatarUrl,
-          initials,
+          fullName: ctx.user.fullName,
         }}
         initialCollapsed={ctx.navCollapsed}
       />
       {children}
       <FinishLeaving />
+      <Toaster />
       <SettingsLive entityId={ctx.organisation.id} />
     </div>
+    </SingleKeysProvider>
+    </DrawnAt>
     </DateStyleProvider>
   );
 }

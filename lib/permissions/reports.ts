@@ -10,7 +10,6 @@ import { REPORTS } from "../reports/catalogue";
 
 export const ALL_REPORTS_KEY = "reports.all";
 export type ReportVerb = "view" | "export";
-export const REPORT_VERBS: readonly ReportVerb[] = ["view", "export"];
 /** Columns in the editor's Reports section; the last two never apply in QuDesk. */
 export const REPORT_COLUMNS = ["view", "export", "schedule", "share"] as const;
 export const REPORT_COLUMN_LABEL: Record<(typeof REPORT_COLUMNS)[number], string> = { view: "View", export: "Export", schedule: "Schedule", share: "Share" };

@@ -16,7 +16,7 @@
  * Env: DATABASE_URL (required). Run by hand, it sets no passwords and no admin email
  * (D-0245); tests pass their own random test password through SeedOptions.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Client } from "pg";
 
 type Row = Record<string, unknown>;
@@ -268,7 +268,7 @@ async function demoSetup(c: Client, ctx: Ctx) {
   await call(c, A, "save_display", [randomUUID(), L, null, { name: "Lounge TV", layout: "columns_per_counter", privacy: "tokens_only", counter_ids: [d1, d2], voice_languages: ["en", "ml"] }]);
   await call(c, A, "save_display", [randomUUID(), L, null, { name: "Collection TV", layout: "pipeline_board", privacy: "tokens_only", counter_ids: [issue, prep] }]);
 
-  await call(c, A, "save_booking_link", [randomUUID(), L, null, { label: "Website", active: true }]);
+  await call(c, A, "save_booking_link", [randomUUID(), L, null, { label: "Website", active: true, code_hash: createHash("sha256").update(randomBytes(32)).digest("hex") }]);
   for (const [name, colour] of [["Priority", "red"], ["Senior citizen", "amber"], ["Follow-up", "blue"]])
     await call(c, A, "save_tag", [randomUUID(), null, { name, colour }]);
 
@@ -308,7 +308,7 @@ async function demoExtras(c: Client, ctx: Ctx, log: (m: string) => void) {
   const A = ctx.adminId;
   const L = ctx.locationId;
   for (const [username, name] of Object.entries(STAFF_NAMES)) {
-    await c.query(`update public.users set full_name = $3 where entity_id = $1 and username = $2 and full_name is distinct from $3`, [ctx.entityId, username, name]);
+    await c.query(`update public.users set full_name = $3, first_name = null, last_name = null where entity_id = $1 and username = $2 and full_name is distinct from $3`, [ctx.entityId, username, name]);
   }
   // Visitors made by earlier runs carry a first name only; give each a surname.
   const renamed = await c.query(

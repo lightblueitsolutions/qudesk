@@ -3,7 +3,7 @@ import { seal, unseal } from "@/lib/auth/seal";
 import { groupKey, newTotpSecret, otpauthUri, verifyTotp } from "@/lib/auth/totp";
 import { qrSvg } from "@/lib/print/qr";
 import { newBackupCodes, newToken, PASSWORD_HINT, passwordGood, sha256 } from "./codes";
-import { field, type Ctx } from "./context";
+import { field, textOf, type Ctx } from "./context";
 import { html, trusted } from "./html";
 import { codeField, copyButton, error, input, password } from "./page";
 import { go, show, stepCookie } from "./respond";
@@ -64,6 +64,7 @@ export async function setUpSave(c: Ctx): Promise<Response> {
   if (!passwordGood(typed)) return second(c, s, `This password is too weak. ${PASSWORD_HINT}`);
   if (typed.toLowerCase().includes(s.email.split("@")[0]!.toLowerCase())) return second(c, s, "Leave your email name out of the password.");
   if (typed !== field(c, "again")) return second(c, s, "The two passwords are not the same.");
+  if (await c.deps.stolen(typed)) return second(c, s, textOf("stolen_password"));
   const step = verifyTotp(s.key, field(c, "code").replace(/\D/g, ""), c.deps.now());
   if (step === null) return second(c, s, NEW_APP_WRONG);
   const codes = newBackupCodes();

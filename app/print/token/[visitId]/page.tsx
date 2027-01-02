@@ -4,10 +4,10 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { PrintFit } from "@/components/print/print-fit";
-import { ReceiptHead } from "@/components/print/receipt-head";
+import { Receipt } from "@/components/print/receipt";
 import { openShell } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
-import { qrSvg } from "@/lib/print/qr";
+import { printQr } from "@/lib/print/qr-code";
 import { tokenFieldsOf, type HeadData } from "@/lib/print/token-fields";
 import { rpc } from "@/lib/server/rpc";
 import { formatDayOf, formatTimeOf } from "@/lib/time/clock";
@@ -18,7 +18,7 @@ interface PrintData {
   token: string; provider_name: string | null; counter_name: string | null; hall_name: string | null; checked_in_at: string; business_date: string;
   ahead: number; estimate: { low: number; high: number } | null; organisation_name: string; location_name: string; location_phone: string | null;
   booked_date: string | null; booked_from: string | null; booked_to: string | null; time_zone: string | null;
-  fields: unknown; shows_wait: boolean; qr_code: string | null; head: HeadData | null;
+  fields: unknown; shows_wait: boolean; qr_code: string | null; location_id?: string; head: HeadData | null;
 }
 
 /**
@@ -41,7 +41,7 @@ export default async function PrintTokenPage({ params, searchParams }: PageProps
   const tz = d.time_zone ?? ctx.currentLocation?.timeZone ?? ctx.clock.timeZone;
   const time = (iso: string) => formatTimeOf(iso, tz, ctx.clock.timeFormat);
   const host = (await headers()).get("host");
-  const qr = d.qr_code && host ? qrSvg(`https://${host}/q/${d.qr_code}`) : null;
+  const qr = await printQr(host, d);
   const booked = f.booked && d.booked_from && d.booked_to && d.booked_date
     ? `${formatDayOf(d.booked_from, tz, ctx.clock.dateFormat)} · ${time(d.booked_from)} – ${time(d.booked_to)}` : null;
   const wait = d.shows_wait && d.estimate ? `About ${d.estimate.low} to ${d.estimate.high} min` : null;
@@ -54,7 +54,7 @@ export default async function PrintTokenPage({ params, searchParams }: PageProps
   return (
     <main className="qd-printpage qd-receipt">
       <PrintFit />
-      <ReceiptHead head={d.head} fields={f} />
+      <Receipt head={d.head} fields={f} reprint={reprint}>
       {f.header ? <div className="meta pre">{f.header}</div> : null}
       <div className="label">{t("{Token}")}</div>
       <div className="num">{d.token}</div>
@@ -70,7 +70,7 @@ export default async function PrintTokenPage({ params, searchParams }: PageProps
       {qr || f.footer ? <hr className="rule" /> : null}
       {qr ? <div className="qr" dangerouslySetInnerHTML={{ __html: qr }} /> : null}
       {f.footer ? <div className="foot pre">{f.footer}</div> : null}
-      {reprint ? <div className="foot">Reprint</div> : null}
+      </Receipt>
     </main>
   );
 }

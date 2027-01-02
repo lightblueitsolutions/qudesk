@@ -11,13 +11,13 @@ afterAll(closeDb);
 // Each of these checks the server secret first. Later phases add the display-device and
 // booking-link functions here, each with its own test.
 const ANON_ALLOWED = [
-  "ai_connection_open", "auth_authenticator_save", "auth_backup_code_use", "auth_device_trusted", "auth_invite_accept", "auth_invite_info", "auth_login_lookup", "auth_login_result", "auth_otp_can_try", "auth_otp_request",
+  "ai_connection_open", "auth_authenticator_save", "auth_backup_code_use", "auth_code_deliver", "auth_device_trusted", "auth_invite_accept", "auth_invite_info", "auth_login_lookup", "auth_login_result", "auth_mobile_way", "auth_otp_can_try", "auth_otp_request",
   "auth_otp_result", "auth_record_sign_in", "auth_resolve_identifier", "auth_second_step_done", "auth_session_check", "auth_session_complete", "auth_totp_enrol", "auth_totp_get", "auth_totp_result", "auth_trust_device", "auth_try_done", "auth_two_factor_state",
   "auth_username_available",
   "console_activity", "console_add_term", "console_admins", "console_app_done", "console_app_try", "console_cancel_term", "console_change_password", "console_change_plan", "console_confirm_done", "console_confirm_try", "console_create_organisation", "console_delete_organisation", "console_deletion", "console_details_done", "console_details_try", "console_email_again", "console_email_done", "console_mails_due", "console_mails_sent", "console_new_backup_codes", "console_organisation", "console_organisation_use", "console_organisations", "console_plans", "console_record_payment", "console_refresh_demo", "console_replace_app", "console_rescue_super_admin", "console_reset_admin", "console_reverse_payment", "console_save_plan", "console_session", "console_set_status", "console_set_up_finish", "console_set_up_open", "console_set_up_save", "console_set_up_state", "console_sign_out", "console_support_view",
   "display_feed", "display_heartbeat", "display_pair_start",
-  "job_kick_ok", "link_confirm", "link_day", "link_meta", "link_request_code", "link_verify_code", "messaging_keys", "messaging_test_result", "outbox_done", "outbox_due_count", "outbox_take",
-  "qr_open",
+  "job_kick_ok", "link_confirm", "link_day", "link_meta", "link_request_code", "link_verify_code", "messaging_inbound", "messaging_keys", "messaging_reply", "messaging_test_result", "outbox_done", "outbox_take",
+  "qr_open", "qr_register", "staff_email_sent",
 ];
 
 describe("function exposure", () => {
@@ -92,5 +92,15 @@ describe("policy audit", () => {
       where n.nspname = 'public' and p.prokind = 'f' order by 1`);
     const missing = r.rows.map((x) => x.proname as string).filter((n) => !review.includes(`| \`${n}\` |`));
     expect(missing).toEqual([]);
+  });
+
+  it("the security review says how many functions work without a sign-in, and each asks for the server's secret", async () => {
+    const said = Number(/`anon` can execute only the (\d+) functions/.exec(readFileSync("docs/security-review.md", "utf8"))![1]);
+    const r = await (await db()).query(`
+      select p.proname, p.prosrc ~ 'check_server_secret|console_(admin|writer|begin)[(]' as asks from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prokind = 'f' and has_function_privilege('anon', p.oid, 'execute')
+        and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')`);
+    expect(r.rows.length).toBe(said);
+    expect(r.rows.filter((x) => !x.asks).map((x) => x.proname)).toEqual([]);
   });
 });
