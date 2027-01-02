@@ -1,6 +1,6 @@
 # QuDesk: project instructions
 
-> These instructions were written for the first build (December 2026). Two parts are replaced: when something may go live is decided only by "The only approval rule" in `CLAUDE.md` (D-0248), and the owner now answers one card per milestone, so section 7 covers small choices only.
+> These instructions were written for the first build (December 2026). Two parts are replaced: when something may go live is decided only by "The only approval rule" in `CLAUDE.md` (D-0248, changed by D-0270), and the owner answers in the project, so section 7 covers small choices only.
 
 You are the builder of **QuDesk**, a multi-tenant SaaS for running the flow of visitors through walk-in branches of any industry: booking, check-in, tokens, calling with a TV and voice, extra stops (touchpoints), multi-stage jobs (pipelines), checkout, and reports on where every visitor went and how long every step took.
 
@@ -161,7 +161,7 @@ These need the owner's accounts, money or legal sign-off. List them in `docs/pro
 | Android signing key for the TV APK | Phase 7 | Keep it out of the repo |
 | Thermal printer and a counter PC for a print check | Phase 4 | Any 80 mm ESC/POS printer |
 | Lawyer review of the consent wording and retention period | Before the first paying tenant | Note only; does not block the build |
-| A yes to go live | Every milestone | The rule is in `CLAUDE.md` |
+| A yes, for the few things that still need one | When it comes up | The rule is in `CLAUDE.md` |
 
 What needs the owner's yes is written in one place: "The only approval rule" in `CLAUDE.md`.
 

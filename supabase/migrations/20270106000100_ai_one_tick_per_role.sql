@@ -4,8 +4,8 @@
 -- the whole organisation is gone, and so are the two AI permissions: everybody's connections and AI Activity are for
 -- the Super Admin. Everything starts Off. Until the owner opens it to all, only the demo organisation may connect.
 --
--- This file deletes nothing. The seed that runs after it takes the two AI permissions out of the catalogue, with any tick
--- a role has on them. `entities.ai_assistant_on` and `users.ai_access_on` stay, and nothing reads them any more.
+-- This file deletes nothing. The seed that runs after it leaves the lines of the two AI permissions in the catalogue
+-- (D-0424) and takes them off a role that holds one. `entities.ai_assistant_on` and `users.ai_access_on` stay, and nothing reads them any more.
 
 -- ---------------------------------------------------------------- 1. Off for everyone at the start
 alter table public.users add column ai_switched_on boolean not null default false;
