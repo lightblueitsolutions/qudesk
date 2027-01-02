@@ -19,7 +19,8 @@ export const nightly = (o: { dbUrl: string; storageUrl: string; store: Store; pa
   const copy = await takeProven({ ...o, taken: () => { log("Backup taken, locked and stored."); started = Date.now(); } });
   await copy.remove();
   log(`Restored into an empty database in ${Math.round((Date.now() - started) / 1000)} seconds: every table has the same number of rows.`);
-  await ask("select private.beat('backup')");
+  // GitHub starts scheduled work hours late on some days: a limit under 36 hours would raise false alarms.
+  await ask("select private.beat('backup', interval '36 hours')");
 
   // A record without its file: the rest of the backup is good. The alarm's key stands for the
   // exact list, so the same loss is told once and a new loss is told again.
