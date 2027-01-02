@@ -18,6 +18,14 @@ describe("the database job's public log", () => {
     expect(quiet(`echo 'psql:supabase/seed/catalogues.sql:3: ERROR:  42P01' >&2; exit 3`).said).toContain("ERROR:  42P01");
   });
 
+  it("does not take a word of the message for a number", () => {
+    expect(quiet(`echo 'ERROR: ADMIN owns this' >&2; exit 1`).said).toBe("::error::bash stopped with code 1\n");
+  });
+
+  it("names a failed connection or a lock, which have no number", () => {
+    expect(quiet(`echo 'connection to server at "10.0.0.1" failed: Connection refused' >&2; exit 2`).said).toBe("Connection refused\n::error::bash stopped with code 2\n");
+  });
+
   it("says which files were applied when all went well", () => {
     expect(quiet(`echo "Connecting..."; echo "Applying migration 20270101000100_example.sql..."`)).toEqual({ code: 0, said: "Applying migration 20270101000100_example.sql\nDone\n" });
   });

@@ -30,6 +30,7 @@ export async function GET(request: Request) {
     watch: async (signInOk) => {
       const { data, error } = await db.rpc("job_watch", { p_signin_ok: signInOk }).abortSignal(AbortSignal.timeout(10_000));
       if (error) console.error(`[minute] watch failed code=${error.code}`);
+      if (error?.code === "PGRST202") return "behind"; // The database has no such function (yet).
       return error ? null : (data as Alarm[]);
     },
     markEmailed: async (ids) => {
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
     now: () => Date.now(),
     wait: (ms) => sleep(ms),
   });
-  return NextResponse.json(result, { status: result.database ? 200 : 503 });
+  return NextResponse.json(result, { status: result.database && !("behind" in result) ? 200 : 503 });
 }
 
 export const dynamic = "force-dynamic";
