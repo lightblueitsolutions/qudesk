@@ -165,8 +165,9 @@ beforeAll(async () => {
   const group = randomUUID();
   await ev("queue.transferred_out", at("10:32"), { actor: operator, visit: t9, entry: e9, data: { to_shift_id: shiftA, group } });
   await ev("guard.override", at("10:32"), { actor: operator, visit: t9, data: { group } });
-  await ev("prompt.answered", at("10:32"), { actor: operator, data: { prompt: "wait_gap", answer: "started" } });
-  await ev("prompt.answered", at("10:20"), { actor: operator, data: { prompt: "wait_gap", answer: "dismissed" } });
+  // The hall desk writes a line when it shows a prompt and another when somebody answers.
+  for (const [when, answer] of [["10:19", "shown"], ["10:20", "dismissed"], ["10:31", "shown"], ["10:32", "started"]] as const)
+    await ev("prompt.answered", at(when), { actor: operator, data: { prompt: "wait_gap", answer } });
   // Discipline: the receptionist used no-mobile once.
   await ev("no_mobile.used", at("09:50"), { actor: desk, visit: t2 });
 });
@@ -196,10 +197,10 @@ describe("reports over the worked day", () => {
     expect(byProvider(combo.rows, leena)).toMatchObject({ combination: 1, combination_pct: 50 });
   });
 
-  it("turnaround, arrival drift, lead time, pipeline stages", async () => {
+  it("turnaround, arrival against the shift, lead time, pipeline stages", async () => {
     expect((await run(manager, "turnaround")).rows[0]).toMatchObject({ n: 1, median_min: 120 });
-    // Rahul +2 min (inside), Anu −18 min (early): median −8.
-    expect(byProvider((await run(manager, "arrival")).rows, leena)).toMatchObject({ arrived: 2, inside_pct: 50, median_drift_min: -8, early: 1 });
+    // The shift is 09:00 to 13:00. Rahul came at 09:02 and Anu at 09:12: both during it, 7 minutes after its start on average.
+    expect(byProvider((await run(manager, "arrival")).rows, leena)).toMatchObject({ arrived: 2, before: 0, during: 2, after: 0, during_pct: 100, median_from_start_min: 7, mean_from_start_min: 7 });
     const lead = await run(manager, "lead_time");
     expect(lead.rows.map((x) => [x.bucket, x.n])).toEqual([[1, 1], [3, 1], [5, 1]]);
     expect((await run(manager, "pipeline")).rows[0]).toMatchObject({
@@ -272,21 +273,23 @@ describe("reports over the worked day", () => {
 });
 
 describe("displays, forecasts and every option", () => {
-  it("uptime counts outages; forecast compares the snapshot with the queue", async () => {
+  it("uptime counts outages; the forecast is compared with who checked in, hour by hour", async () => {
     const c = await db();
     const P = (await c.query(`select (private.business_date($1) - 2)::text d`, [org.locationId])).rows[0].d as string;
     const disp = (await c.query(
-      `insert into public.displays (entity_id, location_id, name, paired_at) values ($1, $2, 'Hall TV', $3) returning id`,
+      `insert into public.displays (entity_id, location_id, name, paired_at, last_heartbeat_at) values ($1, $2, 'Hall TV', $3, now()) returning id`,
       [org.entityId, org.locationId, at("08:00", P)])).rows[0].id;
     await c.query(`insert into public.display_outages (entity_id, location_id, display_id, started_at, ended_at) values ($1, $2, $3, $4, $5)`,
       [org.entityId, org.locationId, disp, at("10:00", P), at("10:30", P)]);
-    await c.query(
-      `insert into public.bracket_forecasts (entity_id, location_id, shift_id, provider_id, business_date, bracket_start, bracket_end, capacity, predicted_percent)
-       values ($1, $2, $3, $4, $5, $6, $7, 4, 60)`, [org.entityId, org.locationId, shiftL, leena, P, at("10:00", P), at("10:30", P)]);
+    for (const [hour, booked, walkIns] of [["10:00", 3, 1.5], ["11:00", 2, 0]])
+      await c.query(
+        `insert into public.arrival_forecasts (entity_id, location_id, shift_id, provider_id, business_date, hour_start, booked, walk_ins) values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [org.entityId, org.locationId, shiftL, leena, P, at(String(hour), P), booked, walkIns]);
     const u = await run(manager, "uptime", { from: P, to: P });
     expect(u.rows).toEqual([expect.objectContaining({ display_id: disp, offline_min: 30 })]);
     const f = await run(manager, "forecast", { from: P, to: P });
-    expect(f.rows).toEqual([expect.objectContaining({ provider_id: leena, brackets: 1, mae_points: 60, mean_predicted: 60, mean_actual: 0 })]);
+    expect(f.rows).toEqual([expect.objectContaining({ provider_id: leena, hours: 2, expected: 6.5, actual: 0, error_per_hour: 3.3 })]);
+    expect(f.since).toBe(P);
   });
 
   it("every report runs with every split, grouped by location, over a range", async () => {
@@ -348,7 +351,7 @@ describe("access and exports", () => {
       const t = await call<Row & { providers: Row[]; half_hours: Row[] }>(manager, "today_summary", [org.locationId]);
       expect(t).toMatchObject({ visits: 1, waiting: 1, most_waiting: { provider: "Arjun", n: 1 } });
       expect(t.providers).toEqual([expect.objectContaining({ provider_id: arjun, waiting: 1, target_min: 10 })]);
-      expect((t.half_hours as { actual: number }[]).reduce((a, h) => a + h.actual, 0)).toBe(1);
+      expect((t.hours as unknown as { actual: number }[]).reduce((a, h) => a + h.actual, 0)).toBe(1);
 
       const l = await call<Row & { providers: Row[]; events: Row[] }>(manager, "live_view", [org.locationId]);
       expect(l).toMatchObject({ checkins: 1, waiting: 1, in_service: 0 });

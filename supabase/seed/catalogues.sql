@@ -111,8 +111,8 @@ insert into public.permission_catalogue (key, module, description) values
   ('reports.mix.export', 'reports', 'Export the report: {Booking} mix'),
   ('reports.lead_time.view', 'reports', 'See the report: {Booking} lead time'),
   ('reports.lead_time.export', 'reports', 'Export the report: {Booking} lead time'),
-  ('reports.arrival.view', 'reports', 'See the report: Arrival vs chosen {bracket}'),
-  ('reports.arrival.export', 'reports', 'Export the report: Arrival vs chosen {bracket}'),
+  ('reports.arrival.view', 'reports', 'See the report: Arrival against the {shift}'),
+  ('reports.arrival.export', 'reports', 'Export the report: Arrival against the {shift}'),
   ('reports.service.view', 'reports', 'See the report: {Service_time}'),
   ('reports.service.export', 'reports', 'Export the report: {Service_time}'),
   ('reports.wait.view', 'reports', 'See the report: Wait time'),
@@ -131,8 +131,8 @@ insert into public.permission_catalogue (key, module, description) values
   ('reports.transfers.export', 'reports', 'Export the report: Transfers'),
   ('reports.uptime.view', 'reports', 'See the report: {Counter_type.display} uptime'),
   ('reports.uptime.export', 'reports', 'Export the report: {Counter_type.display} uptime'),
-  ('reports.forecast.view', 'reports', 'See the report: Forecast vs actual'),
-  ('reports.forecast.export', 'reports', 'Export the report: Forecast vs actual'),
+  ('reports.forecast.view', 'reports', 'See the report: Expected against actual arrivals'),
+  ('reports.forecast.export', 'reports', 'Export the report: Expected against actual arrivals'),
   ('reports.walked_out.view', 'reports', 'See the report: Walked out'),
   ('reports.walked_out.export', 'reports', 'Export the report: Walked out')
 on conflict (key) do update set module = excluded.module, description = excluded.description;

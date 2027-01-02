@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
+import { formatPlainDate, type DateFormat } from "@/lib/time/clock";
 
 /** On every page while somebody's days to set up two-factor run (standard §5.7, D-0287). */
-export function TwoFactorBanner({ by }: { by: string }) {
+export function TwoFactorBanner({ by, dateFormat }: { by: string; dateFormat: DateFormat }) {
   // A plain date, the last day where the organisation is.
-  const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${by}T00:00:00Z`));
+  const day = formatPlainDate(by, dateFormat);
   return (
     <div className="px-3 pt-3 tablet:px-6">
       <div className="qd-banner qd-banner--warn flex-wrap" role="status" data-testid="two-factor-banner">

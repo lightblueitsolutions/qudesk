@@ -5,7 +5,14 @@
  */
 
 export type TimeFormat = "12h" | "24h";
-export type DateFormat = "ddd, DD MMM YYYY" | "DD/MM/YY" | "MM/DD/YY" | "DD-MM-YYYY" | "YYYY-MM-DD" | "DD/MM/YYYY";
+export const DATE_FORMATS = ["ddd, DD MMM YYYY", "DD/MM/YY", "MM/DD/YY", "DD-MM-YYYY", "YYYY-MM-DD", "DD/MM/YYYY"] as const;
+/** The date style of a {location}. Every signed-in page and print follows it (D-0330). */
+export type DateFormat = (typeof DATE_FORMATS)[number];
+/**
+ * The month as a word: for readers who do not know the {location}'s setting, and could take 07/12 for 12 July. The online
+ * booking page and messages to visitors.
+ */
+export const WRITTEN: DateFormat = "ddd, DD MMM YYYY";
 
 export interface ClockSettings {
   show: boolean;
@@ -44,7 +51,7 @@ function fmt(timeZone: string): Intl.DateTimeFormat {
   return f;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function zonedParts(date: Date, timeZone: string): Parts {
   const map: Record<string, string> = {};
@@ -113,18 +120,47 @@ export function formatTimeOf(iso: string | Date, timeZone: string, timeFormat: T
   return timeFormat === "24h" ? `${p.hour24}:${p.minute}` : `${Number(p.hour12)}:${p.minute} ${p.period}`;
 }
 
+/** A plain calendar date (YYYY-MM-DD: a business day, a report's period) in the {location}'s date style. */
+export function formatPlainDate(date: string, format: DateFormat): string {
+  return formatDate(plainParts(date), format);
+}
+const plainParts = (date: string) => zonedParts(new Date(`${date.slice(0, 10)}T12:00:00Z`), "UTC");
+
+/** Day and month in the same style, for where the year is clear: "07 Dec", "07/12", "12/07". */
+export function formatDayMonth(date: string, format: DateFormat): string {
+  return dayMonth(plainParts(date), format);
+}
+function dayMonth(p: Parts, format: DateFormat): string {
+  if (format === WRITTEN) return `${p.day} ${p.monthShort}`;
+  const sep = format.includes("/") ? "/" : "-";
+  return format.startsWith("DD") ? `${p.day}${sep}${p.month}` : `${p.month}${sep}${p.day}`;
+}
+const withWeekday = (p: Parts, format: DateFormat, withYear: boolean) =>
+  format === WRITTEN && withYear ? formatDate(p, format) : `${p.weekday}, ${withYear ? formatDate(p, format) : dayMonth(p, format)}`;
+
+/** "Mon, 07 Dec" for a business date (YYYY-MM-DD), independent of any zone. */
+export function formatBusinessDate(date: string, format: DateFormat, withYear = false): string {
+  return withWeekday(plainParts(date), format, withYear);
+}
+
 /**
  * "Sat, 13 Mar": the calendar day of an instant in a location's zone. Whoever reads a time needs
  * this one: 12:30 AM of Friday's business day is on Saturday (D-0310).
  */
-export function formatDayOf(iso: string, timeZone: string, withYear = false): string {
-  const p = zonedParts(new Date(iso), timeZone);
-  return `${p.weekday}, ${p.day} ${p.monthShort}${withYear ? ` ${p.year}` : ""}`;
+export function formatDayOf(iso: string, timeZone: string, format: DateFormat, withYear = false): string {
+  return withWeekday(zonedParts(new Date(iso), timeZone), format, withYear);
 }
 
-/** "Mon, 07 Dec" for a business date (YYYY-MM-DD), independent of any zone. */
-export function formatBusinessDate(date: string, withYear = false): string {
-  const d = new Date(`${date}T12:00:00Z`);
-  const p = zonedParts(d, "UTC");
-  return `${p.weekday}, ${p.day} ${p.monthShort}${withYear ? ` ${p.year}` : ""}`;
+type Styles = Pick<ClockSettings, "timeZone" | "timeFormat" | "dateFormat">;
+
+/** The calendar date of an instant, in the {location}'s zone and style. */
+export function formatDateOf(iso: string, c: Pick<Styles, "timeZone" | "dateFormat">): string {
+  return formatDate(zonedParts(new Date(iso), c.timeZone), c.dateFormat);
+}
+
+/** Date and time of an instant, in the {location}'s zone and styles. */
+export function formatWhen(iso: string, c: Styles, seconds = false): string {
+  const p = zonedParts(new Date(iso), c.timeZone);
+  const time = formatTimeOf(iso, c.timeZone, c.timeFormat);
+  return `${formatDate(p, c.dateFormat)}, ${seconds ? time.replace(/:\d\d/, (m) => `${m}:${p.second}`) : time}`;
 }

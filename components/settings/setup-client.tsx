@@ -9,6 +9,7 @@ import {
 import { FormStatus } from "@/components/ui/form-status";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { SHEET_REQUIRED, toCsv } from "@/lib/shifts/sheet";
+import { DateBox } from "@/components/ui/date-box";
 
 /** Pair a waiting TV by its 6-digit code, or unpair it (revokes its secret at once). */
 export function PairDisplay({ id, paired, name }: { id: string; paired: boolean; name: string }) {
@@ -177,7 +178,7 @@ export function ClosedDateForm({ locationId, date, closed, label }: { locationId
       <input type="hidden" name="cid" value={cid} />
       <input type="hidden" name="location_id" value={locationId} />
       <input type="hidden" name="closed" value={closed ? "true" : "false"} />
-      {date ? <input type="hidden" name="date" value={date} /> : <input type="date" name="date" required className="qd-input figures w-44" aria-label="Date" />}
+      {date ? <input type="hidden" name="date" value={date} /> : <DateBox name="date" required aria-label="Date" />}
       {closed && !date ? <input name="reason" maxLength={120} placeholder="Reason (optional)" className="qd-input w-56" aria-label="Reason" /> : null}
       <button type="submit" className={`qd-btn qd-btn--sm ${closed ? "qd-btn--secondary" : "qd-btn--ghost"}`} disabled={pending}>{label}</button>
       <FormStatus state={state} />

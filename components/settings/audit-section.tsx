@@ -4,13 +4,18 @@ import { rpc } from "@/lib/server/rpc";
 import { Table, Td } from "@/components/ui/panel";
 import { Primary, SettingsCard, SettingsPage } from "./layout";
 import { createT } from "@/lib/labels/format";
+import { allRows } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
+import { formatWhen } from "@/lib/time/clock";
+import { DateBox } from "@/components/ui/date-box";
+import { dayBounds } from "@/lib/time/days";
 
 interface AuditRow {
   id: number; created_at: string; actor_display_name: string | null; actor_kind: string; action: string;
   resource_type: string; resource_id: string | null; diff: Record<string, unknown>; ip_address: string | null;
 }
 
+/** `from` and `to` are days on the clock of the {location}, as the times in the list are. */
 export interface AuditFilters { from?: string; to?: string; action?: string; resource_type?: string; resource_id?: string; actor_user_id?: string; about_user?: string; location_id?: string }
 
 /**
@@ -21,16 +26,17 @@ export interface AuditFilters { from?: string; to?: string; action?: string; res
 export async function AuditSection({ ctx, filters, page, tabs }: { ctx: ShellContext; filters: AuditFilters; page: number; tabs?: React.ReactNode }) {
   const t = createT(ctx.labels);
   const db = await supabaseServer();
-  const [r, { data: people }] = await Promise.all([
-    rpc<{ rows: AuditRow[]; has_more: boolean }>("audit_search", { p_filters: filters, p_page: page }),
-    db.from("users").select("id, full_name").order("full_name").limit(1000),
+  const bounds = dayBounds(filters.from, filters.to, ctx.clock.timeZone);
+  const [r, people] = await Promise.all([
+    rpc<{ rows: AuditRow[]; has_more: boolean }>("audit_search", { p_filters: { ...filters, from: bounds.from, to: bounds.until }, p_page: page }),
+    allRows<{ id: string; full_name: string }>((a, b) => db.from("users").select("id, full_name").order("full_name").order("id").range(a, b)),
   ]);
-  const users = (people ?? []) as { id: string; full_name: string }[];
+  const users = people;
   const about = filters.about_user ? users.find((x) => x.id === filters.about_user) : undefined;
   const who = filters.about_user ?? filters.actor_user_id ?? "";
   const rows = r.ok ? r.data.rows : [];
   const more = r.ok && r.data.has_more;
-  const fmt = (iso: string) => new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: ctx.clock.timeZone }).format(new Date(iso));
+  const fmt = (iso: string) => formatWhen(iso, ctx.clock, true);
   const qs = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), page: String(p) })}`;
 
   return (
@@ -40,8 +46,8 @@ export async function AuditSection({ ctx, filters, page, tabs }: { ctx: ShellCon
       {tabs}
       <SettingsCard flush>
       <form className="grid grid-cols-2 items-end gap-3 border-b border-line px-4 py-3 tablet:grid-cols-3 desktop:grid-cols-4" role="search">
-        <label className="qd-field"><span className="qd-label">From</span><input type="date" name="from" defaultValue={filters.from?.slice(0, 10)} className="qd-input" /></label>
-        <label className="qd-field"><span className="qd-label">To</span><input type="date" name="to" defaultValue={filters.to?.slice(0, 10)} className="qd-input" /></label>
+        <label className="qd-field"><span className="qd-label">From</span><DateBox aria-label="From" name="from" defaultValue={filters.from} className="w-full" /></label>
+        <label className="qd-field"><span className="qd-label">To</span><DateBox aria-label="To" name="to" defaultValue={filters.to} className="w-full" /></label>
         <label className="qd-field"><span className="qd-label">{t("{User}")}</span>
           <select name="about_user" defaultValue={who} className="qd-input">
             <option value="">Anyone</option>

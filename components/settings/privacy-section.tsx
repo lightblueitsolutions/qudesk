@@ -4,6 +4,7 @@ import { rpc } from "@/lib/server/rpc";
 import { Badge } from "@/components/ui/panel";
 import { SettingsCard, SettingsPage } from "./layout";
 import { OpenRequestForm, RequestActions } from "./privacy-client";
+import { formatDateOf, formatPlainDate } from "@/lib/time/clock";
 
 interface RequestRow {
   id: string; mobile: string; kind: "access" | "correction" | "removal"; status: string; result: string | null;
@@ -45,8 +46,8 @@ export async function PrivacySection({ ctx, page, tabs }: { ctx: ShellContext; p
                 <tr key={x.id} className="border-b border-line">
                   <td className="figures h-11.5 whitespace-nowrap pl-4 pr-3 font-semibold">{x.mobile}</td>
                   <td className="px-3 capitalize">{x.kind}</td>
-                  <td className="figures whitespace-nowrap px-3 text-ink-2">{x.created_at.slice(0, 10)}</td>
-                  <td className={`figures whitespace-nowrap px-3 ${x.overdue ? "text-bad" : "text-ink-2"}`}>{x.due_on}</td>
+                  <td className="figures whitespace-nowrap px-3 text-ink-2">{formatDateOf(x.created_at, ctx.clock)}</td>
+                  <td className={`figures whitespace-nowrap px-3 ${x.overdue ? "text-bad" : "text-ink-2"}`}>{formatPlainDate(x.due_on, ctx.clock.dateFormat)}</td>
                   <td className="px-3">{x.status === "open" ? <Badge tone={x.overdue ? "bad" : "warn"}>{x.overdue ? "Overdue" : "Open"}</Badge> : <span className="text-ink-2">{t(RESULT[x.result ?? ""] ?? x.status)}</span>}</td>
                   <td className="whitespace-nowrap pr-4 text-right">{x.status === "open" ? <RequestActions id={x.id} kind={x.kind} /> : null}</td>
                 </tr>

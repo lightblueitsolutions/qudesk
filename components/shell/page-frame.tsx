@@ -25,7 +25,7 @@ export function PageFrame({ ctx, crumb, title, actions, children }: PageFramePro
     <div className="flex h-dvh min-w-0 flex-col">
       <TopBar ctx={ctx} crumb={crumb} title={title} actions={actions} />
       <UpdatePill builtSha={process.env.NEXT_PUBLIC_COMMIT_SHA ?? "local"} />
-      {ctx.user.twoFactorBy ? <TwoFactorBanner by={ctx.user.twoFactorBy} /> : null}
+      {ctx.user.twoFactorBy ? <TwoFactorBanner by={ctx.user.twoFactorBy} dateFormat={ctx.clock.dateFormat} /> : null}
       <PrintFailed />
       <main id="workspace" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 tablet:p-6" data-testid="workspace">
         <div className="flex min-h-full flex-col gap-4">

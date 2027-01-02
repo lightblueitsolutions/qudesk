@@ -17,6 +17,7 @@ import { LocationLogo } from "./location-logo";
 import { PrintingForm } from "./printing-form";
 import { InactiveLocations, LocationMarkInactive } from "./location-inactive";
 import { rpc } from "@/lib/server/rpc";
+import { formatDateOf } from "@/lib/time/clock";
 
 export const LOCATION_TABS = ["details", "address", "printing", "regional"] as const;
 export type LocationTab = (typeof LOCATION_TABS)[number];
@@ -98,8 +99,7 @@ export async function LocationsSection({ ctx, id, tab, q }: { ctx: ShellContext;
           </Table>
         ) : <EmptyNote>{locations.length ? "No one matches." : t("No {location_plural} yet.")}</EmptyNote>}
         {inactive?.ok ? (() => {
-          const fmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: ctx.clock.timeZone });
-          return <InactiveLocations rows={inactive.data.map((r) => ({ id: r.id, name: r.name, when: fmt.format(new Date(r.inactive_at)) }))} />;
+          return <InactiveLocations rows={inactive.data.map((r) => ({ id: r.id, name: r.name, when: formatDateOf(r.inactive_at, ctx.clock) }))} />;
         })() : null}
       </SettingsCard>
     </SettingsPage>

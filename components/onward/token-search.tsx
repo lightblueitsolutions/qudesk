@@ -2,6 +2,7 @@
 
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { firstOf } from "@/lib/format/shown";
 import { findVisitsAction, type FoundVisit } from "@/lib/onward/actions";
 
 /**
@@ -44,13 +45,17 @@ export function TokenSearchField({ value, onChange, placeholder, inputRef }: {
 
 export function Matches({ found, chosen, onChoose }: { found: FoundVisit[]; chosen: string | null; onChoose: (id: string) => void }) {
   if (found.length < 2) return null;
+  const { rows, more } = firstOf(found, 20);
   return (
+    <div className="flex flex-col gap-2">
     <div className="flex flex-wrap gap-2" role="listbox" aria-label="Matches">
-      {found.slice(0, 8).map((f) => (
+      {rows.map((f) => (
         <button key={f.visit_id} type="button" role="option" aria-selected={chosen === f.visit_id} className="qd-opt" onClick={() => onChoose(f.visit_id)}>
           <span className="figures font-semibold">{f.token}</span> {f.person_name ?? ""} <span className="qd-opt__sub figures">{f.phone ?? ""}</span>
         </button>
       ))}
+    </div>
+    {more ? <p className="text-caption text-ink-3" role="status">Showing the latest 20. Type more of the name, or the number, to find the others.</p> : null}
     </div>
   );
 }

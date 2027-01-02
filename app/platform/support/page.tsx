@@ -2,10 +2,11 @@ import { PlatformFrame } from "@/components/platform/frame";
 import { SupportForm } from "@/components/platform/support-form";
 import { Panel, Table, Td } from "@/components/ui/panel";
 import { platformOrganisations, supportSessions } from "@/lib/platform/data";
+import { formatWhen, WRITTEN } from "@/lib/time/clock";
 
 export const metadata = { title: "Support access log · QuDesk" };
 
-const stamp = (iso: string) => new Date(iso).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+const stamp = (iso: string) => `${formatWhen(iso, { timeZone: "UTC", timeFormat: "24h", dateFormat: WRITTEN })} UTC`;
 
 export default async function SupportPage() {
   const [orgs, sessions] = await Promise.all([platformOrganisations(), supportSessions()]);

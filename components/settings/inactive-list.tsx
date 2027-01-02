@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import type { ActionState } from "@/lib/admin/actions";
 import { deleteMasterAction, reactivateMasterAction, type MasterKind } from "@/lib/setup/master-actions";
+import { firstOf } from "@/lib/format/shown";
 import { FormStatus } from "@/components/ui/form-status";
 
 export interface InactiveRow { id: string; name: string; inactive_at: string }
@@ -29,13 +30,15 @@ function Row({ kind, row, when }: { kind: MasterKind; row: InactiveRow; when: st
 }
 
 /** The inactive records of one master, folded away under the active list (D-0147). */
-export function InactiveList({ kind, rows, dates }: { kind: MasterKind; rows: InactiveRow[]; dates: Record<string, string> }) {
+export function InactiveList({ kind, rows: all, dates }: { kind: MasterKind; rows: InactiveRow[]; dates: Record<string, string> }) {
+  const { rows, more } = firstOf(all, 200);
   if (!rows.length) return null;
   return (
     <details className="border-t border-line" data-testid="inactive-list">
-      <summary className="cursor-pointer px-4 py-3 text-small text-ink-2">Inactive ({rows.length})</summary>
+      <summary className="cursor-pointer px-4 py-3 text-small text-ink-2">Inactive ({rows.length}{more ? "+" : ""})</summary>
       <ul className="divide-y divide-line">
         {rows.map((r) => <Row key={r.id} kind={kind} row={r} when={dates[r.id] ?? ""} />)}
+        {more ? <li className="px-4 py-2 text-caption text-ink-3">Showing the last 200. Older ones show here once some of these are back in use or deleted.</li> : null}
       </ul>
     </details>
   );

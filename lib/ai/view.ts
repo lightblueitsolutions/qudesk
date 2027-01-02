@@ -52,12 +52,6 @@ export function activityText(r: AiActivityRow): string {
   return r.action ?? r.tool ?? "Used a tool";
 }
 
-export function formatWhen(iso: string | null | undefined, timeZone: string): string {
-  if (!iso) return "Not yet";
-  return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone })
-    .format(new Date(iso));
-}
-
 /** "No AI connected" or "Connected: Claude, ChatGPT" (§22.6 item 1). */
 export function statusLine(rows: readonly Pick<AiConnectionRow, "ai_app">[]): string {
   const names = [...new Set(rows.map((r) => r.ai_app))];

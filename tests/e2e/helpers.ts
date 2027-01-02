@@ -58,3 +58,22 @@ export async function trustThisBrowser(email: string): Promise<string> {
   }
   return device;
 }
+
+/**
+ * The demo centre has one {location}, and comparing needs two (D-0329): gives it a second one while `run` is busy, and
+ * marks that one inactive afterwards. The tests run one after the other, so no other test sees it.
+ */
+export async function withSecondLocation<T>(run: () => Promise<T>): Promise<T> {
+  const c = new Client({ connectionString: E2E.dbUrl });
+  await c.connect();
+  try {
+    const { rows } = await c.query(
+      `insert into public.locations (entity_id, name, location_code, time_zone) select e.id, 'Second Service Centre', 'E2E' || (select count(*) from public.locations), l.time_zone
+       from public.entities e join public.locations l on l.entity_id = e.id where e.slug = 'demo' order by l.created_at limit 1 returning id`);
+    try { return await run(); } finally {
+      await c.query(`update public.locations set deleted_at = now() where id = $1`, [rows[0].id]);
+    }
+  } finally {
+    await c.end();
+  }
+}

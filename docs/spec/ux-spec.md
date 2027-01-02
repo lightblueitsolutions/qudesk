@@ -408,7 +408,7 @@ Order is fixed. Items appear only when the user's role has the permission named;
 
 | # | Item | Icon | Route | Shown when |
 | --- | --- | --- | --- | --- |
-| 0 | All {location_plural} | `globe` | `/all` | the user can see more than one location (org super-admin, or a branch manager or viewer assigned to two or more locations) |
+| 0 | All {location_plural} | `globe` | `/all` | the user can see more than one location (D-0329: an org super-admin as well) |
 | 1 | Today | `home` | `/today` | `reports.view` |
 | 2 | Workspaces (group) | `layers` | none (toggles) | the user has at least one counter or hall assignment, or is a branch manager or org super-admin |
 | 2.x | One sub-item per workspace (section 4.4) | by type | `/w/{workspace-id}` | per assignment |
@@ -565,8 +565,8 @@ Shown between the top bar and the workspace area, full width, 40 px high, never 
 | Front desk, front desk with queue control | Their front desk workspace (if several, the counter picker below) |
 | Provider | Their service counter for today's shift |
 | Touchpoint, pipeline entry, pipeline stage | Their counter's workspace |
-| Org super-admin, and any branch manager or viewer who can see more than one location | All {location_plural} (section 10.0) |
-| Branch manager or viewer of one location | Today |
+| Org super-admin, branch manager or viewer who can see more than one location | Central dashboard (section 10.0) |
+| Org super-admin, branch manager or viewer of one location (D-0329) | Today |
 
 **Counter picker.** A user assigned to several counters of their role picks today's counter after sign-in (`03` section 1.5). It is a template J card titled "Where are you working today?" with one 48 px option row per counter (icon, name, type line), sorted as in 4.4, and the last choice pre-selected. Choosing one opens that workspace. The sidebar still lists all their workspaces.
 
@@ -867,7 +867,7 @@ Each screen lists: template, regions in order, content, the big action, secondar
 
 > **Now "Central dashboard" (D-0230).** A fixed sidebar item just above Settings, period switch above the KPI strip, a "Needs attention" insight list, and the comparison table and counter matrix below. D-0230 wins where it differs from the text below.
 
-The home page for anyone who can see more than one location: the org super-admin, and any branch manager or viewer assigned to two or more locations. Nobody else sees it, in the menu or by URL (403 panel). It ignores the location selector: it always shows every location the user can see, side by side. The title is "All {location_plural}" and the breadcrumb is "{organisation} · {n} {location_plural}".
+The home page for anyone who can see more than one location: an org super-admin of two or more, and any branch manager or viewer assigned to two or more locations. With one location there is nothing to compare: a super admin is taken to Today (D-0329). Nobody else sees it, in the menu or by URL (403 panel). It ignores the location selector: it always shows every location the user can see, side by side. The title is "All {location_plural}" and the breadcrumb is "{organisation} · {n} {location_plural}".
 
 1. **KPI strip** (6 cells, organisation-wide, today): Visits today (context "{n} {location_plural} · +9 vs last {weekday}"), Waiting now (context naming the location with the most waiting), Median wait (context "best {location short name} 11 min"), Walked out (context naming the location with the most), {capture} (context change vs 4 weeks), TVs online ("5 / 6", context naming any offline TV and for how long, in `--bad`).
 2. **Panel "{location_plural} today"**: one row per location: ID (figures `--ink-3`) and name (600) · Visits · Waiting now · Median wait (coloured: `--ok` at or under the organisation's median, `--warn` up to 25% over, `--bad` beyond) · 90th pct wait · Median service · Walked out · {capture} % · Busiest {hall} (fill-band square + %) · ghost button "Open" at the right. "Open" selects that location in the top bar and opens its Today.
@@ -1079,7 +1079,7 @@ Filter panel: search field (mobile or name) and a 12 px note "{Person_plural} of
 | 2 Data discipline | Staff member · Role · No-mobile bookings · Overrides · Undos · Out of order · Guard overrides · Corrections · Buffer refusals; values above the location's median for that column in `--bad` | Small multiples: one horizontal bar list per flag, top 5 staff |
 | 3 Booking mix | {provider} · Pre-book · Walk-in · Direct · Booking link · P-series (count and %) | 100% stacked horizontal bar per provider |
 | 4 Booking lead time | Lead-time bucket (same day, 1, 2–3, 4–7, 8–14, 15+ days) · Bookings · % | Histogram bars |
-| 5 Arrival vs chosen time | {provider} · Booked visits · % inside bracket · Median drift (signed minutes, "-18 min early") | Dot plot of drift distribution per provider |
+| 5 Arrival against the shift (D-0325) | {provider} · Booked visits · Before · During · After the shift · Share during · From its start (median, mean) | 100% stacked bar per provider: before, during, after |
 | 6 Service time | {provider} · Median · Mean · Today · 30 days · Target · vs target | Median per weekday, grouped bars, target as a dashed line |
 | 7 Wait time | {provider} · Median · 90th pct · by hour columns | Line per provider across hours |
 | 8 Turnaround | Visit route · Visits · Median turnaround · 90th pct | Bars by route (top 10) |
@@ -1089,7 +1089,7 @@ Filter panel: search field (mobile or name) and a 12 px note "{Person_plural} of
 | 12 Peak heat map | (the chart is the main view) Weekday × hour check-in counts | Heat map (6.30) |
 | 13 Transfers | {provider} · Transfers out · Transfers in · Prompt offers · Accepted · Guard warnings overridden (by user, expandable rows) | Bars out vs in per provider |
 | 14 Display uptime | Display · Online % · Offline minutes · Longest outage · Last offline | Timeline bar per TV per day (online `--ok`, offline `--bad`) |
-| 15 Forecast vs actual | {provider} · Brackets · Mean absolute error · Trend | Forecast (dashed outline) vs actual (filled) bars per bracket for the selected day; error line over weeks |
+| 15 Expected against actual arrivals (D-0325) | {provider} · Hours · Expected · Came · Off per hour | Off per hour by {provider}; Today shows expected (dashed outline) and actual (filled) bars per hour |
 | 16 Walked out | {token} · Date · {provider} · Waited before leaving · Hour | Bars by hour |
 
 - Viewer role sees no names: staff and visitor names are replaced by ids or roles ("Front desk user 3"), as `04` requires.
@@ -1182,7 +1182,7 @@ Same shell, its own menu (section 4.3), same components. Organisations list (tem
 - **Numbers**: grouped by the organisation's locale (Indian grouping for India: 12,345 and 1,23,456). Percentages without decimals on screen ("44%"), one decimal in CSV exports.
 - **Durations**: under an hour "13 min"; from an hour "2 h 10 min"; stopwatches `mm:ss`. Ranges "about 20 to 30 min" in sentences, "20–30 min" on prints.
 - **Times**: 12-hour "9:41 AM" in tables and sentences (no leading zero), "09:41:32 AM" only in the top-bar clock and event logs; 24-hour when the organisation picks it.
-- **Dates**: "Fri, 04 Dec 2026" in headers, "04 Dec" in tables within the current year, "04 Dec 2025" otherwise; the organisation's date format setting applies.
+- **Dates** follow the date format of the {location} everywhere, date boxes included (D-0330): whole ("Fri, 04 Dec 2026", "04/12/2026"), or day and month where the year is clear ("04 Dec", "04/12"). The online booking page and messages write the month as a word.
 - **Ranges of time**: "9:00–9:30 AM", "11:30 AM–12:00 PM" (an en dash, no spaces).
 - **Tokens**: the number alone in lists ("23"), "{token} 23" in sentences, prefixes as stored ("D-2", "P-1", "S-23").
 - **Masking**: "•••• 4821" (four bullets, a space, the last four digits).

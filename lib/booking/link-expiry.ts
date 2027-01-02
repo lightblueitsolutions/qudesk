@@ -11,14 +11,13 @@ export const plusDays = (day: string, n: number) => {
   return x.toISOString().slice(0, 10);
 };
 
-export interface LinkExpiry { expired: boolean; expiresOn: string; shown: string }
+export interface LinkExpiry { expired: boolean; expiresOn: string }
 
 export function linkExpiry(expiresAt: string, tz: string, nowMs: number): LinkExpiry {
   const end = new Date(expiresAt).getTime();
   return {
     expired: end <= nowMs,
     expiresOn: dayIn(end - 1000, tz),
-    shown: new Intl.DateTimeFormat("en-IN", { timeZone: tz, day: "numeric", month: "short", year: "numeric" }).format(new Date(end - 1000)),
   };
 }
 

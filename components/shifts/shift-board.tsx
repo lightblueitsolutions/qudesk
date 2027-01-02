@@ -7,6 +7,8 @@ import { createT, type Labels } from "@/lib/labels/format";
 import { bySlotTime, initials, nextDayNote, overlaps, pickCounter, slotKey, slotMinutes, type Placed, type Slot, type SlotCaps } from "@/lib/shifts/board";
 import type { ShiftBoardData } from "@/lib/shifts/board-data";
 import { CalendarCheck, Check, CircleDashed, GripVertical, Info, Lock, MousePointerClick, Move, Plus, Search, Ticket, Undo2, Users, X } from "lucide-react";
+import { formatBusinessDate, formatDayMonth } from "@/lib/time/clock";
+import { useDateStyle } from "@/components/ui/date-style";
 
 /**
  * The Shifts board (D-0122). Rows are the location's shift times, columns are days. A
@@ -73,9 +75,10 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
   }, [timeFormat]);
   const toneOf = useMemo(() => new Map(data.providers.map((p, i) => [p.id, TONES[(i + hash(locationId)) % TONES.length]!])), [data.providers, locationId]);
   const tone = (id: string) => toneOf.get(id) ?? TONES[hash(id) % TONES.length]!;
+  const dateStyle = useDateStyle();
   const weekday = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
-  const dayNum = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
-  const dayLabel = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+  const dayNum = (iso: string) => formatDayMonth(iso, dateStyle);
+  const dayLabel = (iso: string) => formatBusinessDate(iso, dateStyle);
 
   /** Every shift as it will be once the pending changes are saved, for clash checks. */
   const placedExcept = useCallback((skip: { shiftId?: string; cid?: string }): Placed[] => {

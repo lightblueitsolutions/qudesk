@@ -4,13 +4,14 @@ import { PlatformFrame } from "@/components/platform/frame";
 import { Badge, Panel, Table, Td } from "@/components/ui/panel";
 import { platformOrganisations } from "@/lib/platform/data";
 import { createT, GENERIC_LABELS } from "@/lib/labels/format";
+import { formatPlainDate, WRITTEN } from "@/lib/time/clock";
 
 /** The platform console speaks in generic words; tenants rename theirs in Settings. */
 const t = createT(GENERIC_LABELS);
 
 export const metadata = { title: t("{Organisation_plural} · QuDesk") };
 
-const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+const date = (iso: string) => formatPlainDate(new Date(iso).toISOString(), WRITTEN);
 
 /** Organisations list (ux-spec §10.20, template D). */
 export default async function OrganisationsPage() {

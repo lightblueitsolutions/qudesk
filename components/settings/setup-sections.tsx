@@ -6,6 +6,7 @@ import { linkedPeople, listLocations, storedSettings } from "@/lib/admin/data";
 import {
   counterHalls, counterStaff, listBookingLinks, listCounters, listDisplays, listVoiceClips, listHalls, listPipelines, listProviders, listTags, locationUsers, userHalls,
 } from "@/lib/setup/data";
+import { allRows } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 import { Field, TextInput } from "@/components/ui/field";
 import { Badge, Table, Td } from "@/components/ui/panel";
@@ -18,6 +19,8 @@ import { RecordSheet } from "./record-sheet";
 import { currentRobotCheck } from "@/lib/booking-link/robot-check";
 import { expiryBounds, linkExpiry } from "@/lib/booking/link-expiry";
 import { requestTime } from "@/lib/server/now";
+import { formatPlainDate } from "@/lib/time/clock";
+import { DateBox } from "@/components/ui/date-box";
 
 /**
  * Settings list sections for branch setup (ux-spec §10.15): a table of records with an
@@ -237,9 +240,9 @@ export async function ProvidersSection({ ctx }: { ctx: ShellContext }) {
   const db = await supabaseServer();
   const [{ rows, locations: provLocs }, locations, linked, users] = await Promise.all([
     listProviders(), listLocations(), linkedPeople(),
-    db.from("users").select("id, full_name").neq("status", "deactivated").order("full_name").limit(5000),
+    allRows<{ id: string; full_name: string }>((a, b) => db.from("users").select("id, full_name").neq("status", "deactivated").order("full_name").order("id").range(a, b)),
   ]);
-  const userOpts = ((users.data ?? []) as { id: string; full_name: string }[]).map((u) => ({ id: u.id, label: u.full_name }));
+  const userOpts = users.map((u) => ({ id: u.id, label: u.full_name }));
   // The {user} a {provider} is linked to keeps their name and their place, also when the list no longer shows them (D-0292).
   const linkedName = new Map<string, string>([...linked.map((x) => [x.id, x.name] as const), ...userOpts.map((x) => [x.id, x.label] as const)]);
   const optsFor = (id?: string | null) => (id && !userOpts.some((o) => o.id === id) ? [{ id, label: linkedName.get(id) ?? t("Someone you cannot see") }, ...userOpts] : userOpts);
@@ -390,7 +393,7 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
       <Field label="Label" help="Where you will share it, for example Website or Instagram bio."><TextInput name="label" defaultValue={l?.label ?? ""} required maxLength={60} /></Field>
       <Field label="Scope"><Select name="provider_id" options={here} value={l?.provider_id} blank={t("The whole {location}")} /></Field>
       <Field label="Expires on" help="The link stops working after this day. Up to two years ahead; change it here to extend.">
-        <input type="date" name="expires_on" className="qd-input figures w-44" required min={bounds.min} max={bounds.max}
+        <DateBox aria-label="Expires on" name="expires_on" required min={bounds.min} max={bounds.max}
           defaultValue={l && !exp.get(l.id)!.expired ? exp.get(l.id)!.expiresOn : bounds.aYear} />
       </Field>
       <Toggle name="active" checked={l?.active ?? false} label="On" />
@@ -411,7 +414,7 @@ export async function BookingLinksSection({ ctx }: { ctx: ShellContext }) {
               <Td><Primary sub={here.find((p) => p.id === l.provider_id)?.label ?? t("The whole {location}")}>{l.label}</Primary></Td>
               <Td mono><CopyLink path={path} /></Td>
               <Td nowrap><Badge tone={exp.get(l.id)!.expired ? "warn" : l.active ? "ok" : "neutral"}>{exp.get(l.id)!.expired ? "Expired" : l.active ? "On" : "Off"}</Badge></Td>
-              <Td nowrap className="figures text-ink-2">{exp.get(l.id)!.shown}</Td>
+              <Td nowrap className="figures text-ink-2">{formatPlainDate(exp.get(l.id)!.expiresOn, ctx.clock.dateFormat)}</Td>
               <Td mono>—</Td>
               <Td><RowActions><RecordSheet title={l.label} triggerLabel="Edit" id={l.id} locationId={loc.id} save={save} remove={remove}>{fields(l)}</RecordSheet></RowActions></Td>
             </tr>

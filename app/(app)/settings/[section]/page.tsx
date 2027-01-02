@@ -1,3 +1,4 @@
+import { realDate } from "@/lib/time/days";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AuditSection } from "@/components/settings/audit-section";
@@ -91,14 +92,13 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
         { id: "privacy", label: "Privacy requests", href: "/settings/audit?tab=privacy" },
       ]} />
     ) : null;
-    const day = (v: string, end = false) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T${end ? "23:59:59" : "00:00:00"}Z` : undefined);
     body = tab === "privacy" ? <PrivacySection ctx={ctx} page={page} tabs={tabs} /> : (
       <AuditSection
         ctx={ctx}
         page={page}
         tabs={tabs}
         filters={{
-          from: day(one(sp.from)), to: day(one(sp.to), true), action: one(sp.action).slice(0, 80) || undefined,
+          from: realDate(one(sp.from)), to: realDate(one(sp.to)), action: one(sp.action).slice(0, 80) || undefined,
           resource_type: one(sp.resource_type).slice(0, 40) || undefined, resource_id: one(sp.resource_id).slice(0, 80) || undefined,
           about_user: uuid(one(sp.about_user)), actor_user_id: uuid(one(sp.actor_user_id)), location_id: uuid(one(sp.location_id)),
         }}

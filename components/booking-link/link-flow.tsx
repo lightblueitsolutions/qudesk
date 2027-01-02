@@ -8,7 +8,7 @@ import type { PublicShift } from "@/lib/booking-link/view";
 import type { Band } from "@/lib/derivations/bracket-fill";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
 import { fillTemplate, PROVIDED_TEMPLATES, waMeLink } from "@/lib/messaging/templates";
-import { formatBusinessDate, formatDayOf, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { formatBusinessDate, formatDayOf, formatTimeOf, WRITTEN, type TimeFormat } from "@/lib/time/clock";
 
 /**
  * The visitor's own booking flow (03 §4): mobile, the one-time code when on, name, date,
@@ -32,7 +32,7 @@ export function LinkFlow(p: {
   const labels = useMemo(() => resolveLabels(p.labels.organisation, p.labels.location), [p.labels]);
   const t = useMemo(() => createT(labels), [labels]);
   const time = (iso: string) => formatTimeOf(iso, p.timeZone, p.timeFormat);
-  const dayOf = (iso: string) => formatDayOf(iso, p.timeZone);
+  const dayOf = (iso: string) => formatDayOf(iso, p.timeZone, WRITTEN);
 
   const [cc, setCc] = useState(p.countryCode);
   const [number, setNumber] = useState("");
@@ -202,7 +202,7 @@ export function LinkFlow(p: {
           <span className="text-table font-semibold">Date</span>
           {p.dates.length === 0 ? <p className="text-body text-ink-3">{t("No {shift_plural} are open for {booking_plural} yet.")}</p> : (
             <div className="flex flex-wrap gap-1.5">
-              {p.dates.map((d) => <button key={d} type="button" className="qd-opt" aria-pressed={d === date} onClick={() => pickDate(d)}>{formatBusinessDate(d)}</button>)}
+              {p.dates.map((d) => <button key={d} type="button" className="qd-opt" aria-pressed={d === date} onClick={() => pickDate(d)}>{formatBusinessDate(d, WRITTEN)}</button>)}
             </div>
           )}
         </section>
@@ -235,7 +235,7 @@ export function LinkFlow(p: {
               <button key={b.start} type="button" className="qd-opt qd-opt--bracket" aria-pressed={b.start === bracket} disabled={!b.open}
                 onClick={() => setBracket(b.start)} data-testid="link-bracket">
                 <span className="figures">{time(b.start)}</span>
-                <span className="qd-opt__sub">{dayOf(b.start) === formatBusinessDate(date!) ? "" : `${dayOf(b.start)} · `}{BAND_WORD[b.band]}</span>
+                <span className="qd-opt__sub">{dayOf(b.start) === formatBusinessDate(date!, WRITTEN) ? "" : `${dayOf(b.start)} · `}{BAND_WORD[b.band]}</span>
                 <span className={`qd-opt__band ${BAND_CLASS[b.band]}`} aria-hidden />
               </button>
             ))}

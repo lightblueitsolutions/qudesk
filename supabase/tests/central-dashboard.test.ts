@@ -68,3 +68,13 @@ describe("central_dashboard", () => {
     expect(d.locations.map((l) => l.location_id)).toEqual([org.locationId]);
   });
 });
+
+it("a company with 60 branches reaches all of them, 50 in one answer", async () => {
+  const big = await makeOrg("centralsixty");
+  await (await db()).query(`insert into public.locations (entity_id, location_code, name, time_zone) select $1, 'B' || n, 'Branch ' || n, 'Asia/Kolkata' from generate_series(1, 59) n`, [big.entityId]);
+  const page = async (offset: number) => (await asCommit(big.adminId, (c) => c.query(`select public.central_dashboard('today', $1) r`, [offset]))).rows[0].r as { locations: Loc[]; total: number; next: number | null };
+  const [first, rest] = [await page(0), await page(50)];
+  expect([first.locations.length, first.next, first.total]).toEqual([50, 50, 60]);
+  expect([rest.locations.length, rest.next, rest.total]).toEqual([10, null, 60]);
+  expect(new Set([...first.locations, ...rest.locations].map((l) => l.location_id)).size).toBe(60);
+}, 60_000);

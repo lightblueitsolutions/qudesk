@@ -50,10 +50,19 @@ export function landingNeed(path: string): LandingNeed | null {
 export function landingAllowed(path: string, a: { permissions: ReadonlySet<string> | readonly string[]; isSuperAdmin: boolean; locationCount: number }): boolean {
   const need = landingNeed(path);
   if (!need) return false;
+  if (need.multiLocation && a.locationCount < 2) return false;
   if (a.isSuperAdmin) return true;
   const has = (k: string) => (a.permissions instanceof Set ? a.permissions.has(k) : (a.permissions as readonly string[]).includes(k));
-  if (need.multiLocation && a.locationCount < 2) return false;
   return need.any.length === 0 || need.any.some(has);
+}
+
+/**
+ * Where someone without a page of their own starts (ux-spec 5.2, D-0329): the comparison when they see two or more
+ * locations; else Today for a super admin; else the counters they are assigned to, and Today or the profile without one.
+ */
+export function startPage(a: { isSuperAdmin: boolean; locationCount: number }): "/all" | "/today" | "counters" {
+  if (a.locationCount > 1) return "/all";
+  return a.isSuperAdmin ? "/today" : "counters";
 }
 
 export interface LandingOption {

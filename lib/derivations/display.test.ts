@@ -3,7 +3,7 @@ import { displayHealth } from "./display";
 
 const now = Date.parse("2026-12-07T10:00:00Z"); // 3:30 PM in Kolkata
 const at = (msAgo: number) => new Date(now - msAgo).toISOString();
-const h = (last: string | null, paired = true) => displayHealth({ paired, last_heartbeat_at: last, paired_at: null }, now, "Asia/Kolkata", "12h", "TV");
+const h = (last: string | null, paired = true) => displayHealth({ paired, last_heartbeat_at: last, paired_at: null }, now, "Asia/Kolkata", "12h", "ddd, DD MMM YYYY", "TV");
 
 describe("screen health chip", () => {
   it("online under 90 s", () => expect(h(at(40_000))).toMatchObject({ tone: "ok", text: "TV online" }));
