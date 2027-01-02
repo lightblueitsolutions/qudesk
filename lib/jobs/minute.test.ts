@@ -37,6 +37,13 @@ describe("the every-minute job", () => {
     expect(d.markEmailed).toHaveBeenCalledWith([7, 9, 8]);
   });
 
+  it("sends no outage email while the database change of this version is still on its way", async () => {
+    const d = deps({ watch: vi.fn(async () => "behind" as const) });
+    expect(await runMinute(d)).toMatchObject({ database: true, behind: true, emailed: 0 });
+    expect(d.watch).toHaveBeenCalledTimes(1);
+    expect(d.send).not.toHaveBeenCalled();
+  });
+
   it("keeps the alarms for the next minute when the email did not go", async () => {
     const d = deps({ watch: vi.fn(async () => [alarm([7], "late", "backup")]), send: vi.fn(async () => false) });
     expect(await runMinute(d)).toMatchObject({ alarms: 1, emailed: 0 });
