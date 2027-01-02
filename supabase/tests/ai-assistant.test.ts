@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, asClaims, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, type Org, withAiProof } from "./helpers";
+import { as, asClaims, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, signedIn, type Org, withAiProof } from "./helpers";
 
 let a: Org;
 let b: Org;
@@ -63,6 +63,7 @@ describe("defaults (§22.9, D-0420)", () => {
     expect(removals).toHaveLength(2);
     const manager = await roleId(a.entityId, "branch_manager");
     const user = await makeUser(a, "branch_manager");
+    const session = await signedIn(user);
     const c = await db();
     await c.query("begin");
     try {
@@ -70,7 +71,7 @@ describe("defaults (§22.9, D-0420)", () => {
       await c.query(`insert into public.role_permissions (entity_id, role_id, permission_key) select $1, $2, k from unnest($3::text[]) k`, [a.entityId, manager, old]);
       expect((await c.query(`select private.ai_refusal($1) r`, [user])).rows[0].r).toBe("role_off");
       await c.query("savepoint as_manager");
-      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ role: "authenticated", sub: user })]);
+      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(session)]);
       await c.query("set local role authenticated");
       expect(await errorOf(c.query(`select public.ai_connections_list()`))).toBe("forbidden");
       await c.query("rollback to savepoint as_manager");
