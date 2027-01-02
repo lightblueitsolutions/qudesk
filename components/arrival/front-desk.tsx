@@ -14,6 +14,7 @@ import { BookedLater } from "@/components/booking/booked-later";
 import { ConsentTick, useConsentTick } from "@/components/booking/consent-tick";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
 import { ReadBack } from "@/components/booking/read-back";
+import { Held, useSend, type Send } from "@/components/booking/held";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "@/components/booking/mobile-person";
 import { LiveStrip, VisitSheet, type DeskLists } from "@/components/onward/desk-extras";
 import { Modal } from "@/components/ui/modal";
@@ -373,16 +374,15 @@ export function FrontDesk(p: Props) {
       ) : null}
       {walkIn ? (
         <WalkInDialog {...p} t={t} providers={onNow} time={time} onClose={() => setWalkIn(false)}
-          issue={async (input) => {
+          issue={async (input, send) => {
             let out: string | null = null;
             await withOverrun(input.shiftId, async (shiftId, prompt) => {
-              const r = await walkInAction({ ...input, counterId: p.counterId, shiftId, prompt });
-              if (r.ok) { setWalkIn(false); issued(r.data); } else out = r.error;
+              out = await send(() => walkInAction({ ...input, counterId: p.counterId, shiftId, prompt }), (made) => { setWalkIn(false); issued(made); });
             }, {
               may: "can_book", book: async (shiftId, prompt) => {
                 const { cid, locationId, personId, phone, name, noMobile, consentAgreed } = input;
-                const r = await bookAction({ cid, locationId, personId, phone, name, noMobile, consentAgreed, shiftId, prompt });
-                if (r.ok) { setWalkIn(false); booked(r.data, phone ?? null, input.personName); } else out = r.error;
+                out = await send(() => bookAction({ cid, locationId, personId, phone, name, noMobile, consentAgreed, shiftId, prompt }),
+                  (made) => { setWalkIn(false); booked(made, phone ?? null, input.personName); });
               },
             });
             return out;
@@ -400,7 +400,7 @@ export function FrontDesk(p: Props) {
 
 function WalkInDialog(p: Props & {
   t: ReturnType<typeof createT>; providers: DeskProvider[]; time: (iso: string) => string; onClose: () => void;
-  issue: (input: { cid: string; locationId: string; shiftId: string; personId?: string; phone?: string; name?: string; personName: string; noMobile: boolean; overrideReason?: string; consentAgreed: boolean; headcount: number }) => Promise<string | null>;
+  issue: (input: { cid: string; locationId: string; shiftId: string; personId?: string; phone?: string; name?: string; personName: string; noMobile: boolean; overrideReason?: string; consentAgreed: boolean; headcount: number }, send: Send) => Promise<string | null>;
 }) {
   const { t } = p;
   const [cid] = useState(() => crypto.randomUUID());
@@ -413,6 +413,8 @@ function WalkInDialog(p: Props & {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const { send, again } = useSend();
+  const held = pending || !!again;
   const [headcount, setHeadcount] = useState(1);
 
   const shift = p.providers.find((x) => x.shift_id === shiftId);
@@ -422,17 +424,17 @@ function WalkInDialog(p: Props & {
   const ready = personOk && !!shift && !(over && shift.walkin_block === "hard") && (!needsReason || (p.canOverride && reason.trim().length >= 3));
 
   async function issue() {
-    if (!ready || !shift) return;
+    if (!again && (!ready || !shift)) return;
     setPending(true);
     setError(null);
-    let err: string | null;
-    try { err = await p.issue({
+    let err: string | null = null;
+    try { err = again ? await again() : shift ? await p.issue({
       cid, locationId: p.locationId, shiftId: shift.shift_id, noMobile, consentAgreed: consent.agreed, headcount, personName: noMobile ? name.trim() : m.personName,
       personId: !noMobile && m.person?.kind === "existing" ? m.person.id : undefined,
       phone: noMobile ? undefined : m.mobile ?? undefined,
       name: noMobile ? name.trim() || undefined : m.person?.kind === "new" ? m.name.trim() || undefined : undefined,
       overrideReason: needsReason ? reason.trim() : undefined,
-    }); } catch { err = LINE_LOST; }
+    }, send) : null; } catch { err = LINE_LOST; }
     setPending(false);
     if (err) setError(err);
   }
@@ -441,7 +443,7 @@ function WalkInDialog(p: Props & {
     <Modal open onClose={p.onClose} size="lg" title={t("{Walk_in}")} helper="Read the details back before you confirm."
       pinned={ready || error ? (
         <>
-          {ready && shift ? (
+          {(ready || again) && shift ? (
             <>
               <ReadBack rows={[
                 ["Mobile", noMobile ? "None" : m.mobile ?? "", true],
@@ -449,7 +451,7 @@ function WalkInDialog(p: Props & {
                 [t("{Provider}"), shift.provider_name, false],
                 ["People", String(headcount), true],
               ]} />
-              <ConsentTick t={t} organisationName={p.organisationName} consent={consent} messages={m.messages} timeZone={p.timeZone} />
+              <Held on={held}><ConsentTick t={t} organisationName={p.organisationName} consent={consent} messages={m.messages} timeZone={p.timeZone} /></Held>
             </>
           ) : null}
           {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}
@@ -458,9 +460,10 @@ function WalkInDialog(p: Props & {
       footer={
         <>
           <button type="button" className="qd-btn qd-btn--secondary" onClick={p.onClose}>Cancel</button>
-          <button type="button" className="qd-btn qd-btn--primary" disabled={!ready || pending} onClick={issue} data-testid="issue-token">{t("Issue {token}")}</button>
+          <button type="button" className="qd-btn qd-btn--primary" disabled={(!ready && !again) || pending} onClick={issue} data-testid="issue-token">{t("Issue {token}")}</button>
         </>
       }>
+      <Held on={held}>
       <div className="flex flex-col gap-5">
         <section className="flex flex-col gap-2">
           <h3 className="text-body font-semibold">Mobile number</h3>
@@ -509,6 +512,7 @@ function WalkInDialog(p: Props & {
           ) : null}
         </section>
       </div>
+      </Held>
       {countdown ? (
         <CountdownConfirm open title="Without mobile number" action="Continue"
           start={async () => { const r = await startNoMobileAction(); return r.ok ? r.data.seconds : null; }}
