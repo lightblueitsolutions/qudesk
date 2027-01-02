@@ -16,8 +16,8 @@ export function SkeletonChart({ className = "h-60" }: { className?: string }) {
 /** A panel with a heading and lines, or whatever is put inside. */
 export function SkeletonCard({ lines = 3, className = "", children }: { lines?: number; className?: string; children?: React.ReactNode }) {
   return (
-    <div aria-hidden className={`flex min-w-0 flex-col rounded-panel border border-line bg-surface ${className}`}>
-      <div className="flex h-13 items-center border-b border-line px-4">{block("h-4 w-40 max-w-full")}</div>
+    <div aria-hidden className={`flex min-w-0 flex-col rounded-panel border border-line bg-surface shadow-card ${className}`}>
+      <div className="flex h-12 items-center px-4">{block("h-4 w-40 max-w-full")}</div>
       {children ?? <div className="p-4"><SkeletonText lines={lines} /></div>}
     </div>
   );
@@ -26,7 +26,7 @@ export function SkeletonCard({ lines = 3, className = "", children }: { lines?: 
 export function SkeletonRows({ rows = 6, columns }: { rows?: number; columns: number }) {
   return Array.from({ length: rows }, (_, r) => (
     <tr key={r} aria-hidden>
-      {Array.from({ length: columns }, (_, c) => <td key={c} className="h-11.5 border-b border-line px-3 first:pl-4 last:pr-4">{block(`h-3.5 ${c === 0 ? "w-40" : "w-20"} max-w-full`)}</td>)}
+      {Array.from({ length: columns }, (_, c) => <td key={c} className="h-10.5 border-b border-line px-3 first:pl-4 last:pr-4">{block(`h-3.5 ${c === 0 ? "w-40" : "w-20"} max-w-full`)}</td>)}
     </tr>
   ));
 }

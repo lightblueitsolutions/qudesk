@@ -36,8 +36,8 @@ export function PageSkeleton({ shape }: { shape: PageShape }) {
   return (
     <div className="flex h-dvh min-w-0 flex-col" aria-busy="true" data-testid={`loading-${shape}`}>
       <p role="status" className="sr-only">Loading…</p>
-      <div className="flex h-top shrink-0 items-center justify-between gap-4 border-b border-line bg-surface px-3 tablet:px-6">{box("h-5 w-32")}{box("h-8 w-64 max-w-1/2")}</div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-3 tablet:p-6">{SHAPES[shape]()}</div>
+      <div className="flex h-top shrink-0 items-center justify-between gap-4 border-b border-line bg-page px-3.5 tablet:px-5">{box("h-5 w-32")}{box("h-8 w-64 max-w-1/2")}</div>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-3.5 tablet:p-5">{SHAPES[shape]()}</div>
     </div>
   );
 }

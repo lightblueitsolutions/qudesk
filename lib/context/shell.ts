@@ -8,7 +8,7 @@ import { hasSupabase } from "@/lib/supabase/env";
 import { supabaseServer } from "@/lib/supabase/server";
 import { DEFAULT_CLOCK, type DateFormat, type TimeFormat } from "@/lib/time/clock";
 import { displayName } from "@/lib/people/names";
-import type { ShellContext, ShellLocation, Theme } from "./types";
+import type { MenuFold, MenuState, ShellContext, ShellLocation, Theme } from "./types";
 
 interface DbLocation {
   id: string; code: string; name: string; short_name: string | null; time_zone: string; time_format: TimeFormat; date_format: DateFormat;
@@ -58,9 +58,10 @@ export function labelsFrom(db: Record<string, [string, string]> | null | undefin
 export const loadShell = cache(async (): Promise<ShellResult> => {
   const jar = await cookies();
   const theme: Theme = jar.get("qd_theme")?.value === "dark" ? "dark" : "light";
-  const navCollapsed = jar.get("qd_nav")?.value === "collapsed";
+  const fold = (name: string): MenuFold => ({ collapsed: "fold", expanded: "wide" } as const)[jar.get(name)?.value ?? ""] ?? "auto";
+  const menu: MenuState = { main: fold("qd_nav"), settings: fold("qd_nav_settings"), shut: (jar.get("qd_nav_shut")?.value ?? "").split(".").filter(Boolean) };
 
-  if (!hasSupabase()) return previewShell(theme, navCollapsed);
+  if (!hasSupabase()) return previewShell(theme, menu);
 
   const supabase = await supabaseServer();
   const wanted = jar.get("qd_location")?.value ?? null;
@@ -104,7 +105,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
         timeZone: current?.time_zone ?? DEFAULT_CLOCK.timeZone,
       },
       theme: s.user.theme ?? theme,
-      navCollapsed,
+      menu,
       permissions: new Set(s.permissions),
       brandColour: s.entity.theme_colour,
       unreadNotifications: s.unread_notifications,
@@ -113,7 +114,7 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
 });
 
 /** Synthetic shell for a local preview with no Supabase configured. */
-function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
+function previewShell(theme: Theme, menu: MenuState): ShellResult {
   const location = { id: "00000000-0000-0000-0000-000000000001", code: "01", name: "Location A", shortName: "Location A", timeZone: "Asia/Kolkata", dayStartHour: 4, countryCode: "+91" };
   return {
     kind: "tenant",
@@ -126,7 +127,7 @@ function previewShell(theme: Theme, navCollapsed: boolean): ShellResult {
       labels: GENERIC_LABELS,
       clock: { ...DEFAULT_CLOCK, timeZone: location.timeZone },
       theme,
-      navCollapsed,
+      menu,
       permissions: new Set(["reports.view", "live.view", "bookings.view", "contacts.view", "displays.view", "organisation.manage"]),
       brandColour: null,
       unreadNotifications: 0,

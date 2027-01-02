@@ -10,18 +10,18 @@
 :root,
 [data-theme="light"] {
   /* Fill bands: fixed (green <10%, blue 10–40%, amber 40–70%, red 70–99%, black >=100%). */
-  --fill-green: #2e8b57;
-  --fill-blue: #2f6fb5;
-  --fill-amber: #d18f0f;
-  --fill-red: #c8372d;
-  --fill-black: #101418;
+  --fill-green: #16a34a;
+  --fill-blue: #3b82f6;
+  --fill-amber: #d97706;
+  --fill-red: #dc2626;
+  --fill-black: #18181b;
 
   /* Shell geometry (ux-spec §3.1). */
-  --sb-width: 256px;
-  --sb-rail: 64px;
-  --topbar: 60px;
-  --side-col: 360px;
-  --subnav: 240px;
+  --sb-width: 244px;
+  --sb-rail: 60px;
+  --topbar: 56px;
+  --side-col: 340px;
+  --subnav: 230px;
 
   /* Motion (ux-spec §2.11). */
   --m-fast: 120ms;
@@ -46,43 +46,25 @@
 }
 
 [data-theme="dark"] {
-  --band-4-edge: #7c879b;
+  --fill-green: #22c55e;
+  --fill-amber: #f59e0b;
+  --fill-red: #ef4444;
+  --fill-black: #fafafa;
 }
 
-/* Point the design system's font stacks at the self-hosted files loaded by next/font (app/fonts). */
+/* One family for everything: Geist, and Geist Mono for codes (app/fonts.ts). */
 :root {
-  --font-sans: var(--font-public-sans), "Public Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
-  --font-display: var(--font-manrope), "Manrope", var(--font-public-sans), system-ui, sans-serif;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-display: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, Menlo, monospace;
 }
-
-/*
- * bundle.css sets `.qd-input, .qd-select { width: 100% }` outside any layer, so it beats
- * Tailwind's width utilities (D-0116, D-0131). Without these, a country-code box marked w-20
- * filled the row and squeezed the number box beside it to a sliver.
- */
-.qd-input.w-12, .qd-select.w-12 { width: calc(var(--spacing) * 12); }
-.qd-input.w-16, .qd-select.w-16 { width: calc(var(--spacing) * 16); }
-.qd-input.w-20, .qd-select.w-20 { width: calc(var(--spacing) * 20); }
-.qd-input.w-24, .qd-select.w-24 { width: calc(var(--spacing) * 24); }
-.qd-input.w-28, .qd-select.w-28 { width: calc(var(--spacing) * 28); }
-.qd-input.w-32, .qd-select.w-32 { width: calc(var(--spacing) * 32); }
-.qd-input.w-36, .qd-select.w-36 { width: calc(var(--spacing) * 36); }
-.qd-input.w-40, .qd-select.w-40 { width: calc(var(--spacing) * 40); }
-.qd-input.w-44, .qd-select.w-44 { width: calc(var(--spacing) * 44); }
-.qd-input.w-48, .qd-select.w-48 { width: calc(var(--spacing) * 48); }
-.qd-input.w-56, .qd-select.w-56 { width: calc(var(--spacing) * 56); }
-.qd-input.w-64, .qd-select.w-64 { width: calc(var(--spacing) * 64); }
-/* The same for room on the left: without these the search icon sat on the first digits (D-0313). */
-.qd-input.pl-8 { padding-left: calc(var(--spacing) * 8); }
-.qd-input.qd-token-search { height: 64px; padding-left: 52px; font: 600 32px/40px var(--font-mono); }
-.qd-input.qd-token-search::placeholder { font: 400 16px/24px var(--font-sans); }
 
 /*
  * Title of a bordered settings group. A floated legend is not drawn on the fieldset's border,
  * so the title sits inside the box like a card heading instead of cutting through its top line
  * (D-0131). It spans the whole row when the fieldset is a grid.
  */
-.qd-group-title { float: left; grid-column: 1 / -1; width: 100%; padding: 0; margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.qd-group-title { float: left; grid-column: 1 / -1; width: 100%; padding: 0; margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
 
 /*
  * Every tick box is an on/off switch (owner, D-0138): grey when off, the brand colour
@@ -161,15 +143,3 @@ input[type="checkbox"].qd-tick:indeterminate::after { opacity: 1; top: 7.5px; le
 input[type="checkbox"].qd-tick.qd-tick--implied:checked { background: var(--text-disabled); }
 input[type="checkbox"].qd-tick:hover:not(:disabled):not(:checked):not(:indeterminate) { box-shadow: inset 0 0 0 1.5px var(--tenant-brand); }
 input[type="checkbox"].qd-tick:disabled { opacity: .35; }
-
-/* Phone (v6.1 §9.1, D-0203): the menu is a drawer over the page, opened from the top bar. */
-@media (max-width: 767.98px) {
-  .qd-shell { grid-template-columns: minmax(0, 1fr); }
-  .qd-shell > nav[data-testid="sidebar"] {
-    position: fixed; inset: 0 auto 0 0; z-index: var(--z-drawer);
-    width: min(var(--sb-width), 85vw) !important;
-    transform: translateX(-100%); transition: transform var(--m-base) ease-out;
-  }
-  .qd-shell > nav[data-testid="sidebar"][data-open="true"] { transform: none; box-shadow: 0 12px 32px rgb(0 0 0 / 0.24); }
-  .qd-drawer-scrim { position: fixed; inset: 0; z-index: var(--z-drawer-scrim); background: rgb(0 0 0 / 0.4); }
-}

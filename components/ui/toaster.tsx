@@ -13,9 +13,9 @@ function One({ t }: { t: Toast }) {
     return () => clearTimeout(h);
   }, [t]);
   return (
-    <div className="pointer-events-auto flex items-center gap-3 rounded-md bg-inverse px-4 py-2.5 text-ink-inverse shadow-toast" role={t.tone === "bad" ? "alert" : "status"} data-testid="toast">
+    <div className="pointer-events-auto flex items-center gap-3.5 rounded-row bg-inverse py-2.5 pr-3 pl-4 font-medium text-ink-inverse shadow-toast" role={t.tone === "bad" ? "alert" : "status"} data-testid="toast">
       <span className="text-body">{t.text}</span>
-      {t.retry ? <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => { dismissToast(t.id); t.retry!(); }}>Try again</button> : null}
+      {t.retry ? <button type="button" className="h-7 rounded-sm bg-ink-inverse/20 px-2.5 font-semibold" onClick={() => { dismissToast(t.id); t.retry!(); }}>Try again</button> : null}
       <button type="button" className="inline-flex size-6 items-center justify-center" aria-label="Close" onClick={() => dismissToast(t.id)}><X size={14} aria-hidden /></button>
     </div>
   );
@@ -25,5 +25,5 @@ function One({ t }: { t: Toast }) {
 export function Toaster() {
   const toasts = useSyncExternalStore(watchToasts, readToasts, () => NONE);
   if (!toasts.length) return null;
-  return <div className="pointer-events-none fixed inset-x-3 top-auto bottom-20 z-[var(--z-toast)] m-0 flex w-auto flex-col items-center gap-2 overflow-visible border-0 bg-transparent p-0" popover="manual" ref={(el) => { if (el && !el.matches(":popover-open")) el.showPopover(); }}>{toasts.map((t) => <One key={t.id} t={t} />)}</div>;
+  return <div className="pointer-events-none fixed inset-x-3 top-auto bottom-5 z-[var(--z-toast)] m-0 flex w-auto flex-col items-center gap-2 overflow-visible border-0 bg-transparent p-0" popover="manual" ref={(el) => { if (el && !el.matches(":popover-open")) el.showPopover(); }}>{toasts.map((t) => <One key={t.id} t={t} />)}</div>;
 }

@@ -47,6 +47,10 @@ export interface ShellUser {
   aiAssistant: boolean;
 }
 
+/** "auto" folds the menu in Settings and on a narrow screen; the person's own choice wins, kept apart for Settings. */
+export type MenuFold = "auto" | "fold" | "wide";
+export interface MenuState { main: MenuFold; settings: MenuFold; /** Groups of the menu that are shut. */ shut: string[] }
+
 export interface ShellContext {
   organisation: { id: string; orgNumber: string; name: string; slug: string; country: string; countryCode: string; setupCompleted: boolean; /** Month 1 to 12, or null for the usual one of the country (D-0467). */ financialYearStart: number | null };
   user: ShellUser;
@@ -55,7 +59,8 @@ export interface ShellContext {
   labels: Labels;
   clock: ClockSettings;
   theme: Theme;
-  navCollapsed: boolean;
+  /** How this person left the left menu on this device (D-0490). */
+  menu: MenuState;
   permissions: ReadonlySet<string>;
   /** Primary colour override (tenant theme colour), already contrast-checked. */
   brandColour: string | null;

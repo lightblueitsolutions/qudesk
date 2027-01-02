@@ -1,4 +1,4 @@
-/* The shared blocks of v8.1 §25.8 (D-0461), plain until the new design is frozen. */
+/* The shared blocks of v8.1 §25.8 (D-0461), in the look of the frozen prototype (D-0490). */
 .qd-skeleton { background: var(--surface-sunken); border-radius: var(--radius-sm); animation: qd-pulse 1.6s ease-in-out infinite; }
 .qd-skeleton.rounded-full { border-radius: 9999px; }
 @keyframes qd-pulse { 50% { opacity: .55; } }

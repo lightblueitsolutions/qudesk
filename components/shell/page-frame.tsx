@@ -27,10 +27,10 @@ export function PageFrame({ ctx, crumb, title, actions, children }: PageFramePro
       <UpdatePill builtSha={process.env.NEXT_PUBLIC_COMMIT_SHA ?? "local"} />
       {ctx.user.twoFactorBy ? <TwoFactorBanner by={ctx.user.twoFactorBy} dateFormat={ctx.clock.dateFormat} /> : null}
       <PrintFailed />
-      <main id="workspace" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 tablet:p-6" data-testid="workspace">
+      <main id="workspace" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5 tablet:p-5" data-testid="workspace">
         <div className="flex min-h-full flex-col gap-4">
           {children}
-          <footer className="mt-auto flex justify-between gap-4 text-caption text-ink-3">
+          <footer className="mt-auto flex justify-between gap-4 pt-1 text-caption text-ink-3">
             <span>{ctx.currentLocation ? `${ctx.currentLocation.shortName} · ${ctx.currentLocation.code}` : ""}</span>
             <span>
               Updated <span className="figures">{updated.time}{updated.period ? ` ${updated.period}` : ""}</span>

@@ -36,7 +36,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const myDesks = new Set(rows.filter((r) => r.kind === "counter" && r.type === "front_desk").map((r) => r.id));
   const viaDesk = new Set(links.filter((l) => myDesks.has(l.counter_id)).map((l) => l.hall_id));
   const workspaces = buildWorkspaces(rows.filter((r) => !(r.kind === "hall" && viaDesk.has(r.id))), t);
-  const entries = buildTenantMenu({ t, can, locationCount: ctx.locations.length, isSuperAdmin: ctx.user.isSuperAdmin, hasWorkspaces: workspaces.length > 0 });
+  const menu = buildTenantMenu({ t, can, workspaces });
   const settingsOpen = canOpenSettings(ctx.permissions, ctx.user.isSuperAdmin);
   // Link straight to the first section the user may open, so a click is one round trip, not a redirect and a second one.
   const firstSection = settingsOpen ? settingsSections(t).find((s) => canSee(s, can)) : undefined;
@@ -47,8 +47,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <SingleKeysProvider on={ctx.user.singleKeys}>
     <div className="qd-shell grid h-dvh grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-page">
       <Sidebar
-        entries={entries}
-        workspaces={workspaces}
+        menu={menu}
         // Each person's own start page: "/" works it out (D-0110, D-0313).
         homeHref="/"
         // D-0131: the organisation's name sits under the logo; the top bar holds only the location selector.
@@ -56,8 +55,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         pinned={centralLink({ locationCount: ctx.locations.length })}
         settings={
           settingsOpen
-            ? { href: firstSection ? `/settings/${firstSection.id}` : "/settings", label: "Settings", icon: "settings", segment: "settings" }
-            : { href: "/profile", label: "My profile", icon: "user", segment: "profile" }
+            ? { id: "settings", href: firstSection ? `/settings/${firstSection.id}` : "/settings", label: "Settings", icon: "settings", paths: ["/settings"] }
+            : { id: "profile", href: "/profile", label: "My profile", icon: "user", paths: ["/profile"] }
         }
         profile={{
           name: ctx.user.displayName,
@@ -65,7 +64,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           avatarUrl: ctx.user.avatarUrl,
           fullName: ctx.user.fullName,
         }}
-        initialCollapsed={ctx.navCollapsed}
+        state={ctx.menu}
       />
       {children}
       <FinishLeaving />

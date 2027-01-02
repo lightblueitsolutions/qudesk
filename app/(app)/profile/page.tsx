@@ -66,8 +66,8 @@ export default async function ProfilePage() {
         </Panel>
         <Panel title="This device" className="narrow:col-span-4">
           <dl className="flex flex-col gap-3 text-table">
-            <div><dt className="text-caption text-ink-3">Appearance</dt><dd>Use the sun and moon switch in the top bar; it follows you to every device.</dd></div>
-            <div><dt className="text-caption text-ink-3">Menu</dt><dd>{ctx.user.singleKeys ? <>Press <kbd className="qd-kbd">[</kbd> to collapse or expand.</> : "The button at the bottom of the menu collapses it."}</dd></div>
+            <div><dt className="text-caption text-ink-3">Appearance</dt><dd>Switch to dark or light in the menu under your picture, at the top right; it follows you to every device.</dd></div>
+            <div><dt className="text-caption text-ink-3">Menu</dt><dd>{ctx.user.singleKeys ? <>Press <kbd className="qd-kbd">[</kbd> to fold or open it.</> : "The button at the left of the top bar folds and opens it."}</dd></div>
             <div>
               <dt className="text-caption text-ink-3">Letter keys</dt>
               <dd className="flex flex-col items-start gap-2">
