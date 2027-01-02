@@ -56,6 +56,26 @@ describe("defaults (§22.9, D-0420)", () => {
     expect((await q(`select count(*)::int n from public.permission_catalogue where key like 'ai_assistant.%'`))[0].n).toBe(0);
     expect((await q(`select count(*)::int n from public.role_permissions where permission_key like 'ai_assistant.%'`))[0].n).toBe(0);
   });
+  it("a database that still has the two old lines keeps them through a release, and they give nobody anything", async () => {
+    const old = ["ai_assistant.view", "ai_assistant.manage"];
+    const removals = readFileSync("supabase/seed/catalogues.sql", "utf8").split("\n")
+      .filter((line) => /^delete from public\.(role_permissions|permission_catalogue) /.test(line));
+    expect(removals).toHaveLength(2);
+    const manager = await roleId(a.entityId, "branch_manager");
+    const user = await makeUser(a, "branch_manager");
+    const c = await db();
+    await c.query("begin");
+    try {
+      await c.query(`insert into public.permission_catalogue (key, module, description) select k, 'ai_assistant', 'old' from unnest($1::text[]) k`, [old]);
+      await c.query(`insert into public.role_permissions (entity_id, role_id, permission_key) select $1, $2, k from unnest($3::text[]) k`, [a.entityId, manager, old]);
+      expect((await c.query(`select private.ai_refusal($1) r`, [user])).rows[0].r).toBe("role_off");
+      for (const line of removals) await c.query(line);
+      expect((await c.query(`select count(*)::int n from public.permission_catalogue where key = any($1)`, [old])).rows[0].n).toBe(2);
+      expect((await c.query(`select count(*)::int n from public.role_permissions where permission_key = any($1)`, [old])).rows[0].n).toBe(0);
+    } finally {
+      await c.query("rollback");
+    }
+  });
   it("only the Super Admin role has the tick by default, also for a new or copied role", async () => {
     const roles = await q(`select tier, ai_assistant from public.roles where entity_id = $1`, [a.entityId]);
     expect(roles.filter((r) => r.tier === 1).every((r) => r.ai_assistant)).toBe(true);
