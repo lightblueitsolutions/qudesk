@@ -1,7 +1,7 @@
 "use client";
 
 import { isToken } from "@/lib/format/token";
-import { Megaphone } from "lucide-react";
+import { ArrowRight, Check, Megaphone, Play, Volume2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
@@ -9,7 +9,7 @@ import {
 } from "@/lib/calling/actions";
 import { UndoBar, type UndoItem } from "@/components/arrival/undo-bar";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
-import { Badge } from "@/components/ui/panel";
+import { Badge, Panel } from "@/components/ui/panel";
 import {
   backOfQueue, mayShowAgain, occupancy, overrunPrompt, projectedWait, typicalNote, waitGapPrompt, type Prompt, type ProviderLoad,
 } from "@/lib/derivations/calling";
@@ -20,6 +20,7 @@ import { SeatMap } from "./seat-map";
 import type { HallColumn, HallView, QueueRow } from "./types";
 import { useLive } from "./use-live";
 import { useNow } from "./use-now";
+import { WaitBadge } from "./wait-badge";
 import { useDateStyle } from "@/components/ui/date-style";
 
 interface Props { labels: Labels; view: HallView; timeZone: string; timeFormat: TimeFormat; canTransfer: boolean; canReturning: boolean }
@@ -179,75 +180,85 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
         </div>
       ))}
       {prompt ? (
-        <div className="qd-banner qd-banner--info" role="status" data-testid="prompt-banner">
+        <div className="qd-banner qd-banner--warn flex-wrap" role="status" data-testid="prompt-banner">
           <span className="qd-banner__body">
             {prompt.kind === "overrun" ? <b>{prompt.from.name} will overrun by about {prompt.overBy} min. </b> : <b>{prompt.from.name} {prompt.fromMinutes} min, {prompt.to.name} {prompt.toMinutes} min. </b>}
             Offer up to {prompt.offer} from the back of {prompt.from.name}&apos;s {t("{queue}")}. {t("Ask each {person} before you move them.")}
           </span>
-          {offering !== promptKey && canTransfer ? <button type="button" className="qd-btn qd-btn--primary qd-btn--sm" onClick={() => void answer("started")}>Start offering</button> : null}
+          {offering !== promptKey && canTransfer ? <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void answer("started")}>Start offering</button> : null}
           <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => void answer("dismissed")}>Dismiss</button>
         </div>
       ) : null}
-      {error ? <p className="qd-banner qd-banner--danger" role="alert">{error}</p> : null}
+      {error ? <p className="qd-msg qd-msg--danger" role="alert">{error}</p> : null}
 
-      <div className="grid gap-4 wide:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="qd-work">
         <div className="qd-board" onKeyDown={onBoardKey}>
-          {view.columns.length === 0 ? <p className="rounded-panel border border-line bg-surface p-4 text-ink-3">{t("No {provider} is on {shift} in this {hall} now.")}</p> : null}
+          {view.columns.length === 0 ? <div className="rounded-panel border border-line bg-surface p-9 text-center text-ink-3 shadow-card">{t("No {provider} is on {shift} in this {hall} now.")}</div> : null}
           {view.columns.map((c, ci) => {
             const others = view.columns.filter((o) => o.counter_id !== c.counter_id);
             const rows = c.waiting;
             const back = fromCol?.shift_id === c.shift_id;
             const comingBack = view.returning_soon.filter((r) => r.provider_id === c.provider_id);
+            const calls = c.call_by !== "provider" && c.calls_now;
             let ri = 0;
             return (
-              <section key={c.shift_id} id={`col-${c.shift_id}`} className="flex min-w-0 flex-col rounded-panel border border-line bg-surface">
-                <header className="flex items-start justify-between gap-2 border-b border-line px-4 py-3">
-                  <div className="min-w-0">
-                    <h2 className="truncate text-counter font-semibold">{c.provider_name}</h2>
-                    <p className="figures text-small text-ink-3">{c.counter_name} · {rows.length} waiting · ~{Math.round(projectedWait({ waiting: rows.length, median: Number(c.median_minutes) || 10 }))} min · {Math.round(Number(c.median_minutes))} min each ({typicalNote(c.typical_source)})</p>
+              <section key={c.shift_id} id={`col-${c.shift_id}`} className="qd-col">
+                <header>
+                  <div className="flex items-center gap-2">
+                    <h2 className="min-w-0 flex-1 truncate text-body font-semibold">{c.provider_name}</h2>
+                    <Badge tone="outline"><span className="figures">{rows.length} waiting</span></Badge>
                   </div>
-                  {c.call_by !== "provider" && c.calls_now ? (
-                    <div className="flex flex-wrap justify-end gap-2">
-                      {c.current ? <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void finish(c)} disabled={busy} aria-label={`Finish ${c.current.token} at ${c.counter_name}`}>Finish</button> : null}
-                      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callNext(c)} disabled={busy || !rows.length} aria-label={`${c.current ? "Finish and call next" : "Call next"} at ${c.counter_name}`}>{c.current ? "Finish and call next" : "Call next"}</button>
+                  <p className="figures text-small text-ink-3">{c.counter_name} · ~{Math.round(projectedWait({ waiting: rows.length, median: Number(c.median_minutes) || 10 }))} min · {Math.round(Number(c.median_minutes))} min each ({typicalNote(c.typical_source)})</p>
+                </header>
+                <div className="qd-job" {...(c.current ? { tabIndex: 0, "data-col": ci, "data-row": ri++ } : {})}>
+                  <div className="flex items-center justify-between gap-2 text-small">
+                    <span className="text-ink-3">{c.current ? (c.current.state === "called" ? "Now calling" : IN_SERVICE) : "Nothing called"}</span>
+                    {c.current?.last_called_at ? <span className="figures">{minutesSince(c.current.last_called_at, now)} min</span> : null}
+                  </div>
+                  {c.current ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="qd-job__token qd-job__token--now">{c.current.token}</span>
+                      <span className="min-w-0 flex-1 truncate">{c.current.person_name ?? ""}</span>
+                      {c.current.state === "called" && c.current.recall_count ? <Badge tone="warn">Recall {c.current.recall_count}</Badge> : null}
                     </div>
                   ) : null}
-                </header>
-                {c.current ? (
-                  <div className="qd-qrow qd-qrow--current" tabIndex={0} data-col={ci} data-row={ri++}>
-                    <span className="qd-qrow__token">{c.current.token}</span>
-                    <span className="qd-qrow__name">{c.current.person_name ?? ""}</span>
-                    <Badge tone={c.current.state === "called" ? "info" : "ok"}>{c.current.state === "called" ? (c.current.recall_count ? `Recall ${c.current.recall_count}` : "Called") : IN_SERVICE}</Badge>
-                  </div>
-                ) : null}
-                {rows.length === 0 ? <p className="px-4 py-3 text-ink-3">No one waiting.</p> : rows.map((r) => {
+                  {calls ? (
+                    <>
+                      <button type="button" className="qd-btn qd-btn--primary qd-btn--lg w-full" onClick={() => void callNext(c)} disabled={busy || !rows.length} aria-label={`${c.current ? "Finish and call next" : "Call next"} at ${c.counter_name}`}>
+                        {c.current ? <ArrowRight size={16} aria-hidden /> : <Play size={16} aria-hidden />}{c.current ? "Finish and call next" : "Call next"}
+                      </button>
+                      {c.current ? <button type="button" className="qd-btn qd-btn--secondary w-full" onClick={() => void finish(c)} disabled={busy} aria-label={`Finish ${c.current.token} at ${c.counter_name}`}><Check size={16} aria-hidden />Finish</button> : null}
+                    </>
+                  ) : null}
+                </div>
+                <div className="qd-rows rounded-panel border border-line bg-surface shadow-card">
+                {rows.length === 0 ? <p className="px-4 py-5 text-center text-ink-3">No one waiting.</p> : rows.map((r) => {
                   const offer = back && offerIds.has(r.id);
                   return (
                     <div key={r.id}>
                       <div className={`qd-qrow ${offer ? "qd-qrow--offer" : ""} ${flash === r.id ? "qd-qrow--flash" : ""}`} tabIndex={0} data-col={ci} data-row={ri++} data-entry={r.id}
                         onClick={() => setMenu((m) => (m === r.id ? null : r.id))}>
                         <span className="qd-qrow__token">{r.token}</span>
-                        <span className="qd-qrow__name">{r.person_name ?? ""}</span>
-                        <RowBadges row={r} t={t} />
-                        <span className="qd-qrow__wait">{minutesSince(r.origin_checkin_at, now)} min</span>
+                        <span className="qd-qrow__name">{r.person_name ?? ""}<span className="qd-marks"><RowBadges row={r} t={t} /></span></span>
                         {offer && toCol && canTransfer ? (
-                          <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={(e) => { e.stopPropagation(); void move(r, toCol); }} disabled={busy}>Move to {toCol.provider_name}</button>
-                        ) : null}
+                          <button type="button" className="qd-btn qd-btn--primary qd-btn--sm" onClick={(e) => { e.stopPropagation(); void move(r, toCol); }} disabled={busy}>Move to {toCol.provider_name}</button>
+                        ) : <WaitBadge minutes={minutesSince(r.origin_checkin_at, now)} />}
                       </div>
                       {menu === r.id ? (
-                        <div className="flex flex-wrap gap-2 border-b border-line bg-sunken px-4 py-2" role="menu">
-                          {c.call_by !== "provider" && c.calls_now ? <button type="button" role="menuitem" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callRow(c, r)} disabled={busy}>Call</button> : null}
+                        <div className="flex flex-wrap gap-2 border-t border-line bg-sunken px-4 py-2.5" role="menu">
+                          {calls ? <button type="button" role="menuitem" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void callRow(c, r)} disabled={busy}><Volume2 size={14} aria-hidden />Call</button> : null}
                           {canTransfer ? others.map((o) => (
-                            <button key={o.shift_id} type="button" role="menuitem" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void move(r, o)} disabled={busy}>Move to {o.provider_name}</button>
+                            <button key={o.shift_id} type="button" role="menuitem" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void move(r, o)} disabled={busy}><ArrowRight size={14} aria-hidden />Move to {o.provider_name}</button>
                           )) : null}
                         </div>
                       ) : null}
                     </div>
                   );
                 })}
+                </div>
                 {c.missed.length ? (
-                  <div className="border-t border-line">
-                    <h3 className="px-4 pt-3 pb-1 text-small font-semibold text-ink-2">{t("{Missed}")}</h3>
+                  <div className="rounded-panel border border-line bg-surface shadow-card">
+                    <h3 className="px-4 pt-3 pb-1.5 text-small font-semibold">{t("{Missed}")}</h3>
                     {c.missed.map((r) => (
                       <div key={r.id} className="qd-qrow" tabIndex={0} data-col={ci} data-row={ri++}>
                         <span className="qd-qrow__token">{r.token}</span>
@@ -256,17 +267,17 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                       </div>
                     ))}
                     {c.call_by !== "provider" && c.missed_now ? (
-                      <form className="flex gap-2 px-4 py-2" onSubmit={(e) => { e.preventDefault(); callByNumber(c); }}>
-                        <input className="qd-input h-8 min-w-0 flex-1" placeholder="Call by number" aria-label={`Call by number for ${c.provider_name}`}
+                      <form className="flex gap-2 border-t border-line px-4 py-2.5" onSubmit={(e) => { e.preventDefault(); callByNumber(c); }}>
+                        <input className="qd-input min-w-0 flex-1" placeholder="Call by number" aria-label={`Call by number for ${c.provider_name}`}
                           value={byNumber[c.shift_id] ?? ""} onChange={(e) => setByNumber((b) => ({ ...b, [c.shift_id]: e.target.value }))} inputMode="numeric" />
-                        <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={busy}>Call</button>
+                        <button type="submit" className="qd-btn qd-btn--secondary" disabled={busy}>Call</button>
                       </form>
                     ) : null}
                   </div>
                 ) : null}
                 {comingBack.length && canReturning ? (
-                  <div className="border-t border-line">
-                    <h3 className="px-4 pt-3 pb-1 text-small font-semibold text-ink-2">{t("{Returning} soon")}</h3>
+                  <div className="rounded-panel border border-line bg-surface shadow-card">
+                    <h3 className="px-4 pt-3 pb-1.5 text-small font-semibold">{t("{Returning} soon")}</h3>
                     {comingBack.map((r) => (
                       <div key={r.visit_id}>
                         <div className="qd-qrow" tabIndex={0} data-col={ci} data-row={ri++}>
@@ -275,8 +286,8 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                           <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => setMenu((m) => (m === `ret:${r.visit_id}` ? null : `ret:${r.visit_id}`))}>{t("{Returning}")}</button>
                         </div>
                         {menu === `ret:${r.visit_id}` ? (
-                          <div className="flex flex-wrap gap-2 border-b border-line bg-sunken px-4 py-2" role="menu">
-                            {view.return_from.length === 0 ? <span className="text-caption text-ink-3">{t("Add a {counter_type.touchpoint} or {counter_type.pipeline} first.")}</span> : view.return_from.map((f) => (
+                          <div className="flex flex-wrap gap-2 border-t border-line bg-sunken px-4 py-2.5" role="menu">
+                            {view.return_from.length === 0 ? <span className="text-small text-ink-3">{t("Add a {counter_type.touchpoint} or {counter_type.pipeline} first.")}</span> : view.return_from.map((f) => (
                               <button key={f.id} type="button" role="menuitem" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={() => void returning(r.visit_id, r.token, f.id, c)} disabled={busy}>
                                 {t("{Returning}")} from {f.name}
                               </button>
@@ -292,37 +303,35 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
           })}
         </div>
 
-        <aside className="flex flex-col gap-4">
-          <section className="rounded-panel border border-line bg-surface p-4">
-            <h2 className="mb-3 text-h3 font-semibold">{t("{Hall} occupancy")}{view.hall.name ? ` · ${view.hall.name}` : ""}</h2>
+        <aside>
+          {view.messages.length ? (
+            <Panel title="Messages">
+              <ul className="flex flex-col gap-2.5">
+                {view.messages.slice(0, 10).map((m) => (
+                  <li key={m.id} className="flex flex-col items-start gap-0.5">
+                    <span className="rounded-row bg-sunken px-3 py-1.75">{m.body}</span>
+                    <span className="figures text-caption text-ink-3">{m.provider_name ? `${m.provider_name}, ` : ""}{time(m.created_at)}</span>
+                  </li>
+                ))}
+              </ul>
+              {view.messages.length > 10 ? <p className="mt-2 text-caption text-ink-3">{view.messages.length - 10} earlier messages are not shown.</p> : null}
+            </Panel>
+          ) : null}
+          <Panel title={t("{Hall} occupancy")} meta={view.hall.name ?? undefined}>
+            <p className="mb-2.5 flex items-center justify-between gap-2"><b className="figures font-semibold">{view.hall.occupied} of {view.hall.seats ?? "—"} seats</b><Badge><span className="figures">{Math.round(occ.share * 100)}% full</span></Badge></p>
             <SeatMap occupied={view.hall.occupied} seats={view.hall.seats ?? 0} band={occ.band} />
-            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-small">
-              <dt className="text-ink-3">Fill</dt><dd className="figures">{Math.round(occ.share * 100)}% · {occ.band}</dd>
-              <dt className="text-ink-3">Seats</dt><dd className="figures">{view.hall.occupied} of {view.hall.seats ?? "—"}</dd>
-            </dl>
-            <h3 className="mt-4 mb-2 text-small font-semibold text-ink-2">{t("{Provider} pressure")}</h3>
+          </Panel>
+          <Panel title={t("{Provider} pressure")} meta="Share of everyone waiting here">
             {view.columns.map((c) => {
               const share = hallWaiting ? c.waiting.length / hallWaiting : 0;
               return (
-                <div key={c.shift_id} className="mb-2">
-                  <div className="flex justify-between text-small"><span className="font-semibold">{c.provider_name}</span><span className="figures">{c.waiting.length} of {hallWaiting} waiting</span></div>
-                  <progress className="qd-meter h-1.5 w-full" value={share} max={1} aria-label={`${c.provider_name} share`} />
+                <div key={c.shift_id} className="py-1.5">
+                  <div className="mb-1 flex justify-between gap-2 text-small"><span className="font-medium">{c.provider_name}</span><span className="figures">{c.waiting.length} of {hallWaiting} waiting</span></div>
+                  <div className="qd-meter" role="meter" aria-label={`${c.provider_name} share`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}><span style={{ width: `${Math.round(share * 100)}%` }} /></div>
                 </div>
               );
             })}
-          </section>
-          {view.messages.length ? (
-            <section className="rounded-panel border border-line bg-surface">
-              <h2 className="flex h-13 items-center border-b border-line px-4 text-h3 font-semibold">Messages</h2>
-              {view.messages.slice(0, 10).map((m) => (
-                <div key={m.id} className="flex gap-3 border-b border-line px-4 py-2 text-small last:border-0">
-                  <span className="figures text-ink-3">{time(m.created_at)}</span>
-                  <span><b>{m.provider_name ?? ""}</b> {m.body}</span>
-                </div>
-              ))}
-              {view.messages.length > 10 ? <p className="px-4 py-2 text-caption text-ink-3">{view.messages.length - 10} earlier messages are not shown.</p> : null}
-            </section>
-          ) : null}
+          </Panel>
         </aside>
       </div>
 

@@ -31,7 +31,7 @@ export function RefreshButton({ row = false }: { row?: boolean }) {
   return (
     <button type="button" className="qd-btn qd-btn--ghost max-tablet:hidden" title={`Refresh. ${online ? "Connected" : "No network"}`} aria-busy={pending} onClick={refresh}>
       <span className={`size-2 rounded-full ${online ? "bg-link-ok" : "bg-link-down"}`} aria-hidden />
-      <span data-testid="live-status">{online ? "Live" : "Offline"}</span>
+      <span data-testid="live-status" className="max-wide:sr-only">{online ? "Live" : "Offline"}</span>
       <span className="sr-only">Refresh</span>
       {icon}
     </button>

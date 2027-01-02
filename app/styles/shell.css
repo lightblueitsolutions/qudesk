@@ -64,7 +64,7 @@
   .qd-top { gap: 0; padding: 0 4px; }
 }
 /* The desk buttons of the top bar: with their words where there is room, as icons below that. */
-.qd-btn--bar { flex: none; }
+.qd-btn--bar { flex: none; padding: 0 11px; gap: 7px; }
 @media (max-width: 1023.98px) { .qd-btn--bar { width: 36px; padding: 0; gap: 0; } }
 @media (max-width: 767.98px) { .qd-btn--bar { margin-right: 4px; } }
 /* A line of a small menu. */

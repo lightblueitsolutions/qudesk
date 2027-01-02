@@ -147,6 +147,7 @@
   --breakpoint-narrow: 1024px;
   --breakpoint-mid: 1100px;
   --breakpoint-desktop: 1280px;
+  --breakpoint-wide: 1440px;
 
   --animate-spin-once: spin-once 600ms linear;
   @keyframes spin-once {

@@ -6,7 +6,7 @@ import { firstOf } from "@/lib/format/shown";
 import { findVisitsAction, type FoundVisit } from "@/lib/onward/actions";
 
 /**
- * The 64 px token search of the touchpoint and pipeline entry screens (ux-spec 10.5, 10.6):
+ * The token search of the touchpoint and pipeline entry screens (ux-spec 10.5, 10.6):
  * always focused, numeric keyboard on touch, exact match on the number ("12", "D-4", "P-2").
  * Typing a name or mobile digits lists today's matches so same-name visitors show apart.
  */
@@ -35,10 +35,10 @@ export function TokenSearchField({ value, onChange, placeholder, inputRef }: {
   value: string; onChange: (v: string) => void; placeholder: string; inputRef?: React.RefObject<HTMLInputElement | null>;
 }) {
   return (
-    <label className="relative block w-full">
-      <Search size={24} className="absolute top-1/2 left-4 -translate-y-1/2 text-ink-3" aria-hidden />
+    <label className="qd-find">
+      <Search size={16} aria-hidden />
       <input ref={inputRef} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder}
-        className="qd-input qd-token-search w-full" inputMode="search" autoComplete="off" autoFocus data-testid="token-search" />
+        className="qd-input" inputMode="search" autoComplete="off" autoFocus data-testid="token-search" />
     </label>
   );
 }

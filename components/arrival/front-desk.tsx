@@ -17,7 +17,7 @@ import { ReadBack } from "@/components/booking/read-back";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "@/components/booking/mobile-person";
 import { LiveStrip, VisitSheet, type DeskLists } from "@/components/onward/desk-extras";
 import { Modal } from "@/components/ui/modal";
-import { Badge } from "@/components/ui/panel";
+import { Badge, Panel, Table, Td } from "@/components/ui/panel";
 import { ReasonPick, useReasons } from "@/components/ui/reason-pick";
 import { useSingleKeys } from "@/components/ui/single-keys";
 import { NOTHING, pickedOk, type Picked } from "@/lib/reasons/types";
@@ -26,6 +26,7 @@ import { printInFrame, tokenPrintUrl } from "@/lib/print/print-frame";
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { useLive } from "@/components/calling/use-live";
 import { CheckIn } from "./check-in";
+import { MoreLists } from "./more-lists";
 import { nextShiftAnswer, OverrunDialog } from "./overrun-dialog";
 import { SwitchDialog } from "./switch-dialog";
 import { TokenScreen } from "./token-screen";
@@ -67,6 +68,9 @@ type Flow =
   | { step: "booked"; booked: Booked; phone: string | null; name: string }
   | { step: "token"; token: TokenView }
   | null;
+
+/** The lists that always show; the others wait under "More" until one is chosen. */
+const FIRST_TABS: Tab[] = ["booked", "waiting", "in_service", "missed"];
 
 const digits = (s: string) => s.replace(/\D/g, "");
 
@@ -110,6 +114,7 @@ export function FrontDesk(p: Props) {
     ...(extra ? [["all_bookings", t("All {booking_plural} today")], ["missed", t("{Missed}")]] as [Tab, string][] : []),
     ...seen.map((c) => [`seen:${c.counter_id}`, `Last seen at ${c.counter_name}`] as [Tab, string]),
   ];
+  const choose = (k: Tab) => { setTab(k); setSel(0); };
   const count = (k: Tab) => isBase(k) ? lists[k].length : k === "all_bookings" ? allBookings.length : k === "missed" ? missed.length
     : seen.find((c) => `seen:${c.counter_id}` === k)?.visits.length ?? 0;
   const seenTab = !isBase(tab) && tab.startsWith("seen:") ? seen.find((c) => `seen:${c.counter_id}` === tab) : undefined;
@@ -181,182 +186,158 @@ export function FrontDesk(p: Props) {
   const reprint = (id: string) => printInFrame(tokenPrintUrl(id, true));
 
   return (
-    <div className="grid gap-4 narrow:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="flex min-w-0 flex-col gap-4">
-        {extra ? <LiveStrip t={t} live={extra.live} /> : null}
-        <section className="flex min-w-0 flex-col rounded-panel border border-line bg-surface" data-testid="front-desk">
-          <div className="flex overflow-x-auto border-b border-line" role="tablist">
-            {tabs.map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setSel(0); }}
-                className={`flex h-12 shrink-0 items-center gap-2 border-b-2 px-3.5 text-table font-medium ${tab === k ? "border-brand text-brand-text" : "border-transparent text-ink-3 hover:text-ink"}`}>
-                {label}<span className="figures rounded-full bg-sunken px-1.5 text-caption">{count(k)}</span>
-              </button>
-            ))}
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="qd-find">
+          <Search size={16} aria-hidden />
+          <input value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} placeholder="Search reference, mobile or name"
+            className="qd-input" aria-label="Search" data-desk-search="" autoFocus />
+        </span>
+        {p.canCheckIn ? (
+          <CheckIn variant="desk" labels={p.labels} locationId={p.locationId} counterId={p.counterId} countryCode={p.countryCode} timeZone={p.timeZone} timeFormat={p.timeFormat} />
+        ) : null}
+        {p.canWalkIn ? (
+          <button type="button" className="qd-btn qd-btn--secondary qd-btn--lg max-tablet:flex-1" onClick={() => setWalkIn(true)} aria-keyshortcuts={keys ? "W" : undefined}>
+            <Footprints size={16} aria-hidden /> {t("{Walk_in}")}{keys ? <kbd className="qd-kbd max-tablet:hidden" aria-hidden>W</kbd> : null}
+          </button>
+        ) : null}
+      </div>
+      {message ? <p className="qd-msg qd-msg--danger" role="alert">{message}</p> : null}
+      <div className="qd-work qd-work--desk">
+        <div data-testid="front-desk">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="qd-seg" role="tablist">
+              {tabs.filter(([k]) => FIRST_TABS.includes(k) || k === tab).map(([k, label]) => (
+                <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => choose(k)}>
+                  {label}<span className="qd-seg__n">{count(k)}</span>
+                </button>
+              ))}
+            </div>
+            <MoreLists items={tabs.filter(([k]) => !FIRST_TABS.includes(k) && k !== tab).map(([k, label]) => ({ id: k, label, n: count(k) }))} onPick={(k) => choose(k as Tab)} />
           </div>
-          <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-            <span className="relative flex-1">
-              <Search size={16} className="absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" aria-hidden />
-              <input value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} placeholder="Search reference, mobile or name"
-                className="qd-input w-full pl-8" aria-label="Search" data-desk-search="" autoFocus />
-            </span>
-            {p.canCheckIn ? (
-              <CheckIn variant="desk" labels={p.labels} locationId={p.locationId} counterId={p.counterId} countryCode={p.countryCode} timeZone={p.timeZone} timeFormat={p.timeFormat} />
-            ) : null}
-            {p.canWalkIn ? (
-              <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setWalkIn(true)} aria-keyshortcuts={keys ? "W" : undefined}>
-                <Footprints size={16} aria-hidden /> {t("{Walk_in}")}
-              </button>
-            ) : null}
-          </div>
-          {message ? <p className="border-b border-line bg-bad-bg px-3 py-2 text-body text-bad" role="alert">{message}</p> : null}
-          {!isBase(tab) ? (
-            <ExtraTable t={t} tab={tab} time={time} allBookings={allBookings} missed={missed} seen={seenTab?.visits ?? []}
-              onOpen={(id, token) => setSheet({ id, token })} />
-          ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-table">
-              <thead>
-                <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">
-                  {(tab === "booked"
-                    ? ["Reference", t("{Person}"), "Mobile", t("{Provider}"), t("{Shift}"), "Source", ""]
-                    : tab === "waiting" ? [t("{Token}"), t("{Person}"), t("{Provider}"), "Checked in", "Ahead", "Labels", ""]
-                    : tab === "in_service" ? [t("{Token}"), t("{Person}"), t("{Provider}"), "Called", ""]
-                    : [t("{Token}"), t("{Person}"), t("{Provider}"), "Checked in", "Left at", ""]).map((h, i) => (
-                    <th key={i} className="h-10 px-3.5 font-medium">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {tab === "booked" ? lists.booked.map((b, i) => (
-                  <tr key={b.id} className={`h-12 border-b border-line last:border-0 ${i === sel ? "bg-brand-subtle" : ""}`} onClick={() => setSel(i)}>
-                    <td className="px-3.5 figures">{b.reference}</td>
-                    <td className="px-3.5 font-semibold">{b.person_name ?? "—"}</td>
-                    <td className="px-3.5 figures">{b.phone ?? (b.no_mobile ? "None" : "—")}</td>
-                    <td className="px-3.5">{b.provider_name}{b.provider_on_shift ? null : <> <Badge tone="warn">Not on {t("{shift}")}</Badge></>}</td>
-                    <td className="px-3.5 figures">{time(b.starts_at)}–{time(b.ends_at)}</td>
-                    <td className="px-3.5">{b.source_kind === "link" ? <Badge tone="info">Online</Badge> : "Desk"}</td>
-                    <td className="px-3.5 text-right">
+          <Panel bodyClassName="">
+            {!isBase(tab) ? (
+              <ExtraTable t={t} tab={tab} time={time} allBookings={allBookings} missed={missed} seen={seenTab?.visits ?? []}
+                onOpen={(id, token) => setSheet({ id, token })} />
+            ) : tab === "booked" ? (
+              <Table head={[t("{Person}"), "Reference", "Mobile", t("{Provider}"), t("{Shift}"), "Source", "Action"]} hideAction empty={lists.booked.length ? undefined : "Nothing here."}>
+                {lists.booked.map((b, i) => (
+                  <tr key={b.id} aria-selected={i === sel} onClick={() => setSel(i)}>
+                    <Td className="font-semibold">{b.person_name ?? "—"}</Td>
+                    <Td mono><span className="font-mono text-small">{b.reference}</span></Td>
+                    <Td mono>{b.phone ?? (b.no_mobile ? <Badge tone="warn">None</Badge> : "—")}</Td>
+                    <Td>{b.provider_name}{b.provider_on_shift ? null : <> <Badge tone="warn">Not on {t("{shift}")}</Badge></>}</Td>
+                    <Td className="figures"><span className="whitespace-nowrap">{time(b.starts_at)}–</span><wbr /><span className="whitespace-nowrap">{time(b.ends_at)}</span></Td>
+                    <Td nowrap>{b.source_kind === "link" ? <Badge tone="info">Online</Badge> : <Badge>Desk</Badge>}</Td>
+                    <td className="r">
                       {p.canCheckIn ? (
-                        <button type="button" className="qd-btn qd-btn--primary" disabled={busy} onClick={() => checkIn(b)} data-testid="check-in">Check in</button>
+                        <button type="button" className={`qd-btn qd-btn--sm ${i === sel ? "qd-btn--primary" : "qd-btn--secondary"}`} disabled={busy} onClick={() => checkIn(b)} data-testid="check-in">Check in</button>
                       ) : null}
                     </td>
                   </tr>
-                )) : (lists[tab] as DeskVisit[]).map((v) => (
-                  <tr key={v.id} className="h-12 border-b border-line last:border-0">
-                    <td className="px-3.5 figures font-semibold">
+                ))}
+              </Table>
+            ) : (
+              <Table head={[t("{Token}"), t("{Person}"), t("{Provider}"), ...(tab === "waiting" ? ["Checked in", "Ahead", "Labels"] : tab === "in_service" ? ["Called"] : ["Checked in", "Left at"]), "Action"]}
+                hideAction empty={lists[tab].length ? undefined : "Nothing here."}>
+                {(lists[tab] as DeskVisit[]).map((v) => (
+                  <tr key={v.id}>
+                    <Td mono className="font-bold">
                       <button type="button" className="underline-offset-2 hover:underline" onClick={() => setSheet({ id: v.id, token: v.token })}>{v.token}</button>
-                    </td>
-                    <td className="px-3.5">{v.person_name ?? "—"}</td>
-                    <td className="px-3.5">{v.provider_name ?? "—"}</td>
+                    </Td>
+                    <Td>{v.person_name ?? "—"}</Td>
+                    <Td>{v.provider_name ?? "—"}</Td>
                     {tab === "waiting" ? (
                       <>
-                        <td className="px-3.5 figures">{time(v.checked_in_at)}</td>
-                        <td className="px-3.5 figures">{v.ahead ?? "—"}</td>
-                        <td className="px-3.5">{v.label ? <Badge tone="info">{v.label}</Badge> : null}</td>
+                        <Td mono>{time(v.checked_in_at)}</Td>
+                        <Td mono>{v.ahead ?? "—"}</Td>
+                        <Td>{v.label ? <Badge tone="brand">{v.label}</Badge> : null}</Td>
                       </>
                     ) : tab === "in_service" ? (
-                      <td className="px-3.5 figures">{v.last_called_at ? time(v.last_called_at) : "—"}</td>
+                      <Td mono>{v.last_called_at ? time(v.last_called_at) : "—"}</Td>
                     ) : (
                       <>
-                        <td className="px-3.5 figures">{time(v.checked_in_at)}</td>
-                        <td className="px-3.5 figures">{v.checked_out_at ? time(v.checked_out_at) : "—"}</td>
+                        <Td mono>{time(v.checked_in_at)}</Td>
+                        <Td mono>{v.checked_out_at ? time(v.checked_out_at) : "—"}</Td>
                       </>
                     )}
-                    <td className="px-3.5 text-right">
+                    <td className="r">
                       {p.canReprint && v.status === "open" ? (
                         <button type="button" className="qd-btn qd-btn--ghost qd-btn--sm" onClick={() => reprint(v.id)}><Printer size={14} aria-hidden /> Reprint</button>
                       ) : null}
                     </td>
                   </tr>
                 ))}
-                {lists[tab].length === 0 ? (
-                  <tr><td colSpan={7} className="px-3.5 py-6 text-ink-3">Nothing here.</td></tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
-          )}
-          <p className="flex justify-between gap-4 px-3.5 py-2 text-caption text-ink-3">
-            <span>Enter checks in the selected row. Read the details back before you confirm.</span>
-            <span className="figures">{count(tab)} shown</span>
-          </p>
-        </section>
+              </Table>
+            )}
+            <p className="flex justify-between gap-4 border-t border-line px-4 py-2.5 text-small text-ink-3">
+              <span>Enter checks in the selected row. Read the details back before you confirm.</span>
+              <span className="figures whitespace-nowrap">{count(tab)} shown</span>
+            </p>
+          </Panel>
+        </div>
 
-        <section className="flex min-w-0 flex-col rounded-panel border border-line bg-surface">
-          <h2 className="flex h-13 items-center border-b border-line px-4 text-h3 font-semibold">Checked in at this desk{moreMine ? <span className="ml-2 text-caption font-normal text-ink-3">last 5</span> : null}</h2>
-          <table className="w-full border-collapse text-table">
-            <tbody>
-              {mine.length === 0 ? <tr><td className="px-3.5 py-4 text-ink-3">None yet today.</td></tr> : mine.map((v) => (
-                <tr key={v.id} className="h-11 border-b border-line last:border-0">
-                  <td className="px-3.5 figures font-semibold">{v.token}</td>
-                  <td className="px-3.5">{v.person_name ?? "—"}</td>
-                  <td className="px-3.5">{v.provider_name ?? "—"}</td>
-                  <td className="px-3.5 figures">{time(v.checked_in_at)}</td>
-                  <td className="px-3.5 figures">{v.ahead ?? "—"}</td>
-                  <td className="px-3.5">
-                    <span className="flex flex-wrap gap-1">
+        <aside>
+          <Panel title={t("{Provider_plural} now")} meta="places left today">
+            {p.view.providers.map((x) => (
+              <div key={x.shift_id} className="border-t border-line py-2.5 first:border-0 first:pt-0">
+                <p className="flex justify-between gap-2"><b className="min-w-0 font-semibold">{x.provider_name}</b><span className="figures whitespace-nowrap">{x.waiting} waiting</span></p>
+                <p className="text-small text-ink-3">{x.counter_name}</p>
+                <p className="mt-0.5 flex flex-wrap justify-between gap-x-2 text-small text-ink-3">
+                  <span>Pre-book <span className="figures">{x.booked} of {x.prebook_cap ?? "–"}</span></span>
+                  <span>
+                    {t("{Walk_in}")} <span className="figures">{x.walkins} of {x.walkin_cap ?? "–"}</span>
+                    {x.walkin_cap !== null && x.walkins >= x.walkin_cap && x.walkin_block === "hard" ? <> <Badge tone="bad">Hard</Badge></> : null}
+                  </span>
+                </p>
+              </div>
+            ))}
+            {p.view.halls.map((h) => {
+              const pct = h.seats ? Math.round((h.occupied / h.seats) * 100) : 0;
+              const band = pct >= 100 ? "bg-fill-black" : pct >= 70 ? "bg-fill-red" : pct >= 40 ? "bg-fill-amber" : pct >= 10 ? "bg-fill-blue" : "bg-fill-green";
+              return (
+                <div key={h.id} className="border-t border-line pt-2.5 pb-1">
+                  <p className="mb-1.5 flex justify-between gap-2"><span className="min-w-0 text-ink-3">{h.name ?? t("{Hall}")}</span><b className="figures whitespace-nowrap font-semibold">{h.occupied} of {h.seats} seats · {pct}%</b></p>
+                  <span className="block h-2 overflow-hidden rounded-xs bg-sunken"><span className={`block h-full rounded-xs ${band}`} style={{ width: `${Math.min(100, pct)}%` }} /></span>
+                </div>
+              );
+            })}
+          </Panel>
+          <Panel title="Checked in at this desk" meta={moreMine ? "last 5" : undefined} bodyClassName="">
+            <div className="qd-rows--head">
+              {mine.length === 0 ? <p className="px-4 pt-1 pb-4 text-ink-3">None yet today.</p> : mine.map((v) => (
+                <div key={v.id} className="qd-qrow">
+                  <span className="qd-qrow__token">{v.token}</span>
+                  <span className="qd-qrow__name">
+                    {v.person_name ?? "—"}
+                    <span className="block text-small text-ink-3">{v.provider_name ?? "—"}{v.ahead === null ? null : <span className="figures"> · {v.ahead} ahead</span>}</span>
+                  </span>
+                  <span className="flex flex-col items-end gap-1">
+                    <span className="figures text-small text-ink-3">{time(v.checked_in_at)}</span>
+                    <span className="qd-marks justify-end">
                       <Badge>{v.kind === "walk_in" ? t("{Walk_in}") : v.booking_source === "link" ? "Online" : "Booked"}</Badge>
                       {v.cap_override ? <Badge tone="warn">Override</Badge> : null}
                     </span>
-                  </td>
-                </tr>
+                  </span>
+                </div>
               ))}
-            </tbody>
-          </table>
-        </section>
+            </div>
+          </Panel>
+          {p.view.desk ? (
+            <Panel title="This desk today">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                {([
+                  ["Check-ins", p.view.desk.check_ins], [t("{Walk_in_plural} issued"), p.view.desk.walk_ins], [t("{Booking_plural} made"), p.view.desk.bookings],
+                  ["Without mobile", p.view.desk.no_mobile], ["Cap overrides", p.view.desk.overrides],
+                ] as const).map(([label, n]) => (
+                  <div key={label}><dt className="text-small text-ink-3">{label}</dt><dd className={`figures text-h2 font-semibold ${label === "Without mobile" && n > 0 ? "text-bad" : ""}`}>{n}</dd></div>
+                ))}
+              </dl>
+            </Panel>
+          ) : null}
+        </aside>
       </div>
-
-      <aside className="flex flex-col gap-4">
-        <section className="rounded-panel border border-line bg-surface">
-          <div className="flex h-13 flex-col justify-center border-b border-line px-4">
-            <h2 className="text-h3 font-semibold">{t("{Provider_plural} now")}</h2>
-            <span className="text-caption text-ink-3">places left today</span>
-          </div>
-          <table className="w-full border-collapse text-table">
-            <thead>
-              <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">
-                <th className="h-9 px-3 font-medium">{t("{Provider}")}</th><th className="px-2 font-medium">Waiting</th>
-                <th className="px-2 font-medium">Pre-book</th><th className="px-2 font-medium">{t("{Walk_in}")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {p.view.providers.map((x) => (
-                <tr key={x.shift_id} className="h-11 border-b border-line last:border-0">
-                  <td className="px-3"><span className="block font-semibold">{x.provider_name}</span><span className="block text-caption text-ink-3">{x.counter_name}</span></td>
-                  <td className="px-2 figures">{x.waiting}</td>
-                  <td className="px-2 figures">{x.booked}/{x.prebook_cap ?? "–"}</td>
-                  <td className="px-2 figures">
-                    {x.walkins}/{x.walkin_cap ?? "–"}
-                    {x.walkin_cap !== null && x.walkins >= x.walkin_cap && x.walkin_block === "hard" ? <> <Badge tone="bad">Hard</Badge></> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {p.view.halls.map((h) => {
-            const pct = h.seats ? Math.round((h.occupied / h.seats) * 100) : 0;
-            const band = pct >= 100 ? "bg-fill-black" : pct >= 70 ? "bg-fill-red" : pct >= 40 ? "bg-fill-amber" : pct >= 10 ? "bg-fill-blue" : "bg-fill-green";
-            return (
-              <div key={h.id} className="flex flex-col gap-1 border-t border-line px-4 py-3">
-                <span className="text-caption text-ink-3">{h.name ?? t("{Hall}")} <span className="figures">{h.occupied} of {h.seats} seats · {pct}%</span></span>
-                <span className="h-2.5 overflow-hidden rounded-xs border border-line bg-sunken"><span className={`block h-full ${band}`} style={{ width: `${Math.min(100, pct)}%` }} /></span>
-              </div>
-            );
-          })}
-        </section>
-        {p.view.desk ? (
-          <section className="rounded-panel border border-line bg-surface">
-            <h2 className="flex h-13 items-center border-b border-line px-4 text-h3 font-semibold">This desk today</h2>
-            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 p-4 text-body">
-              <dt className="text-ink-3">Check-ins</dt><dd className="figures">{p.view.desk.check_ins}</dd>
-              <dt className="text-ink-3">{t("{Walk_in_plural} issued")}</dt><dd className="figures">{p.view.desk.walk_ins}</dd>
-              <dt className="text-ink-3">{t("{Booking_plural} made")}</dt><dd className="figures">{p.view.desk.bookings}</dd>
-              <dt className="text-ink-3">Without mobile</dt><dd className={`figures ${p.view.desk.no_mobile > 0 ? "text-bad" : ""}`}>{p.view.desk.no_mobile}</dd>
-              <dt className="text-ink-3">Cap overrides</dt><dd className="figures">{p.view.desk.overrides}</dd>
-            </dl>
-          </section>
-        ) : null}
-      </aside>
+      {extra ? <LiveStrip t={t} live={extra.live} /> : null}
 
       {flow?.step === "switch" ? (
         <SwitchDialog t={t} booking={flow.booking} providers={onNow.filter((x) => x.shift_id !== flow.booking.shift_id)} time={time}
@@ -456,7 +437,7 @@ function WalkInDialog(p: Props & {
               <ConsentTick t={t} organisationName={p.organisationName} consent={consent} messages={m.messages} timeZone={p.timeZone} />
             </>
           ) : null}
-          {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}
+          {error ? <p className="qd-msg qd-msg--danger" role="alert">{error}</p> : null}
         </>
       ) : null}
       footer={
@@ -535,39 +516,29 @@ function ExtraTable({ t, tab, time, allBookings, missed, seen, onOpen }: {
     <button type="button" className="underline-offset-2 hover:underline" onClick={() => onOpen(id, token)}>{token}</button>
   );
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-table">
-        <thead>
-          <tr className="border-b border-line bg-sunken text-left text-caption text-ink-3">
-            {head.map((h, i) => <th key={i} className="h-10 px-3.5 font-medium">{h}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {tab === "all_bookings" ? allBookings.map((b) => (
-            <tr key={b.id} className="h-12 border-b border-line last:border-0">
-              <td className="px-3.5 figures">{b.reference}</td>
-              <td className="px-3.5">{b.person_name ?? "—"}</td>
-              <td className="px-3.5">{b.provider_name ?? "—"}</td>
-              <td className="px-3.5 figures">{time(b.starts_at)}–{time(b.ends_at)}</td>
-              <td className="px-3.5"><Badge tone={b.status === "booked" ? "info" : b.status === "cancelled" || b.status === "no_show" ? "warn" : "ok"}>{(b.outcome ?? b.status).replace(/_/g, " ")}</Badge></td>
-            </tr>
-          )) : tab === "missed" ? missed.map((m) => (
-            <tr key={m.queue_entry_id} className="h-12 border-b border-line last:border-0">
-              <td className="px-3.5 figures font-semibold">{tok(m.visit_id, m.token)}</td>
-              <td className="px-3.5">{m.person_name ?? "—"}</td>
-              <td className="px-3.5">{m.provider_name ?? "—"}</td>
-              <td className="px-3.5 figures">{m.cycles}</td>
-            </tr>
-          )) : seen.map((v) => (
-            <tr key={v.visit_id} className="h-12 border-b border-line last:border-0">
-              <td className="px-3.5 figures font-semibold">{tok(v.visit_id, v.token)}</td>
-              <td className="px-3.5">{v.person_name ?? "—"}</td>
-              <td className="px-3.5 figures">{time(v.at)}</td>
-            </tr>
-          ))}
-          {n === 0 ? <tr><td colSpan={5} className="px-3.5 py-6 text-ink-3">Nothing here.</td></tr> : null}
-        </tbody>
-      </table>
-    </div>
+    <Table head={head} empty={n ? undefined : "Nothing here."}>
+      {tab === "all_bookings" ? allBookings.map((b) => (
+        <tr key={b.id}>
+          <Td mono><span className="font-mono text-small">{b.reference}</span></Td>
+          <Td>{b.person_name ?? "—"}</Td>
+          <Td>{b.provider_name ?? "—"}</Td>
+          <Td mono>{time(b.starts_at)}–{time(b.ends_at)}</Td>
+          <Td nowrap><Badge tone={b.status === "booked" ? "info" : b.status === "cancelled" || b.status === "no_show" ? "warn" : "ok"}>{(b.outcome ?? b.status).replace(/_/g, " ")}</Badge></Td>
+        </tr>
+      )) : tab === "missed" ? missed.map((m) => (
+        <tr key={m.queue_entry_id}>
+          <Td mono className="font-bold">{tok(m.visit_id, m.token)}</Td>
+          <Td>{m.person_name ?? "—"}</Td>
+          <Td>{m.provider_name ?? "—"}</Td>
+          <Td mono>{m.cycles}</Td>
+        </tr>
+      )) : seen.map((v) => (
+        <tr key={v.visit_id}>
+          <Td mono className="font-bold">{tok(v.visit_id, v.token)}</Td>
+          <Td>{v.person_name ?? "—"}</Td>
+          <Td mono>{time(v.at)}</Td>
+        </tr>
+      ))}
+    </Table>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Footprints, Plus } from "lucide-react";
+import { CalendarPlus, Footprints, Plus } from "lucide-react";
 import Link from "next/link";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import {
@@ -86,13 +86,13 @@ export function BookToken(props: BookTokenProps) {
       ) : null}
       <button
         type="button"
-        className={`qd-btn qd-btn--primary${small}`}
+        className={`qd-btn ${variant === "top" ? "qd-btn--primary" : "qd-btn--secondary"}${small}`}
         onClick={() => openDialog("book")}
         aria-keyshortcuts={variant === "top" && keys ? "B" : undefined}
         data-testid="book-token"
         title={variant === "top" ? keys ? `${label} (B)` : label : undefined}
       >
-        <Plus size={16} aria-hidden />
+        <CalendarPlus size={16} aria-hidden />
         <span className={variant === "top" ? "sr-only narrow:not-sr-only" : undefined}>{label}</span>
       </button>
       {open ? <BookTokenDialog key={session} {...props} canWalkIn={canWalkIn} initialMode={open} t={t} onClose={() => setOpen(null)} /> : null}

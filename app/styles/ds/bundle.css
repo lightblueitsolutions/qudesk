@@ -110,6 +110,8 @@
 
   /* On a phone every control is big enough for a thumb. */
   @media (max-width: 767.98px) {
+    .qd-banner:has(.qd-btn), .qd-msg:has(.qd-btn) { flex-wrap: wrap; }
+    .qd-banner:has(.qd-btn) > .qd-banner__body, .qd-msg:has(.qd-btn) > .qd-msg__body { flex-basis: calc(100% - 30px); }
     .qd-btn { height: 44px; }
     .qd-btn--sm { height: 38px; }
     .qd-btn--icon { width: 44px; }

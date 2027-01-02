@@ -29,6 +29,7 @@
   --surface-page: #ffffff; /* App background behind panels and the side navigation's content area. */
   --surface: #ffffff; /* Panels, cards, tables, the top bar and side navigation. */
   --surface-side: #fafafa; /* The left menu. */
+  --surface-column: #f4f4f5; /* A column of cards: a queue, a stage. */
   --surface-raised: #ffffff; /* Menus, popovers, dialogs; always paired with shadow-2 or shadow-3. */
   --surface-sunken: #f4f4f5; /* Table headers, read-only fields, the waiting-room preview well. */
   --surface-hover: #f4f4f5; /* Row and nav-item hover. */
@@ -92,6 +93,7 @@
   --surface-page: #09090b;
   --surface: #0f0f12;
   --surface-side: #0c0c0f;
+  --surface-column: #141417;
   --surface-raised: #131316;
   --surface-sunken: #1f1f23;
   --surface-hover: #1f1f23;

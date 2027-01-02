@@ -47,10 +47,10 @@ export function UndoBar({ item, onDone }: { item: UndoItem | null; onDone: (undo
 
   if (!item || left === 0) return null;
   return (
-    <div role="status" className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-4 rounded-md bg-inverse px-4 py-2.5 text-ink-inverse shadow-toast" data-testid="undo-bar">
+    <div role="status" className="fixed bottom-5 left-1/2 z-40 flex max-w-[calc(100vw-28px)] -translate-x-1/2 items-center gap-3.5 rounded-row bg-inverse py-2.5 pr-2.5 pl-4 text-ink-inverse shadow-dialog" data-testid="undo-bar">
       <span className="text-body">{item.label}</span>
       <span className="figures text-caption opacity-70">{left}s</span>
-      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm" onClick={undo} disabled={pending} aria-keyshortcuts="Control+Z">Undo</button>
+      <button type="button" className="qd-btn qd-btn--secondary qd-btn--sm text-ink" onClick={undo} disabled={pending} aria-keyshortcuts="Control+Z">Undo</button>
     </div>
   );
 }

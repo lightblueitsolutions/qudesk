@@ -61,7 +61,7 @@ export function CheckIn(props: CheckInProps) {
 
   return (
     <>
-      <button type="button" className={`qd-btn ${variant === "top" ? "qd-btn--secondary qd-btn--bar" : "qd-btn--primary"}`}
+      <button type="button" className={`qd-btn ${variant === "top" ? "qd-btn--secondary qd-btn--bar" : "qd-btn--primary qd-btn--lg max-tablet:flex-1"}`}
         onClick={() => { setSession((s) => s + 1); setOpen(true); }} data-testid={variant === "top" ? "check-in-open" : "desk-check-in-open"}>
         <LogIn size={16} aria-hidden />
         <span className={variant === "top" ? "sr-only narrow:not-sr-only" : undefined}>Check in</span>

@@ -22,13 +22,16 @@ export function Panel({ id, title, meta, actions, children, className = "", body
   );
 }
 
-export function Badge({ tone = "neutral", dot = false, children }: { tone?: "neutral" | "ok" | "warn" | "bad" | "info"; dot?: boolean; children: ReactNode }) {
+export function Badge({ tone = "neutral", dot = false, children }: { tone?: "neutral" | "ok" | "warn" | "bad" | "info" | "brand" | "black" | "outline"; dot?: boolean; children: ReactNode }) {
   const tones = {
     neutral: "bg-sunken text-ink",
     ok: "bg-ok-bg text-ok",
     warn: "bg-warn-bg text-warn",
     bad: "bg-bad-bg text-bad",
     info: "bg-info-bg text-info",
+    brand: "bg-brand-subtle text-brand-text",
+    black: "bg-ink text-ink-inverse",
+    outline: "border border-line-control text-ink",
   } as const;
   return (
     <span className={`inline-flex h-5.5 shrink-0 items-center gap-1.25 whitespace-nowrap rounded-full px-2 text-caption font-medium ${tones[tone]}`}>
@@ -38,13 +41,14 @@ export function Badge({ tone = "neutral", dot = false, children }: { tone?: "neu
   );
 }
 
-export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode }) {
+/** `hideAction`: the last column holds buttons; its name is read out but not shown. */
+export function Table({ head, children, empty, hideAction = false }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; hideAction?: boolean }) {
   return (
     <div className="overflow-x-auto" tabIndex={0}>
       <table {...asCards(head)}>
         <thead>
           <tr>
-            {head.map((h, i) => <th key={i}>{h}</th>)}
+            {head.map((h, i) => <th key={i}>{hideAction && i === head.length - 1 ? <span className="sr-only">{h}</span> : h}</th>)}
           </tr>
         </thead>
         <tbody>{children}</tbody>

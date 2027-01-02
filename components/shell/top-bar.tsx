@@ -33,7 +33,7 @@ export function TopBar({ ctx, crumb, title, actions }: TopBarProps) {
           <p className={`truncate ${actions ? "max-tablet:hidden" : ""}`}>{crumb || loc?.name || ctx.organisation.name}</p>
           {actions}
         </div>
-        <h1 className="truncate text-h1 font-semibold text-ink" data-testid="page-title">{title}</h1>
+        <h1 className="truncate text-h1 font-semibold text-ink max-tablet:line-clamp-2 max-tablet:text-h3 max-tablet:leading-4.5 max-tablet:whitespace-normal" data-testid="page-title">{title}</h1>
       </div>
       <div className="flex shrink-0 items-center tablet:gap-2">
         {loc && can("visits.create") ? (
