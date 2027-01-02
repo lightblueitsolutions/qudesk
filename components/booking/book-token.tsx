@@ -10,7 +10,7 @@ import {
 } from "@/lib/booking/actions";
 import { overrunCheckAction, walkInAction, walkInSetupAction, type OverrunCheck, type TokenView, type WalkInSetup } from "@/lib/arrival/actions";
 import { nextShiftAnswer, OverrunDialog } from "@/components/arrival/overrun-dialog";
-import { LINE_LOST } from "@/lib/arrival/attempts";
+import { LINE_LOST, NO_ANSWER } from "@/lib/arrival/attempts";
 import type { Prompt } from "@/lib/arrival/prompt";
 import { TokenScreen } from "@/components/arrival/token-screen";
 import { computeBracketFill, type BracketFill, type BracketInputs } from "@/lib/derivations/bracket-fill";
@@ -25,6 +25,7 @@ import { BAND_CLASS } from "./band-class";
 import { BookedLater } from "./booked-later";
 import { ReadBack } from "./read-back";
 import { ConsentTick, useConsentTick } from "./consent-tick";
+import { Held, useSend } from "./held";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "./mobile-person";
 import type { DateBoxProps } from "@/components/ui/date-box";
 import { useSingleKeys } from "@/components/ui/single-keys";
@@ -138,29 +139,41 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   // Confirm
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const { send, again: resend } = useSend();
+  const held = pending || !!resend;
+  // A list that did not load says so, with a way to ask again.
+  const [notLoaded, setNotLoaded] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
   const [done, setDone] = useState<Booked | null>(null);
   const [token, setToken] = useState<TokenView | null>(null);
   const [overrun, setOverrun] = useState<{ check: OverrunCheck; shiftId: string } | null>(null);
 
   useEffect(() => {
-    void shiftDatesAction(p.locationId, p.today).then((r) => { if (r.ok) setDates([p.today, ...r.data]); });
-  }, [p.locationId, p.today]);
+    void shiftDatesAction(p.locationId, p.today).then((r) => { if (r.ok) setDates([p.today, ...r.data]); }).catch(() => {});
+  }, [p.locationId, p.today, again]);
 
   const chooseDay = (d: string) => { if (d === day) return; setShifts(null); chooseShift(null); setDay(d); };
+  // On a slow line an answer can come after another choice was made. It is then left aside.
   useEffect(() => {
-    void bookingDayAction(p.locationId, day).then((r) => (r.ok ? setShifts(r.data) : setError(r.error)));
-  }, [p.locationId, day]);
+    let alive = true;
+    void bookingDayAction(p.locationId, day).then((r) => { if (!alive) return; if (r.ok) setShifts(r.data); else setNotLoaded(r.error); })
+      .catch(() => { if (alive) setNotLoaded(NO_ANSWER); });
+    return () => { alive = false; };
+  }, [p.locationId, day, again]);
 
   useEffect(() => {
     if (!walk || !p.canWalkIn) return;
-    void walkInSetupAction(p.locationId).then((r) => (r.ok ? setSetup(r.data) : setError(r.error)));
-  }, [walk, p.canWalkIn, p.locationId]);
+    void walkInSetupAction(p.locationId).then((r) => (r.ok ? setSetup(r.data) : setNotLoaded(r.error))).catch(() => setNotLoaded(NO_ANSWER));
+  }, [walk, p.canWalkIn, p.locationId, again]);
 
-  function chooseShift(id: string | null) { setInputs(null); setReason(NOTHING); setShiftId(id); }
+  function chooseShift(id: string | null) { if (id && id === shiftId) return; setInputs(null); setNotLoaded(null); setReason(NOTHING); setShiftId(id); }
   useEffect(() => {
     if (!shiftId) return;
-    void bracketInputsAction(shiftId).then((r) => (r.ok ? setInputs(r.data) : setError(r.error)));
-  }, [shiftId]);
+    let alive = true;
+    void bracketInputsAction(shiftId).then((r) => { if (!alive) return; if (r.ok) setInputs(r.data); else setNotLoaded(r.error); })
+      .catch(() => { if (alive) setNotLoaded(NO_ANSWER); });
+    return () => { alive = false; };
+  }, [shiftId, again]);
   function switchMode(next: Mode) { if (next === mode) return; setMode(next); setReason(NOTHING); setError(null); }
 
   const fills = useMemo<BracketFill[]>(() => (inputs ? computeBracketFill(inputs) : []), [inputs]);
@@ -190,10 +203,12 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
   };
 
   async function confirm() {
-    if (!ready) return;
+    if (!ready && !resend) return;
     setPending(true);
     setError(null);
-    if (walk && walkShift) {
+    if (resend) {
+      setError(await resend());
+    } else if (walk && walkShift) {
       const r = await overrunCheckAction(walkShift.shift_id).catch(() => null);
       if (!r) { setError(LINE_LOST); setPending(false); return; }
       if (r.ok && r.data.over) { setOverrun({ check: r.data, shiftId: walkShift.shift_id }); setPending(false); return; }
@@ -206,27 +221,32 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
 
   async function book(chosenShift: string, prompt?: Prompt) {
     setPending(true);
-    const r = await bookAction({
+    const input = {
       cid, locationId: p.locationId, shiftId: chosenShift, noMobile, ...personFields,
       override: !prompt && needsReason ? reason : undefined, consentAgreed: consent.agreed, prompt,
-    }).catch(() => ({ ok: false as const, error: LINE_LOST }));
+    };
+    setError(await send(() => bookAction(input), setDone));
     setPending(false);
-    if (r.ok) setDone(r.data); else setError(r.error);
   }
 
   async function issueWalkIn(chosenShift: string, prompt?: Prompt) {
     setPending(true);
-    const r = await walkInAction({
+    const input = {
       cid, locationId: p.locationId, shiftId: chosenShift, outsideDesk: true, headcount, noMobile, consentAgreed: consent.agreed, ...personFields,
       override: needsReason ? reason : undefined, prompt,
-    }).catch(() => ({ ok: false as const, error: LINE_LOST }));
+    };
+    setError(await send(() => walkInAction(input), setToken));
     setPending(false);
-    if (r.ok) setToken(r.data); else setError(r.error);
   }
 
   if (done) return <BookedLater {...p} t={t} booked={done} phone={noMobile ? null : m.mobile} personName={personName} time={time} onClose={p.onClose} />;
   if (token) return <TokenScreen t={t} labels={p.labels} token={token} autoPrint={setup?.auto_print ?? true} onDone={p.onClose} onHeadcount={() => {}} />;
 
+  const retry = (
+    <span className="text-body text-bad" role="alert">
+      {notLoaded} <button type="button" className="text-ink underline" onClick={() => { setNotLoaded(null); setAgain((n) => n + 1); }}>Try again</button>
+    </span>
+  );
   const noShifts = (
     <span className="text-body text-ink-3" data-testid="no-shifts">
       {walk ? t("No {provider} is on {shift} now.") : t("No {provider} has a {shift} on this date.")}{" "}
@@ -243,7 +263,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
       helper="Read the details back before you confirm."
       pinned={ready || error ? (
         <>
-          {ready ? (
+          {ready || resend ? (
             <>
               <ReadBack
                 rows={walk && walkShift ? [
@@ -260,7 +280,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                   [t("{Shift}"), `${time(shift.starts_at)}–${time(shift.ends_at)}`, true],
                 ] : []}
               />
-              <ConsentTick t={t} organisationName={p.organisationName} consent={consent} messages={m.messages} timeZone={p.timeZone} />
+              <Held on={held}><ConsentTick t={t} organisationName={p.organisationName} consent={consent} messages={m.messages} timeZone={p.timeZone} /></Held>
             </>
           ) : null}
           {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}
@@ -269,12 +289,13 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
       footer={
         <>
           <button type="button" className="qd-btn qd-btn--secondary" onClick={p.onClose}>Cancel</button>
-          <button type="button" className="qd-btn qd-btn--primary" disabled={!ready || pending} onClick={confirm} data-testid={walk ? "issue-token" : "confirm-booking"}>
+          <button type="button" className="qd-btn qd-btn--primary" disabled={(!ready && !resend) || pending} onClick={confirm} data-testid={walk ? "issue-token" : "confirm-booking"}>
             {walk ? t("Issue {token}") : t("Confirm {booking}")}
           </button>
         </>
       }
     >
+      <Held on={held}>
       <div className="flex flex-col gap-5">
         {p.canWalkIn ? (
           <div className="grid grid-cols-2 gap-2" role="group" aria-label="Kind">
@@ -322,7 +343,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
         {walk ? (
           <Step n={3} done={step3} locked={!step2} title={t("{Provider} on {shift} now")}>
             <div className="flex flex-col gap-3">
-              {setup === null ? <span className="text-caption text-ink-3">Loading…</span> : setup.providers.length === 0 ? noShifts : (
+              {setup === null ? (notLoaded ? retry : <span className="text-caption text-ink-3">Loading…</span>) : setup.providers.length === 0 ? noShifts : (
                 <div className="flex flex-wrap gap-1.5">
                   {setup.providers.map((x) => {
                     const hard = x.walkin_cap !== null && x.walkins >= x.walkin_cap && x.walkin_block === "hard";
@@ -354,7 +375,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                     <DateBox key={presses} min={p.today} value={day} onValue={(d) => d && chooseDay(d)} onProblem={setWrongDate} aria-label="Pick date" />
                   </Suspense>
                 </div>
-                {shifts === null ? <span className="text-caption text-ink-3">Loading…</span> : shifts.length === 0 ? noShifts : (
+                {shifts === null ? (notLoaded ? retry : <span className="text-caption text-ink-3">Loading…</span>) : shifts.length === 0 ? noShifts : (
                   <div className="flex flex-wrap gap-1.5">
                     {shifts.map((s) => {
                       const hard = s.prebook_cap !== null && s.booked >= s.prebook_cap && s.prebook_block === "hard";
@@ -369,7 +390,7 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
                     })}
                   </div>
                 )}
-                {shift && !tooLate && inputs === null ? <span className="text-caption text-ink-3">Loading…</span> : null}
+                {shift && !tooLate && inputs === null ? (notLoaded ? retry : <span className="text-caption text-ink-3">Loading…</span>) : null}
                 {shift && tooLate ? (
                   <span className="text-body text-ink-3" data-testid="block-too-late">
                     {t("Too late to book this {shift} today.")}{" "}
@@ -386,8 +407,8 @@ function BookTokenDialog(p: BookTokenProps & { t: T; initialMode: Mode; onClose:
             </Step>
           </>
         )}
-
       </div>
+      </Held>
       {countdown ? <CountdownConfirm
         open
         title="Without mobile number"
