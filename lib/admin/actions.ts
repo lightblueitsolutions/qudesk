@@ -127,10 +127,12 @@ export async function saveUserAction(_: ActionState, f: FormData): Promise<Actio
   kickJob("/api/jobs/provision");
   const newId = r.data?.id;
   const extra = newId ? (await saveModulesAndDesks(newId, f)) ?? (await saveTwoFactor(newId, f)) : null;
-  if (extra) return extra;
+  // The user is there now: a refusal from here on names them, and the list behind the form shows them.
+  const half = (why: ActionState): ActionState => { revalidatePath("/settings/users"); return { ...why, id: newId }; };
+  if (extra) return half(extra);
   if (route === "invite" && newId) {
     const link = await makeInviteLink(newId);
-    if (!link.ok) return link;
+    if (!link.ok) return half(link);
     return { ...done("/settings/users"), link: link.link, linkFor: [p.first_name, p.last_name].filter(Boolean).join(" "), id: newId };
   }
   return done("/settings/users");

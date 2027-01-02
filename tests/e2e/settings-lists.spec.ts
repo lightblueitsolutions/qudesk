@@ -143,7 +143,9 @@ test("Counters: a save that was refused half way is finished by the next press, 
   await save.click();
   await expect.poll(async () => (await made()).length).toBe(1);
   await expect(sheet.getByRole("alert")).toBeVisible();
-  await tick.uncheck();
+  await expect(sheet.getByRole("status")).toContainText("It is added already, but not finished");
+  await expect(page.getByRole("row", { name: new RegExp(name) }), "the list behind the form shows it").toHaveCount(1);
+  await expect(tick, "the form was read again too: that waiting area is no choice any more").toHaveCount(0);
   await box.fill(`${name} desk`);
   await save.click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);

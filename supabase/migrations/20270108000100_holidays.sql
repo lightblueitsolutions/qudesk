@@ -198,21 +198,38 @@ end;
 $$;
 
 /**
- * Takes a holiday off the list. Its past days stay: one that has begun ends yesterday, and one that came back every
- * year since an earlier time stops coming back; a run that is going on ends yesterday too.
+ * Takes a holiday off the list. What is over stays: at each location one that has begun ends yesterday, and one that came
+ * back every year since an earlier time stops coming back; a run that is going on ends yesterday too. Yesterday is the
+ * location's own: locations that stand on another day get a row of their own.
  */
 create function private.end_holiday(p_entity uuid, h public.holidays) returns void
 language plpgsql security definer set search_path = '' as $$
-declare v_today date := private.holiday_last_today(p_entity, h.location_ids);
+declare v_last date := private.holiday_last_today(p_entity, h.location_ids); v_ends jsonb; r record; v_kept boolean := false;
 begin
-  if h.starts_on >= v_today then delete from public.holidays where id = h.id;
-  elsif h.ends_on >= v_today then update public.holidays set ends_on = v_today - 1, repeats_yearly = false where id = h.id;
-  elsif h.ends_on >= private.holiday_today(p_entity, h.location_ids) then -- over at some locations, still running at others: these open
-    update public.holidays set repeats_yearly = false, location_ids = array(select l.id from public.locations l where l.entity_id = p_entity
-      and (h.location_ids is null or l.id = any (h.location_ids)) and (l.deleted_at is not null or private.business_date(l.id) > h.ends_on)) where id = h.id;
-  elsif h.repeats_yearly and (h.repeat_until is null or h.repeat_until >= v_today) then update public.holidays set repeat_until = v_today - 1 where id = h.id;
-  else perform private.fail('holiday_past');
-  end if;
+  -- A location that is out of use goes with the newest day.
+  select jsonb_agg(to_jsonb(g) order by g.today desc) into v_ends from (
+    select x.ends_on, x.yearly, x.until, max(x.today) as today, array_agg(x.id) as ids, bool_or(x.changes) as changes
+    from (
+      select l.id, t.today, h.repeats_yearly and h.ends_on < t.today as yearly,
+        case when h.ends_on >= t.today then t.today - 1 else h.ends_on end as ends_on,
+        case when h.repeats_yearly and h.ends_on < t.today then least(h.repeat_until, t.today - 1) else h.repeat_until end as until,
+        h.ends_on >= t.today or (h.repeats_yearly and coalesce(h.repeat_until >= t.today, true)) as changes
+      from public.locations l
+      cross join lateral (select case when l.deleted_at is null then private.business_date(l.id) else v_last end as today) t
+      where l.entity_id = p_entity and (h.location_ids is null or l.id = any (h.location_ids))) x
+    group by x.ends_on, x.yearly, x.until) g;
+  if not exists (select 1 from jsonb_array_elements(v_ends) e where (e ->> 'changes')::boolean) then perform private.fail('holiday_past'); end if;
+  for r in select * from jsonb_to_recordset(v_ends) as e (ends_on date, yearly boolean, until date, ids uuid[]) where e.ends_on >= h.starts_on loop
+    if not v_kept then
+      update public.holidays set ends_on = r.ends_on, repeats_yearly = r.yearly, repeat_until = r.until,
+        location_ids = case when jsonb_array_length(v_ends) = 1 then h.location_ids else r.ids end where id = h.id;
+      v_kept := true;
+    else
+      insert into public.holidays (entity_id, name, starts_on, ends_on, repeats_yearly, repeat_until, location_ids, created_at)
+      values (p_entity, h.name, h.starts_on, r.ends_on, r.yearly, r.until, r.ids, h.created_at);
+    end if;
+  end loop;
+  if not v_kept then delete from public.holidays where id = h.id; end if;
   perform private.audit(p_entity, 'holidays.removed', 'holiday', h.id::text, jsonb_build_object('before',
     jsonb_build_object('holiday', h.name, 'starts_on', h.starts_on, 'ends_on', h.ends_on, 'repeats_yearly', h.repeats_yearly, 'location_ids', h.location_ids)));
 end;

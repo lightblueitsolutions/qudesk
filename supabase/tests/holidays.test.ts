@@ -197,6 +197,37 @@ describe("holidays", () => {
     }
   });
 
+  it("taken off for branches in two zones, each branch keeps only the days that are over there", async () => {
+    const zone = async (loc: string, tz: string) => { await one(`update public.locations set time_zone = $2, day_start_hour = 0 where id = $1`, [loc, tz]); return (await one<{ d: string }>(`select private.business_date($1)::text d`, [loc])).d; };
+    const was = await one<{ time_zone: string; day_start_hour: number }>(`select time_zone, day_start_hour from public.locations where id = $1`, [locs[2]]);
+    const ahead = await zone(locs[2]!, "Pacific/Kiritimati"), behind = await zone(locs[3]!, "Pacific/Pago_Pago");
+    const both = [locs[2]!, locs[3]!], c = await db();
+    const add = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
+    const add2 = async (name: string, from: string, to: string, yearsAgo: number) => (await c.query(`insert into public.holidays (entity_id, name, starts_on, ends_on, repeats_yearly, location_ids)
+      values ($1, $2, ($3::date - make_interval(years => $5))::date, ($4::date - make_interval(years => $5))::date, $5 > 0, $6) returning id`, [org.entityId, name, from, to, yearsAgo, both])).rows[0].id as string;
+    /** Is this holiday on, on these days: first at the branch ahead, then at the one behind. */
+    const on = async (name: string, ...days: string[]) => (await c.query(`select array(select exists (select 1 from private.holidays_at(l, d, d) h where h.name = $1) from unnest($3::uuid[]) l, unnest($2::date[]) d order by array_position($3, l), d) r`, [name, days, both])).rows[0].r as boolean[];
+    try {
+      // A yearly one of an earlier year: its day is over ahead and still runs behind.
+      const yearly = await add2("Each year", behind, behind, 2);
+      await call(org.adminId, "remove_holiday", [cid(), yearly]);
+      expect(await on("Each year", behind, add(behind, 365), add(behind, 366))).toEqual([true, false, false, false, false, false]);
+      expect(await errorOf(call(org.adminId, "remove_holiday", [cid(), yearly]))).toBe("holiday_past");
+      // Several days that begin today behind: nothing of it is over there, one press takes all of it off.
+      const long = await add2("Long", behind, add(behind, 5), 0);
+      await call(org.adminId, "remove_holiday", [cid(), long]);
+      expect(await on("Long", behind, ahead)).toEqual([true, false, false, false]);
+      // Begun at both: both keep their own past days.
+      const begun = await add2("Begun", add(behind, -2), add(behind, 5), 0);
+      await call(org.adminId, "remove_holiday", [cid(), begun]);
+      expect(await on("Begun", add(behind, -1), behind, ahead)).toEqual([true, true, false, true, false, false]);
+      expect((await c.query(`select ends_on::text e from public.holidays where name = 'Begun' and entity_id = $1 order by 1`, [org.entityId])).rows.map((r) => r.e)).toEqual([add(behind, -1), add(ahead, -1)]);
+    } finally {
+      await one(`update public.locations set time_zone = $2, day_start_hour = $3 where id = any ($1)`, [both, was.time_zone, was.day_start_hour]);
+      await c.query(`delete from public.holidays where name in ('Each year', 'Long', 'Begun') and entity_id = $1`, [org.entityId]);
+    }
+  });
+
   it("the older website cannot close a day that is over", async () => {
     expect(await errorOf(call(org.adminId, "set_closed_date", [cid(), locs[3], plus(-20), true, "x"]))).toBe("holiday_past");
   });

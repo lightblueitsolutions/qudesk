@@ -38,7 +38,7 @@ export function RecordSheet({
   const formId = `rec-${id ?? "new"}-${title.length}`;
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
     const r = await orLineLostAdding(save)(prev, f);
-    if (!r.ok && r.id) setHalf(r.id);
+    if (!r.ok && r.id && !id) setHalf(r.id);
     if (r.ok && !r.link) setOpen(false);
     return r;
   }, {} as ActionState);
@@ -81,6 +81,7 @@ export function RecordSheet({
       >
         {made ? <LinkReady link={made} qr={state.linkQr} share={share ?? title} /> : open ? (
           <form id={formId} onSubmit={keepTyped((f) => { const n = numberOf(f); setCids((c) => ({ ...c, save: n })); action(f); })} className="flex flex-col gap-4">
+            {half ? <p className="qd-banner qd-banner--warn" role="status">It is added already, but not finished. Save again to finish it. Or close this and change it, or mark it inactive, in the list.</p> : null}
             <input type="hidden" name="cid" value={cids.save} />
             {id ?? half ? <input type="hidden" name="id" value={id ?? half ?? ""} /> : null}
             {locationId ? <input type="hidden" name="location_id" value={locationId} /> : null}

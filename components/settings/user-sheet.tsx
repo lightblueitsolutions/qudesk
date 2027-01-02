@@ -19,7 +19,7 @@ import { IdLine } from "@/components/ui/id-line";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { NameFields } from "@/components/people/name-fields";
 import { SideSheet } from "@/components/ui/side-sheet";
-import { numbered, orLineLost } from "@/lib/ui/submit";
+import { numbered, orLineLostAdding } from "@/lib/ui/submit";
 import { createT, type Labels } from "@/lib/labels/format";
 import { optionsFor, startPage, type LandingOption } from "@/lib/nav/landing";
 import type { GroupIcon, LocationScope } from "@/lib/permissions/groups";
@@ -106,6 +106,8 @@ export function UserSheet(p: Props) {
   const [landing, setLanding] = useState(u?.landing_page ?? "");
   const [cids, setCids] = useState<Record<string, string>>(() => (p.startOpen ? freshCids() : {}));
   const [newLink, setNewLink] = useState<{ link: string; name?: string } | null>(null);
+  /** The user was added, but something of them was refused: that is finished from the list, not added again. */
+  const [half, setHalf] = useState(false);
   /** Making two-factor weaker for oneself waits for a fresh code; then the same save is sent again (D-0287). */
   const sent = useRef<FormData | null>(null);
   const [numberOf] = useState(numbered);
@@ -119,11 +121,12 @@ export function UserSheet(p: Props) {
   };
   const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
     sent.current = f;
-    const r = await orLineLost(saveUserAction)(prev, f);
+    const r = await orLineLostAdding(saveUserAction)(prev, f);
     // A new user with an invite link stays open on the link, which is shown only once.
     if (r.ok && !u && !r.link) setOpen(false);
     if (r.ok && !u && r.link) setNewLink({ link: r.link, name: r.linkFor });
     if (r.ok) setCids((c) => ({ ...c, save: newCid(), rename: newCid() }));
+    if (!r.ok && !u && r.id) setHalf(true);
     return r;
   }, {} as ActionState);
   const [statusState, statusAction] = useActionState(setUserStatusAction, {} as ActionState);
@@ -179,7 +182,7 @@ export function UserSheet(p: Props) {
     setCids(freshCids());
     setRoleId(u?.role_id ?? ""); setLocIds(initialLocs); setExcl(u ? u.exclusions : {});
     setDeskIds(u ? p.desks.filter((d) => d.assignees.includes(u.id)).map((d) => d.id) : []); setHallIds(u?.hall_ids ?? []);
-    setLanding(u?.landing_page ?? ""); setStep("details"); setPwOpen(false); setNewLink(null); setOpen(true);
+    setLanding(u?.landing_page ?? ""); setStep("details"); setPwOpen(false); setNewLink(null); setHalf(false); setOpen(true);
   };
 
   return (
@@ -192,20 +195,21 @@ export function UserSheet(p: Props) {
         title={p.title}
         footer={
           <>
-            <span className="mr-auto self-center"><FormStatus state={state} /></span>
+            <span className="mr-auto self-center"><FormStatus state={!u && state.error && state.id && !half ? {} : state} /></span>
             {stepIndex > 0 ? (
               <button type="button" className="qd-btn qd-btn--ghost" onClick={() => setStep(steps[stepIndex - 1]!.id)}><ArrowLeft size={16} aria-hidden />Back</button>
-            ) : <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setOpen(false)}>Cancel</button>}
+            ) : <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setOpen(false)}>{half ? "Close" : "Cancel"}</button>}
             {stepIndex < steps.length - 1 ? (
               <button type="button" className={`qd-btn ${u ? "qd-btn--secondary" : "qd-btn--primary"}`} onClick={() => setStep(steps[stepIndex + 1]!.id)}>Next<ArrowRight size={16} aria-hidden /></button>
             ) : null}
-            {editable && (u || stepIndex === steps.length - 1) && !newLink ? (
+            {editable && (u || stepIndex === steps.length - 1) && !newLink && !half ? (
               <button type="submit" form={formId} className="qd-btn qd-btn--primary" disabled={pending}>{u ? "Save" : t("Add {user}")}</button>
             ) : null}
           </>
         }
       >
         {p.viewOnly ? <p className="mb-5 flex items-center gap-2 rounded-control bg-sunken px-3 py-2 text-small text-ink-2"><Lock size={14} aria-hidden />{p.viewOnly}</p> : null}
+        {half ? <p className="qd-banner qd-banner--warn mb-5" role="status">{t("The {user} is added, but not finished: part of this form was refused. Close it, open them in the list and finish it there.")}</p> : null}
         {newLink ? <div className="mb-5"><InviteLinkPanel link={newLink.link} name={newLink.name} /></div> : null}
         {state.code === "second_step_needed" ? (
           <div className="mb-5"><FreshStep key={state.at} why="This makes signing in to your own account weaker, so it needs a fresh code from you." onDone={() => startTransition(() => { if (sent.current) action(sent.current); })} /></div>
@@ -235,7 +239,7 @@ export function UserSheet(p: Props) {
           id={formId}
           // Submitted by hand, not with action={...}: React resets a form after its action,
           // which moved the role and {location_plural} on screen away from the state (D-0136).
-          onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); if (u) renumber(fd); startTransition(() => action(fd)); }}
+          onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); renumber(fd); startTransition(() => action(fd)); }}
           onInvalidCapture={(e) => { if (!(e.target as HTMLElement).closest?.("[data-step='signin']")) setStep("details"); }}
           className="flex flex-col gap-4"
           hidden={!!newLink}

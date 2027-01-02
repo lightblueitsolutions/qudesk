@@ -123,8 +123,8 @@ export async function saveRecordAction(kind: RecordKind, _: ActionState, f: Form
   const r = await rpc<{ id?: string }>(spec.save, args);
   if (!r.ok) return failed(r.code);
   const saved = id ?? r.data?.id;
-  // The record is there now: a refusal from here on names it, so that the next press changes it and adds no second one.
-  const half = async (code: string): Promise<ActionState> => ({ ...(await failed(code)), id: saved });
+  // The record is there now: a refusal from here on names it, so that the next press changes it and adds no second one, and the list behind the form shows it.
+  const half = async (code: string): Promise<ActionState> => { revalidatePath(spec.path); return { ...(await failed(code)), id: saved }; };
   if (halls?.success && saved) {
     const h = await rpc("set_counter_halls", { p_client_event_id: randomUUID(), p_counter_id: saved, p_hall_ids: halls.data });
     if (!h.ok) return half(h.code);

@@ -340,6 +340,6 @@ Built on `release/m11`; it goes live after milestone 9.
 - Shared building blocks, one loading outline for each page, lighter settings pages, and an address that keeps the filter (D-0473, D-0474).
 - Six settings that no screen could change stand on their own record; last visits at the entry counter; a manager's correction on Live view; the audit trail as a file; bookings counted for each public link (D-0475 to D-0477).
 - A booking reference is never given twice; every growing table has its indexes; unused code is gone; the records check themselves (D-0478 to D-0481).
-- A public booking address without the name of the organisation, no short codes any more, stolen passwords refused, a country code on every number (D-0482, D-0483), the repairs after four independent checks, and a quicker waiting area desk on a full day (D-0484, D-0485).
+- A public booking address without the name of the organisation, no short codes any more, stolen passwords refused, a country code on every number (D-0482, D-0483), the repairs after the independent checks, and a quicker waiting area desk on a full day (D-0484, D-0485).
 
 Checks: `holidays`, `reasons`, `letterhead`, `names`, `photo-and-files`, `organisation-fields`, `log-and-links`, `booking-reference`, `growing-tables` and `last-rules` in `supabase/tests`, unit tests beside the code, and the browser tests `settings-lists`, `organisation`, `record-settings` and `log-and-links`. Not proven: page speed in the live demo company, which can be measured only after the release.
