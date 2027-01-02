@@ -1,8 +1,9 @@
 /** The end of a sign-in and a password change (D-0280, D-0282), with Supabase and the cookies stood in for. */
 import bcrypt from "bcryptjs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const world = vi.hoisted(() => ({
+  denied: [] as string[],
   jar: new Map<string, string>(),
   calls: [] as { name: string; args: Record<string, unknown> }[],
   recorded: true as boolean | null,
@@ -30,10 +31,12 @@ vi.mock("next/headers", () => ({
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); } }));
 vi.mock("@/lib/supabase/server", () => {
   const token = `h.${Buffer.from(JSON.stringify({ session_id: "0b3c1e0e-1d2f-4a51-9a52-6c7f8e9d0a1b" })).toString("base64url")}.s`;
-  const client = () => ({
+  // A client that signed somebody in speaks as that person, and the sign-in functions answer only the website.
+  const client = () => { let person = false; return ({
     auth: {
       signInWithPassword: async ({ password }: { password: string }) => {
         const error = world.authError ?? (password === world.password ? null : { code: "invalid_credentials" });
+        person = !error;
         return { data: { session: error ? null : { access_token: token, refresh_token: "r" } }, error };
       },
       getUser: async () => ({ data: { user: { id: "u1", email: "asha@example.test" } } }),
@@ -41,6 +44,7 @@ vi.mock("@/lib/supabase/server", () => {
       signInWithOtp: async () => { world.codes++; return { error: null }; },
     },
     rpc: async (name: string, args: Record<string, unknown> = {}) => {
+      if (person && name.startsWith("auth_")) { world.denied.push(name); return { data: null, error: { code: "42501" } }; }
       world.calls.push({ name, args });
       if (name === "password_save" && !world.refuses) world.saved = String(args.p_password_hash);
       const data = name === "auth_login_lookup" ? (world.locked ? { ok: false, reason: "locked" } : { ok: true, user_id: "u1", email: "asha@example.test", two_factor: null })
@@ -50,7 +54,7 @@ vi.mock("@/lib/supabase/server", () => {
         : null;
       return { data, error: name === "password_save" && world.refuses ? { message: "QD:invalid_password" } : null };
     },
-  });
+  }); };
   return { serverRpcSecret: () => "s".repeat(64), supabaseAnon: client, supabaseServer: async () => client() };
 });
 
@@ -60,6 +64,7 @@ import { sendMobileCodeAction } from "@/lib/auth/code-mobile-actions";
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const called = (name: string) => world.calls.filter((c) => c.name === name).map((c) => c.args);
 
+afterEach(() => expect(world.denied.splice(0), "sign-in functions called as the person").toEqual([]));
 beforeEach(() => {
   world.jar.clear();
   Object.assign(world, { calls: [], recorded: true, needs: "current", locked: false, password: "Right-1", signedOut: 0, refuses: false, saved: null, authError: null, codes: 0 });

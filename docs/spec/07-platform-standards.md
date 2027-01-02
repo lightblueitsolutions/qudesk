@@ -145,7 +145,7 @@ An in-app notification centre (a bell with an unread count) is always on and can
 - **Technical copies** (D-0342). The answer of an action, kept so that a repeated press does nothing twice, is deleted after 48 hours; a one-time code and its number after a day.
 - **An organisation that cannot sign in.** A removal for a suspended organisation is done by hand from `docs/runbook.md`, "Emergency script".
 - **What a name can still stand in.** The event log is never changed. A reason that staff typed is kept there as typed, so a reason must not name a visitor.
-- **Backups.** Removal does not reach into the locked backups. A removed person leaves them only when each copy expires: 30 days for a daily copy, 12 months for a monthly one. The removal screen says so. After a restore, removals made since the copy are done again first (D-0262, `docs/runbook.md`).
+- **Backups.** Removal does not reach into the locked backups. A removed person leaves them only when each copy expires: with Supabase's own daily copies, the only ones for now (D-0272), within days; with our own copies on, 30 days for a daily copy and 12 months for a monthly one. The removal screen says so. After a restore, removals made since the copy are done again first (D-0262, `docs/runbook.md`).
 - **Audit rows** never contain a name or a phone, so removal never touches the audit log.
 - **Breach response** steps are in `docs/runbook.md`: who to tell, what to rotate, and the 72-hour notice. A lawyer should confirm the consent wording and retention period before the first paying tenant (owner's task).
 
@@ -177,5 +177,5 @@ An in-app notification centre (a bell with an unread count) is always on and can
 
 ## 8. Before the first paying tenant
 
-- Run a restore drill into an empty private database (never over production): compare the row count of every table, check the audit tail, then remove the copy. Record it in the decision log, and repeat every 3 months. The nightly backup job does the same each night (D-0262).
+- Run a restore drill into an empty private database (never over production): compare the row count of every table, check the audit tail, then remove the copy. Record it in the decision log, and repeat every 3 months. The nightly backup job does the same each night (D-0262; switched off for now, D-0272).
 - Walk the whole demo worked day on production with the demo organisation.
