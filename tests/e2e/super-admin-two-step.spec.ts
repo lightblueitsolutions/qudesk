@@ -2,7 +2,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { hotp, stepAt } from "../../lib/auth/totp";
 import { E2E } from "./env";
-import { codeFromAuth } from "./helpers";
+import { codeFromAuth, trustThisBrowser } from "./helpers";
 
 /**
  * A Super Admin always gives a second step on a new computer, once every 30 days (D-0257).
@@ -117,6 +117,38 @@ test("an emailed code after the password, where the address can receive mail", a
   await next.getByRole("button", { name: "Sign in", exact: true }).click();
   await inside(next);
   await other.close();
+});
+
+test("a fresh emailed code of someone signed in: a wrong one is refused, the right one offers the Super Admin role", async ({ browser }) => {
+  await setEmail(REAL);
+  const context = await browser.newContext();
+  await context.addCookies([{ name: "qd_device", value: await trustThisBrowser(REAL), url: E2E.appUrl }]);
+  const page = await password(context);
+  await inside(page);
+  await page.goto("/settings/users");
+  await page.getByRole("row").filter({ hasText: "Imran Shaikh" }).getByRole("button", { name: "Edit" }).click();
+  const sheet = page.locator("dialog[open]");
+  await sheet.getByRole("list", { name: "Steps" }).getByRole("button", { name: /Sign-in/ }).click();
+  const handover = sheet.getByTestId("super-admin-handover");
+  await handover.getByRole("button", { name: "Start" }).click();
+  await handover.getByRole("button", { name: "Email me a code" }).click();
+  await expect(handover.getByLabel(/Code sent to/)).toBeVisible();
+  const code = await codeFromAuth(REAL);
+  const offers = async () => (await sql<{ n: number }>("select count(*)::int n from private.super_admin_handovers where accepted_at is null and cancelled_at is null"))[0]!.n;
+  try {
+    await handover.getByLabel(/Code sent to/).fill(code === "000000" ? "000001" : "000000");
+    await handover.getByRole("button", { name: "Confirm" }).click();
+    await expect(handover.getByText("That code is not right.")).toBeVisible();
+    expect(await offers()).toBe(0);
+    await handover.getByLabel(/Code sent to/).fill(code);
+    await handover.getByRole("button", { name: "Confirm" }).click();
+    await expect(handover.getByText("Offer sent.")).toBeVisible();
+    expect(await offers()).toBe(1);
+  } finally {
+    await sql("delete from private.super_admin_handovers where from_user = (select id from public.users where username = 'demo')");
+    await sql("delete from public.notifications where user_id = (select id from public.users where username = 'demo-imran') and kind = 'users.super_admin_offered'");
+    await context.close();
+  }
 });
 
 test("a new password is saved only by someone who passed the second step", async ({ browser }) => {
