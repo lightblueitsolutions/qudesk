@@ -81,7 +81,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
           </Link>
           <DateJump view={view} date={date} />
         </div>
-        <h2 className="min-w-0 flex-1 font-semibold" data-testid="shift-range">
+        <h2 className="min-w-44 flex-1 font-semibold" data-testid="shift-range">
           {range}{sub ? <span className="figures block text-caption font-normal text-ink-3">{sub}</span> : null}
         </h2>
         <div className="flex flex-wrap items-center gap-2">

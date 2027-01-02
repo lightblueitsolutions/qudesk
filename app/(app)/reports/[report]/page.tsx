@@ -1,10 +1,10 @@
 import { getRegionalSettings } from "@/lib/server/regional";
 import type { Metadata } from "next";
 import { Info } from "lucide-react";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { LiveRefresh } from "@/components/reports/live-refresh";
 import { ReportFilterBar } from "@/components/reports/report-filters";
+import { ReportTabs } from "@/components/reports/report-tabs";
 import { ReportChart, ReportTable } from "@/components/reports/report-view";
 import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
@@ -76,9 +76,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
 
   return (
     <PageFrame ctx={ctx} crumb={`Reports · ${t(family.title)}`} title={t(def.title)}>
-      <nav aria-label="Reports" className="qd-tabs">
-        {visible.map((r) => <Link key={r.id} href={`/reports/${r.id}?${query}`} aria-current={r.id === def.id ? "page" : undefined}>{t(r.title)}</Link>)}
-      </nav>
+      <ReportTabs items={visible.map((r) => ({ href: `/reports/${r.id}?${query}`, label: t(r.title), open: r.id === def.id }))} />
       <ReportFilterBar action={`/reports/${def.id}`} f={f}
         text={{
           location: t("{Location}"), allLocations: t("All {location_plural}"), provider: t("{Provider}"),

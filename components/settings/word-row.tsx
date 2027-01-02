@@ -24,7 +24,7 @@ export function WordRow({ k, generic, current, source, locationId }: {
         <span className="block font-semibold text-ink">{generic.singular} / {generic.plural}</span>
         <span className="block font-mono text-caption text-ink-3">{k}</span>
       </td>
-      <td>
+      <td className="max-tablet:col-span-full">
         <form
           action={(f) => { save(f); setCid(crypto.randomUUID()); }}
           className="flex items-center gap-2"
@@ -33,8 +33,8 @@ export function WordRow({ k, generic, current, source, locationId }: {
           <input type="hidden" name="cid" value={cid} />
           <input type="hidden" name="key" value={k} />
           {locationId ? <input type="hidden" name="location_id" value={locationId} /> : null}
-          <input name="singular" value={values.singular} onChange={(e) => setValues({ ...values, singular: e.target.value })} maxLength={40} className="qd-input min-w-24" aria-label={`${k} singular`} />
-          <input name="plural" value={values.plural} onChange={(e) => setValues({ ...values, plural: e.target.value })} maxLength={40} className="qd-input min-w-24" aria-label={`${k} plural`} />
+          <input name="singular" value={values.singular} onChange={(e) => setValues({ ...values, singular: e.target.value })} maxLength={40} className="qd-input min-w-0 flex-1 tablet:min-w-24" aria-label={`${k} singular`} />
+          <input name="plural" value={values.plural} onChange={(e) => setValues({ ...values, plural: e.target.value })} maxLength={40} className="qd-input min-w-0 flex-1 tablet:min-w-24" aria-label={`${k} plural`} />
           <button type="submit" hidden disabled={saving} />
         </form>
         {state.error ? <p className="text-caption text-bad">{state.error}</p> : null}

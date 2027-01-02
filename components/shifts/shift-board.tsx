@@ -282,7 +282,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-panel border border-line bg-surface" tabIndex={0} role="group" aria-label={t("{Shift_plural}")}>
+      <div className="relative overflow-x-auto rounded-panel border border-line bg-surface" tabIndex={0} role="group" aria-label={t("{Shift_plural}")}>
         <table className={`qd-shifts ${days.length > 1 ? "qd-shifts--week" : ""}`} data-testid="shift-board">
           <colgroup>
             <col className="w-28" />

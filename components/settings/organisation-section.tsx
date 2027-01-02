@@ -39,7 +39,7 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
             ? <img src={logo} alt="" className="max-h-full max-w-full object-contain p-1" />
             : <span className="text-h2 font-semibold text-white size-full flex items-center justify-center" style={{ background: org.theme_colour ?? "var(--color-brand)" }}>{initials}</span>}
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-40 flex-1">
           <p className="truncate text-h2 font-semibold text-ink">{org.name}</p>
           <p className="text-small text-ink-3">{count} {t.word("location", count !== 1).toLowerCase()} · {org.default_time_zone}</p>
         </div>

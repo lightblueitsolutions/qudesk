@@ -77,10 +77,10 @@ export async function LocationsSection({ ctx, id, tab, q }: { ctx: ShellContext;
               return (
                 <tr key={l.id} className="hover:bg-hover">
                   <Td mono><span className="font-semibold text-ink">{l.location_code}</span></Td>
-                  <Td className="min-w-56">
+                  <Td className="tablet:min-w-56 max-tablet:col-span-full">
                     <Link href={href} className="block">
                       <Primary sub={l.short_name || l.local_name ? <span className="flex flex-col">{l.short_name ? <span>Short name: {l.short_name}</span> : null}{l.local_name ? <span lang="ml">{l.local_name}</span> : null}</span> : undefined}>
-                        <span className="inline-flex items-center gap-2">{l.name}{ctx.currentLocation?.id === l.id ? <Badge tone="info">You are here</Badge> : null}</span>
+                        <span className="inline-flex flex-wrap items-center gap-2">{l.name}{ctx.currentLocation?.id === l.id ? <Badge tone="info">You are here</Badge> : null}</span>
                       </Primary>
                     </Link>
                   </Td>

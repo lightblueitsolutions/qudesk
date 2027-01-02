@@ -54,7 +54,7 @@
   .qd-back:hover { text-decoration: underline; }
   /* What to do, in numbered cards side by side. */
   .qd-steps { display: grid; gap: 12px; counter-reset: step; list-style: none; }
-  @media (min-width: 768px) { .qd-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (min-width: 1024px) { .qd-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .qd-steps > li { position: relative; padding: 12px 14px 12px 52px; min-height: 50px; display: flow-root; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); counter-increment: step; }
   .qd-steps > li::before { content: counter(step); position: absolute; left: 14px; top: 11px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--tenant-brand-subtle); color: var(--tenant-brand-text); font: 600 13px/1 var(--font-sans); }
 }

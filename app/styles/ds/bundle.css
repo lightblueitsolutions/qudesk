@@ -139,6 +139,13 @@
  */
 .qd-tbl--cmp { white-space: nowrap; }
 .qd-tbl--cmp th:first-child, .qd-tbl--cmp td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+/* Where a table is wider than its card, its buttons stay in sight at the right edge. */
+@media (min-width: 768px) {
+  .qd-tbl--cards > tbody > tr > td:last-child:has(> .qd-btn, > div > .qd-btn, > span > .qd-btn, > form > .qd-btn) { position: sticky; right: 0; z-index: 1; background: var(--surface); }
+  .qd-tbl--cards > tbody > tr:hover > td:last-child:has(.qd-btn) { background: color-mix(in srgb, var(--surface-sunken) 60%, var(--surface)); }
+  .qd-tbl--cards > tbody > tr:is(.is-selected, [aria-selected="true"]) > td:last-child:has(.qd-btn) { background: var(--surface-selected); }
+  .qd-tbl--cards > tbody > tr > td:last-child:has([aria-expanded="true"]) { z-index: 3; }
+}
 @media (max-width: 767.98px) {
   .qd-tbl--cards > thead { display: none; }
   .qd-tbl--cards, .qd-tbl--cards > tbody { display: block; width: 100%; min-width: 0; }
