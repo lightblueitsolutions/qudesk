@@ -31,7 +31,7 @@ function Fields({ labels, locationId, value, head, canEdit, sample }: Props) {
   const [cid, setCid] = useState(() => crypto.randomUUID());
   const [live, setLive] = useState(value);
   const ref = useRef<HTMLFormElement>(null);
-  const { dirty, discard } = useDirty(ref, state.at);
+  const { dirty, discard } = useDirty(ref, state);
   const read = () => { if (ref.current) setLive(letterheadFrom(new FormData(ref.current))); };
   // Each part, and whether it is filled in for the example's {location}.
   const parts: [HeadSwitch, string, unknown][] = [

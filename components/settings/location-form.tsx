@@ -55,7 +55,7 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
   const pending = saving || submitting;
   const [cid, setCid] = useState(() => crypto.randomUUID());
   const ref = useRef<HTMLFormElement>(null);
-  const { dirty, discard } = useDirty(ref, state.at);
+  const { dirty, discard } = useDirty(ref, state);
   useEffect(() => { if (state.ok) onSaved?.(); }, [state, onSaved]);
   // Until somebody types one, the short name follows the name (v8.1 §3.3).
   const [short, setShort] = useState(loc.short_name || shortOf(loc.name ?? ""));

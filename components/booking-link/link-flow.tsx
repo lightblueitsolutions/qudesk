@@ -119,7 +119,7 @@ export function LinkFlow(p: {
     setError(t(r.error));
   }
 
-  const logo = p.logo ? <ReservedImage src={p.logo} alt={p.organisation} width={56} height={56} eager className="self-start" /> : null;
+  const logo = p.logo ? <ReservedImage src={p.logo} alt={p.organisation} width={192} height={56} eager align="left" className="self-start" /> : null;
 
   if (done) {
     const doneLabels = resolveLabels(done.labels.organisation, done.labels.location);

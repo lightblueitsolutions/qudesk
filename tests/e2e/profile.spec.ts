@@ -36,6 +36,28 @@ test("My profile: names, the display name in the menu, and a photo", async ({ pa
   await expect(page.getByTestId("avatar-photo")).toHaveCount(0);
 });
 
+test("My profile: a refused save and a lost line keep what was typed", async ({ page }) => {
+  await signIn(page, "demo-desk", "demo-desk@example.invalid");
+  await page.goto("/profile");
+  const main = page.getByRole("main");
+  const first = main.getByLabel("First name"), id = main.getByLabel("Employee ID"), save = main.getByRole("button", { name: "Save", exact: true });
+  const was = await first.inputValue();
+  await first.fill("  ");
+  await id.fill("E-777");
+  await save.click();
+  await expect(main.getByRole("alert").first()).toBeVisible();
+  await expect(id).toHaveValue("E-777");
+  await first.fill(was);
+  await page.route("**/profile", (r) => (r.request().method() === "POST" ? r.abort() : r.continue()));
+  await save.click();
+  await expect(main.getByText("The connection was lost")).toBeVisible();
+  await expect(id).toHaveValue("E-777");
+  await page.unroute("**/profile");
+  await id.fill("");
+  await save.click();
+  await expect(main.getByText("Saved.")).toBeVisible();
+});
+
 test("letter keys can be switched off, and then a letter alone does nothing", async ({ page }) => {
   await signIn(page, "demo-reception", "demo-reception@example.invalid");
   await page.goto("/profile");

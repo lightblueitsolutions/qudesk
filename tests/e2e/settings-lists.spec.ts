@@ -74,6 +74,72 @@ test("Holidays: add one for a chosen branch, find it, upload a list after a look
   await expect(list).not.toContainText("Spring Day");
 });
 
+test("Holidays: after a lost line a corrected save is saved, and a list is sent again (D-0484)", async ({ page }) => {
+  await owner(page);
+  await page.goto("/settings/holidays");
+  const list = page.getByTestId("holiday-list");
+  const open = (button: string, shows: () => ReturnType<Page["getByLabel"]>, within: Page | ReturnType<Page["getByRole"]> = page) => expect(async () => {
+    await within.getByRole("button", { name: button }).first().click();
+    await expect(shows()).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  const name = page.getByLabel("Name", { exact: true });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await open("Add holiday", () => name);
+  await name.fill("Lost Day");
+  await page.getByRole("textbox", { name: "First day" }).fill(`07/11/${nextYear}`);
+  await save.click();
+  const row = list.getByRole("row", { name: /Lost Day/ });
+  await expect(row).toBeVisible();
+
+  // The save arrives, its answer does not. The name is corrected, and the second save must be the corrected one.
+  await open("Edit", () => name, row);
+  await page.route("**/settings/holidays*", async (r) => { if (r.request().method() !== "POST") return r.continue(); await r.fetch(); await r.abort(); });
+  await name.fill("Lost Day one");
+  await save.click();
+  await expect(page.locator("dialog[open]").getByRole("alert")).toContainText("The connection was lost");
+  await page.unroute("**/settings/holidays*");
+  await name.fill("Lost Day two");
+  await save.click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(list.getByRole("row", { name: /Lost Day two/ })).toBeVisible();
+  await open("Edit", () => page.getByLabel("Name", { exact: true }), list.getByRole("row", { name: /Lost Day two/ }));
+  await page.getByRole("button", { name: "Remove holiday" }).click();
+  await expect(list).not.toContainText("Lost Day");
+
+  await page.getByRole("button", { name: "Upload a list" }).click();
+  await page.locator('input[type="file"]').setInputFiles({ name: "h.csv", mimeType: "text/csv", buffer: Buffer.from(`name,starts_on,ends_on,repeats,applies_to\nLine Day,22/03/${nextYear},,no,All\n`) });
+  await page.getByRole("button", { name: "Check the file" }).click();
+  await expect(page.getByTestId("holiday-preview")).toContainText("Line Day");
+  await page.route("**/settings/holidays*", async (r) => { if (r.request().method() !== "POST") return r.continue(); await r.fetch(); await r.abort(); });
+  await page.getByRole("button", { name: "Save these" }).click();
+  await expect(page.locator("dialog[open]").getByRole("alert")).toContainText("The connection was lost");
+  await expect(page.getByTestId("holiday-preview")).toContainText("Line Day");
+  await page.unroute("**/settings/holidays*");
+  await page.getByRole("button", { name: "Save these" }).click();
+  await expect(list.getByRole("row", { name: /Line Day/ })).toHaveCount(1);
+  await open("Edit", () => page.getByLabel("Name", { exact: true }), list.getByRole("row", { name: /Line Day/ }));
+  await page.getByRole("button", { name: "Remove holiday" }).click();
+  await expect(list).not.toContainText("Line Day");
+});
+
+test("Printing: a refused save keeps the text, and Save stays live (D-0484)", async ({ page }) => {
+  await owner(page);
+  await page.goto("/settings/locations");
+  await page.getByRole("link", { name: "Open", exact: true }).first().click();
+  await page.getByRole("link", { name: "Printing", exact: true }).click();
+  const top = page.getByLabel("Text at the top"), link = page.getByLabel("QR code opens this link");
+  await expect(top).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await top.fill("Kept text");
+  await link.fill("http://not-safe.example");
+  const save = page.getByRole("button", { name: "Save changes" });
+  await save.click();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  await expect(top).toHaveValue("Kept text");
+  await expect(link).toHaveValue("http://not-safe.example");
+  await expect(save).toBeEnabled();
+});
+
 test("Reasons: one added in Settings is offered where a booking is cancelled, and is put out of use (D-0462)", async ({ page }) => {
   await owner(page);
   await page.goto("/settings/reasons");

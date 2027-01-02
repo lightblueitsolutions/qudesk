@@ -8,6 +8,7 @@ import { Field, TextInput } from "@/components/ui/field";
 import { Receipt } from "@/components/print/receipt";
 import { createT, type Labels } from "@/lib/labels/format";
 import { BODY_SWITCHES, TEXT_MAX, type BodySwitch, type HeadData, type TokenFields } from "@/lib/print/token-fields";
+import { keepTyped, orLineLost } from "@/lib/ui/submit";
 import { SaveBar, useDirty } from "./save-bar";
 
 const newCids = () => [0, 1, 2, 3].map(() => crypto.randomUUID());
@@ -35,11 +36,11 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
   /** Example values for the preview's lines. */
   sample: { provider: string; counter: string; hall: string };
 }) {
-  const [state, action, pending] = useActionState(savePrintingAction, {} as ActionState);
+  const [state, action, pending] = useActionState(orLineLost(savePrintingAction), {} as ActionState);
   const [cids, setCids] = useState(newCids);
   const [live, setLive] = useState<Live>({ fields, showsWait, qrOn: qrEnabled });
   const ref = useRef<HTMLFormElement>(null);
-  const { dirty, discard } = useDirty(ref, state.at);
+  const { dirty, discard } = useDirty(ref, state);
   const read = () => { if (ref.current) setLive((p) => readForm(ref.current!, p)); };
   const t = createT(labels);
   const d = !canEdit;
@@ -60,7 +61,7 @@ export function PrintingForm({ labels, locationId, fields, showsWait, qrEnabled,
   if (f.ahead) rows.push(["Ahead of you", "4"]);
 
   return (
-    <form ref={ref} action={(fd) => { action(fd); setCids(newCids()); }} onChange={read} onInput={read}
+    <form ref={ref} onSubmit={keepTyped((fd) => { action(fd); setCids(newCids()); })} onChange={read} onInput={read}
       className="grid grid-cols-1 items-start gap-4 desktop:grid-cols-[minmax(0,1fr)_auto]">
       <input type="hidden" name="location_id" value={locationId} />
       {cids.map((c, i) => <input key={i} type="hidden" name={`cid_${i}`} value={c} />)}

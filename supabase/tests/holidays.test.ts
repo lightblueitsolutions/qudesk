@@ -140,6 +140,48 @@ describe("holidays", () => {
     await one(`update public.locations set time_zone = $2, day_start_hour = $3 where id = any ($1)`, [[locs[2], locs[3]], was.time_zone, was.day_start_hour]);
   });
 
+  it("a coming one cannot be moved into the past, nor made the same as another one", async () => {
+    const at = { location_ids: [locs[3]] };
+    const h = await save(org.adminId, { name: "Coming", starts_on: plus(41), ends_on: plus(41), ...at });
+    await save(org.adminId, { name: "Other one", starts_on: plus(42), ends_on: plus(42), ...at });
+    expect(await errorOf(save(org.adminId, { name: "Coming", starts_on: plus(-3), ends_on: plus(41), ...at }, h.id))).toBe("holiday_past");
+    expect(await errorOf(save(org.adminId, { name: "Coming", starts_on: plus(-3), ends_on: plus(-3), repeats_yearly: true, ...at }, h.id))).toBe("holiday_past");
+    expect(await errorOf(save(org.adminId, { name: "other ONE", starts_on: plus(42), ends_on: plus(42), ...at }, h.id))).toBe("holiday_exists");
+    expect(await errorOf(save(org.adminId, { name: "Coming", starts_on: plus(41), ends_on: plus(41), ...at }, h.id)), "itself is not another one").toBe("no error");
+  });
+
+  it("a new yearly one does not start in the past either", async () => {
+    expect(await errorOf(save(org.adminId, { name: "Long ago", starts_on: plus(-100), ends_on: plus(-100), repeats_yearly: true, location_ids: [locs[3]] }))).toBe("holiday_past");
+  });
+
+  it("a yearly one stopped while a later year's run goes on ends yesterday, and is stopped once", async () => {
+    const c = await db();
+    const h = (await c.query(`insert into public.holidays (entity_id, name, starts_on, ends_on, repeats_yearly, location_ids)
+      values ($1, 'Third run', ($2::date - 2 - interval '2 years')::date, ($2::date + 3 - interval '2 years')::date, true, $3) returning id`, [org.entityId, plus(0), [locs[3]]])).rows[0].id as string;
+    expect([await onDay(plus(-1), locs[3]), await onDay(plus(1), locs[3])]).toEqual(["Third run", "Third run"]);
+    await call(org.adminId, "remove_holiday", [cid(), h]);
+    expect([await onDay(plus(-1), locs[3]), await onDay(plus(0), locs[3]), await onDay(plus(1), locs[3]), await onDay(plus(366), locs[3])]).toEqual(["Third run", null, null, null]);
+    expect(await errorOf(call(org.adminId, "remove_holiday", [cid(), h]))).toBe("holiday_past");
+  });
+
+  it("with branches in two zones, a day that is over at one of them stays closed there", async () => {
+    const zone = async (loc: string, tz: string) => { await one(`update public.locations set time_zone = $2, day_start_hour = 0 where id = $1`, [loc, tz]); return (await one<{ d: string }>(`select private.business_date($1)::text d`, [loc])).d; };
+    const was = await one<{ time_zone: string; day_start_hour: number }>(`select time_zone, day_start_hour from public.locations where id = $1`, [locs[2]]);
+    await zone(locs[2]!, "Pacific/Kiritimati"); const behind = await zone(locs[3]!, "Pacific/Pago_Pago");
+    const both = [locs[2]!, locs[3]!], add = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
+    try {
+      const h = await put("Two zones", behind, add(behind, 5), false, both);
+      expect(await errorOf(save(org.adminId, { name: "Two zones", starts_on: add(behind, 1), ends_on: add(behind, 5), location_ids: both }, h))).toBe("holiday_started");
+      const list = (await as(org.adminId, (c) => c.query(`select public.list_holidays() r`))).rows[0].r as { id: string; started: boolean }[];
+      expect(list.find((x) => x.id === h)?.started).toBe(true);
+      await call(org.adminId, "remove_holiday", [cid(), h]);
+      const left = await one(`select starts_on::text s, ends_on::text < $2 ended, ends_on::text >= $3 kept from public.holidays where id = $1`, [h, add(behind, 3), behind]);
+      expect(left, "what was over at the branch ahead is still there").toEqual({ s: behind, ended: true, kept: true });
+    } finally {
+      await one(`update public.locations set time_zone = $2, day_start_hour = $3 where id = any ($1)`, [both, was.time_zone, was.day_start_hour]);
+    }
+  });
+
   it("a branch that went inactive does not lock a holiday for the manager of the others", async () => {
     const gone = (await call<{ id: string }>(org.adminId, "create_location", [cid(), { name: "Gone branch", short_name: "Gone", phone: "+919800000001", email: "b@example.test" }])).id;
     const mgr = await makeUser(org, "branch_manager", [locs[2]!]);

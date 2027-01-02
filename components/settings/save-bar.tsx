@@ -16,9 +16,9 @@ function snapshot(form: HTMLFormElement | null): string {
 /**
  * Tracks whether a settings form differs from what was last saved (D-0130). The snapshot is
  * taken on mount and again after every successful save, so Save is only live while there is
- * something to save and the bar says so at once.
+ * something to save and the bar says so at once. After a refused save the form is as unsaved as before.
  */
-export function useDirty(ref: RefObject<HTMLFormElement | null>, savedAt: number | undefined) {
+export function useDirty(ref: RefObject<HTMLFormElement | null>, { ok, at }: ActionState) {
   const [dirty, setDirty] = useState(false);
   const saved = useRef("");
   const check = useCallback(() => setDirty(snapshot(ref.current) !== saved.current), [ref]);
@@ -29,9 +29,9 @@ export function useDirty(ref: RefObject<HTMLFormElement | null>, savedAt: number
     return () => setUnsaved(id, false);
   }, [id, dirty]);
   // A new save (or the first render) resets the form to clean, during render, not in an effect.
-  const [seen, setSeen] = useState(savedAt);
-  if (seen !== savedAt) {
-    setSeen(savedAt);
+  const [savedAt, setSavedAt] = useState(ok ? at : undefined);
+  if (ok && savedAt !== at) {
+    setSavedAt(at);
     setDirty(false);
   }
 

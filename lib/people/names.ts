@@ -12,13 +12,14 @@ export const displayName = (u: Names): string =>
   (u.preferred_name || u.first_name || calledBy(u.full_name)) + (u.employee_id ? ` · ${u.employee_id}` : "");
 
 /**
- * What the name boxes start with. Of someone from before, initials at the start stay with the first name and what
- * colleagues saw until now is offered as the preferred name, so that a save without a change changes no name.
+ * What the name boxes start with. Of someone from before, initials at the start stay with the first name. What colleagues
+ * saw until now is offered as the preferred name when it is not the first name, so that a save without a change changes no name.
  */
 export function namesOf(u: Names): { first: string; last: string; preferred: string } {
   if (u.first_name) return { first: u.first_name, last: u.last_name ?? "", preferred: u.preferred_name ?? "" };
   const words = u.full_name.trim().split(/\s+/);
   const initials = words.findIndex((w) => !isInitial(w));
   const n = initials < 0 ? words.length : initials + 1;
-  return { first: words.slice(0, n).join(" "), last: words.slice(n).join(" "), preferred: u.preferred_name ?? (initials > 0 ? words[initials]! : "") };
+  const first = words.slice(0, n).join(" "), shown = calledBy(u.full_name);
+  return { first, last: words.slice(n).join(" "), preferred: u.preferred_name ?? (shown === first ? "" : shown) };
 }

@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { importHolidaysAction, type HolidayImportState } from "@/lib/holidays/actions";
 import { HOLIDAY_REQUIRED } from "@/lib/holidays/sheet";
 import { formatBusinessDate, type DateFormat } from "@/lib/time/clock";
+import { keepTyped, orLineLost } from "@/lib/ui/submit";
 import { toast } from "@/lib/ui/toast";
 import { FormStatus } from "@/components/ui/form-status";
 import { SideSheet } from "@/components/ui/side-sheet";
@@ -15,8 +16,9 @@ export function HolidayImport({ messages, sample, dateFormat, startOpen = false 
   const [cid, setCid] = useState(() => crypto.randomUUID());
   const [state, action, pending] = useActionState(async (s: HolidayImportState, f: FormData) => {
     if (f.get("again")) return {}; // another file: the looked-at list goes
-    const r = await importHolidaysAction(s, f);
-    setCid(crypto.randomUUID());
+    // After a lost line the looked-at list and the number stay: a second press saves it once.
+    const r = await orLineLost(importHolidaysAction, (was) => ({ rows: was.rows }))(s, f);
+    if (r.at) setCid(crypto.randomUUID());
     if (r.ok) setOpen(false);
     return r;
   }, {} as HolidayImportState);
@@ -27,7 +29,7 @@ export function HolidayImport({ messages, sample, dateFormat, startOpen = false 
     <>
       <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setOpen(true)}>Upload a list</button>
       <SideSheet open={open} onClose={() => setOpen(false)} title="Upload holidays">
-        <form action={action} className="flex flex-col gap-4">
+        <form onSubmit={keepTyped(action)} className="flex flex-col gap-4">
           <input type="hidden" name="cid" value={cid} />
           {found ? (
             <>
@@ -53,7 +55,7 @@ export function HolidayImport({ messages, sample, dateFormat, startOpen = false 
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" className="qd-btn qd-btn--primary" disabled={pending}>{found ? "Save these" : "Check the file"}</button>
             {found ? <button type="submit" name="again" value="1" formNoValidate className="qd-btn qd-btn--secondary" disabled={pending}>Choose another file</button> : null}
-            <FormStatus state={state.rows ? {} : state} />
+            <FormStatus state={state.rows && !state.error ? {} : state} />
           </div>
           <WrongRows problems={state.problems} messages={messages} />
         </form>

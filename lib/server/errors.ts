@@ -145,7 +145,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   reason_last: "One reason of this kind must stay active for all {location_plural}. Add another one first.",
   reason_other_stays: "Other can't be deleted. Mark it inactive instead.",
   no_holidays_to_copy: "There is nothing to copy: last year has no holidays that are not on this year's list already.",
-  holiday_past: "That holiday is over. Past holidays stay as they were.",
+  holiday_past: "Those days are over. A holiday starts today or later, and past ones stay as they were.",
   holiday_started: "This holiday has begun. Its first day and where it applies stay as they are. Remove it, which ends it yesterday, and add a new one from today.",
   holiday_exists: "This holiday is on the list already.",
   holiday_shared: "This holiday covers more than this day or this {location}. Change it in Settings, Holidays.",

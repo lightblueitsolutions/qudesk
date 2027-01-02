@@ -41,7 +41,7 @@ export function OrganisationForm({ org, canEdit, labels }: { org: OrgValues; can
   const pending = saving || submitting;
   const [cid, setCid] = useState(() => crypto.randomUUID());
   const ref = useRef<HTMLFormElement>(null);
-  const { dirty, discard } = useDirty(ref, state.at);
+  const { dirty, discard } = useDirty(ref, state);
   // Live examples follow the form, including after Discard.
   const head = { word: org.location_head, plural: org.location_head_plural };
   const [v, setV] = useState({ word: org.location_word, plural: org.location_word_plural, colour: org.theme_colour ?? "", head: head.word, heads: head.plural });

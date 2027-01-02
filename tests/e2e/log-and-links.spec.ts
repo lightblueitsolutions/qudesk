@@ -8,9 +8,14 @@ const owner = "demo-owner@example.invalid";
 
 test("a manager takes an action back from the live log, with a reason; someone who only looks is not offered it", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
+  // A visitor of this test: whether the demo centre has one inside depends on the hour, and other tests call them.
+  const name = `Corrected ${Date.now() % 100000}`;
+  const [desk] = await query<{ shift: string; reception: string }>(`
+    select s.id shift, r.id reception from public.shifts s join public.entities e on e.id = s.entity_id and e.slug = 'demo' join public.counters c on c.id = s.counter_id and c.type = 'service'
+    join public.counters r on r.location_id = s.location_id and r.name = 'Reception' where s.status = 'active' and now() between s.starts_at and s.ends_at order by c.number desc limit 1`);
+  await asDemo("demo-reception", `select public.walk_in(gen_random_uuid(), $1) r`, [{ shift_id: desk!.shift, name, no_mobile: true, source_counter_id: desk!.reception, override_reason: "Test" }]);
   const [v] = await query<{ id: string; headcount: number; token: string }>(`
-    select v.id, v.headcount, private.token_text(v.entity_id, v.token_series, v.token_number) token from public.visits v join public.entities e on e.id = v.entity_id and e.slug = 'demo'
-    where v.status = 'open' and v.business_date = private.business_date(v.location_id) order by v.token_number limit 1`);
+    select v.id, v.headcount, private.token_text(v.entity_id, v.token_series, v.token_number) token from public.visits v join public.persons p on p.id = v.person_id where p.name = $1`, [name]);
   const now = async () => (await query<{ headcount: number }>(`select headcount from public.visits where id = $1`, [v!.id]))[0]!.headcount;
   await asDemo("demo-manager", `select public.set_headcount(gen_random_uuid(), $1, $2) r`, [v!.id, v!.headcount + 6]);
   expect(await now()).toBe(v!.headcount + 6);
