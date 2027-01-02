@@ -43,6 +43,11 @@ export function Toggle({ name, checked, label }: { name: string; checked: boolea
   );
 }
 
+/** A switch of a record's own settings: it sends what it showed too, so only a change is written (lib/setup/record-settings). */
+export function SettingToggle({ name, on, label }: { name: string; on: boolean; label: string }) {
+  return <><input type="hidden" name={`was:${name}`} value={String(on)} /><Toggle name={name} checked={on} label={label} /></>;
+}
+
 /** Hard or soft for a cap, beside its number. */
 export function CapField({ prefix, cap, block, label }: { prefix: string; cap: number | string | null | undefined; block: string | undefined; label: string }) {
   return (

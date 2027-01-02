@@ -30,6 +30,10 @@ describe("message composition", () => {
     const m = composeMessage(row({ kind: "booking_confirmation", values: { reference: "BK-1", organisation: "Demo", location: "Main", date: "2026-12-07",
       bracket: "2026-12-07T03:30:00Z", provider: "Leena", time_zone: "Asia/Kolkata" } }));
     expect(m.text).toContain("Mon, 07 Dec, 9:00 AM");
+    // A booking is for a shift (D-0380). A plain hyphen: a long dash would make the SMS cost double.
+    const span = composeMessage(row({ kind: "booking_confirmation", values: { reference: "BK-1", organisation: "Demo", location: "Main", date: "2026-12-07",
+      bracket: "2026-12-07T03:30:00Z", bracket_end: "2026-12-07T07:30:00Z", provider: "Leena", time_zone: "Asia/Kolkata" } }));
+    expect(span.text).toContain("Mon, 07 Dec, 9:00 AM - 1:00 PM");
   });
   it("has a provided text for every kind in both languages", () => {
     for (const k of Object.values(PROVIDED_MESSAGES)) for (const v of Object.values(k)) expect(v.length).toBeGreaterThan(10);

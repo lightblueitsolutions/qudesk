@@ -789,7 +789,7 @@ describe("people of more than one branch, people who left, and modules that are 
 
   it("a rule of a branch is not set where settings are off for the person", async () => {
     const u = await makeUser(org, "branch_manager", [a1.location, a2.location]);
-    const set = (l: string) => err(u, "set_setting", [cid(), "location", l, "halls.multiple", "true"]);
+    const set = (l: string) => err(u, "set_setting", [cid(), "location", l, "queue.recall_limit", "4"]);
     expect(await set(a1.location)).toBe("no error");
     await off(u, a1.location, "settings");
     expect(await set(a1.location)).toBe("scope_forbidden");
