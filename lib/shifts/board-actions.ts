@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { pickedSchema } from "@/lib/reasons/schema";
 import { formatText, GENERIC_LABELS } from "@/lib/labels/format";
 import { loadShell } from "@/lib/context/shell";
 import { messageFor } from "@/lib/server/errors";
@@ -31,7 +32,7 @@ const Change = z.discriminatedUnion("op", [
   }),
   z.object({ op: z.literal("cancel"), cid: z.uuid(), shiftId: z.uuid() }),
 ]);
-const Plan = z.object({ locationId: z.uuid(), reason: z.string().max(200), changes: z.array(Change).min(1).max(200) });
+const Plan = z.object({ locationId: z.uuid(), reason: pickedSchema, changes: z.array(Change).min(1).max(200) });
 export type BoardChange = z.infer<typeof Change>;
 
 export interface PlanResult { ok: boolean; error?: string; results: { cid: string; ok: boolean; error?: string }[] }
@@ -45,14 +46,14 @@ export async function applyShiftPlanAction(input: unknown): Promise<PlanResult> 
   const parsed = Plan.safeParse(input);
   if (!parsed.success) return { ok: false, error: say("invalid_setting"), results: [] };
   const { locationId, reason, changes } = parsed.data;
-  if (changes.some((c) => c.op === "cancel") && reason.trim().length < 5) return { ok: false, error: say("reason_required"), results: [] };
+  if (changes.some((c) => c.op === "cancel") && !reason.id && reason.note.length < 3) return { ok: false, error: say("reason_required"), results: [] };
 
   const results: PlanResult["results"] = [];
   // Cancellations first, so a slot or counter they free can be taken by an add in the same plan.
   const ordered = [...changes].sort((a, b) => Number(a.op !== "cancel") - Number(b.op !== "cancel"));
   for (const c of ordered) {
     const r = c.op === "cancel"
-      ? await rpc("cancel_shift", { p_client_event_id: c.cid, p_shift_id: c.shiftId, p_reason: reason.trim() })
+      ? await rpc("cancel_shift", { p_client_event_id: c.cid, p_shift_id: c.shiftId, p_reason: reason.note, p_reason_id: reason.id })
       : await rpc("save_shift", {
         p_client_event_id: c.cid, p_location_id: locationId, p_shift_id: c.op === "move" ? c.shiftId : null,
         p: {

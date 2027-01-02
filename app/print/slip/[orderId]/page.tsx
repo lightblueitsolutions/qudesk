@@ -3,7 +3,7 @@ import "@/app/styles/receipt.css";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { PrintFit } from "@/components/print/print-fit";
-import { ReceiptHead } from "@/components/print/receipt-head";
+import { Receipt } from "@/components/print/receipt";
 import { openShell } from "@/lib/context/shell";
 import { headers } from "next/headers";
 import { createT } from "@/lib/labels/format";
@@ -42,7 +42,7 @@ export default async function PrintSlipPage({ params }: PageProps<"/print/slip/[
   return (
     <main className="qd-printpage qd-receipt">
       <PrintFit />
-      <ReceiptHead head={d.head} fields={tokenFieldsOf(d.fields)} />
+      <Receipt head={d.head} fields={tokenFieldsOf(d.fields)}>
       <hr className="rule" />
       {f.pipeline ? <div className="meta">{d.pipeline_name}</div> : null}
       <div className="meta">{t("{Token}")}</div>
@@ -53,6 +53,7 @@ export default async function PrintSlipPage({ params }: PageProps<"/print/slip/[
       {qr || d.instructions ? <hr className="rule" /> : null}
       {qr ? <div className="qr" dangerouslySetInnerHTML={{ __html: qr }} /> : null}
       {d.instructions ? <div className="foot pre">{d.instructions}</div> : null}
+      </Receipt>
     </main>
   );
 }

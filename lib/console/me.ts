@@ -2,7 +2,7 @@ import { hashPassword } from "@/lib/auth/hash-password";
 import { seal, unseal } from "@/lib/auth/seal";
 import { newTotpSecret, verifyTotp } from "@/lib/auth/totp";
 import { newBackupCodes, PASSWORD_HINT, passwordGood, passwordRight, sha256 } from "./codes";
-import { field, type Ctx } from "./context";
+import { field, textOf, type Ctx } from "./context";
 import { html } from "./html";
 import { codeField, copyButton, error, freshStep, input, password, said } from "./page";
 import { go, show } from "./respond";
@@ -37,6 +37,7 @@ export async function changePassword(c: Ctx): Promise<Response> {
   const next = field(c, "password");
   if (!passwordGood(next)) return mePage(c, `This password is too weak. ${PASSWORD_HINT}`);
   if (next !== field(c, "again")) return mePage(c, "The two passwords are not the same.");
+  if (await c.deps.stolen(next)) return mePage(c, textOf("stolen_password"));
   const wrong = await judgeStep(c, field(c, "code"), (asked) => passwordRight(field(c, "current"), asked.password_hash));
   if (wrong) return mePage(c, wrong);
   const refused = await change(c, async () => c.as("console_change_password", { p_password_hash: await hashPassword(next) }));

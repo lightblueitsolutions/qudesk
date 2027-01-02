@@ -1,8 +1,10 @@
 /** The end of a sign-in and a password change (D-0280, D-0282), with Supabase and the cookies stood in for. */
+import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const world = vi.hoisted(() => ({
+  denied: [] as string[],
   jar: new Map<string, string>(),
   calls: [] as { name: string; args: Record<string, unknown> }[],
   recorded: true as boolean | null,
@@ -30,10 +32,12 @@ vi.mock("next/headers", () => ({
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); } }));
 vi.mock("@/lib/supabase/server", () => {
   const token = `h.${Buffer.from(JSON.stringify({ session_id: "0b3c1e0e-1d2f-4a51-9a52-6c7f8e9d0a1b" })).toString("base64url")}.s`;
-  const client = () => ({
+  // A client that signed somebody in speaks as that person, and the sign-in functions answer only the website.
+  const client = () => { let person = false; return ({
     auth: {
       signInWithPassword: async ({ password }: { password: string }) => {
         const error = world.authError ?? (password === world.password ? null : { code: "invalid_credentials" });
+        person = !error;
         return { data: { session: error ? null : { access_token: token, refresh_token: "r" } }, error };
       },
       getUser: async () => ({ data: { user: { id: "u1", email: "asha@example.test" } } }),
@@ -41,26 +45,34 @@ vi.mock("@/lib/supabase/server", () => {
       signInWithOtp: async () => { world.codes++; return { error: null }; },
     },
     rpc: async (name: string, args: Record<string, unknown> = {}) => {
+      if (person && name.startsWith("auth_")) { world.denied.push(name); return { data: null, error: { code: "42501" } }; }
       world.calls.push({ name, args });
       if (name === "password_save" && !world.refuses) world.saved = String(args.p_password_hash);
       const data = name === "auth_login_lookup" ? (world.locked ? { ok: false, reason: "locked" } : { ok: true, user_id: "u1", email: "asha@example.test", two_factor: null })
         : name === "auth_session_complete" ? world.recorded
         : name === "password_change_needs" ? world.needs
+        : name === "auth_invite_accept" ? { ok: true }
         : name === "auth_otp_request" ? { ok: true, user_id: "u1", request: "r1" }
         : null;
       return { data, error: name === "password_save" && world.refuses ? { message: "QD:invalid_password" } : null };
     },
-  });
+  }); };
   return { serverRpcSecret: () => "s".repeat(64), supabaseAnon: client, supabaseServer: async () => client() };
 });
 
-import { setPassword, signInWithPassword } from "@/lib/auth/actions";
+import { acceptInvite, setPassword, signInWithPassword } from "@/lib/auth/actions";
 import { sendMobileCodeAction } from "@/lib/auth/code-mobile-actions";
 
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const called = (name: string) => world.calls.filter((c) => c.name === name).map((c) => c.args);
 
+/** The public list of stolen passwords (D-0483): it holds one. */
+const STOLEN = "Welcome-123";
+
+afterEach(() => expect(world.denied.splice(0), "sign-in functions called as the person").toEqual([]));
 beforeEach(() => {
+  const print = createHash("sha1").update(STOLEN).digest("hex").toUpperCase();
+  vi.stubGlobal("fetch", async (url: string) => new Response(url.endsWith(print.slice(0, 5)) ? `${print.slice(5)}:12` : ""));
   world.jar.clear();
   Object.assign(world, { calls: [], recorded: true, needs: "current", locked: false, password: "Right-1", signedOut: 0, refuses: false, saved: null, authError: null, codes: 0 });
 });
@@ -120,6 +132,15 @@ describe("a password change", () => {
     await expect(change({ current: "Right-1" })).rejects.toThrow("redirect /");
     expect(called("password_save")).toEqual([{ p_secret: "s".repeat(64), p_password_hash: world.saved, p_current_ok: true }]);
     expect(await bcrypt.compare("Fresh-22", world.saved!)).toBe(true);
+  });
+
+  it("refuses one that is on the list of stolen passwords, also from an invite link", async () => {
+    expect((await change({ current: "Right-1", password: STOLEN, confirm: STOLEN })).error).toContain("list of stolen passwords");
+    expect(world.saved).toBeNull();
+    const invite = (password: string) => acceptInvite({}, form({ token: "a".repeat(43), password, confirm: password }));
+    expect((await invite(STOLEN)).error).toContain("list of stolen passwords");
+    expect(called("auth_invite_accept")).toEqual([]);
+    await expect(invite("Fresh-22")).rejects.toThrow("redirect /sign-in");
   });
 
   it("does not ask when the database says the person has just proved who they are", async () => {

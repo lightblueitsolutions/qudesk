@@ -70,6 +70,11 @@ describe("defaults (§22.9, D-0420)", () => {
     expect(state).toMatchObject({ user_on: false, refusal: "role_off" });
     expect(state).not.toHaveProperty("tenant_on");
   });
+  it("a Super Admin starts with AI off too: the role has the tick, the own switch is Off, and connecting is refused", async () => {
+    const app = await newApp("Claude");
+    expect((await q(`select ai_switched_on from public.users where id = $1`, [b.adminId]))[0].ai_switched_on).toBe(false);
+    expect(await open(b.adminId, app)).toMatchObject({ ok: false, reason: "user_off" });
+  });
   it("the Super Admin role always has it and cannot be unticked", async () => {
     const sa = (await q(`select id from public.roles where entity_id = $1 and tier = 1`, [a.entityId]))[0].id;
     expect(await errorOf(tickRole(a, sa, false))).toBe("super_admin_role_locked");

@@ -1,22 +1,23 @@
 import { getRegionalSettings } from "@/lib/server/regional";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { LiveRefresh } from "@/components/reports/live-refresh";
 import { ReportFilterBar } from "@/components/reports/report-filters";
 import { ReportChart, ReportTable } from "@/components/reports/report-view";
-import { Forbidden } from "@/components/shell/forbidden";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { PROMPT_TEXT } from "@/lib/reports/prompts";
 import { columnsFor, REPORTS, reportById, rowsFor, type Row } from "@/lib/reports/catalogue";
+import { yearStartOf } from "@/lib/regions/financial-year";
 import { parseFilters, toQuery, toRunParams } from "@/lib/reports/params";
 import { messageFor } from "@/lib/server/errors";
 import { reportProviders, runReport } from "@/lib/reports/data";
 import { placeSuffix } from "@/lib/context/types";
-import { formatPlainDate, type DateFormat } from "@/lib/time/clock";
+import { businessDate, formatPlainDate, type DateFormat } from "@/lib/time/clock";
 import { canExportReport, canSeeReport } from "@/lib/permissions/reports";
 
 export async function generateMetadata({ params }: PageProps<"/reports/[report]">): Promise<Metadata> {
@@ -32,13 +33,12 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
   const def = reportById((await params).report);
   if (!def) notFound();
-  if (!canSeeReport(can, def.id) || !ctx.currentLocation) {
-    return <PageFrame ctx={ctx} crumb="" title="Reports"><Forbidden ctx={ctx} /></PageFrame>;
-  }
+  if (!ctx.currentLocation) toAllowedPage(ctx);
+  if (!canSeeReport(can, def.id)) redirect("/reports");
   const f = parseFilters(await searchParams, def);
   const canCompare = can("reports.compare_locations");
   if (f.scope === "all" && !canCompare) f.scope = "current";
-  const runParams = toRunParams(f, ctx.locations, ctx.currentLocation.id);
+  const runParams = toRunParams(f, ctx.locations, ctx.currentLocation.id, { today: businessDate(new Date(), ctx.currentLocation.timeZone, ctx.currentLocation.dayStartHour), start: yearStartOf(ctx.organisation) });
   const [res, providers, regional] = await Promise.all([runReport(def.id, runParams), reportProviders(), getRegionalSettings()]);
   const grouped = runParams.group_by_location === true;
   const query = toQuery(f);

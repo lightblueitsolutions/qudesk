@@ -11,24 +11,29 @@ import { FirstPassword, InviteLinkPanel } from "@/components/settings/invite-lin
 import { SuperAdminHandover } from "@/components/settings/super-admin-handover";
 import { UsernameField } from "@/components/settings/username-field";
 import { Field, TextInput } from "@/components/ui/field";
+import { SettingToggle } from "@/components/settings/fields";
 import { ResetTwoFactor, UserTwoFactorFields } from "./user-two-factor";
 import { FreshStep } from "@/components/auth/second-step-form";
 import { FormStatus } from "@/components/ui/form-status";
 import { IdLine } from "@/components/ui/id-line";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { NameFields } from "@/components/people/name-fields";
 import { SideSheet } from "@/components/ui/side-sheet";
+import { numbered, orLineLostAdding } from "@/lib/ui/submit";
 import { createT, type Labels } from "@/lib/labels/format";
 import { optionsFor, startPage, type LandingOption } from "@/lib/nav/landing";
 import type { GroupIcon, LocationScope } from "@/lib/permissions/groups";
 
 export interface UserSheetUser {
-  id: string; username: string; full_name: string; email: string; phone: string | null; employee_id: string | null;
+  id: string; username: string; full_name: string; first_name: string | null; last_name: string | null; preferred_name: string | null; email: string; phone: string | null; employee_id: string | null;
   role_id: string; status: string; landing_page: string | null; location_ids: string[];
   two_factor_on?: boolean; two_factor_locked?: boolean; user_number?: string | null;
   /** Modules switched off for them, per {location} id (D-0150). */
   exclusions: Record<string, string[]>;
   /** Waiting areas they run as a queue operator. */
   hall_ids: string[];
+  /** Calls out of order although their role does not give it (05 #58). */
+  out_of_order: boolean;
 }
 export interface SheetRole { id: string; name: string; tier: number; scope: LocationScope; permissions: string[]; twoFactor?: "off" | "optional" | "mandatory" }
 export interface SheetGroup { id: string; title: string; summary: string; icon: GroupIcon; module: boolean; items: { key: string; label: string; sensitive: boolean }[] }
@@ -101,17 +106,32 @@ export function UserSheet(p: Props) {
   const [landing, setLanding] = useState(u?.landing_page ?? "");
   const [cids, setCids] = useState<Record<string, string>>(() => (p.startOpen ? freshCids() : {}));
   const [newLink, setNewLink] = useState<{ link: string; name?: string } | null>(null);
+  /** The user was added, but something of them was refused: that is finished from the list, not added again. */
+  const [half, setHalf] = useState(false);
   /** Making two-factor weaker for oneself waits for a fresh code; then the same save is sent again (D-0287). */
   const sent = useRef<FormData | null>(null);
-  const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
+  const [numberOf] = useState(numbered);
+  /** Changed after a refusal: a save of its own, or the server would answer with the first one and drop the change. */
+  const renumber = (f: FormData) => {
+    const was = f.get("cid"), save = numberOf(f);
+    if (save === was) return;
+    const rename = newCid();
+    f.set("cid_rename", rename);
+    setCids((c) => ({ ...c, save, rename }));
+  };
+  const [answer, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
     sent.current = f;
-    const r = await saveUserAction(prev, f);
+    const r = await orLineLostAdding(saveUserAction)(prev, f);
     // A new user with an invite link stays open on the link, which is shown only once.
     if (r.ok && !u && !r.link) setOpen(false);
     if (r.ok && !u && r.link) setNewLink({ link: r.link, name: r.linkFor });
     if (r.ok) setCids((c) => ({ ...c, save: newCid(), rename: newCid() }));
+    if (!r.ok && !u && r.id) setHalf(true);
     return r;
   }, {} as ActionState);
+  /** What an earlier opening of this form was told is not said again in a new one. */
+  const [old, setOld] = useState<ActionState | null>(null);
+  const state: ActionState = answer === old ? {} : answer;
   const [statusState, statusAction] = useActionState(setUserStatusAction, {} as ActionState);
   const [inviteState, inviteAction, invitePending] = useActionState(inviteLinkAction, {} as ActionState);
   const [resetState, resetAction] = useActionState(forceResetAction, {} as ActionState);
@@ -165,7 +185,7 @@ export function UserSheet(p: Props) {
     setCids(freshCids());
     setRoleId(u?.role_id ?? ""); setLocIds(initialLocs); setExcl(u ? u.exclusions : {});
     setDeskIds(u ? p.desks.filter((d) => d.assignees.includes(u.id)).map((d) => d.id) : []); setHallIds(u?.hall_ids ?? []);
-    setLanding(u?.landing_page ?? ""); setStep("details"); setPwOpen(false); setNewLink(null); setOpen(true);
+    setLanding(u?.landing_page ?? ""); setStep("details"); setPwOpen(false); setNewLink(null); setHalf(false); setOld(answer); setOpen(true);
   };
 
   return (
@@ -181,17 +201,18 @@ export function UserSheet(p: Props) {
             <span className="mr-auto self-center"><FormStatus state={state} /></span>
             {stepIndex > 0 ? (
               <button type="button" className="qd-btn qd-btn--ghost" onClick={() => setStep(steps[stepIndex - 1]!.id)}><ArrowLeft size={16} aria-hidden />Back</button>
-            ) : <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setOpen(false)}>Cancel</button>}
+            ) : <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setOpen(false)}>{half ? "Close" : "Cancel"}</button>}
             {stepIndex < steps.length - 1 ? (
               <button type="button" className={`qd-btn ${u ? "qd-btn--secondary" : "qd-btn--primary"}`} onClick={() => setStep(steps[stepIndex + 1]!.id)}>Next<ArrowRight size={16} aria-hidden /></button>
             ) : null}
-            {editable && (u || stepIndex === steps.length - 1) && !newLink ? (
+            {editable && (u || stepIndex === steps.length - 1) && !newLink && !half ? (
               <button type="submit" form={formId} className="qd-btn qd-btn--primary" disabled={pending}>{u ? "Save" : t("Add {user}")}</button>
             ) : null}
           </>
         }
       >
         {p.viewOnly ? <p className="mb-5 flex items-center gap-2 rounded-control bg-sunken px-3 py-2 text-small text-ink-2"><Lock size={14} aria-hidden />{p.viewOnly}</p> : null}
+        {half ? <p className="qd-banner qd-banner--warn mb-5" role="status">{t("The {user} is added, but not finished: part of this form was refused. Close it, open them in the list and finish it there.")}</p> : null}
         {newLink ? <div className="mb-5"><InviteLinkPanel link={newLink.link} name={newLink.name} /></div> : null}
         {state.code === "second_step_needed" ? (
           <div className="mb-5"><FreshStep key={state.at} why="This makes signing in to your own account weaker, so it needs a fresh code from you." onDone={() => startTransition(() => { if (sent.current) action(sent.current); })} /></div>
@@ -221,7 +242,7 @@ export function UserSheet(p: Props) {
           id={formId}
           // Submitted by hand, not with action={...}: React resets a form after its action,
           // which moved the role and {location_plural} on screen away from the state (D-0136).
-          onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }}
+          onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); renumber(fd); startTransition(() => action(fd)); }}
           onInvalidCapture={(e) => { if (!(e.target as HTMLElement).closest?.("[data-step='signin']")) setStep("details"); }}
           className="flex flex-col gap-4"
           hidden={!!newLink}
@@ -233,7 +254,7 @@ export function UserSheet(p: Props) {
           {/* ------------------------------------------------ 1. Details */}
           <div hidden={step !== "details"} className="flex flex-col gap-4">
             <div className="grid gap-4 tablet:grid-cols-2">
-              <Field label="Full name"><TextInput name="full_name" defaultValue={u?.full_name} required maxLength={120} /></Field>
+              <NameFields of={u} error={state} />
               <UsernameField key={`${u?.id ?? "new"}-${u?.username ?? ""}`} was={u?.username} disabled={!!u && !p.canEdit} error={state.field === "username" ? state.error : undefined} />
               <Field label="Sign-in email" help={!u || !emailFixed ? undefined : wasSuperAdmin ? "Fixed for a Super Admin. To hand over, make someone else Super Admin." : "Only a Super Admin can change the email."}>
                 <TextInput name="email" type="email" defaultValue={u?.email} required disabled={emailFixed} />
@@ -391,6 +412,12 @@ export function UserSheet(p: Props) {
                 </table>
               </div>
             )}
+            {/* 05 #58: only for someone who calls on their own {counter} and whose role does not already give it. */}
+            {u && p.canEdit && role && role.tier !== 1 && held.has("calls.create") && !held.has("calls.manage") && !held.has("calls.out_of_order") ? (
+              <div className="rounded-panel border border-line p-3">
+                <SettingToggle name="calls.provider_out_of_order" on={u.out_of_order} label={t("May call any waiting {token}, not only the next one")} />
+              </div>
+            ) : null}
             {role && roleGroups.some((g) => g.items.some((i) => held.has(i.key))) ? (
               <div className="rounded-panel border border-dashed border-line p-3">
                 <p className="flex items-center gap-2 text-small font-semibold text-ink"><Lock size={13} aria-hidden />Always from the role</p>

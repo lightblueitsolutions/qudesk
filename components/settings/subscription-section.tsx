@@ -1,11 +1,11 @@
 import type { ShellContext } from "@/lib/context/types";
 import { rpc } from "@/lib/server/rpc";
 import { Badge, Table, Td } from "@/components/ui/panel";
-import { createT } from "@/lib/labels/format";
+import { createT, type Labels } from "@/lib/labels/format";
 import { SettingsCard, SettingsPage } from "./layout";
-import { formatPlainDate } from "@/lib/time/clock";
+import { formatPlainDate, type DateFormat } from "@/lib/time/clock";
 
-interface Subscription {
+export interface Subscription {
   organisation_status: string;
   plan: null | {
     name: string; status: string; term_start: string; term_end: string | null; renewed_to: string | null;
@@ -23,13 +23,18 @@ interface Subscription {
  * terms and payments are written in the Product Admin Console.
  */
 export async function SubscriptionSection({ ctx }: { ctx: ShellContext }) {
-  const t = createT(ctx.labels);
   const r = await rpc<Subscription>("my_subscription", {});
-  const day = (d: string) => formatPlainDate(d, ctx.clock.dateFormat);
   if (!r.ok) {
     return <SettingsPage title="Plan and usage" description=""><SettingsCard><p className="text-table text-bad">The plan could not be read.</p></SettingsCard></SettingsPage>;
   }
-  const { plan, usage, payments, since } = r.data;
+  return <SubscriptionView data={r.data} labels={ctx.labels} dateFormat={ctx.clock.dateFormat} />;
+}
+
+/** The page itself; a suspended organisation's Super Admin sees it on /suspended (v8.1 §2.6, D-0469). */
+export function SubscriptionView({ data, labels, dateFormat }: { data: Subscription; labels: Labels; dateFormat: DateFormat }) {
+  const t = createT(labels);
+  const day = (d: string) => formatPlainDate(d, dateFormat);
+  const { plan, usage, payments, since } = data;
   const money = (n: number, c: string) => new Intl.NumberFormat("en-IN", { style: "currency", currency: c, minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
   const rows: { label: string; used: number; included?: number }[] = [
     { label: t("{Location_plural}"), used: usage.locations },

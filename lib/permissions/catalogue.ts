@@ -85,6 +85,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("holidays.view", "See holidays"),
   P("holidays.manage", "Add holidays"),
   P("holidays.delete", "Remove holidays"),
+  P("reasons.view", "See the reasons"),
+  P("reasons.manage", "Edit the reasons"),
+  P("reasons.delete", "Mark reasons inactive"),
+  P("letterheads.view", "See the letterheads"),
+  P("letterheads.manage", "Edit the letterheads"),
+  P("letterheads.delete", "Remove a {location}'s own letterhead"),
   P("tags.view", "See the {tag} list"),
   P("tags.manage", "Edit the {tag} list"),
   P("tags.delete", "Mark {tag_plural} inactive"),
@@ -146,5 +152,3 @@ export const hasLimit = (permissions: readonly string[] | ReadonlySet<string>, i
   !isSuperAdmin && (permissions instanceof Set ? permissions.has(key) : (permissions as readonly string[]).includes(key));
 
 export const PERMISSION_KEYS: ReadonlySet<string> = new Set(PERMISSIONS.map((p) => p.key));
-
-export const PERMISSION_MODULES: readonly string[] = [...new Set(PERMISSIONS.map((p) => p.module))];

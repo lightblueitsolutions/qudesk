@@ -18,6 +18,7 @@ export const deps: Deps = {
   now: () => clock,
   newSignIn: () => undefined,
   wait: async () => undefined,
+  stolen: async (password) => password.startsWith("stolen "),
   later: (work) => { pending.push(work()); },
   sendEmail: async (m) => { outbox.push(m); return true; },
   // A test has one connection, so calls made side by side go one after another.

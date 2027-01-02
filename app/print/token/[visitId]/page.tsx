@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { PrintFit } from "@/components/print/print-fit";
-import { ReceiptHead } from "@/components/print/receipt-head";
+import { Receipt } from "@/components/print/receipt";
 import { openShell } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
 import { printQr } from "@/lib/print/qr-code";
@@ -54,7 +54,7 @@ export default async function PrintTokenPage({ params, searchParams }: PageProps
   return (
     <main className="qd-printpage qd-receipt">
       <PrintFit />
-      <ReceiptHead head={d.head} fields={f} />
+      <Receipt head={d.head} fields={f} reprint={reprint}>
       {f.header ? <div className="meta pre">{f.header}</div> : null}
       <div className="label">{t("{Token}")}</div>
       <div className="num">{d.token}</div>
@@ -70,7 +70,7 @@ export default async function PrintTokenPage({ params, searchParams }: PageProps
       {qr || f.footer ? <hr className="rule" /> : null}
       {qr ? <div className="qr" dangerouslySetInnerHTML={{ __html: qr }} /> : null}
       {f.footer ? <div className="foot pre">{f.footer}</div> : null}
-      {reprint ? <div className="foot">Reprint</div> : null}
+      </Receipt>
     </main>
   );
 }

@@ -163,7 +163,7 @@ export function RequestActions({ id, kind, personId, who, labels }: {
           </>
         }>
         <p className="figures mb-2 text-table font-semibold">{who}</p>
-        <p className="text-table text-ink-2">This cannot be undone. The locked safety copies still hold it until they expire, after 12 months at the latest. Type REMOVE to confirm.</p>
+        <p className="text-table text-ink-2">This cannot be undone. The daily database copies still hold it until they expire, after about a week. Type REMOVE to confirm.</p>
         <input className="qd-input mt-3" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type REMOVE to confirm" autoComplete="off" />
       </Modal>
     </>

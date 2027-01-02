@@ -1,11 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useActionState, useEffect, useState, type ReactNode } from "react";
+import type { ReasonType } from "@/lib/reasons/types";
 import type { ActionState } from "@/lib/admin/actions";
 import { deleteMasterAction, masterUsageAction, type MasterKind } from "@/lib/setup/master-actions";
+import { keepTyped, numbered, orLineLost, orLineLostAdding } from "@/lib/ui/submit";
 import { FormStatus } from "@/components/ui/form-status";
 import { LinkReady } from "./link-ready";
 import { SideSheet } from "@/components/ui/side-sheet";
+
+const ReasonField = dynamic(() => import("@/components/ui/reason-field"));
 
 type Action = (prev: ActionState, f: FormData) => Promise<ActionState>;
 
@@ -19,27 +24,34 @@ type Action = (prev: ActionState, f: FormData) => Promise<ActionState>;
  */
 export function RecordSheet({
   title, triggerLabel, triggerClass = "qd-btn qd-btn--ghost qd-btn--sm", id, locationId, save, remove, removeLabel = "Remove",
-  removeReason = false, canEdit = true, master, saveLabel = "Save", share, children,
+  removeReason, canEdit = true, master, saveLabel = "Save", share, children,
 }: {
   title: string; triggerLabel: ReactNode; triggerClass?: string; id?: string | null; locationId?: string | null;
-  save: Action; remove?: Action; removeLabel?: string; removeReason?: boolean; canEdit?: boolean; master?: MasterKind;
+  save: Action; remove?: Action; removeLabel?: string; /** The kind of reason the remove action asks for. */ removeReason?: ReasonType; canEdit?: boolean; master?: MasterKind;
   saveLabel?: string; /** The words before an address that Save makes, when shared. */ share?: string; children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [cids, setCids] = useState({ save: "", del: "" });
+  const [numberOf] = useState(numbered);
+  /** The record a save made before something of it was refused: the next press changes that one. */
+  const [half, setHalf] = useState<string | null>(null);
   const formId = `rec-${id ?? "new"}-${title.length}`;
-  const [state, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
-    const r = await save(prev, f);
+  const [answer, action, pending] = useActionState(async (prev: ActionState, f: FormData) => {
+    const r = await orLineLostAdding(save)(prev, f);
+    if (!r.ok && r.id && !id) setHalf(r.id);
     if (r.ok && !r.link) setOpen(false);
     return r;
   }, {} as ActionState);
+  /** What an earlier opening of this form was told is not said again in a new one. */
+  const [old, setOld] = useState<ActionState | null>(null);
+  const state: ActionState = answer === old ? {} : answer;
   const [delState, delAction, delPending] = useActionState(async (prev: ActionState, f: FormData) => {
-    const r = await remove!(prev, f);
+    const r = await orLineLost(remove!)(prev, f);
     if (r.ok) setOpen(false);
     return r;
   }, {} as ActionState);
   const [goneState, goneAction, gonePending] = useActionState(async (prev: ActionState, f: FormData) => {
-    const r = await deleteMasterAction(master!, prev, f);
+    const r = await orLineLost((s: ActionState, x: FormData) => deleteMasterAction(master!, s, x))(prev, f);
     if (r.ok) setOpen(false);
     return r;
   }, {} as ActionState);
@@ -55,7 +67,7 @@ export function RecordSheet({
 
   return (
     <>
-      <button type="button" className={triggerClass} onClick={() => { setCids({ save: crypto.randomUUID(), del: crypto.randomUUID() }); setOpen(true); }}>
+      <button type="button" className={triggerClass} onClick={() => { setCids({ save: crypto.randomUUID(), del: crypto.randomUUID() }); setHalf(null); setOld(answer); setOpen(true); }}>
         {triggerLabel}
       </button>
       <SideSheet
@@ -71,9 +83,10 @@ export function RecordSheet({
         }
       >
         {made ? <LinkReady link={made} qr={state.linkQr} share={share ?? title} /> : open ? (
-          <form id={formId} action={action} className="flex flex-col gap-4">
+          <form id={formId} onSubmit={keepTyped((f) => { const n = numberOf(f); setCids((c) => ({ ...c, save: n })); action(f); })} className="flex flex-col gap-4">
+            {half ? <p className="qd-banner qd-banner--warn" role="status">It is added already, but not finished. Save again to finish it. Or close this and change it, or mark it inactive, in the list.</p> : null}
             <input type="hidden" name="cid" value={cids.save} />
-            {id ? <input type="hidden" name="id" value={id} /> : null}
+            {id ?? half ? <input type="hidden" name="id" value={id ?? half ?? ""} /> : null}
             {locationId ? <input type="hidden" name="location_id" value={locationId} /> : null}
             <fieldset disabled={!canEdit} className="contents">{children}</fieldset>
           </form>
@@ -91,8 +104,8 @@ export function RecordSheet({
               <form action={delAction} className="contents">
                 <input type="hidden" name="cid" value={cids.del} />
                 <input type="hidden" name="id" value={id} />
-                {removeReason ? <input name="reason" className="qd-input" placeholder="Reason" required minLength={3} maxLength={200} aria-label="Reason" /> : null}
-                <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={delPending}>{label}</button>
+                {removeReason && locationId ? <ReasonField type={removeReason} locationId={locationId} label={label} pending={delPending} className="qd-btn qd-btn--secondary qd-btn--sm" />
+                  : <button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm" disabled={delPending}>{label}</button>}
               </form>
               {master && usage === 0 ? (
                 <form action={goneAction} className="contents">

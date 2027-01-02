@@ -3,7 +3,8 @@ import "server-only";
 import { allRows, allRowsOf } from "@/lib/supabase/all-rows";
 import { supabaseServer } from "@/lib/supabase/server";
 import { addDays, boardSlots, usualCounters, type Slot, type SlotCaps } from "@/lib/shifts/board";
-import { listClosedDates, listCounters, listPatterns, listProviders, listShifts } from "@/lib/setup/data";
+import { closedDays } from "@/lib/holidays/data";
+import { listCounters, listPatterns, listProviders, listShifts } from "@/lib/setup/data";
 
 export interface BoardShift {
   id: string; providerId: string; counterId: string; hallId: string; date: string; start: string; end: string;
@@ -44,7 +45,7 @@ const hhmmIn = (tz: string) => {
 export async function shiftBoard(locationId: string, tz: string, dayStartHour: number, from: string, to: string): Promise<ShiftBoardData> {
   const [shifts, recent, counters, { rows: providers, locations }, patterns, closed, saved] = await Promise.all([
     listShifts(locationId, from, to), listShifts(locationId, addDays(from, -28), addDays(from, -1)), listCounters(locationId),
-    listProviders(), listPatterns(locationId), listClosedDates(locationId, from), listShiftTimes(locationId),
+    listProviders(), listPatterns(locationId), closedDays(locationId, from, to), listShiftTimes(locationId),
   ]);
   const hhmm = hhmmIn(tz);
   const service = counters.filter((c) => c.type === "service");
@@ -78,6 +79,6 @@ export async function shiftBoard(locationId: string, tz: string, dayStartHour: n
     })),
     providers: here.map((p) => ({ id: p.id, name: p.name, usual: usual.get(p.id) ?? null })),
     counters: service.map((c) => ({ id: c.id, name: c.name })),
-    closed: closed.filter((c) => c.date <= to).map((c) => c.date),
+    closed: closed.map((c) => c.date),
   };
 }

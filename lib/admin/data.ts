@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 import { allRows, allRowsOf, unread } from "@/lib/supabase/all-rows";
+import { GENERIC_LABELS } from "@/lib/labels/format";
 import { supabaseServer } from "@/lib/supabase/server";
 
 /** Reads for the phase 1 admin screens. Row-level security scopes every one. */
@@ -9,7 +10,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 export interface RoleRow { id: string; name: string; tier: number; template_key: string | null; description: string; updated_at: string; location_scope: "assigned" | "all"; permissions_saved_at: string;
   two_factor: "off" | "optional" | "mandatory"; two_factor_methods: ("email" | "app")[]; two_factor_remember_days: number; two_factor_self_off: boolean; two_factor_backup_codes: boolean; ai_assistant: boolean }
 export interface UserRow {
-  id: string; username: string; full_name: string; email: string; phone: string | null; employee_id: string | null;
+  id: string; username: string; full_name: string; first_name: string | null; last_name: string | null; preferred_name: string | null; email: string; phone: string | null; employee_id: string | null;
   role_id: string; status: string; landing_page: string | null; last_sign_in_at: string | null;
   two_factor_on: boolean; two_factor_locked: boolean;
   /** The User ID (D-0290); empty for people from before until theirs is given. */
@@ -58,10 +59,10 @@ const byName = <P extends { id: string; full_name: string }>(rows: P[]) => rows.
 export async function listUsers(page: number, q: string, filter: UserFilter = {}): Promise<{ rows: UserRow[]; more: boolean; locations: Map<string, string[]> }> {
   const db = await supabaseServer();
   const people = () => {
-    let query = db.from("users").select("id, username, full_name, email, phone, employee_id, role_id, status, landing_page, last_sign_in_at, two_factor_on, two_factor_locked, user_number");
+    let query = db.from("users").select("id, username, full_name, first_name, last_name, preferred_name, email, phone, employee_id, role_id, status, landing_page, last_sign_in_at, two_factor_on, two_factor_locked, user_number");
     if (filter.roleId) query = query.eq("role_id", filter.roleId);
     if (filter.status) query = query.eq("status", filter.status);
-    if (q) query = query.or(`full_name.ilike.%${q.replace(/[%,()]/g, "")}%,username.ilike.%${q.replace(/[%,()]/g, "")}%`);
+    if (q) query = query.or(`full_name.ilike.%${q.replace(/[%,()]/g, "")}%,preferred_name.ilike.%${q.replace(/[%,()]/g, "")}%,username.ilike.%${q.replace(/[%,()]/g, "")}%`);
     return query.order("full_name").order("id");
   };
   const [first, last] = [(page - 1) * 50, page * 50];
@@ -108,15 +109,20 @@ export const listLocations = cache(async (): Promise<LocationRow[]> => {
 
 export const getOrganisation = cache(async () => {
   const db = await supabaseServer();
-  const { data } = await db.from("entities").select("id, org_number, slug, name, location_word, location_word_plural, default_country, default_country_code, default_time_zone, default_time_format, default_date_format, theme_colour, logo_path, default_region, support_name, support_email, support_phone, address_line1, address_line2, address_line3, city, region, postal_code, address_country, default_currency").single();
-  return data as {
+  const { data: row } = await db.from("entities").select("id, org_number, slug, name, location_word, location_word_plural, default_country, default_country_code, default_time_zone, default_time_format, default_date_format, theme_colour, logo_path, default_region, support_name, support_email, support_phone, address_line1, address_line2, address_line3, city, region, postal_code, address_country, default_currency, financial_year_start, labels(singular, plural)")
+    // The word of the whole organisation: one location may have its own.
+    .eq("labels.key", "location_head").is("labels.location_id", null).single();
+  if (!row) return null;
+  const { labels, ...data } = row;
+  const head = labels[0] ?? GENERIC_LABELS.location_head;
+  return { ...data, location_head: head.singular, location_head_plural: head.plural } as {
     id: string; org_number: string; slug: string; name: string; location_word: string; location_word_plural: string;
     default_country: string; default_country_code: string;
-    default_time_zone: string; default_time_format: string; default_date_format: string; theme_colour: string | null; logo_path: string | null; default_currency: string;
+    default_time_zone: string; default_time_format: string; default_date_format: string; theme_colour: string | null; logo_path: string | null; default_currency: string; financial_year_start: number | null;
     default_region: string | null; support_name: string | null; support_email: string | null; support_phone: string | null;
     address_line1: string | null; address_line2: string | null; address_line3: string | null; city: string | null; region: string | null;
-    postal_code: string | null; address_country: string | null;
-  } | null;
+    postal_code: string | null; address_country: string | null; location_head: string; location_head_plural: string;
+  };
 });
 
 export async function labelOverrides(): Promise<{ key: string; location_id: string | null; singular: string; plural: string }[]> {

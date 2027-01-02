@@ -1,0 +1,20 @@
+-- An index for every link of a table that grows with use (D-0167, D-0479). Lists set up by hand stay without.
+create index bookings_shift_id_fk_idx on public.bookings (shift_id);
+create index visits_booking_id_fk_idx on public.visits (booking_id) where booking_id is not null;
+create index queue_entries_queue_id_fk_idx on public.queue_entries (queue_id);
+create index shifts_provider_id_fk_idx on public.shifts (provider_id);
+create index shifts_counter_id_fk_idx on public.shifts (counter_id);
+create index notifications_user_id_fk_idx on public.notifications (user_id);
+create index notifications_location_id_fk_idx on public.notifications (location_id) where location_id is not null;
+create index display_outages_location_id_fk_idx on public.display_outages (location_id);
+create index offline_replays_location_id_fk_idx on public.offline_replays (location_id);
+create index provider_messages_provider_id_fk_idx on public.provider_messages (provider_id);
+create index provider_messages_location_id_fk_idx on public.provider_messages (location_id);
+create index provider_messages_hall_id_fk_idx on public.provider_messages (hall_id);
+create index token_reservations_visit_id_fk_idx on public.token_reservations (visit_id) where visit_id is not null;
+create index data_requests_contact_id_fk_idx on public.data_requests (contact_id);
+create index link_codes_link_id_fk_idx on private.link_codes (link_id);
+create index app_sessions_entity_id_fk_idx on private.app_sessions (entity_id);
+create index user_invites_user_id_fk_idx on private.user_invites (user_id);
+create index backup_codes_user_id_fk_idx on private.backup_codes (user_id);
+create index console_sessions_admin_id_fk_idx on private.console_sessions (admin_id);

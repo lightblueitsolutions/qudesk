@@ -70,7 +70,7 @@ test("a new link shows its long address once, a newer one ends it, and an old sh
   await page.getByRole("switch", { name: "On" }).or(page.getByRole("checkbox", { name: "On" })).first().check({ force: true });
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const address = page.getByRole("textbox", { name: "Link", exact: true });
-  await expect(address).toHaveValue(/\/b\/demo\/[A-Za-z0-9_-]{43}$/);
+  await expect(address).toHaveValue(/\/b\/[A-Za-z0-9_-]{43}$/);
   const first = await address.inputValue();
   await expect(page.getByRole("img", { name: "QR code of the link" })).toBeVisible();
   await page.screenshot({ path: "test-results/screens/link-ready-1366.png" });

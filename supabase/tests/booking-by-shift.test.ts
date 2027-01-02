@@ -1,7 +1,7 @@
 /** Booking by shift (D-0380) and the limits of the public link (D-0381): plan M8. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "pg";
-import { as, cid, closeDb, errorOf, SERVER_SECRET, signedIn } from "./helpers";
+import { as, cid, closeDb, errorOf, longCode, SERVER_SECRET, signedIn } from "./helpers";
 import { call, one, openBranch, rows, type OpenBranch } from "./open-branch";
 
 let b: OpenBranch;
@@ -58,7 +58,9 @@ beforeAll(async () => {
   b = await openBranch("byshift");
   tomorrow = (await one<{ d: string }>(`select (private.business_date($1) + 1)::text d`, [b.org.locationId])).d;
   slug = (await one<{ slug: string }>(`select slug from public.entities where id = $1`, [b.org.entityId])).slug;
-  link = (await call<{ code: string }>(b.org.adminId, "save_booking_link", [cid(), b.org.locationId, null, { label: "Website", active: true }])).code;
+  const made = longCode();
+  await call(b.org.adminId, "save_booking_link", [cid(), b.org.locationId, null, { label: "Website", active: true, code_hash: made.hash }]);
+  link = made.code;
 });
 afterAll(closeDb);
 
@@ -183,7 +185,8 @@ describe("the limits of the public link follow the mobile number", () => {
     const c = await call<{ id: string }>(b.org.adminId, "save_counter", [cid(), second, null, { name: "Desk 1", type: "service" }]);
     const maya = await b.make("save_provider", [null, { name: "Maya", location_ids: [second] }]);
     const there = await b.make("save_shift", [second, null, { date: tomorrow, start: "09:00", end: "13:00", counter_id: c.id, provider_id: maya }]);
-    const code = (await call<{ code: string }>(b.org.adminId, "save_booking_link", [cid(), second, null, { label: "Second", active: true }])).code;
+    const { code, hash } = longCode();
+    await call(b.org.adminId, "save_booking_link", [cid(), second, null, { label: "Second", active: true, code_hash: hash }]);
     const m = phone();
     expect((await confirm(await later(), { phone: m })).ok).toBe(true);
     expect((await overlapping(linkCall(await later(), { phone: m }), linkCall(there, { phone: m }, code))).slice(0, 2)).toEqual(["no error", "link_daily_limit"]);
@@ -221,7 +224,7 @@ describe("one-time codes cost money", () => {
     const ask = (m = phone(), at = ip()) => server<{ ok: boolean; reason?: string }>("link_request_code", [slug, link, m, at]);
     const old = async (n: number, m: string | null, ago: string) => rows(
       `insert into private.link_codes (entity_id, link_id, phone, code_hash, expires_at, created_at)
-       select $1, (select id from public.booking_links where code = $2), coalesce($4, '+91980000' || lpad(g::text, 4, '0')), 'x', now(), now() - $5::interval from generate_series(1, $3::int) g`, [b.org.entityId, link, n, m, ago]);
+       select $1, (select id from public.booking_links where code_hash = private.long_code_hash($2)), coalesce($4, '+91980000' || lpad(g::text, 4, '0')), 'x', now(), now() - $5::interval from generate_series(1, $3::int) g`, [b.org.entityId, link, n, m, ago]);
     const m = phone();
     await old(8, m, "3 hours");
     expect(await ask(m)).toMatchObject({ ok: false, reason: "rate_limited" });

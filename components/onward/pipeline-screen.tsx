@@ -3,7 +3,7 @@
 import { PhoneBox } from "@/components/ui/phone-input";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { advanceOrderAction, collectOrderAction, createOrderAction, otcTokenAction, visitTrailAction, type Trail } from "@/lib/onward/actions";
+import { advanceOrderAction, collectOrderAction, createOrderAction, lastVisitsAction, otcTokenAction, visitTrailAction, type LastVisit, type Trail } from "@/lib/onward/actions";
 import { ConsentTick, useConsentTick } from "@/components/booking/consent-tick";
 import { UndoBar, type UndoItem } from "@/components/arrival/undo-bar";
 import { useLive } from "@/components/calling/use-live";
@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/panel";
 import { formatDuration } from "@/lib/derivations/calling";
 import { createT, type Labels } from "@/lib/labels/format";
 import { printInFrame, slipPrintUrl } from "@/lib/print/print-frame";
-import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { formatPlainDate, formatTimeOf, type DateFormat, type TimeFormat } from "@/lib/time/clock";
 import { Matches, TokenSearchField, useTokenSearch } from "./token-search";
 import { TrailChips } from "./trail";
 
@@ -36,8 +36,8 @@ export interface PipelineView {
 const stamp = () => Date.now();
 
 /** Pipeline entry (ux-spec 10.6) and stages (10.7) for one counter. */
-export function PipelineScreen({ labels, view, timeZone, timeFormat, countryCode, organisationName, canCreate, canOtc, canAdvance, autoSlip }: {
-  labels: Labels; view: PipelineView; timeZone: string; timeFormat: TimeFormat; countryCode: string; organisationName: string;
+export function PipelineScreen({ labels, view, timeZone, timeFormat, dateStyle, countryCode, organisationName, canCreate, canOtc, canAdvance, autoSlip }: {
+  labels: Labels; view: PipelineView; timeZone: string; timeFormat: TimeFormat; dateStyle: DateFormat; countryCode: string; organisationName: string;
   canCreate: boolean; canOtc: boolean; canAdvance: boolean; autoSlip: boolean;
 }) {
   const t = useMemo(() => createT(labels), [labels]);
@@ -71,7 +71,7 @@ export function PipelineScreen({ labels, view, timeZone, timeFormat, countryCode
       {error ? <p className="qd-banner qd-banner--danger" role="alert">{error}</p> : null}
       {notice ? <p className="qd-banner qd-banner--warn" role="status">{notice}</p> : null}
       {view.entry_for.length && canCreate ? (
-        <Entry t={t} view={view} time={time} busy={busy} onOtc={canOtc ? setOtc : undefined}
+        <Entry t={t} view={view} time={time} dateStyle={dateStyle} busy={busy} onOtc={canOtc ? setOtc : undefined}
           onSend={(pipelineId, visitId, token) => act(t("{Token} {n} sent", { n: token }), () => createOrderAction(crypto.randomUUID(), pipelineId, visitId, view.counter.id),
             (d) => setNotice((d as { over_capacity?: boolean }).over_capacity ? t("This {counter_type.pipeline} is over its capacity. The {order} was still sent.") : null))} />
       ) : null}
@@ -128,12 +128,13 @@ export function PipelineScreen({ labels, view, timeZone, timeFormat, countryCode
   );
 }
 
-function Entry({ t, view, time, busy, onSend, onOtc }: {
-  t: ReturnType<typeof createT>; view: PipelineView; time: (iso: string) => string; busy: boolean;
+function Entry({ t, view, time, dateStyle, busy, onSend, onOtc }: {
+  t: ReturnType<typeof createT>; view: PipelineView; time: (iso: string) => string; dateStyle: DateFormat; busy: boolean;
   onSend: (pipelineId: string, visitId: string, token: string) => Promise<void>; onOtc?: (pipelineId: string) => void;
 }) {
   const s = useTokenSearch(view.counter.location_id);
   const [trail, setTrail] = useState<Trail | null>(null);
+  const [last, setLast] = useState<{ of: string; visits: LastVisit[] } | null>(null);
   const m = s.match;
   const [pipe, setPipe] = useState(view.entry_for[0]?.id ?? "");
   const p = view.entry_for.find((x) => x.id === pipe) ?? view.entry_for[0];
@@ -144,6 +145,12 @@ function Entry({ t, view, time, busy, onSend, onOtc }: {
     void visitTrailAction(m.visit_id).then((r) => { if (alive) setTrail(r.ok ? r.data : null); });
     return () => { alive = false; };
   }, [m, view.sees_trail]);
+  useEffect(() => {
+    let alive = true;
+    if (!m || !view.sees_last_visits) return;
+    void lastVisitsAction(view.counter.id, m.visit_id).then((r) => { if (alive) setLast(r.ok ? { of: m.visit_id, visits: r.data } : null); });
+    return () => { alive = false; };
+  }, [m, view.sees_last_visits, view.counter.id]);
   const openOrders = view.boards.flatMap((b) => b.orders.filter((o) => o.visit_id === m?.visit_id).map((o) => ({ ...o, pipeline: b.name })));
   async function send() {
     if (!m || !p) return;
@@ -169,6 +176,11 @@ function Entry({ t, view, time, busy, onSend, onOtc }: {
               <span className="figures text-caption text-ink-3">{m.phone ?? ""}</span>
             </p>
             {view.sees_trail && trail && trail.visit_id === m.visit_id ? <TrailChips trail={trail} time={time} current={view.counter.name} /> : null}
+            {last && last.of === m.visit_id ? (
+              <p className="mt-1 text-small text-ink-3" data-testid="last-visits">
+                {last.visits.length ? <>{t("Last {visit_plural}:")} {last.visits.map((v) => <span key={v.date + (v.provider_name ?? "")} className="mr-3 inline-block"><span className="figures">{formatPlainDate(v.date, dateStyle)}</span>{v.provider_name ? ` · ${v.provider_name}` : ""}</span>)}</> : t("Last {visit_plural}: none")}
+              </p>
+            ) : null}
             <p className="mt-1 text-small text-ink-3">
               {openOrders.length ? <>{t("Open {order_plural}:")} {openOrders.map((o) => <Badge key={o.id} tone="info">{o.pipeline} · {o.stage_name}</Badge>)}</> : t("Open {order_plural}: none today")}
             </p>

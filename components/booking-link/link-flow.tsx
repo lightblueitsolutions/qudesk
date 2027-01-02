@@ -10,6 +10,7 @@ import type { Band } from "@/lib/derivations/bracket-fill";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
 import { fillTemplate, PROVIDED_TEMPLATES, waMeLink } from "@/lib/messaging/templates";
 import { formatBusinessDate, formatDayOf, formatSpan, messageSpan, WRITTEN, type TimeFormat } from "@/lib/time/clock";
+import { ReservedImage } from "@/components/ui/reserved-image";
 import { RobotCheck } from "./robot-check";
 
 /**
@@ -118,10 +119,7 @@ export function LinkFlow(p: {
     setError(t(r.error));
   }
 
-  const logo = p.logo ? (
-    // eslint-disable-next-line @next/next/no-img-element -- the company's own picture from public storage, shown as uploaded
-    <img src={p.logo} alt={p.organisation} className="h-14 max-w-48 self-start object-contain" />
-  ) : null;
+  const logo = p.logo ? <ReservedImage src={p.logo} alt={p.organisation} width={192} height={56} eager align="left" className="self-start" /> : null;
 
   if (done) {
     const doneLabels = resolveLabels(done.labels.organisation, done.labels.location);

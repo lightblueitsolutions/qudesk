@@ -2,7 +2,7 @@ import { formatWhen, type ClockSettings } from "@/lib/time/clock";
 import { EVENTS } from "./events";
 
 /** One notice that waits to be emailed, as public.job_notice_mails hands it out. */
-export interface NoticeMail { id: string; to: string; kind: string; text: string | null; link: string | null; at: string; zone: string; organisation: string }
+export interface NoticeMail { id: string; to: string; kind: string; text: string | null; link: string | null; at: string; zone: string; organisation: string; /** Who helps at the organisation: name, phone, email. */ support?: string | null }
 type Send = (m: { to: string; subject: string; text: string; idempotencyKey: string }) => Promise<boolean>;
 
 export function noticeMail(n: NoticeMail, base: string | null, clock: ClockSettings) {
@@ -11,7 +11,7 @@ export function noticeMail(n: NoticeMail, base: string | null, clock: ClockSetti
   return {
     to: n.to,
     subject: `QuDesk: ${event?.subject ?? "a new notice"}`,
-    text: `${n.text ?? event?.subject ?? ""}\n${formatWhen(n.at, { ...clock, timeZone: n.zone })}, ${n.organisation}\n\n${event?.advice ?? ""}${where}\n\nQuDesk`,
+    text: `${n.text ?? event?.subject ?? ""}\n${formatWhen(n.at, { ...clock, timeZone: n.zone })}, ${n.organisation}\n\n${event?.advice ?? ""}${where}\n\n${n.support ? `Need help? ${n.support}\n\n` : ""}QuDesk`,
     // The same notice never goes out twice, even when the sender stopped before it could write down that it went.
     idempotencyKey: `notice-${n.id}`,
   };

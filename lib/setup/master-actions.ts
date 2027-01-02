@@ -12,11 +12,11 @@ import type { ActionState } from "@/lib/admin/actions";
  * each master's existing delete action; these cover the usage count, reactivation and the
  * permanent delete that is allowed only when no record names the master.
  */
-const KINDS = ["hall", "counter", "provider", "tag", "pipeline", "role"] as const;
+const KINDS = ["hall", "counter", "provider", "tag", "pipeline", "role", "reason"] as const;
 export type MasterKind = (typeof KINDS)[number];
 const PATHS: Record<MasterKind, string> = {
   hall: "/settings/halls", counter: "/settings/counters", provider: "/settings/providers",
-  tag: "/settings/tags", pipeline: "/settings/pipelines", role: "/settings/roles",
+  tag: "/settings/tags", pipeline: "/settings/pipelines", role: "/settings/roles", reason: "/settings/reasons",
 };
 const kindOk = z.enum(KINDS);
 const uuid = z.uuid();

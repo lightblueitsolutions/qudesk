@@ -26,11 +26,11 @@ A tenant sets up in this order. Everything the front desk touches daily hangs of
 
    The upload checks the whole file first. If any row is wrong, nothing is saved and each bad row is listed with its reason. Columns: `date, start, end, counter, provider, prebook_cap, prebook_block (hard/soft), walkin_cap, walkin_block, online_cap, overrun_minutes, hall (optional)`.
 7a. **Shift times** (owner change, D-0123): each location has named time blocks, usually 3 to 4 hours (for example Morning 9:00 to 1:00, Evening 5:00 to 8:00). Each carries default pre-book, walk-in and online limits, each hard or soft. They are the rows of the Shifts board; a shift made on one copies its start, end and limits, so changing a shift time never changes a shift already made.
-8. **Shift patterns**: a weekly template per provider (for example Saturday 40 pre-book and 20 walk-in; Monday 15 and 10), which generates shifts up to 12 weeks ahead. Any single date can still be edited. Closed dates per branch are skipped.
+8. **Shift patterns**: a weekly template per provider (for example Saturday 40 pre-book and 20 walk-in; Monday 15 and 10), which generates shifts up to 12 weeks ahead. Any single date can still be edited. Holidays are skipped (D-0460): one list for the organisation, each for all, some or one of its locations, one or more days, once or every year.
 9. **Displays**: pair a TV (section 12) and bind it to counters.
 10. **Messaging** (optional): connect SMS or WhatsApp API in Settings, Messaging (section 14).
 
-**Blocks.** A **hard** block disables the issue button once the cap is reached. A **soft** block shows a warning that asks for a reason, and the override is logged against the user. Who may press Call Next is set per service counter: provider only, queue operator only, or either (#26).
+**Blocks.** A **hard** block disables the issue button once the cap is reached. A **soft** block shows a warning that asks for a reason from the list in Settings, Reasons, and the override is logged against the user. Who may press Call Next is set per service counter: provider only, queue operator only, or either (#26).
 
 **Queue operators.** A queue operator is a front-desk user with call permission, scoped to one or more halls. One operator can run many halls, and a hall can have many operators.
 
@@ -53,7 +53,7 @@ A booking reserves a place on a provider's shift and returns a reference. It nev
 - **Source.** Every booking records its source counter and user (or booking link), so a booking made at a touchpoint counts as that touchpoint's lead.
 - **Same-day buffer.** Same-day bookings of a shift close B minutes before it ends (Default 30, #34; D-0380). After that the screen says to issue a walk-in instead. This stops walk-ins being disguised as pre-bookings.
 - **Caps.** The shift's pre-book cap decides whether a booking is allowed at all (hard or soft). Bracket fill never blocks.
-- **Cancel or move.** Front desk can cancel a booking (reason required) or move its date or provider. Both are logged. A cancelled shift cancels its bookings and opens a call list of the affected people (name, masked mobile, a wa.me button, a "reached" tick).
+- **Cancel or move.** Front desk can cancel a booking (with a reason from the list) or move its date or provider. Both are logged. A cancelled shift cancels its bookings and opens a call list of the affected people (name, masked mobile, a wa.me button, a "reached" tick).
 
 ### 2.1 Bookings from a list (#58, D-0387)
 
@@ -120,7 +120,7 @@ A booking link creates exactly the same booking as the desk does, so check-in do
   - a scope: the whole branch, or one provider;
   - an on/off switch (Default off, #64).
 
-  URLs use the organisation's slug and a random link code of 32 bytes, never internal IDs. Only its SHA-256 is stored: the full address is shown once, with a QR code, when it is made. A new address ends the old one; a short code from before D-0383 works for 30 days more at most.
+  The address is `/b/<code>`: a random code of 32 bytes and nothing else, no internal ID and no name of the organisation (D-0482). Only its SHA-256 is stored: the full address is shown once, with a QR code, when it is made. A new address ends the old one; a short code from before D-0383 (`/b/<organisation>/<code>`) works for 30 days more at most. No short code is made any more.
 - **Visitor flow**:
   1. Mobile number.
   2. One-time code, only if switched on.
@@ -397,7 +397,7 @@ A display is a paired device bound to counters. It shows and speaks calls, and e
 
 ## 13. Printing
 
-There are two print templates, the queue token and the pickup slip, and any counter with permission can reprint.
+Everything prints under the letterhead of its branch (Settings, Letterhead; D-0463). There are two print templates, the queue token and the pickup slip, and any counter with permission can reprint.
 
 | Template | Prints when | Contents (each field has its own switch) |
 | --- | --- | --- |
@@ -405,7 +405,7 @@ There are two print templates, the queue token and the pickup slip, and any coun
 | Pickup slip | At Ready (#61) | Token number and visitor name large, "Received" and "Ready" with their times, "Took" from received to ready (#62, can hide; D-0400), instructions text (#63), optional QR |
 
 - **Paper and printer.** 80 mm thermal paper. Print through the browser to the counter PC's thermal printer, with Chrome in kiosk-printing mode so no dialog appears (Builder's call). The print page is a plain HTML layout sized for 80 mm (72 mm printable width) with no external assets.
-- **QR on prints** (#66, #67): one switch for all prints. The organisation pastes any link (review page, feedback form, website). The QR encodes a QuDesk short link (`/q/<code>`) that redirects to that link, so the destination can change without reprinting anything, and scans are counted per branch. The code is 32 bytes, a new one per branch and month; it works to the end of the next month (D-0383).
+- **QR on prints** (#66, #67): one switch for all prints. The organisation pastes any link (review page, feedback form, website). The QR encodes a QuDesk short link (`/q/<code>`) that redirects to that link, so the destination can change without reprinting anything, and scans are counted per branch. The code is 32 bytes, a new one per branch and month; it works to the end of the next month (D-0383). When it cannot be registered, the print goes out without a QR (D-0482).
 - **Print content.** Each template has a switch per field, header and footer text, and a logo. There is no drag-and-drop designer: on 80 mm paper that is weeks of work for little gain.
 
 ---

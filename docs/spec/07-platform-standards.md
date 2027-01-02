@@ -45,7 +45,7 @@ Do not add other services without a decision-log row. Every extra service is ano
 ### 3.2 Sign-in
 
 - Username plus password, or email plus password. The username is 3 to 30 characters of lowercase letters, digits, `_` and `-`, unique across the platform ignoring case, stored lower case. An availability check runs as the user types, 300 ms after they stop. Sign-in resolves the username to the stored email before calling Supabase Auth.
-- Passwords are 8 to 72 characters (bcrypt's limit, which Supabase Auth enforces) with at least one letter and one digit, stored only as Supabase Auth's bcrypt hash. An admin can force a reset at next sign-in. An admin adding or editing a user may set their password, with "Force password reset on first sign-in" ticked by default; that password is hashed with bcrypt in the server action and only the hash reaches the database (D-0135).
+- Passwords are 8 to 72 characters (bcrypt's limit, which Supabase Auth enforces) with at least one letter and one digit, stored only as Supabase Auth's bcrypt hash. One that is on the public list of stolen passwords is refused, wherever a password is chosen; only the first five characters of a one-way print are sent to that list, and when it does not answer the password is accepted (D-0483). An admin can force a reset at next sign-in. An admin adding or editing a user may set their password, with "Force password reset on first sign-in" ticked by default; that password is hashed with bcrypt in the server action and only the hash reaches the database (D-0135).
 - A failed sign-in shows one message ("Sign-in details incorrect.", LBIT v4.1 §5.3, D-0143) that never says which field was wrong. A name nobody has gets the same words, steps and time as a real one, for passwords and for emailed codes (D-0283). Five failures in 10 minutes for one typed name from one address close that name at that address for 15 minutes; 50 in an hour for one name close it for every address it has not signed in from in the last 30 days; enforced in the database.
 - One-time code sign-in is mandatory for the first Super Admin of a new organisation, and it is the recovery path where two-factor does not apply. The code is 6 digits from a cryptographic source, stored as a SHA-256 hash, valid for 10 minutes and single use. At most 3 code requests per user per 5 minutes; 3 wrong tries invalidate a code. Email is always available as a channel; SMS or WhatsApp only when the organisation chose one for it, only to a mobile the person confirmed with the password and a code, and only as the first step; a new password or number takes the mobile off again (D-0444). The wording never says "password". Email subject: "QuDesk — Your sign-in code: XXXXXX".
 - Sessions: an HttpOnly secure cookie, 7-day life with auto-refresh, sign-out after the organisation's auto sign-out (inactivity 1 hour to 30 days, default 8 hours, and/or a fixed daily time; D-0202), sign-out is server side. The session is checked once per request in middleware against the sessions table (D-0201; in-app reads may reuse the answer for 60 seconds, writes never), not again in page code. The database itself gives data only to a session that the end of a QuDesk sign-in recorded, and nothing until a first or forced password is chosen (D-0280).
@@ -87,7 +87,7 @@ Default: 12-hour with seconds and no date. The organisation can change show/hide
 ### 3.7 Users
 
 - Lifecycle: invited, active, suspended, deactivated. A user is never hard-deleted, except with their whole organisation (D-0373), and a deactivated username is freed after 12 months.
-- Profile: username, full name, email (only the org super-admin can change it), optional phone in E.164, role, assigned locations, optional employee ID, avatar, force-reset flag and status.
+- Profile: username, first name, last name (optional), preferred name (optional), email (only the org super-admin can change it), optional phone in E.164, role, assigned locations, optional employee ID, photo, force-reset flag and status. Screens and "done by" lines show the display name: the preferred or first name, then the employee ID when there is one. The User Master, the audit trail and documents show the full name (D-0464).
 
 ### 3.8 Audit
 
@@ -145,7 +145,7 @@ An in-app notification centre (a bell with an unread count) is always on and can
 - **Technical copies** (D-0342). The answer of an action, kept so that a repeated press does nothing twice, is deleted after 48 hours; a one-time code and its number after a day.
 - **An organisation that cannot sign in.** A removal for a suspended organisation is done by hand from `docs/runbook.md`, "Emergency script".
 - **What a name can still stand in.** The event log is never changed. A reason that staff typed is kept there as typed, so a reason must not name a visitor.
-- **Backups.** Removal does not reach into the locked backups. A removed person leaves them only when each copy expires: 30 days for a daily copy, 12 months for a monthly one. The removal screen says so. After a restore, removals made since the copy are done again first (D-0262, `docs/runbook.md`).
+- **Backups.** Removal does not reach into the locked backups. A removed person leaves them only when each copy expires: with Supabase's own daily copies, the only ones for now (D-0272), within days; with our own copies on, 30 days for a daily copy and 12 months for a monthly one. The removal screen says so. After a restore, removals made since the copy are done again first (D-0262, `docs/runbook.md`).
 - **Audit rows** never contain a name or a phone, so removal never touches the audit log.
 - **Breach response** steps are in `docs/runbook.md`: who to tell, what to rotate, and the 72-hour notice. A lawyer should confirm the consent wording and retention period before the first paying tenant (owner's task).
 
@@ -177,5 +177,5 @@ An in-app notification centre (a bell with an unread count) is always on and can
 
 ## 8. Before the first paying tenant
 
-- Run a restore drill into an empty private database (never over production): compare the row count of every table, check the audit tail, then remove the copy. Record it in the decision log, and repeat every 3 months. The nightly backup job does the same each night (D-0262).
+- Run a restore drill into an empty private database (never over production): compare the row count of every table, check the audit tail, then remove the copy. Record it in the decision log, and repeat every 3 months. The nightly backup job does the same each night (D-0262; switched off for now, D-0272).
 - Walk the whole demo worked day on production with the demo organisation.

@@ -13,7 +13,7 @@ export interface DisplayRow { id: string; name: string; layout: string; privacy:
 export interface PipelineRow { id: string; name: string; capacity: number | null; current_version: number }
 export interface StageRow { pipeline_id: string; version: number; position: number; name: string; counter_id: string | null }
 export interface BookingLinkRow { id: string; label: string; /** The short code of before; null: only the long one. */ code: string | null; code_ends_at: string | null; provider_id: string | null; active: boolean; expires_at: string }
-export interface TagRow { id: string; name: string; colour: string }
+export interface TagRow { id: string; name: string; colour: string; location_ids: string[] | null }
 export interface ShiftRow {
   id: string; provider_id: string; counter_id: string; hall_id: string; business_date: string; starts_at: string; ends_at: string;
   prebook_cap: number | null; prebook_block: string; walkin_cap: number | null; walkin_block: string; online_cap: number | null; online_block: string;
@@ -116,7 +116,7 @@ export const listBookingLinks = cache(async (location: string): Promise<BookingL
 
 export const listTags = cache(async (): Promise<TagRow[]> => {
   const db = await supabaseServer();
-  return allRows<TagRow>((a, b) => db.from("tags").select("id, name, colour").is("deleted_at", null).order("name").order("id").range(a, b));
+  return allRows<TagRow>((a, b) => db.from("tags").select("id, name, colour, location_ids").is("deleted_at", null).order("name").order("id").range(a, b));
 });
 
 export async function listShifts(location: string, from: string, to: string): Promise<ShiftRow[]> {
@@ -130,11 +130,6 @@ export async function listPatterns(location: string): Promise<PatternRow[]> {
   const db = await supabaseServer();
   return allRows<PatternRow>((a, b) => db.from("shift_patterns").select("id, provider_id, counter_id, hall_id, weekday, start_time, end_time, caps, overrun_minutes, valid_from, valid_to")
     .eq("location_id", location).is("deleted_at", null).order("weekday").order("start_time").order("id").range(a, b));
-}
-
-export async function listClosedDates(location: string, from: string): Promise<{ date: string; reason: string }[]> {
-  const db = await supabaseServer();
-  return allRows<{ date: string; reason: string }>((a, b) => db.from("closed_dates").select("date, reason").eq("location_id", location).gte("date", from).order("date").range(a, b));
 }
 
 /** Modules switched off per user and {location} (D-0150), for the given users: user → location → modules. */

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { RegisterTable } from "@/components/booking/register-client";
-import { Forbidden } from "@/components/shell/forbidden";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { PageFrame } from "@/components/shell/page-frame";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
@@ -21,7 +21,7 @@ export default async function RegisterPage({ searchParams }: PageProps<"/registe
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const can = (p: string) => ctx.user.isSuperAdmin || ctx.permissions.has(p);
-  if (!can("contacts.view")) return <PageFrame ctx={ctx} crumb="" title={t("{Person_plural}")}><Forbidden ctx={ctx} /></PageFrame>;
+  if (!can("contacts.view")) toAllowedPage(ctx);
   const q = one((await searchParams).q).trim().slice(0, 60);
   const { rows, more } = firstOf(await registerSearch(q), 100);
   return (

@@ -1,7 +1,7 @@
 /** Branch structure (08 phase 2): halls, counters, providers, pipelines, displays, links, tags. */
 import { createHash, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SERVER_SECRET, as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, type Org } from "./helpers";
+import { longCode, SERVER_SECRET, as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, type Org } from "./helpers";
 
 let org: Org;
 let other: Org;
@@ -176,9 +176,10 @@ describe("displays and pairing", () => {
 });
 
 describe("booking links and tags", () => {
-  it("booking links get a short random code and start off", async () => {
-    const l = await call<{ id: string; code: string }>(org.adminId, "save_booking_link", [cid(), org.locationId, null, { label: "Website" }]);
-    expect(l.code).toMatch(/^[A-Za-z0-9]{5}$/);
+  it("booking links start off, and are made only with a long code of the website's server (D-0482)", async () => {
+    expect(await errorOf(call(org.adminId, "save_booking_link", [cid(), org.locationId, null, { label: "Website" }]))).toBe("invalid_setting");
+    const l = await call<{ id: string; code: string | null }>(org.adminId, "save_booking_link", [cid(), org.locationId, null, { label: "Website", code_hash: longCode().hash }]);
+    expect(l.code).toBeNull();
     const row = (await (await db()).query(`select active from public.booking_links where id = $1`, [l.id])).rows[0];
     expect(row.active).toBe(false);
   });

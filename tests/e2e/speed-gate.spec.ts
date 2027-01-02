@@ -2,6 +2,7 @@ import { gzipSync } from "node:zlib";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { E2E } from "./env";
+import { SETTINGS_SCREENS } from "@/lib/settings/screens";
 import { signIn, trustThisBrowser, withSecondLocation } from "./helpers";
 
 /**
@@ -16,8 +17,6 @@ import { signIn, trustThisBrowser, withSecondLocation } from "./helpers";
 
 const RENDER_P95_MS = 500;
 const JS_BUDGET_KB = 200;
-/** Settings is a set-up screen, not a daily one: it may carry its forms up to this (D-0170). */
-const JS_BUDGET_SETTINGS_KB = 230;
 const LIVE_BUDGET_MS = 5_000;
 
 /**
@@ -77,6 +76,17 @@ test("main pages stay inside their round-trip, render-time and JavaScript budget
   ];
   const gz = new Map<string, number>();
   const over: string[] = [];
+  // First-load JS: the module scripts in the HTML (noModule polyfills never load in a current browser).
+  const firstLoad = async (html: string) => {
+    const srcs = [...new Set([...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]!)
+      .filter((a) => !/nomodule/i.test(a)).map((a) => /src="([^"]*\/_next\/static\/[^"]+\.js)"/.exec(a)?.[1]).filter((s): s is string => !!s))];
+    let kb = 0;
+    for (const s of srcs) {
+      if (!gz.has(s)) gz.set(s, gzipSync(await (await page.request.get(s)).body()).length);
+      kb += gz.get(s)! / 1024;
+    }
+    return kb;
+  };
   const measure = async (name: string, start: string) => {
     // /reports and /settings redirect to their first section: measure that page.
     await page.goto(start, { waitUntil: "domcontentloaded" });
@@ -98,20 +108,17 @@ test("main pages stay inside their round-trip, render-time and JavaScript budget
     times.sort((a, b) => a - b);
     const p95 = times[Math.ceil(times.length * 0.95) - 1]!;
     if (p95 > RENDER_P95_MS) over.push(`${name}: render p95 ${p95} ms (budget ${RENDER_P95_MS})`);
-    // First-load JS: the module scripts in the HTML (noModule polyfills never load in a current browser).
-    const html = await res.text();
-    const srcs = [...new Set([...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]!)
-      .filter((a) => !/nomodule/i.test(a)).map((a) => /src="([^"]*\/_next\/static\/[^"]+\.js)"/.exec(a)?.[1]).filter((s): s is string => !!s))];
-    let kb = 0;
-    for (const s of srcs) {
-      if (!gz.has(s)) gz.set(s, gzipSync(await (await page.request.get(s)).body()).length);
-      kb += gz.get(s)! / 1024;
-    }
-    const budget = path.startsWith("/settings") ? JS_BUDGET_SETTINGS_KB : JS_BUDGET_KB;
-    if (kb > budget) over.push(`${name}: first-load JS ${Math.round(kb)} KB gzip (budget ${budget})`);
+    const kb = await firstLoad(await res.text());
+    if (kb > JS_BUDGET_KB) over.push(`${name}: first-load JS ${Math.round(kb)} KB gzip (budget ${JS_BUDGET_KB})`);
     console.log(`${name}: ${n} trips, render p95 ${p95} ms, JS ${Math.round(kb)} KB`);
   };
   for (const [name, start] of pages) await (start === "/all" ? withSecondLocation(() => measure(name, start)) : measure(name, start));
+  // Every settings screen sends only its own code (D-0474).
+  for (const s of SETTINGS_SCREENS.filter((x) => x.id !== "shifts")) {
+    const kb = await firstLoad(await (await page.request.get(`/settings/${s.id}`)).text());
+    console.log(`/settings/${s.id}: JS ${Math.round(kb)} KB`);
+    if (kb > JS_BUDGET_KB) over.push(`/settings/${s.id}: first-load JS ${Math.round(kb)} KB gzip (budget ${JS_BUDGET_KB})`);
+  }
   expect(over).toEqual([]);
 });
 

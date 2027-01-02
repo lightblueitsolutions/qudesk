@@ -2,7 +2,7 @@
 import { Client } from "pg";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
+import { as, asCommit, cid, closeDb, db, errorOf, longCode, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
 
 let org: Org;
 let bare: Org;
@@ -67,7 +67,10 @@ beforeAll(async () => {
   queueToday = (await c.query(`select queue_id from public.shifts where id = $1`, [shiftToday])).rows[0].queue_id;
   tomorrowStart = (await c.query(`select starts_at from public.shifts where id = $1`, [shiftTomorrow])).rows[0].starts_at.toISOString();
   slug = (await c.query(`select slug from public.entities where id = $1`, [org.entityId])).rows[0].slug;
-  linkCode = (await call<{ code: string }>(org.adminId, "save_booking_link", [cid(), org.locationId, null, { label: "Website", active: true }])).code;
+  // A short code of before D-0383: only those can be guessed at, so only those have the limit on wrong tries. Long ones: long-links, booking-by-shift.
+  linkCode = "Ab3dE";
+  const link = await call<{ id: string }>(org.adminId, "save_booking_link", [cid(), org.locationId, null, { label: "Website", active: true, code_hash: longCode().hash }]);
+  await c.query(`update public.booking_links set code = $2, code_hash = null where id = $1`, [link.id, linkCode]);
 });
 afterAll(closeDb);
 

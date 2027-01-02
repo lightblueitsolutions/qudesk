@@ -54,6 +54,24 @@ test("a visitor books a shift from a phone, without choosing a time", async ({ p
   expect(message).toContain(`${b!.hours} - `);
 });
 
+test("a wide logo has its whole width on the booking page, at the left", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const [was] = await db<{ id: string; logo_path: string | null }>(`select l.id, l.logo_path from public.booking_links b join public.locations l on l.id = b.location_id where b.code = $1`, [CODE]);
+  await db(`update public.locations set logo_path = entity_id || '/' || id || '.png' where id = $1`, [was!.id]);
+  try {
+    // 380 by 100: as wide as the place for it, 50 high.
+    await page.route("**/brand/**", (r) => r.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="380" height="100"><rect width="380" height="100"/></svg>` }));
+    await page.goto(`${E2E.linkUrl}/b/demo/${CODE}`);
+    const logo = page.locator("main img").first();
+    await expect(logo).toBeVisible();
+    const box = (await logo.boundingBox())!;
+    expect([Math.round(box.width), Math.round(box.height)]).toEqual([192, 56]);
+    expect(await logo.evaluate((el) => getComputedStyle(el).objectPosition)).toMatch(/^(0%|left)/);
+  } finally {
+    await db(`update public.locations set logo_path = $2 where id = $1`, [was!.id, was!.logo_path]);
+  }
+});
+
 test("when the robot check does not load, the visitor reads why, keeps what was typed and tries again", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.route(SCRIPT, (r) => r.abort());

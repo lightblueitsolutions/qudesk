@@ -82,14 +82,6 @@ export async function setRoleTwoFactorAction(_: ActionState, f: FormData): Promi
   return { ok: true, at: Date.now() };
 }
 
-export async function setUserTwoFactorAction(_: ActionState, f: FormData): Promise<ActionState> {
-  const id = uuid.safeParse(f.get("user_id"));
-  if (!id.success) return failWith("not_found");
-  const r = await rpc("set_user_two_factor", { p_client_event_id: cidOf(f), p_user_id: id.data, p_on: f.get("two_factor_on") === "on", p_locked: f.get("two_factor_locked") === "on" });
-  if (!r.ok) return failWith(r.code);
-  revalidatePath("/settings/users");
-  return { ok: true, at: Date.now() };
-}
 
 export async function resetUserTwoFactorAction(_: ActionState, f: FormData): Promise<ActionState> {
   const id = uuid.safeParse(f.get("user_id"));

@@ -4,7 +4,7 @@ import { consoleEmail, consoleRpc } from "@/lib/console/live";
 import { sendNotices } from "@/lib/console/mails";
 import { sendStaffEmail } from "@/lib/email/send";
 import { isJobRequest, jobBaseUrl } from "@/lib/jobs/auth";
-import { removeOrganisations } from "@/lib/jobs/deletion";
+import { removeOrganisations, removeUnusedFiles } from "@/lib/jobs/deletion";
 import { runMinute, type Alarm } from "@/lib/jobs/minute";
 import { provisionUsers } from "@/lib/jobs/provision";
 import { runOutbox } from "@/lib/messaging/sender";
@@ -19,7 +19,7 @@ export const maxDuration = 300;
  * Vercel Cron calls this every minute with `Bearer CRON_SECRET` (D-0259). It is the only
  * scheduled call of the app: new sign-ins, the look at the sign-in page, the alarm emails, the
  * emails to the Product Admins, the automatic messages that are due and the notices to staff.
- * Without ALARM_EMAIL the alarms stay in the database, and the nightly backup job complains.
+ * Without ALARM_EMAIL the alarms stay in the database, and the job "The app is awake" on GitHub complains.
  */
 export async function GET(request: Request) {
   if (!isJobRequest(request)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
@@ -30,6 +30,7 @@ export async function GET(request: Request) {
     provision: () => provisionUsers(db),
     consoleMails: () => sendNotices({ rpc: consoleRpc, sendEmail: consoleEmail }),
     deletions: () => removeOrganisations(db),
+    unusedFiles: () => removeUnusedFiles(db),
     messages: async () => (await runOutbox()).sent,
     notices: () => sendNoticeMails({
       take: async () => {
@@ -61,6 +62,7 @@ export async function GET(request: Request) {
     watch: async (signInOk) => {
       const { data, error } = await db.rpc("job_watch", { p_signin_ok: signInOk }).abortSignal(AbortSignal.timeout(10_000));
       if (error) console.error(`[minute] watch failed code=${error.code}`);
+      if (error?.code === "PGRST202") return "behind"; // The database has no such function (yet).
       return error ? null : (data as Alarm[]);
     },
     markEmailed: async (ids) => {
@@ -76,7 +78,7 @@ export async function GET(request: Request) {
     now: () => Date.now(),
     wait: (ms) => sleep(ms),
   });
-  return NextResponse.json(result, { status: result.database ? 200 : 503 });
+  return NextResponse.json(result, { status: result.database && !("behind" in result) ? 200 : 503 });
 }
 
 export const dynamic = "force-dynamic";

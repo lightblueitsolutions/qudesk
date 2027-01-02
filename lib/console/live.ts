@@ -1,6 +1,7 @@
 import "server-only";
 
 import { setTimeout as sleep } from "node:timers/promises";
+import { isStolen } from "@/lib/auth/stolen-password";
 import { sendStaffEmail } from "@/lib/email/send";
 import { kickJob } from "@/lib/jobs/auth";
 import { isTrouble, Unreachable } from "@/lib/server/trouble";
@@ -28,4 +29,4 @@ export const consoleEmail: Deps["sendEmail"] = async (email) => {
 };
 
 export const liveDeps = (later: Deps["later"]): Deps =>
-  ({ rpc: consoleRpc, sendEmail: consoleEmail, secret: serverRpcSecret(), now: () => Date.now(), later, newSignIn: () => kickJob("/api/jobs/provision"), wait: (ms) => sleep(ms) });
+  ({ rpc: consoleRpc, sendEmail: consoleEmail, secret: serverRpcSecret(), now: () => Date.now(), later, newSignIn: () => kickJob("/api/jobs/provision"), wait: (ms) => sleep(ms), stolen: isStolen });

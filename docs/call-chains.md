@@ -26,7 +26,7 @@ v6.1 §13.4 (D-0207). Each main screen lists, in order, what one page load does 
 | `/shifts` | `shift_times`, then `bookings` (one query over all the shift ids) | |
 | `/notifications` | `notifications` | |
 | `/profile` | `my_two_factor`, `my_sessions`, `my_sign_ins`, in parallel | |
-| `/settings/[section]` | One loader per section, e.g. `storedSettings` and `listMessageTemplates` | Settings sections are separate server components. Only the open section reads. |
+| `/settings/<screen>`, a folder each; `/settings/[section]` for the rule screens | One loader per section, e.g. `storedSettings` and `listMessageTemplates` | Settings sections are separate server components. Only the open section reads. |
 | `/displays/preview` | `counters` and `displays` (both cached) | |
 
 ## Devices and public pages
@@ -35,7 +35,7 @@ v6.1 §13.4 (D-0207). Each main screen lists, in order, what one page load does 
 | --- | --- | --- |
 | `/tv` | `display_feed` through `/api/tv` every 5 s, plus Realtime and `display_heartbeat` | Written exception D-0184. Voice is never replayed after a reconnect. |
 | `/print/token/[visitId]`, `/print/slip/[orderId]` | The shell, then one read of the print | |
-| `/b/[slug]/[code]` (booking link) | `link_meta`, then `link_*` steps as the visitor goes | Anonymous: server secret plus wrong-code limit (D-0196). |
+| `/b/[...address]` (booking link) | `link_meta`, then `link_*` steps as the visitor goes | Anonymous: server secret plus wrong-code limit (D-0196). |
 | `/q/[code]` | `qr_open` | Redirects. Limited per IP (D-0196). |
 | `/sign-in` | None on load. Password: `auth_login_lookup`, then `auth_try_done` or `auth_login_result`, then `auth_session_complete`. Emailed code: `auth_otp_request`; then `auth_otp_can_try`, `auth_two_factor_state`, `auth_otp_result` | Every "no" takes at least one second (D-0283). |
 | `/two-factor` | `app_shell_context`, then `auth_two_factor_state`. A code: `auth_otp_request` or none; then `auth_second_step_done` | Only while the second step is due in an open session (D-0287). |

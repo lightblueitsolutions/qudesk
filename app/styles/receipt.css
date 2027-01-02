@@ -5,6 +5,10 @@
 .qd-receipt .num { font-weight: 800; font-size: 20mm; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin: 2mm 0; }
 .qd-receipt .head { display: flex; flex-direction: column; align-items: center; gap: 0.6mm; padding-bottom: 2mm; margin-bottom: 2mm; border-bottom: 0.4mm dashed #000; }
 .qd-receipt .head .logos { display: flex; justify-content: center; align-items: center; gap: 4mm; margin-bottom: 1mm; }
+.qd-receipt .head .logos.left { align-self: flex-start; }
+.qd-receipt .head .logos.right { align-self: flex-end; }
+.qd-receipt .blank { visibility: hidden; }
+.qd-receipt .letterfoot { overflow-wrap: anywhere; line-height: 1.4; }
 .qd-receipt .head img { max-height: 14mm; max-width: 50mm; object-fit: contain; filter: grayscale(1) contrast(1.4); }
 .qd-receipt .h-org { font-size: 3.4mm; }
 .qd-receipt .h-name { font-weight: 800; font-size: 4.6mm; line-height: 1.25; }

@@ -9,6 +9,7 @@ function deps(over: Partial<MinuteDeps> = {}, slow: { watch?: number; provision?
     provision: vi.fn(() => (slow.provision ? new Promise<number>(() => {}) : Promise.resolve(0))),
     consoleMails: vi.fn(async () => 0),
     deletions: vi.fn(async () => 0),
+    unusedFiles: vi.fn(async () => 0),
     messages: vi.fn(async () => 0),
     notices: vi.fn(async () => 0),
     signInPageAnswers: vi.fn(async () => true),
@@ -25,7 +26,7 @@ function deps(over: Partial<MinuteDeps> = {}, slow: { watch?: number; provision?
 describe("the every-minute job", () => {
   it("prepares new sign-ins and tells the watch whether the sign-in page answered", async () => {
     const d = deps({ provision: vi.fn(async () => 2), signInPageAnswers: vi.fn(async () => false) });
-    expect(await runMinute(d)).toEqual({ provisioned: 2, consoleMails: 0, deletions: 0, messages: 0, notices: 0, signIn: false, database: true, alarms: 0, emailed: 0 });
+    expect(await runMinute(d)).toEqual({ provisioned: 2, consoleMails: 0, deletions: 0, unusedFiles: 0, messages: 0, notices: 0, signIn: false, database: true, alarms: 0, emailed: 0 });
     expect(d.watch).toHaveBeenCalledWith(false);
     expect(d.send).not.toHaveBeenCalled();
   });
@@ -37,6 +38,13 @@ describe("the every-minute job", () => {
     expect(d.send).toHaveBeenCalledTimes(1);
     expect(d.send).toHaveBeenCalledWith(expect.objectContaining({ subject: "QuDesk: 2 things need attention" }), expect.stringMatching(/^alarms-[0-9a-f]{32}$/));
     expect(d.markEmailed).toHaveBeenCalledWith([7, 9, 8]);
+  });
+
+  it("sends no outage email while the database change of this version is still on its way", async () => {
+    const d = deps({ watch: vi.fn(async () => "behind" as const) });
+    expect(await runMinute(d)).toMatchObject({ database: true, behind: true, emailed: 0 });
+    expect(d.watch).toHaveBeenCalledTimes(1);
+    expect(d.send).not.toHaveBeenCalled();
   });
 
   it("keeps the alarms for the next minute when the email did not go", async () => {

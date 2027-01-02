@@ -4,7 +4,7 @@ import Link from "next/link";
 import { chooseLocationAction } from "@/lib/admin/actions";
 import { Kpi, KpiStrip } from "@/components/reports/kpi";
 import { PageFrame } from "@/components/shell/page-frame";
-import { Forbidden } from "@/components/shell/forbidden";
+import { toAllowedPage } from "@/lib/nav/allowed";
 import { Badge, Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import type { ShellLocation } from "@/lib/context/types";
@@ -63,7 +63,7 @@ export default async function CentralDashboardPage({ searchParams }: PageProps<"
   // With one location there is nothing to compare (D-0329).
   if (ctx.locations.length < 2) {
     if (ctx.user.isSuperAdmin) redirect("/today");
-    return <PageFrame ctx={ctx} crumb="" title={title}><Forbidden ctx={ctx} /></PageFrame>;
+    toAllowedPage(ctx);
   }
   const crumb = `${ctx.organisation.name} · ${ctx.locations.length} ${t.word("location", ctx.locations.length !== 1).toLowerCase()}`;
   const period = parseCentralPeriod((await searchParams).period);

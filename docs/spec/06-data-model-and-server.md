@@ -18,7 +18,7 @@ One shared Postgres database (Supabase). Every tenant table carries `entity_id`,
 | `private.plan_overruns` | entity_id, kind, since | The 14 days over a plan (D-0372) |
 | `private.organisation_deletions` | entity_id, asked_by, asked_at, done_at | A deletion under way or done (D-0373) |
 | `locations` | entity_id, location_code, name, time_zone, day_start_hour, token_start, address fields, country | Branch |
-| `users` | id (= auth user id), entity_id, user_number (8-digit User ID, made by the database, never changed), username (unique, lower), full_name, email, phone, employee_id, role_id, status, force_password_reset, avatar_url, deactivated_at | One role per organisation |
+| `users` | id (= auth user id), entity_id, user_number (8-digit User ID, made by the database, never changed), username (unique, lower), first_name, last_name, preferred_name, full_name (first and last together; people from before D-0464 may hold only this one), email, phone, employee_id, role_id, status, force_password_reset, avatar_path (version of the photo in `user_photos`, D-0465), deactivated_at | One role per organisation |
 | `user_locations` | entity_id, user_id, location_id | Branch scope |
 | `user_counters` | entity_id, user_id, counter_id | Counter assignment |
 | `user_halls` | entity_id, user_id, hall_id | Queue operator scope |

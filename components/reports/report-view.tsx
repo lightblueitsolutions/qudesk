@@ -44,7 +44,8 @@ export function ReportTable({ t, cols, rows, empty, locale, dateFormat }: { t: T
 }
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const HEAT = ["bg-brand/0", "bg-brand/10", "bg-brand/20", "bg-brand/40", "bg-brand/65", "bg-brand/90"];
+/** Light to full; the figure on each is readable in both themes (WCAG AA). */
+const HEAT = ["bg-brand/0 text-ink-2", "bg-brand/10 text-ink-2", "bg-brand/20 text-ink", "bg-brand/40 text-ink", "bg-brand/60 text-ink", "bg-brand text-on-chart-1"];
 
 /** Charts (ux-spec 6.30): flat bars, a 100% stacked bar per row, or the weekday × hour heat map. */
 export function ReportChart({ t, chart, rows, cols, grouped, dateFormat }: { t: T; chart: ChartDef; rows: Row[]; cols: Column[]; grouped: boolean; dateFormat?: DateFormat }) {
@@ -81,7 +82,7 @@ export function ReportChart({ t, chart, rows, cols, grouped, dateFormat }: { t: 
                   {span.map((h) => {
                     const n = counts.get(`${i + 1}:${h}`) ?? 0;
                     const s = step(n);
-                    return <td key={h} className={`figures h-7 border border-surface text-center ${HEAT[s]} ${s >= 4 ? "text-white" : "text-ink-2"}`}>{n || ""}</td>;
+                    return <td key={h} className={`figures h-7 border border-surface text-center ${HEAT[s]}`}>{n || ""}</td>;
                   })}
                 </tr>
               ))}
@@ -92,7 +93,7 @@ export function ReportChart({ t, chart, rows, cols, grouped, dateFormat }: { t: 
     );
   }
   if (chart.kind === "stacked") {
-    const COLOURS = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4", "bg-ink-3"];
+    const COLOURS = ["bg-chart-1 text-on-chart-1", "bg-chart-2 text-on-chart-2", "bg-chart-3 text-on-chart-3", "bg-chart-4 text-on-chart-4", "bg-ink-3 text-surface"];
     return (
       <figure className="flex flex-col gap-2">
         <figcaption className="flex flex-wrap items-center gap-3">
@@ -111,7 +112,7 @@ export function ReportChart({ t, chart, rows, cols, grouped, dateFormat }: { t: 
                 {total > 0 && chart.parts.map((p, i) => {
                   const pct = (100 * Number(r[p.key] ?? 0)) / total;
                   return pct > 0 ? (
-                    <div key={p.key} className={`figures flex items-center justify-center overflow-hidden text-caption text-white ${COLOURS[i]}`} style={{ width: `${pct}%` }}
+                    <div key={p.key} className={`figures flex items-center justify-center overflow-hidden text-caption ${COLOURS[i]}`} style={{ width: `${pct}%` }}
                       title={`${t(p.label)} ${pct.toFixed(0)}%`}>{pct >= 9 ? `${pct.toFixed(0)}%` : ""}</div>
                   ) : null;
                 })}

@@ -247,8 +247,12 @@ describe("prints and privacy", () => {
     const c = await db();
     await c.query(`insert into public.settings (entity_id, level, scope_id, key, value) values ($1, 'location', $2, 'print.qr_enabled', 'true'), ($1, 'location', $2, 'print.qr_destination', '"https://example.test/review"')`, [org.entityId, org.locationId]);
     const t = (await c.query(`select id from public.visits where location_id = $1 and status = 'open' limit 1`, [org.locationId])).rows[0].id;
-    const p = await call<{ qr_code: string }>(desk, "print_token", [t, false]);
-    expect(p.qr_code).toMatch(/^[a-z0-9]{8}$/);
+    // A print only learns that it carries a QR; the database makes no code of its own any more (D-0482).
+    expect((await call<{ qr_code: string }>(desk, "print_token", [t, false])).qr_code).toBe("on");
+    expect((await c.query(`select 1 from public.qr_links where location_id = $1`, [org.locationId])).rowCount).toBe(0);
+    // One printed before that still works.
+    const p = { qr_code: "abcd2345" };
+    await c.query(`insert into public.qr_links (entity_id, location_id, code) values ($1, $2, $3)`, [org.entityId, org.locationId, p.qr_code]);
     const qr = (code: string, ip = "203.0.113.5") => as(null, (cl) => cl.query(`select public.qr_open($1, $2, $3) r`, [SERVER_SECRET, code, ip]), { role: "anon", commit: true }).then((r) => r.rows[0].r);
     expect(await qr(p.qr_code)).toBe("https://example.test/review");
     const scans = await c.query(`select scans from public.qr_scans where location_id = $1`, [org.locationId]);
@@ -256,18 +260,18 @@ describe("prints and privacy", () => {
     expect(await errorOf(as(null, (cl) => cl.query(`select public.qr_open('wrong', $1, '1.1.1.1')`, [p.qr_code]), { role: "anon" }))).toBe("forbidden");
   });
 
-  it("a QR code lives 30 days, rotates a day before, and the old code still opens to its end (D-0196)", async () => {
+  it("short QR codes printed before open to their end, both the last one and the one before it (D-0196)", async () => {
     const c = await db();
-    const t = (await c.query(`select id from public.visits where location_id = $1 and status = 'open' limit 1`, [org.locationId])).rows[0].id;
-    const first = (await call<{ qr_code: string }>(desk, "print_token", [t, false])).qr_code;
-    await c.query(`update public.qr_links set expires_at = now() + interval '12 hours' where location_id = $1`, [org.locationId]);
-    const second = (await call<{ qr_code: string }>(desk, "print_token", [t, true])).qr_code;
-    expect(second).not.toBe(first);
+    const first = "wxyz6789", second = "abcd2345";
+    await c.query(`update public.qr_links set previous_code = $2, previous_expires_at = now() + interval '12 hours' where location_id = $1`, [org.locationId, first]);
     const qr = (code: string, ip = "203.0.113.6") => as(null, (cl) => cl.query(`select public.qr_open($1, $2, $3) r`, [SERVER_SECRET, code, ip]), { role: "anon", commit: true }).then((r) => r.rows[0].r);
     expect(await qr(first)).toBe("https://example.test/review");
     expect(await qr(second)).toBe("https://example.test/review");
     await c.query(`update public.qr_links set previous_expires_at = now() - interval '1 second' where location_id = $1`, [org.locationId]);
     expect(await qr(first)).toBeNull();
+    await c.query(`update public.qr_links set expires_at = now() - interval '1 second' where location_id = $1`, [org.locationId]);
+    expect(await qr(second)).toBeNull();
+    await c.query(`update public.qr_links set expires_at = now() + interval '1 day' where location_id = $1`, [org.locationId]);
   });
 
   it("10 wrong QR codes in 15 minutes block the IP, even for the right code", async () => {

@@ -32,12 +32,14 @@ export const placeSuffix = (ctx: { currentLocation: ShellLocation | null }) => (
 
 export interface ShellUser {
   id: string;
+  /** First and last name: for documents and initials. */
   fullName: string;
-  /** The name the sidebar shows: the user's full name, never cut at a space or a dot. */
-  firstName: string;
-  employeeId: string | null;
+  /** Everywhere on screen: the preferred or first name, then the employee ID (v8.1 §7.4, D-0464). */
+  displayName: string;
   roleName: string;
   avatarUrl: string | null;
+  /** One letter alone may do something, such as B to book (D-0471). */
+  singleKeys: boolean;
   isSuperAdmin: boolean;
   /** Their role requires two-factor and they have not set it up: from this moment on nothing opens without it (D-0287). */
   twoFactorBy?: string | null;
@@ -46,7 +48,7 @@ export interface ShellUser {
 }
 
 export interface ShellContext {
-  organisation: { id: string; orgNumber: string; name: string; slug: string; country: string; countryCode: string; setupCompleted: boolean };
+  organisation: { id: string; orgNumber: string; name: string; slug: string; country: string; countryCode: string; setupCompleted: boolean; /** Month 1 to 12, or null for the usual one of the country (D-0467). */ financialYearStart: number | null };
   user: ShellUser;
   locations: ShellLocation[];
   currentLocation: ShellLocation | null;
