@@ -1,7 +1,7 @@
 /** Calling and the hall (08 phase 5 checks). */
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, type Org } from "./helpers";
+import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, signedIn, type Org } from "./helpers";
 
 let org: Org;
 let other: Org;
@@ -166,8 +166,9 @@ describe("concurrency", () => {
     const open = async (sub: string) => {
       const c = new Client({ connectionString: process.env.QD_TEST_DATABASE_URL ?? "postgres://postgres@localhost:54329/qudesk_test" });
       await c.connect();
+      const claims = await signedIn(sub);
       await c.query("begin");
-      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub, role: "authenticated" })]);
+      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
       await c.query("set local role authenticated");
       return c;
     };
@@ -308,7 +309,7 @@ describe("served data, messages and the hall desk", () => {
     expect(mine.rows[0].t).toContain(`counter:${c1}`);
     expect(mine.rows[0].t).toContain(`location:${org.locationId}:frontdesk`);
     const theirs = (await (await db()).query(
-      `select set_config('request.jwt.claims', $1, false), private.my_realtime_topics() t`, [JSON.stringify({ sub: other.adminId, role: "authenticated" })])).rows[0].t as string[];
+      `select set_config('request.jwt.claims', $1, false), private.my_realtime_topics() t`, [JSON.stringify(await signedIn(other.adminId))])).rows[0].t as string[];
     expect(theirs).not.toContain(`counter:${c1}`);
     await (await db()).query(`select set_config('request.jwt.claims', '', false)`);
   });

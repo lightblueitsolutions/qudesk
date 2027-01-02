@@ -33,6 +33,8 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
     permissions: [
       ...FRONT_DESK, ...QUEUE_CONTROL,
       "orders.create", "orders.advance", "orders.otc_token", "tags.manage", "events.correct",
+      // What their own staff hold: nobody manages a person with a right they lack (D-0284, D-0286).
+      "direct_tokens.create", "touches.create", "reports.own_stats",
       "locations.view", "settings.location_regional.manage", "halls.view", "halls.manage", "halls.delete",
       "counters.view", "counters.manage", "counters.delete", "queues.manage", "providers.view", "providers.manage", "providers.delete",
       "shifts.manage", "pipelines.view", "pipelines.manage", "pipelines.delete", "displays.view", "displays.manage", "displays.delete",

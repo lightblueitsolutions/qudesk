@@ -4,6 +4,7 @@ import { loadShell } from "@/lib/context/shell";
 import { aiActivity, filtersFrom } from "@/lib/ai/data";
 import { activityText } from "@/lib/ai/view";
 import { rpc } from "@/lib/server/rpc";
+import { TROUBLE_TITLE } from "@/lib/server/trouble";
 
 /**
  * CSV export of the organisation's AI Activity (LBIT v6.1 §22.7), under the normal export
@@ -18,6 +19,7 @@ const cell = (v: unknown) => {
 
 export async function GET(req: NextRequest) {
   const shell = await loadShell();
+  if (shell.kind === "unavailable") return new NextResponse(TROUBLE_TITLE, { status: 503 });
   if (shell.kind !== "tenant") return new NextResponse("Not signed in", { status: 401 });
   const res = await aiActivity(true, filtersFrom(Object.fromEntries(req.nextUrl.searchParams.entries())), 500);
   if (!res.ok) return new NextResponse(res.code, { status: res.code === "forbidden" ? 403 : 400 });

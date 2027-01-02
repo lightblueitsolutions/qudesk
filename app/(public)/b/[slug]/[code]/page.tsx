@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { LinkFlow } from "@/components/booking-link/link-flow";
 import { currentRobotCheck } from "@/lib/booking-link/robot-check";
 import { clientIp, linkRpc } from "@/lib/booking-link/server";
+import { TROUBLE_TITLE } from "@/lib/server/trouble";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
 
 export const metadata: Metadata = { title: "Book", robots: { index: false, follow: false } };
@@ -28,6 +29,7 @@ export default async function BookingLinkPage({ params }: PageProps<"/b/[slug]/[
   const r = valid ? await linkRpc<Meta>("link_meta", { p_slug: slug, p_code: code, p_ip: await clientIp() }) : null;
   const meta = r && r.ok && r.data.ok ? r.data : null;
   if (!meta) {
+    if (r && !r.ok && r.code === "unreachable") return <Closed title={TROUBLE_TITLE} body="Wait a minute and open the link again." />;
     const limited = r && r.ok && r.data.reason === "rate_limited";
     const t = createT(resolveLabels());
     return limited

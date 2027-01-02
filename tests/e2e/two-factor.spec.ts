@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { Client } from "pg";
 import { base32Decode, base32Encode, hotp, stepAt } from "../../lib/auth/totp";
 import { E2E } from "./env";
+import { signIn, trustThisBrowser } from "./helpers";
 
 /**
  * Two-factor sign-in (v6.1 §5.7, D-0198): a role that allows only the authenticator app.
@@ -22,7 +23,7 @@ async function typeCode(page: import("@playwright/test").Page, code: string) {
 
 test.afterAll(async () => {
   await sql(`update public.roles set two_factor = 'off', two_factor_methods = array['email','app'] where id = (select role_id from public.users where username = $1)`, [USER]);
-  await sql(`delete from private.user_totp where user_id = (select id from public.users where username = $1)`, [USER]);
+  await sql(`delete from private.user_totp where user_id in (select id from public.users where username = any($1))`, [[USER, "demo"]]);
 });
 
 test("a role with the authenticator app only: set up at first sign-in, then asked for its code", async ({ browser }) => {
@@ -60,4 +61,75 @@ test("a role with the authenticator app only: set up at first sign-in, then aske
   await second.page.getByRole("button", { name: "Sign in", exact: true }).click();
   await second.page.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
   await second.context.close();
+});
+
+test("days of grace with a reminder, then nothing opens without it; weakening the rule asks for a fresh code", async ({ browser }) => {
+  test.setTimeout(150_000);
+  await sql(`update public.roles set two_factor = 'off', two_factor_methods = array['email','app'] where id = (select role_id from public.users where username = $1)`, [USER]);
+  await sql(`delete from private.user_totp where user_id in (select id from public.users where username = any($1))`, [[USER, "demo"]]);
+  const [{ role }] = await sql<{ role: string }>(`select role_id role from public.users where username = $1`, [USER]) as [{ role: string }];
+
+  const staff = await browser.newContext();
+  const desk = await staff.newPage();
+  await signIn(desk, USER);
+  await desk.goto("/profile");
+  await expect(desk.getByTestId("two-factor-banner")).toHaveCount(0);
+
+  // The Super Admin makes it mandatory, with the app, after 7 days.
+  const owner = await browser.newContext();
+  await owner.addCookies([{ name: "qd_device", value: await trustThisBrowser("demo-owner@example.invalid"), url: E2E.appUrl }]);
+  const admin = await owner.newPage();
+  await signIn(admin, "demo", "demo-owner@example.invalid");
+  await admin.goto(`/settings/roles?role=${role}`);
+  const rule = admin.getByTestId("role-two-factor");
+  await rule.getByRole("radio", { name: /Mandatory/ }).check();
+  await expect(rule.getByLabel("Starts")).toHaveValue("7");
+  await rule.getByLabel("Email code").uncheck();
+  await rule.getByRole("button", { name: "Save two-factor" }).click();
+  await expect(rule.getByText("Saved.")).toBeVisible();
+  await expect(admin.getByTestId("two-factor-setup")).toContainText(/^0 of \d+/);
+
+  // Everything still opens, with the reminder on top.
+  await desk.goto("/profile");
+  await expect(desk.getByTestId("two-factor-banner")).toContainText("Set it up by");
+  for (const width of [360, 768, 1366]) {
+    await desk.setViewportSize({ width, height: 768 });
+    expect(await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways at ${width}`).toBeLessThanOrEqual(0);
+    await desk.screenshot({ path: `test-results/screens/two-factor-banner-${width}.png` });
+  }
+
+  // The last day is over: the open session is asked for the app before anything else.
+  await sql(`update private.two_factor_grace set until_at = now() - interval '1 minute' where user_id = (select id from public.users where username = $1)`, [USER]);
+  await desk.goto("/profile");
+  await expect(desk).toHaveURL(/\/two-factor$/);
+  await expect(desk.getByRole("heading", { name: "Set up two-factor sign-in" })).toBeVisible();
+  await desk.getByRole("button", { name: "Set up authenticator app" }).click();
+  const key = (await desk.getByTestId("second-step").locator("span.font-mono").innerText()).replace(/\s/g, "");
+  await desk.screenshot({ path: "test-results/screens/two-factor-page-1366.png" });
+  await typeCode(desk, hotp(key, stepAt(Date.now())));
+  await desk.getByRole("button", { name: "Confirm", exact: true }).click();
+  await desk.waitForURL((u) => u.pathname !== "/two-factor");
+  await desk.goto("/profile");
+  await expect(desk).toHaveURL(/\/profile$/);
+  await expect(desk.getByTestId("two-factor-banner")).toHaveCount(0);
+
+  // The counter moves, and a remembered computer is not enough to switch the rule off.
+  await admin.goto(`/settings/roles?role=${role}`);
+  await expect(admin.getByTestId("two-factor-setup")).toContainText(/^1 of \d+/);
+  await admin.getByRole("link", { name: "See who has not" }).click();
+  await expect(admin).toHaveURL(/two_factor=missing/);
+  await expect(admin.getByText("Imran Shaikh")).toHaveCount(0);
+  await admin.goto(`/settings/roles?role=${role}`);
+  await rule.getByRole("radio", { name: /^Off/ }).check();
+  await rule.getByRole("button", { name: "Save two-factor" }).click();
+  const fresh = admin.getByTestId("fresh-step");
+  await expect(fresh).toContainText("needs a fresh code from you");
+  expect((await sql<{ m: string }>(`select two_factor m from public.roles where id = $1`, [role]))[0]!.m).toBe("mandatory");
+  await fresh.getByRole("button", { name: "Set up authenticator app" }).click();
+  const own = (await fresh.locator("span.font-mono").innerText()).replace(/\s/g, "");
+  await typeCode(admin, hotp(own, stepAt(Date.now())));
+  await fresh.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect.poll(async () => (await sql<{ m: string }>(`select two_factor m from public.roles where id = $1`, [role]))[0]!.m).toBe("off");
+  await owner.close();
+  await staff.close();
 });

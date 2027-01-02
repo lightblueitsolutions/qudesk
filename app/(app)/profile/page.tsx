@@ -3,11 +3,13 @@ import Link from "next/link";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { TwoFactorCard, type MyTwoFactor } from "@/components/profile/two-factor-card";
 import { PageFrame } from "@/components/shell/page-frame";
+import { IdLine } from "@/components/ui/id-line";
 import { Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { phoneCodeOf } from "@/lib/context/types";
 import { createT, formatText } from "@/lib/labels/format";
 import { landingNeed, landingOptions } from "@/lib/nav/landing";
+import { MY_PROFILE_COLUMNS } from "@/lib/admin/profile-columns";
 import { supabaseServer } from "@/lib/supabase/server";
 import { phoneText } from "@/lib/print/phone-text";
 import { describeUserAgent } from "@/lib/format/user-agent";
@@ -24,7 +26,7 @@ export default async function ProfilePage() {
   const t = createT(ctx.labels);
   const db = await supabaseServer();
   const [{ data: me }, { data: support }, { data: signIns }, { data: twoFactor }, { data: sessions }] = await Promise.all([
-    db.from("users").select("full_name, employee_id, username, email, phone, landing_page").eq("id", ctx.user.id).single(),
+    db.from("users").select(MY_PROFILE_COLUMNS).eq("id", ctx.user.id).single(),
     db.from("entities").select("support_name, support_email, support_phone").single(),
     db.rpc("my_sign_ins"),
     db.rpc("my_two_factor"),
@@ -50,6 +52,11 @@ export default async function ProfilePage() {
               locationWord={t("{Location_plural}")}
             />
           ) : null}
+          {/* For support only (v8.1 §7.3): small, and never proof of who someone is. */}
+          <div className="mt-5 flex flex-wrap gap-x-6 gap-y-1 border-t border-line pt-3">
+            <IdLine label={t("{User} ID")} value={me?.user_number as string | null | undefined} />
+            <IdLine label={t("{Organisation} ID")} value={ctx.organisation.orgNumber} />
+          </div>
         </Panel>
         <Panel title="This device" className="narrow:col-span-4">
           <dl className="flex flex-col gap-3 text-table">

@@ -3,6 +3,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { hotp, stepAt } from "../../lib/auth/totp";
 import { E2E } from "./env";
+import { trustThisBrowser } from "./helpers";
 
 /**
  * A Super Admin always gives a second step on a new computer, once every 30 days (D-0257).
@@ -37,6 +38,15 @@ async function password(context: BrowserContext): Promise<Page> {
 }
 async function typeCode(page: Page, code: string) {
   for (let i = 0; i < 6; i++) await page.getByLabel(`Digit ${i + 1}`).fill(code[i]!);
+}
+/** The local stack mails a link, not the code (D-0099); the code is found from the hash Auth keeps. */
+async function codeSentTo(email: string): Promise<string> {
+  const [kept] = await sql<{ hash: string }>("select replace(recovery_token, 'pkce_', '') hash from auth.users where email = $1", [email]);
+  for (let i = 0; i < 1_000_000; i++) {
+    const c = String(i).padStart(6, "0");
+    if (createHash("sha224").update(email + c).digest("hex") === kept?.hash) return c;
+  }
+  throw new Error(`Auth made no code for ${email}`);
 }
 const inside = (page: Page) => page.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
 
@@ -96,14 +106,7 @@ test("an emailed code after the password, where the address can receive mail", a
   const context = await browser.newContext();
   const page = await password(context);
   await expect(page.getByRole("heading", { name: "Enter the OTP" })).toBeVisible();
-  // The local stack mails a link, not the code (D-0099); the code is found from the hash Auth keeps.
-  const [kept] = await sql<{ hash: string }>("select replace(recovery_token, 'pkce_', '') hash from auth.users where email = $1", [REAL]);
-  let code = "";
-  for (let i = 0; i < 1_000_000 && !code; i++) {
-    const c = String(i).padStart(6, "0");
-    if (createHash("sha224").update(REAL + c).digest("hex") === kept?.hash) code = c;
-  }
-  expect(code, "the code Auth made").not.toBe("");
+  const code = await codeSentTo(REAL);
   await typeCode(page, code === "000000" ? "000001" : "000000");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.locator(".qd-signin__error")).toContainText("not right");
@@ -126,6 +129,38 @@ test("an emailed code after the password, where the address can receive mail", a
   await other.close();
 });
 
+test("a fresh emailed code of someone signed in: a wrong one is refused, the right one offers the Super Admin role", async ({ browser }) => {
+  await setEmail(REAL);
+  const context = await browser.newContext();
+  await context.addCookies([{ name: "qd_device", value: await trustThisBrowser(REAL), url: E2E.appUrl }]);
+  const page = await password(context);
+  await inside(page);
+  await page.goto("/settings/users");
+  await page.getByRole("row").filter({ hasText: "Imran Shaikh" }).getByRole("button", { name: "Edit" }).click();
+  const sheet = page.locator("dialog[open]");
+  await sheet.getByRole("list", { name: "Steps" }).getByRole("button", { name: /Sign-in/ }).click();
+  const handover = sheet.getByTestId("super-admin-handover");
+  await handover.getByRole("button", { name: "Start" }).click();
+  await handover.getByRole("button", { name: "Email me a code" }).click();
+  await expect(handover.getByLabel(/Code sent to/)).toBeVisible();
+  const code = await codeSentTo(REAL);
+  const offers = async () => (await sql<{ n: number }>("select count(*)::int n from private.super_admin_handovers where accepted_at is null and cancelled_at is null"))[0]!.n;
+  try {
+    await handover.getByLabel(/Code sent to/).fill(code === "000000" ? "000001" : "000000");
+    await handover.getByRole("button", { name: "Confirm" }).click();
+    await expect(handover.getByText("That code is not right.")).toBeVisible();
+    expect(await offers()).toBe(0);
+    await handover.getByLabel(/Code sent to/).fill(code);
+    await handover.getByRole("button", { name: "Confirm" }).click();
+    await expect(handover.getByText("Offer sent.")).toBeVisible();
+    expect(await offers()).toBe(1);
+  } finally {
+    await sql("delete from private.super_admin_handovers where from_user = (select id from public.users where username = 'demo')");
+    await sql("delete from public.notifications where user_id = (select id from public.users where username = 'demo-imran') and kind = 'users.super_admin_offered'");
+    await context.close();
+  }
+});
+
 test("a new password is saved only by someone who passed the second step", async ({ browser }) => {
   // Straight at Supabase Auth with the password alone: signed in there, but the new password is refused.
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -145,8 +180,9 @@ test("a new password is saved only by someone who passed the second step", async
   await typeCode(page, hotp(typed, stepAt(Date.now())));
   await page.getByRole("button", { name: "Turn on and sign in" }).click();
   await inside(page);
-  for (const next of [other, E2E.password]) {
+  for (const [current, next] of [[E2E.password, other], [other, E2E.password]] as const) {
     await page.goto("/set-password");
+    await page.locator('input[name="current"]').fill(current);
     await page.getByLabel("New password").fill(next);
     await page.getByLabel("Type it again").fill(next);
     await page.getByRole("button", { name: "Save and continue" }).click();

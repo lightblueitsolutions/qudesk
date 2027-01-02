@@ -30,10 +30,10 @@ export default async function RegisterPage({ searchParams }: PageProps<"/registe
           <input name="q" defaultValue={q} placeholder="Mobile or name" className="qd-input max-w-90 flex-1" aria-label="Search" />
           <button type="submit" className="qd-btn qd-btn--secondary">Search</button>
         </form>
-        <span className="text-caption text-ink-3">{t("Register shared by all {location_plural} · name and mobile only")}</span>
+        <span className="text-caption text-ink-3">{t("{Person_plural} of your {location_plural}. Type the full mobile number to find someone from another {location}.")}</span>
       </Panel>
       <Panel className="flex-1" bodyClassName="">
-        <RegisterTable labels={ctx.labels} rows={rows} canManage={can("contacts.manage")} />
+        <RegisterTable labels={ctx.labels} rows={rows} canManage={can("contacts.manage")} query={q} />
       </Panel>
     </PageFrame>
   );

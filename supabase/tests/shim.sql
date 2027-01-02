@@ -20,10 +20,19 @@ create table if not exists auth.users (
   id uuid primary key default gen_random_uuid(),
   email text unique,
   encrypted_password text,
+  email_change text default '',
   raw_app_meta_data jsonb default '{}'::jsonb,
   created_at timestamptz default now()
 );
 grant select, update on auth.users to supabase_auth_admin; -- Supabase Auth itself
+create table if not exists auth.identities (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  provider text not null,
+  provider_id text not null,
+  identity_data jsonb not null,
+  unique (provider_id, provider)
+);
 create table if not exists auth.sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,

@@ -8,11 +8,11 @@ One shared Postgres database (Supabase). Every tenant table carries `entity_id`,
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `entities` | id, org_number (10-digit text, unique), slug (unique), name, country, default_time_zone, word_pack (always `generic` now), location_word, location_id_format, status (active/suspended), suspended_at | The organisation |
+| `entities` | id, org_number (10-digit text, unique), slug (unique), name, country, default_time_zone, word_pack (always `generic` now), location_word, status (active/suspended), suspended_at | The organisation |
 | `plans` | id, name, price_per_location_month, currency, included_users, included_counters, included_displays | Platform data; amounts are data, none hard-coded |
 | `subscriptions` | entity_id, plan_id, status, started_at, ends_at |  |
 | `locations` | entity_id, location_code, name, time_zone, day_start_hour, token_start, address fields, country | Branch |
-| `users` | id (= auth user id), entity_id, username (unique, lower), full_name, email, phone, employee_id, role_id, status, force_password_reset, avatar_url, deactivated_at | One role per organisation |
+| `users` | id (= auth user id), entity_id, user_number (8-digit User ID, made by the database, never changed), username (unique, lower), full_name, email, phone, employee_id, role_id, status, force_password_reset, avatar_url, deactivated_at | One role per organisation |
 | `user_locations` | entity_id, user_id, location_id | Branch scope |
 | `user_counters` | entity_id, user_id, counter_id | Counter assignment |
 | `user_halls` | entity_id, user_id, hall_id | Queue operator scope |

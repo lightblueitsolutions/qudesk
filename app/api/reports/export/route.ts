@@ -5,6 +5,7 @@ import { createT } from "@/lib/labels/format";
 import { columnsFor, reportById, rowsFor, toCsv } from "@/lib/reports/catalogue";
 import { parseFilters, toRunParams } from "@/lib/reports/params";
 import { rpc } from "@/lib/server/rpc";
+import { TROUBLE_TITLE } from "@/lib/server/trouble";
 import { runReport } from "@/lib/reports/data";
 
 /**
@@ -14,6 +15,7 @@ import { runReport } from "@/lib/reports/data";
  */
 export async function GET(req: NextRequest) {
   const shell = await loadShell();
+  if (shell.kind === "unavailable") return new NextResponse(TROUBLE_TITLE, { status: 503 });
   if (shell.kind !== "tenant") return new NextResponse("Not signed in", { status: 401 });
   const ctx = shell.ctx;
   const current = ctx.currentLocation;

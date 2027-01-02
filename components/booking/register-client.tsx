@@ -9,7 +9,7 @@ import type { RegisterRow } from "@/lib/booking/data";
 import { formatBusinessDate } from "@/lib/time/clock";
 
 /** Register table and contact side sheet (ux-spec 10.13). */
-export function RegisterTable({ labels, rows, canManage }: { labels: Labels; rows: RegisterRow[]; canManage: boolean }) {
+export function RegisterTable({ labels, rows, canManage, query }: { labels: Labels; rows: RegisterRow[]; canManage: boolean; query: string }) {
   const t = useMemo(() => createT(labels), [labels]);
   const [open, setOpen] = useState<string | null>(null);
   const head = [t("{Person}"), "Mobile", t("{Household} size"), t("{Booking_plural}"), "Last date", t("Last {provider}"), t("{Location}")];
@@ -39,23 +39,24 @@ export function RegisterTable({ labels, rows, canManage }: { labels: Labels; row
           </tbody>
         </table>
       </div>
-      {open ? <ContactSheet t={t} contactId={open} canManage={canManage} onClose={() => setOpen(null)} /> : null}
+      {open ? <ContactSheet t={t} contactId={open} typed={query} canManage={canManage} onClose={() => setOpen(null)} /> : null}
     </>
   );
 }
 
-function ContactSheet({ t, contactId, canManage, onClose }: { t: ReturnType<typeof createT>; contactId: string; canManage: boolean; onClose: () => void }) {
+function ContactSheet({ t, contactId, typed, canManage: mayManage, onClose }: { t: ReturnType<typeof createT>; contactId: string; typed: string; canManage: boolean; onClose: () => void }) {
   const router = useRouter();
   const [data, setData] = useState<RegisterContact | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [merge, setMerge] = useState<{ keep: string; drop: string }>({ keep: "", drop: "" });
   const [tick, setTick] = useState(0);
+  const canManage = mayManage && !!data?.can_change;
   useEffect(() => {
     let alive = true;
-    void registerContactAction(contactId).then((r) => { if (!alive) return; if (r.ok) setData(r.data); else setError(r.error); });
+    void registerContactAction(contactId, typed).then((r) => { if (!alive) return; if (r.ok) setData(r.data); else setError(r.error); });
     return () => { alive = false; };
-  }, [contactId, tick]);
+  }, [contactId, typed, tick]);
   const reload = () => { setTick((n) => n + 1); router.refresh(); };
 
   return (

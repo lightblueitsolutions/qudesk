@@ -68,6 +68,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("users.manage", "Add and edit {user_plural}, their {location_plural} and {counter_plural}"),
   P("users.delete", "Suspend or mark {user_plural} inactive"),
   P("users.landing_page", "Set a {user}'s default landing page"),
+  P("users.reset_2fa", "Reset a {user}'s two-factor sign-in"),
   // Behaviour limits (v6.1 §5.2, §6.1): ticking one removes an ability. Never ticked by Full access.
   P("users.no_admin_set_password", "Limit: cannot set a {user}'s password directly"),
   P("users.no_skip_forced_change", "Limit: cannot turn off \"Must change password at first sign-in\""),

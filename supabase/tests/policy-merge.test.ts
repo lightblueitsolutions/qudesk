@@ -4,7 +4,7 @@
  * the rows the two old conditions allowed.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, closeDb, db, ensureProductAdmin, makeOrg, makeUser } from "./helpers";
+import { as, closeDb, db, ensureProductAdmin, makeOrg, makeUser, signedIn } from "./helpers";
 
 const OLD_AUDIT = `(
   (entity_id = (select private.current_entity_id()) and (select private.has_permission('audit.view'))
@@ -32,7 +32,7 @@ describe("one read policy per table", () => {
     const users = (await c.query(`select id from public.users union select user_id from public.platform_admins`)).rows.map((r) => r.id as string);
     const expected = new Map<string, [string[], string[]]>();
     for (const sub of users) {
-      await c.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub, role: "authenticated" })]);
+      await c.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(await signedIn(sub))]);
       const au = (await c.query(`select id::text from public.audit_logs where ${OLD_AUDIT} order by 1`)).rows.map((r) => r.id);
       const en = (await c.query(`select id::text from public.entities where ${OLD_ENTITIES} order by 1`)).rows.map((r) => r.id);
       expected.set(sub, [au, en]);

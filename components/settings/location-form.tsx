@@ -83,8 +83,8 @@ export function LocationForm({ loc, canDetails, canRegional, idLabel, onSaved, l
             {loc.id ? <Field label="Name in the local language" help={t("Optional. For example the Malayalam name. Can print on the {token} under the English name.")}>
               <TextInput name="local_name" defaultValue={loc.local_name ?? ""} maxLength={120} disabled={d} lang="ml" />
             </Field> : null}
-            <Field label={idLabel} help={loc.id ? t("Must match the {organisation}'s ID format and differ from every other {location}.") : "Leave empty to use the next free number."}>
-              <TextInput name="location_code" defaultValue={loc.location_code} disabled={d} className="figures uppercase" maxLength={10} />
+            <Field label={idLabel} help={`1 to 15 capital letters, digits, hyphens or dots, for example 01 or MLP-01.${loc.id ? "" : " Left empty, the next free number is used."}`}>
+              <TextInput name="location_code" defaultValue={loc.location_code} disabled={d} className="figures uppercase" maxLength={15} pattern="[A-Za-z0-9.\-]{1,15}" />
             </Field>
           </Group>
           <Group title={t("Reach this {location}")}>

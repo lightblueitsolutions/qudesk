@@ -37,6 +37,8 @@ export interface ShellUser {
   roleName: string;
   avatarUrl: string | null;
   isSuperAdmin: boolean;
+  /** Their role requires two-factor and they have not set it up: from this moment on nothing opens without it (D-0287). */
+  twoFactorBy?: string | null;
   /** The organisation switch is On, the plan allows it and the role allows it (v6.1 §22.6). */
   aiAssistant: boolean;
 }

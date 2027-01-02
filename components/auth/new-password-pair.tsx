@@ -10,7 +10,7 @@ import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/validation/password-limits";
  * password field has show-password, hidden by default). Used by Set your password and the
  * invite link page.
  */
-export function NewPasswordPair({ label, error }: { label: string; error?: string }) {
+export function NewPasswordPair({ label, error, autoFocus = true }: { label: string; error?: string; autoFocus?: boolean }) {
   const [shown, setShown] = useState(false);
   const type = shown ? "text" : "password";
   return (
@@ -18,7 +18,7 @@ export function NewPasswordPair({ label, error }: { label: string; error?: strin
       <Field label={label} help={`${PASSWORD_MIN} to ${PASSWORD_MAX} characters, with at least one letter and one digit.`} error={error}>
         <div className="flex gap-2">
           <TextInput name="password" type={type} autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={PASSWORD_MAX}
-            autoFocus spellCheck={false} autoCapitalize="none" className="min-w-0 flex-1" />
+            autoFocus={autoFocus} spellCheck={false} autoCapitalize="none" className="min-w-0 flex-1" />
           <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setShown((s) => !s)}
             aria-label={shown ? "Hide password" : "Show password"} aria-pressed={shown} title={shown ? "Hide password" : "Show password"}>
             {shown ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}

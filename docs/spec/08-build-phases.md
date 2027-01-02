@@ -31,7 +31,7 @@ Work in small pull requests inside a phase (one slice per PR is fine). A phase i
 
 **Delivers**
 
-- Platform console: create organisation (Org ID, slug, location word, Location ID format), first location, org super-admin, subscription, label overrides at onboarding, one-time code setup link, suspend.
+- Platform console: create organisation (Org ID, slug, location word), first location, org super-admin, subscription, label overrides at onboarding, one-time code setup link, suspend.
 - Sign-in with username or email and password, one-time code by email, lockout, sessions, MFA for org super-admin and branch manager.
 - Users and their lifecycle.
 - Roles from templates and the static permission catalogue.

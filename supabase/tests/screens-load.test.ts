@@ -4,7 +4,7 @@
  * Data is made set-based in the database, in the shapes the real functions write.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asCommit, cid, closeDb, db, makeOrg, makeUser, type Org } from "./helpers";
+import { asCommit, cid, closeDb, db, makeOrg, makeUser, signedIn, type Org } from "./helpers";
 
 const DESKS = 10;
 let org: Org;
@@ -115,10 +115,11 @@ afterAll(closeDb);
 async function timeRead(user: string, sql: string, args: unknown[], runs = 20): Promise<number> {
   const c = await db();
   const times: number[] = [];
+  const claims = await signedIn(user);
   for (let i = 0; i < runs; i++) {
     await c.query("begin");
     try {
-      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: user, role: "authenticated" })]);
+      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
       await c.query(`set local role authenticated`);
       const t0 = performance.now();
       await c.query(sql, args);

@@ -56,8 +56,9 @@ describe("rescuing a company with no Super Admin", () => {
     const [u] = await sql(`select u.status, u.force_password_reset, r.tier, exists (select 1 from private.no_password_yet n where n.user_id = u.id) as fresh
       from public.users u join public.roles r on r.id = u.role_id where u.id = $1`, [manager]);
     expect(u).toEqual({ status: "active", force_password_reset: true, tier: 1, fresh: true });
-    const log = await sql(`select action from public.audit_logs where chain_key = $1 and resource_id = $2 order by seq desc limit 2`, [a.entityId, manager]);
-    expect(log.map((x) => x.action)).toContain("users.super_admin_rescued");
+    const log = await sql(`select action from public.audit_logs where chain_key = $1 and resource_id = $2 order by seq desc limit 3`, [a.entityId, manager]);
+    // Their open sign-in ends with it, and that is written down too (D-0280).
+    expect(log.map((x) => x.action)).toEqual(["users.super_admin_restarted", "auth.session_signed_out", "users.super_admin_rescued"]);
   });
 
   it("brings back a Super Admin who was switched off", async () => {

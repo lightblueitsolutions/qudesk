@@ -28,8 +28,6 @@ export async function onboardAction(_: OnboardState, f: FormData): Promise<Onboa
     plan_id: str(f, "plan_id"),
     location_word: str(f, "location_word") || GENERIC_PACK.location.singular,
     location_word_plural: str(f, "location_word_plural") || undefined,
-    location_id_format: str(f, "location_id_format") || "numeric",
-    location_id_width: Number(str(f, "location_id_width") || 2),
     country: str(f, "country") || "IN",
     country_code: str(f, "country_code") || "+91",
     time_zone: str(f, "time_zone") || "Asia/Kolkata",

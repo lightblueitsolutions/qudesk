@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, asClaims, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, type Org } from "./helpers";
+import { as, asClaims, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, type Org, withAiProof } from "./helpers";
 
 let a: Org;
 let b: Org;
@@ -138,6 +138,7 @@ describe("the gate", () => {
     const c = await db();
     await c.query("begin");
     await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ role: "authenticated", ...ta })]);
+    await withAiProof(c, ta);
     await c.query("set local role authenticated");
     await c.query(`select public.save_tag($1, null, $2)`, [cid(), { name: `AI ${randomUUID().slice(0, 6)}` }]);
     await c.query("commit");
@@ -194,6 +195,7 @@ describe("AI Activity (§22.7)", () => {
     const c = await db();
     await c.query("begin");
     await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ role: "authenticated", ...t })]);
+    await withAiProof(c, t);
     await c.query("set local role authenticated");
     await c.query(`select public.ai_tool_log('list_bookings', 'Viewed today''s bookings', false, 'done', 'booking', null, '/bookings')`);
     await c.query("commit");

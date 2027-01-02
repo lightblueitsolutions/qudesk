@@ -79,7 +79,7 @@ export const SETTINGS_SCREENS: readonly SettingsScreen[] = [
     description: "Your plan and this month's usage. Plans change only in the platform console." },
   { id: "locations", name: "Location Master", group: "organisation", icon: "map-pin", prefix: "locations", actions: VED, extras: ["settings.location_regional.manage"], organisationLevel: true,
     description: "Every {location}. Address, printing and regional options stay inside each {location}." },
-  { id: "users", name: "User Master", group: "people", icon: "user", prefix: "users", actions: VED, extras: ["users.landing_page", "users.no_admin_set_password", "users.no_skip_forced_change"], organisationLevel: false,
+  { id: "users", name: "User Master", group: "people", icon: "user", prefix: "users", actions: VED, extras: ["users.landing_page", "users.reset_2fa", "users.no_admin_set_password", "users.no_skip_forced_change"], organisationLevel: false,
     description: "Everyone who signs in: their role, {location_plural}, {counter_plural} and modules." },
   { id: "roles", name: "Role Master", group: "people", icon: "shield-check", prefix: "roles", actions: VED, extras: [], organisationLevel: true,
     description: "What each role may do. Template roles are built in: use one as it is, or copy it and adjust the copy." },

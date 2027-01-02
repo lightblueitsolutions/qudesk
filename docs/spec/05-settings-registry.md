@@ -98,7 +98,7 @@ This list was final for the first build; since D-0252 it is open, and each new s
 | Day-start hour | 04:00 | Branch |
 | Time zone | Organisation default (Asia/Kolkata for India) | Branch |
 | Clock: show, 12/24 h, seconds, date, date format | Shown, 12 h, seconds, no date, DD/MM/YY | Organisation |
-| Location display word and Location ID format | "Location"; numeric 2 digits | Organisation |
+| Location display word | "Location" | Organisation |
 | Theme colour and logo | Product default | Organisation |
 | Retention period for identity (1, 2 or 3 years) | 3 years | Organisation |
 | Notification channel master switches (email, push, SMS, WhatsApp; in-app always on) | In-app only | Organisation |

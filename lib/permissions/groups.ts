@@ -70,7 +70,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
   {
     id: "access", title: "{User_plural} and roles", icon: "users",
     summary: "Who signs in, what they may do and where they start.",
-    keys: ["users.view", "users.manage", "users.delete", "users.landing_page", "users.no_admin_set_password", "users.no_skip_forced_change", "roles.view", "roles.manage", "roles.delete"],
+    keys: ["users.view", "users.manage", "users.delete", "users.landing_page", "users.reset_2fa", "users.no_admin_set_password", "users.no_skip_forced_change", "roles.view", "roles.manage", "roles.delete"],
   },
   {
     id: "settings", title: "Settings and words", icon: "sliders",
@@ -157,6 +157,7 @@ export const PERMISSION_HELP: Readonly<Record<string, string>> = {
   "users.manage": "Add {user_plural} and change their details, role, {location_plural} and {counter_plural}. They can only be given roles that hold no more than the person adding them.",
   "users.delete": "Suspend a {user} or mark them inactive. Their sessions end at once.",
   "users.landing_page": "Choose the page a {user} opens after signing in.",
+  "users.reset_2fa": "Take away a {user}'s authenticator app and remembered computers after they lost their phone. They are signed out everywhere and set it up again. Never their own.",
   "users.no_admin_set_password": "A limit: when ticked, this role can only send an invite link; it cannot type a {user}'s password.",
   "users.no_skip_forced_change": "A limit: when ticked, \"Must change password at first sign-in\" stays on for every password this role sets.",
   "roles.view": "See roles and what each one allows.",
@@ -182,7 +183,7 @@ export const PERMISSION_HELP: Readonly<Record<string, string>> = {
 /** Permissions the owner watches: they bend the normal flow, reveal personal data or control access. */
 export const SENSITIVE: ReadonlySet<string> = new Set([
   "bookings.no_mobile", "calls.out_of_order", "caps.override", "events.correct", "contacts.phone_full", "contacts.manage",
-  "messaging.manage", "users.manage", "users.delete", "roles.manage", "locations.delete", "audit.export", "privacy.manage", "organisation.manage",
+  "messaging.manage", "users.manage", "users.delete", "users.reset_2fa", "roles.manage", "locations.delete", "audit.export", "privacy.manage", "organisation.manage",
   ...REPORT_ORDER.map((id) => reportKey(id, "export")),
 ]);
 
@@ -201,6 +202,7 @@ export const PERMISSION_NEEDS: Readonly<Record<string, readonly string[]>> = {
   "settings.location_regional.manage": ["locations.view"],
   "shifts.manage": ["shifts.view"],
   "users.landing_page": ["users.view"],
+  "users.reset_2fa": ["users.view"],
   "users.no_admin_set_password": ["users.manage"],
   "users.no_skip_forced_change": ["users.manage"],
   "queues.manage": ["counters.view"],

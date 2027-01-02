@@ -6,7 +6,7 @@ The demo is a generic **customer service centre** (the kind a telecom, utility o
 
 ## 1. Demo setup
 
-**Organisation:** "QuDesk Demo", slug `demo`, country India, time zone Asia/Kolkata, visitor languages English and Malayalam, word pack `generic`. Location word: "Centre". Location ID format: numeric, 2 digits.
+**Organisation:** "QuDesk Demo", slug `demo`, country India, time zone Asia/Kolkata, visitor languages English and Malayalam, word pack `generic`. Location word: "Centre". Location IDs: 01, 02 and so on.
 
 **Label overrides (organisation level), to prove relabelling:**
 
@@ -40,7 +40,7 @@ Everything else uses the generic values.
 
 Medians for the fixture: assume 30 days of history giving Leena a median of 13 min and Arjun 10 min, a usual late start of 15 min for Leena on Mondays and 0 for Arjun, and 4 weeks of walk-in history. The seed script generates that history deterministically (fixed random seed) so the medians come out exactly.
 
-**Second synthetic organisation (proves no code change).** "Demo Branch Bank": location word "Branch", Location ID format letters, overrides `provider` = Teller, `person` = Customer, `token` = Ticket, `counter` = Window; one branch with Enquiry (front desk), Window 1 to 3 (service), KYC desk (touchpoint), Card issue (pipeline: Requested → Printing → Ready for collection). Used only by isolation tests and the relabelling end-to-end test.
+**Second synthetic organisation (proves no code change).** "Demo Branch Bank": location word "Branch", Location IDs in letters, overrides `provider` = Teller, `person` = Customer, `token` = Ticket, `counter` = Window; one branch with Enquiry (front desk), Window 1 to 3 (service), KYC desk (touchpoint), Card issue (pipeline: Requested → Printing → Ready for collection). Used only by isolation tests and the relabelling end-to-end test.
 
 ## 2. A Monday, step by step
 
