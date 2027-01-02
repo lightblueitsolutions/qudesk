@@ -36,9 +36,15 @@ export function verifyHookSignature(secret: string, headers: HookHeaders, body: 
 }
 
 export type SendEmailHookPayload = {
-  user?: { email?: string | null; new_email?: string | null };
+  user?: { id?: string | null; email?: string | null; new_email?: string | null };
   email_data?: { token?: string | null; token_new?: string | null; email_action_type?: string | null };
 };
+
+/** Types whose code opens a sign-in of somebody who has an account: only those may go to a mobile (D-0444). */
+export function signInCode(p: SendEmailHookPayload): { user: string; code: string } | null {
+  const code = cleanCode(p.email_data?.token);
+  return p.user?.id && code && ["magiclink", "email"].includes(p.email_data?.email_action_type ?? "") ? { user: p.user.id, code } : null;
+}
 
 const EXPIRY_LINE = "It expires in 10 minutes.";
 const IGNORE_LINE = "If you did not ask for it, ignore this email. Nobody from QuDesk will ever ask you for this code.";

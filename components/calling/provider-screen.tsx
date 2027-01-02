@@ -254,7 +254,7 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
               {view.waiting.length}{view.waiting[0] ? ` · oldest ${minutes(view.waiting[0].origin_checkin_at, now)} min` : ""}
             </span>
           </div>
-          <div role="list">
+          <div role={view.waiting.length ? "list" : undefined}>
             {view.waiting.length === 0 ? <p className="px-4 py-4 text-ink-3">No one waiting.</p> : view.waiting.map((r) => (
               <div key={r.id} role="listitem" className="qd-qrow group">
                 <span className="qd-qrow__token">{r.token}</span>

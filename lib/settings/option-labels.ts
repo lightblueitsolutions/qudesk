@@ -12,7 +12,7 @@ export function settingOptionLabels(key: string, t: T): Record<string, string> {
     case "languages.visitor":
       return { en: "English", ml: "Malayalam (മലയാളം)" };
     case "notifications.channels":
-      return { email: "Email", push: "Push on this device", sms: "SMS", whatsapp: "WhatsApp" };
+      return { email: "Email", sms: "SMS", whatsapp: "WhatsApp" };
     case "booking.reference_format":
       return { MMDD: "Month-day", DDMM: "Day-month", YYMMDD: "Year-month-day", none: "None" };
     case "privacy.retention_years":

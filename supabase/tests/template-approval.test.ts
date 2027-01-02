@@ -31,20 +31,36 @@ describe("template approval", () => {
   it("holds an edited provider text until it is approved, sending the last approved one", async () => {
     await save("ready_for_pickup", "Ready: {{token}}", "T-1");
     expect(await status("ready_for_pickup")).toBe("pending");
-    expect(await sent("ready_for_pickup")).toEqual({ body: null, provider_template_id: null });
+    expect(await sent("ready_for_pickup")).toMatchObject({ body: null, provider_template_id: null });
     await decide("ready_for_pickup", "approved");
-    expect(await sent("ready_for_pickup")).toEqual({ body: "Ready: {{token}}", provider_template_id: "T-1" });
+    expect(await sent("ready_for_pickup")).toMatchObject({ body: "Ready: {{token}}", provider_template_id: "T-1" });
 
     await save("ready_for_pickup", "Collect {{token}} at {{counter}}", "T-2");
     expect(await status("ready_for_pickup")).toBe("pending");
-    expect(await sent("ready_for_pickup")).toEqual({ body: "Ready: {{token}}", provider_template_id: "T-1" });
+    expect(await sent("ready_for_pickup")).toMatchObject({ body: "Ready: {{token}}", provider_template_id: "T-1" });
     await decide("ready_for_pickup", "rejected");
     expect(await status("ready_for_pickup")).toBe("rejected");
-    expect(await sent("ready_for_pickup")).toEqual({ body: "Ready: {{token}}", provider_template_id: "T-1" });
+    expect(await sent("ready_for_pickup")).toMatchObject({ body: "Ready: {{token}}", provider_template_id: "T-1" });
 
     // Going back to the approved text needs no new approval.
     await save("ready_for_pickup", "Ready: {{token}}", "T-1");
     expect(await status("ready_for_pickup")).toBe("approved");
+  });
+
+  it("keeps the language the template was approved in at WhatsApp, as a part of the approval", async () => {
+    const saveIn = (language: string | null) => as(org.adminId, (c) =>
+      c.query(`select public.save_message_template(p_client_event_id := $1, p_location_id := null, p_kind := 'places_away', p_language := 'en', p_body := null, p_provider_template_id := 'near', p_provider_language := $2)`, [cid(), language]));
+    await saveIn("en_US");
+    await decide("places_away", "approved", "en");
+    expect(await sent("places_away", "en")).toEqual({ body: null, provider_template_id: "near", provider_language: "en_US" });
+    // The same words in another language are another template there: the approved one goes on until it is approved too.
+    await saveIn("en_GB");
+    expect(await status("places_away", "en")).toBe("pending");
+    expect((await sent("places_away", "en")).provider_language).toBe("en_US");
+    expect(await errorOf(saveIn("English"))).toBe("invalid_value");
+    // The website of the version before this one does not know the field.
+    await save("places_away", null, "near", "en");
+    expect((await sent("places_away", "en")).provider_language).toBe("en_US");
   });
 
   it("refuses a decision when nothing is waiting", async () => {

@@ -391,7 +391,7 @@ A display is a paired device bound to counters. It shows and speaks calls, and e
 - **Privacy default:** token numbers only. Masked names (the first 3 letters, "Meh…") are an organisation opt-in per display, audited. Phones and internal tags never reach a TV.
 - **Screen health chip** in the top bar of each bound counter: "TV online", "TV offline 12 min", or "TV last online yesterday 9:14 PM". A heartbeat is sent every 30 seconds. The branch manager gets an in-app alert after 5 minutes offline, plus SMS or WhatsApp if connected.
 - **Offline calls are not replayed.** Calls made while a TV is offline are not played when it reconnects, because a late voice call sends the wrong person to the counter. The TV redraws the current state instead.
-- **Recovery.** A TV reconnects by itself within 30 seconds of the network returning, and after a power cut it reopens on its own.
+- **Recovery.** A TV reconnects by itself within 30 seconds of the network returning, and after a power cut it reopens on its own (on Android 10 and later once "Display over other apps" is allowed for it, D-0404). It keeps the built-in voice, so it speaks on when only the file store cannot be reached, and at once after a restart (D-0401).
 
 ---
 
@@ -402,7 +402,7 @@ There are two print templates, the queue token and the pickup slip, and any coun
 | Template | Prints when | Contents (each field has its own switch) |
 | --- | --- | --- |
 | Queue token | Automatically at check-in and walk-in (organisation switch, #59) | Organisation name and logo, token number large, provider, counter, hall, date and time, people ahead, estimated wait as a range (#60), booking reference if any, header and footer text, optional QR |
-| Pickup slip | At Ready (#61) | Token number and visitor name large, order time, ready time, stage duration (#62, can hide), instructions text (#63), optional QR |
+| Pickup slip | At Ready (#61) | Token number and visitor name large, "Received" and "Ready" with their times, "Took" from received to ready (#62, can hide; D-0400), instructions text (#63), optional QR |
 
 - **Paper and printer.** 80 mm thermal paper. Print through the browser to the counter PC's thermal printer, with Chrome in kiosk-printing mode so no dialog appears (Builder's call). The print page is a plain HTML layout sized for 80 mm (72 mm printable width) with no external assets.
 - **QR on prints** (#66, #67): one switch for all prints. The organisation pastes any link (review page, feedback form, website). The QR encodes a QuDesk short link (`/q/<code>`) that redirects to that link, so the destination can change without reprinting anything, and scans are counted per branch. The code is 32 bytes, a new one per branch and month; it works to the end of the next month (D-0383).
@@ -422,15 +422,17 @@ wa.me links (a staff tap) and printing work for every organisation out of the bo
 | Ready for pickup | Ready tapped | TV and pickup slip | Sent automatically |
 | Booking-link one-time code | Visitor opens a booking link with the code on | Not possible; spam guards only | Code by SMS or WhatsApp (#65) |
 | Provider to operators | Provider sends | In-app | In-app |
-| TV offline | 5 minutes without a heartbeat | In-app to the branch manager | Also to the manager by SMS or WhatsApp |
+| TV offline | 5 minutes without a heartbeat | In-app to the branch manager, by email if switched on | Also to the manager by SMS or WhatsApp, if switched on (D-0446) |
+| Staff sign-in code | A staff member asks for it by mobile | By email | Code by SMS or WhatsApp to a confirmed mobile, if the organisation chose a channel (D-0444) |
 
 - **Connections** live in Settings, Messaging. The organisation pastes its own provider keys, picks the channel per message type, and pays the provider directly. Keys are stored encrypted server-side, are never sent to the browser, and are shown masked after saving.
 - **The toggle guard.** Until a provider is connected, every automatic-message switch stays off. That includes "You are X away", automatic confirmations, token messages, ready messages and the booking-link code. Trying to turn one on shows: "This needs an SMS or WhatsApp connection. Set it up in Settings, Messaging, then turn this on." The switch stays off, and the server refuses the change even if called directly.
-- **Regulation.** SMS in India needs DLT registration of the sender name and every template. WhatsApp API needs Meta business verification and pre-approved templates. Each takes days to weeks per organisation, so the Messaging page shows a checklist for it and a template ID field per message.
+- **Regulation.** SMS in India needs DLT registration of the sender name and every template. WhatsApp API needs Meta business verification and pre-approved templates. Each takes days to weeks per organisation, so the Messaging page shows a checklist for it and a template ID field per message, for WhatsApp with the language the text was approved in (D-0442).
 - **Integrations.** Build exactly one SMS provider and Meta's own WhatsApp Cloud API, behind one adapter interface.
 - **Templates.** One per message type, in each visitor language, with the placeholders `{name}`, `{ref}`, `{provider}`, `{date}`, `{bracket}`, `{token}`, `{position}`, `{counter}`, `{organisation}` and `{branch}`. The same templates fill the wa.me links (#5, #54).
-- **Consent and limits.** Automatic messages go only to a mobile with recorded consent. Consent is captured by a tick at booking or check-in, or by the tick on the booking link; no screen ticks by itself (D-0341). Each message kind is sent at most once per booking or visit. Quiet hours run from 9 PM to 8 AM branch time (fixed) and hold non-urgent messages until morning; one-time codes ignore quiet hours.
-- Email is used only for staff sign-in codes and staff notifications.
+- **Consent and limits.** Automatic messages go only to a mobile with recorded consent. Consent is captured by a tick at booking or check-in, or by the tick on the booking link; no screen ticks by itself (D-0341). Each message kind is sent at most once per booking or visit. Quiet hours run from 9 PM to 8 AM branch time (fixed) and hold non-urgent messages until morning; one-time codes ignore quiet hours. A message is dropped when what it says is no longer true: codes and "X away" after 10 and 30 minutes, others after a day, and any whose visit, booking or job ended. Its content is emptied once it is sent or dropped (D-0441).
+- **STOP.** Whoever replies STOP by SMS or WhatsApp gets no automatic message from that organisation from then on, also not one that already waits. A one-time code that somebody asks for before a booking still comes: without it that number could never book again; the delivery log says "replied STOP". The desk and the booking page promise this only when a reply has really come in on every connected channel (D-0443).
+- Email is used only for staff sign-in codes and staff notifications (07 §3.9).
 
 ---
 

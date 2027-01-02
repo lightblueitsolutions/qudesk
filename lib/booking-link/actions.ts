@@ -48,7 +48,7 @@ export async function linkRequestCodeAction(s: string, c: string, mobile: string
   const r = await linkRpc<{ ok: boolean; reason?: string }>("link_request_code", { p_slug: s, p_code: c, p_phone: mobile, p_ip: ip });
   if (!r.ok) return err(r.code);
   if (!r.data.ok) return err(CODE_REFUSALS[r.data.reason ?? ""] ?? "unexpected");
-  kickOutbox();
+  kickOutbox(true);
   return { ok: true, data: null };
 }
 

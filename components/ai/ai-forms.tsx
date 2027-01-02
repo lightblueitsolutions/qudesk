@@ -1,15 +1,18 @@
 "use client";
 
-import { useActionState, useId, useRef } from "react";
+import { useActionState, useId, useRef, useSyncExternalStore } from "react";
 import type { ActionState } from "@/lib/admin/actions";
-import { disconnectAiAction, setAiAssistantAccessAction, setMyAiAccessAction, setRoleAiAssistantAction } from "@/lib/ai/actions";
+import { disconnectAiAction, setMyAiAccessAction, setRoleAiAssistantAction } from "@/lib/ai/actions";
 import { FormStatus } from "@/components/ui/form-status";
 
-const ACTIONS = { tenant: setAiAssistantAccessAction, my: setMyAiAccessAction, role: setRoleAiAssistantAction } as const;
+const ACTIONS = { my: setMyAiAccessAction, role: setRoleAiAssistantAction } as const;
+
+const never = () => () => {};
 
 /**
- * One AI switch that saves as soon as it is flipped (§22.4 organisation switch, §22.5 role
- * setting, §22.6 My AI access). Switching Off ends the matching connections at once.
+ * One AI switch that saves as soon as it is flipped (§22.5 the role's "AI assistant (MCP)"
+ * tick, §22.6 the user's own switch). Switching Off ends the matching connections at once.
+ * It can be pressed only once the page listens: an earlier press would show a choice that nobody saved.
  */
 export function AiSwitch({ kind, checked, label, help, roleId, disabled, testId }: {
   kind: keyof typeof ACTIONS; checked: boolean; label: string; help?: string; roleId?: string; disabled?: boolean; testId?: string;
@@ -17,6 +20,7 @@ export function AiSwitch({ kind, checked, label, help, roleId, disabled, testId 
   const [state, action, pending] = useActionState(ACTIONS[kind], {} as ActionState);
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
+  const listening = useSyncExternalStore(never, () => true, () => false);
   return (
     <form ref={form} action={action} className="flex flex-col gap-1" data-testid={testId}>
       {roleId ? <input type="hidden" name="role_id" value={roleId} /> : null}
@@ -25,7 +29,7 @@ export function AiSwitch({ kind, checked, label, help, roleId, disabled, testId 
           <span className="block text-table font-medium text-ink">{label}</span>
           {help ? <span className="block text-caption text-ink-3">{help}</span> : null}
         </span>
-        <input id={id} type="checkbox" name="on" defaultChecked={checked} disabled={disabled || pending}
+        <input id={id} type="checkbox" name="on" defaultChecked={checked} disabled={disabled || pending || !listening}
           onChange={() => form.current?.requestSubmit()} />
       </label>
       <FormStatus state={state} />

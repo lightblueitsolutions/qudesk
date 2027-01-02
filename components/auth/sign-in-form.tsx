@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { ArrowLeft, ChevronRight, Eye, EyeOff, KeyRound, Lock, Mail, Smartphone, User } from "lucide-react";
-import { emailInstead, requestCode, resendSecondCode, signInWithPassword, verifyApp, verifyCode, type SignInState } from "@/lib/auth/actions";
+import { emailInstead, hasMobileWay, requestCode, resendSecondCode, signInWithPassword, verifyApp, verifyCode, type SignInState } from "@/lib/auth/actions";
 import { CodeInput } from "./code-input";
 
 const RESEND_AFTER = 30;
@@ -12,8 +12,7 @@ const METHODS_HINT = "Choose how to get a one-time password (OTP).";
 const FORGOT_HINT = "Forgot your password? Sign in with a one-time password (OTP), then change it in My profile.";
 
 /**
- * Ways to get a one-time password (D-0154). Only email exists today: the list is shown even
- * with one entry so SMS or WhatsApp can be added as rows later. An OTP goes only to the
+ * Ways to get a one-time password (D-0154), shown as a list even with one entry. An OTP goes only to the
  * matching contact already on the account.
  */
 const OTP_CHANNELS = [
@@ -23,6 +22,14 @@ const OTP_CHANNELS = [
     title: "Send an OTP via email",
     help: "To the email address on your account",
     detail: "If we find your account, we email a 6-digit OTP to its address. It works for 10 minutes.",
+  },
+  {
+    // Shown while a company uses it (D-0444). The text is the same for everybody, so it tells nothing about an account.
+    key: "mobile",
+    icon: <Smartphone />,
+    title: "Send an OTP to your mobile",
+    help: "By SMS or WhatsApp, to the number you confirmed in My profile",
+    detail: "If we find your account and its mobile is confirmed, the 6-digit OTP goes there. If not, it goes to its email address. It works for 10 minutes.",
   },
 ] as const;
 
@@ -54,6 +61,8 @@ function Input(props: InputHTMLAttributes<HTMLInputElement>) {
  * get the code step after the password. Server logic is unchanged.
  */
 export function SignInForm() {
+  // Asked only when the list opens, so the page itself never waits for the database.
+  const [mobileWay, setMobileWay] = useState(false);
   const [view, setView] = useState<View>("password");
   const [from, setFrom] = useState<"password" | "request">("password");
   const [channel, setChannel] = useState<Channel>("email");
@@ -123,7 +132,7 @@ export function SignInForm() {
     return () => { clearInterval(id); clearTimeout(first); };
   }, [view, sentAt]);
 
-  const openMethods = (text: string) => { setHint(text); setNotice(undefined); setReqError(undefined); setCodeError(undefined); setView("methods"); };
+  const openMethods = (text: string) => { setHint(text); setNotice(undefined); setReqError(undefined); setCodeError(undefined); setView("methods"); void hasMobileWay().then(setMobileWay, () => {}); };
 
   const identifierField = (error?: string) => (
     <SignInField id="identifier" label="Enter your username, email or mobile number" icon={<User aria-hidden />} error={error}>
@@ -157,6 +166,7 @@ export function SignInForm() {
         <div>
           <span className="qd-signin__label">6-digit OTP</span>
           <CodeInput name="code" autoFocus />
+          <input type="hidden" name="way" value={channel} />
           {wrong ? <p className="qd-signin__error" role="alert">{wrong}</p> : null}
           {!afterPassword && reqError ? <p className="qd-signin__error" role="alert">{reqError}</p> : null}
         </div>
@@ -252,7 +262,7 @@ export function SignInForm() {
           <p className="qd-signin__note mt-1">{hint}</p>
         </div>
         <ul className="flex flex-col gap-3" aria-label="Ways to sign in">
-          {OTP_CHANNELS.map((c) => (
+          {OTP_CHANNELS.filter((c) => c.key === "email" || mobileWay).map((c) => (
             <li key={c.key}>
               <button type="button" className="qd-signin__method" onClick={() => { setChannel(c.key); setSends(0); setView("request"); }}>
                 <span className="qd-signin__method-icon" aria-hidden>{c.icon}</span>
@@ -280,6 +290,7 @@ export function SignInForm() {
           <h2 className="font-display text-h2 font-bold text-ink">{c.title}</h2>
           <p className="qd-signin__note mt-1">{c.detail}</p>
         </div>
+        <input type="hidden" name="way" value={channel} />
         {identifierField(reqError)}
         <button type="submit" className="qd-signin__submit" disabled={reqPending}>Send OTP</button>
         <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => openMethods(METHODS_HINT)}>

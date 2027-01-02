@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ProfileForm } from "@/components/profile/profile-form";
+import { CodeMobileCard, type CodeMobile } from "@/components/profile/code-mobile-card";
 import { TwoFactorCard, type MyTwoFactor } from "@/components/profile/two-factor-card";
 import { PageFrame } from "@/components/shell/page-frame";
 import { IdLine } from "@/components/ui/id-line";
@@ -17,7 +18,7 @@ import { SessionList } from "@/components/sessions/session-list";
 import { toSessionViews, type SessionRow } from "@/lib/sessions/view";
 import { formatWhen } from "@/lib/time/clock";
 
-interface SignInRow { at: string; method: "password" | "code"; ip: string | null; user_agent: string | null }
+interface SignInRow { at: string; method: "password" | "code" | "mobile_code"; ip: string | null; user_agent: string | null }
 
 export const metadata: Metadata = { title: "My profile" };
 
@@ -26,12 +27,13 @@ export default async function ProfilePage() {
   const ctx = await getShellContext();
   const t = createT(ctx.labels);
   const db = await supabaseServer();
-  const [{ data: me }, { data: support }, { data: signIns }, { data: twoFactor }, { data: sessions }] = await Promise.all([
+  const [{ data: me }, { data: support }, { data: signIns }, { data: twoFactor }, { data: sessions }, { data: codeMobile }] = await Promise.all([
     db.from("users").select(MY_PROFILE_COLUMNS).eq("id", ctx.user.id).single(),
     db.from("entities").select("support_name, support_email, support_phone").single(),
     db.rpc("my_sign_ins"),
     db.rpc("my_two_factor"),
     db.rpc("my_sessions"),
+    db.rpc("my_code_mobile"),
   ]);
   const recent = ((signIns as SignInRow[] | null) ?? []).slice(0, 10);
   const landing = (me?.landing_page as string | null | undefined) ?? null;
@@ -81,6 +83,11 @@ export default async function ProfilePage() {
             <TwoFactorCard s={twoFactor as MyTwoFactor} />
           </Panel>
         ) : null}
+        {(codeMobile as CodeMobile | null)?.available ? (
+          <Panel title="Sign-in codes on your mobile" meta="By SMS or WhatsApp" className="narrow:col-span-8">
+            <CodeMobileCard s={codeMobile as CodeMobile} />
+          </Panel>
+        ) : null}
         <Panel title="Signed-in devices" meta="Where you are signed in now. Sign out any device you do not recognise." className="narrow:col-span-8">
           <SessionList rows={toSessionViews(sessions as SessionRow[] | null, ctx.clock)} mode="own"
             empty="Only this device. Others show here after their next page load." />
@@ -91,7 +98,7 @@ export default async function ProfilePage() {
               {recent.map((s) => (
                 <li key={s.at} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
                   <span className="figures">{formatWhen(s.at, ctx.clock)}</span>
-                  <span className="text-ink-2">{describeUserAgent(s.user_agent)}{s.method === "code" ? " · emailed code" : ""}</span>
+                  <span className="text-ink-2">{describeUserAgent(s.user_agent)}{s.method === "code" ? " · emailed code" : s.method === "mobile_code" ? " · code on your mobile" : ""}</span>
                   <span className="figures text-caption text-ink-3">{s.ip || "Address unknown"}</span>
                 </li>
               ))}

@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Book", robots: { index: false, follo
 
 interface Meta {
   ok: boolean; reason?: string; organisation_name: string; location_name: string; phone: string | null; logo_path: string | null; time_zone: string; time_format: "12h" | "24h" | null;
-  provider: { id: string; name: string } | null; require_code: boolean; country_code: unknown; today: string; dates: string[];
+  provider: { id: string; name: string } | null; require_code: boolean; stop_works: boolean; country_code: unknown; today: string; dates: string[];
   labels: { organisation: LabelOverrides | null; location: LabelOverrides | null };
 }
 
@@ -44,7 +44,7 @@ export default async function BookingLinkPage({ params }: PageProps<"/b/[slug]/[
     <LinkFlow
       slug={slug} code={code} nonce={nonce} siteKey={robot.siteKey}
       organisation={meta.organisation_name} location={meta.location_name} phone={meta.phone ?? null} logo={logoUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", meta.logo_path)} timeZone={meta.time_zone} timeFormat={meta.time_format ?? "12h"}
-      provider={meta.provider} requireCode={meta.require_code} countryCode={/^\+\d{1,4}$/.test(cc) ? cc : "+91"} dates={meta.dates} labels={meta.labels}
+      provider={meta.provider} requireCode={meta.require_code} stopWorks={meta.stop_works} countryCode={/^\+\d{1,4}$/.test(cc) ? cc : "+91"} dates={meta.dates} labels={meta.labels}
     />
   );
 }

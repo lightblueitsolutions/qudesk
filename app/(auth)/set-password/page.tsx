@@ -24,6 +24,9 @@ export default async function SetPasswordPage() {
   return (
     <BareCard>
       <SetPasswordForm askCurrent={needs?.data === "current"} />
+      {needs?.data === "current" ? (
+        <form action={signOutAction} className="mt-3"><button type="submit" className="qd-btn qd-btn--ghost w-full">Sign out</button></form>
+      ) : null}
     </BareCard>
   );
 }

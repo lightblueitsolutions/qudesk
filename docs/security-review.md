@@ -29,22 +29,24 @@ These controls apply to every row below. Each one is proved by a database test t
 
 | Route | Who may call it | Checks |
 | --- | --- | --- |
-| `ai_activity` | signed in | own rows only, or every user's with `ai_assistant.view`; refused through an AI token | AI Activity (v6.1 §22.7, D-0215) |
-| `ai_activity_exported` | signed in | permissions `audit.export` and `ai_assistant.view`; audited (row count only); refused through an AI token | AI Activity export (§22.7) |
-| `ai_assistant_settings` | signed in | permission `ai_assistant.view` | AI Assistant rule screen (§22.4) |
-| `ai_connection_open` | anon | server RPC secret; called by the connect page after sign-in and two-factor; checks organisation switch, plan, role, user switch; rate limited; connections and refusals audited | connect page (§22.2, D-0213) |
-| `ai_connections_list` | signed in | permission `ai_assistant.view` | AI Assistant rule screen (§22.4) |
-| `ai_disconnect` | signed in | own connection, or anyone's / all with `ai_assistant.manage`; ends consent and the app's Supabase sessions; audited; refused through an AI token | §22.4, §22.6 |
-| `ai_tool_begin` | signed in (AI token) | AI gate; rate limited per user (60/min) and per organisation (300/min) | /connect-ai endpoint (§22.3) |
+| `ai_activity` | signed in | own rows only, or every user's for the Super Admin (D-0420); refused through an AI token | AI Activity (v6.1 §22.7, D-0215) |
+| `ai_activity_exported` | signed in | Super Admin, and permission `audit.export`; audited (row count only); refused through an AI token | AI Activity export (§22.7) |
+| `ai_offer` | signed in | says only why the caller's own organisation cannot have AI access (plan, not open yet), or nothing | Role Master and AI Assistant rule screen (§22.4, §22.5) |
+| `ai_connection_open` | anon | server RPC secret; called by the connect page after sign-in and two-factor; checks that AI is open for the organisation, plan, role, user switch; rate limited; connections and refusals audited | connect page (§22.2, D-0213) |
+| `ai_connections_list` | signed in | Super Admin; refused through an AI token | AI Assistant rule screen (§22.4) |
+| `ai_disconnect` | signed in | own connection, or anyone's / all for the Super Admin; ends consent and the app's Supabase sessions; audited; refused through an AI token | §22.4, §22.6 |
+| `ai_tool_begin` | signed in (AI token) | AI gate; called once for every request, and for each further message of a batch; rate limited per user (60/min) and per organisation (300/min) | /connect-ai endpoint (§22.3) |
 | `ai_tool_log` | signed in (AI token) | writes one AI Activity row for the caller's own connection, only through QuDesk's AI address (D-0281); plain words built by QuDesk, scrubbed | /connect-ai endpoint (§22.7) |
+| `ai_refused` | signed in (AI token) | writes one AI Activity line for the caller's own connection, at most one in ten minutes, only through QuDesk's AI address (D-0281); the reason is found by the database | /connect-ai endpoint (§22.7) |
 | `my_ai_state` | signed in | the caller's own AI access and connections | connect page, AI Assistant page |
-| `set_ai_assistant_access` | signed in | permission `ai_assistant.manage`; plan must include it; Off ends every connection; audited; refused through an AI token | §22.4 |
 | `set_my_ai_access` | signed in | the caller only; Off ends their connections; audited; refused through an AI token | §22.6 |
-| `set_role_ai_assistant` | signed in | permission `roles.manage`; Super Admin role only by a Super Admin; grantable check like role edits; No ends that role's connections; audited; refused through an AI token | Role Master (§22.5) |
+| `set_role_ai_assistant` | signed in | permission `roles.manage`; the Super Admin role is locked; grantable check like role edits; Yes only while the plan includes it and AI is open for the organisation; No ends that role's connections; audited; refused through an AI token | Role Master (§22.5) |
 | `GET /api/version` | Anyone | Returns the build commit only. No session, no data. |
 | `POST /api/jobs/provision` | the app | `CRON_SECRET` bearer. Creates auth accounts for invited users with no password. |
 | `GET /api/jobs/minute` | Vercel Cron | `CRON_SECRET` bearer. The same provisioning, a look at the sign-in page, and the alarm emails to the address in `ALARM_EMAIL`. Service key; no names, phones or record text. |
 | `POST /api/jobs/outbox` | pg_cron or the app | `CRON_SECRET` bearer, or a database kick token checked by `job_kick_ok`. Sends due messages through the organisation's own connection. Uses the server RPC secret, never the service key. |
+| `POST /api/jobs/app-files` | the workflow "App files" on `main` | GitHub's signed pass for that run, checked for signature, repository, branch, workflow file, event and end time (D-0402). Answers with a signed address for one new file whose name is on the list; a file that is there is never replaced. Service key. |
+| `GET /api/jobs/app-files`, `GET /tv.apk` | anyone | Redirects to a public file of the app (built-in voice, TV app). No key, no data. |
 | `POST /api/privacy/access/[id]` | Signed in | `data_request_access`: `privacy.manage` and same organisation, audited. |
 | `GET /api/reports/export` | Signed in | `report_run` plus `report_export_logged`: `reports.export`, audited. The CSV has no names or phones, and formula injection is blocked. |
 | `GET /api/tv` | A paired TV | Device secret from the TV's cookie, checked by `display_feed` and `display_heartbeat`. Token numbers only. |
@@ -65,9 +67,11 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_device_trusted` | anon + signed in | server RPC secret | auth support |
 | `auth_login_lookup` | anon | server RPC secret; rate limited; counts the try under a hash of the name typed and the address before it is judged; the same for a name nobody has (D-0283) | auth support |
 | `auth_login_result` | anon | server RPC secret; audited, a closed name too (D-0283) | auth support |
-| `auth_record_sign_in` | anon | server RPC secret; keeps 50 per user, no names | sign-in history (D-0146) |
-| `auth_otp_can_try` | anon | server RPC secret; answers for one code request, a person's or nobody's (D-0283) | auth support |
-| `auth_otp_request` | anon + signed in | server RPC secret; rate limited; a request for a name nobody has is kept and answered like any other (D-0283) | auth support |
+| `auth_record_sign_in` | anon | server RPC secret; keeps 50 per user, no names; keeps a print of the browser's own mark and tells the person of a new one (D-0445) | sign-in history (D-0146) |
+| `auth_code_deliver` | anon | server RPC secret; called by the app after it proved the signature of the sign-in service; puts a code in the line for a confirmed mobile, or answers "email"; limited per organisation (D-0444) | auth support |
+| `auth_mobile_way` | anon | server RPC secret; yes or no for the whole product, never about one name (D-0444) | auth support |
+| `auth_otp_can_try` | anon | server RPC secret; answers for one code request, a person's or nobody's (D-0283); a code that went by SMS or WhatsApp opens a first step only (D-0444) | auth support |
+| `auth_otp_request` | anon | server RPC secret; rate limited; a request for a name nobody has is kept and answered like any other (D-0283); one that confirms a mobile needs the password first (D-0444) | auth support |
 | `auth_otp_result` | anon | server RPC secret; audited; a wrong second code counts towards the second-step lock (D-0283) | auth support |
 | `auth_resolve_identifier` | anon + signed in | server RPC secret; returns a username only to the server, never says whether a number exists; only an earlier version of the website asks for it (D-0283) | mobile-number sign-in (D-0154) |
 | `auth_session_check` | anon | server RPC secret; answers for a session the end of a sign-in recorded, and refuses any other (D-0280); applies revocation and the organisation auto sign-out (8 hours for a product admin); forced sign-outs audited; says when the second step is still due, and then the database gives the session nothing (D-0287) | sessions (v6.1 §5.5, D-0201) |
@@ -139,9 +143,12 @@ These controls apply to every row below. Each one is proved by a database test t
 | `front_desk_view` | signed in | permission `visits.view`, `has contacts.view`; location in scope; a counter only of that location and at it (D-0285); a right of the desk: `visits.create`, `visits.walk_in` or `calls.manage` (D-0285) | visits and tokens |
 | `hall_desk_view` | signed in | permission `calls.manage`, `has contacts.view`; location in scope; running that waiting area (D-0285) | calling |
 | `issue_otc_token` | signed in | permission `orders.otc_token`, `has bookings.no_mobile`; location in scope; idempotent (client event id); audited; event; at that counter (D-0285) | touchpoints pipelines checkout |
+| `job_address` | service role (jobs) | granted to the service role only; keeps the app's own address, https and a host only, where the database asks for messages to be sent | messaging |
 | `job_alarms_emailed` | service role (jobs) | granted to the service role only; marks alarms as emailed | watch |
 | `job_deletion_done` | service role (jobs) | granted to the service role only; marks accounts and files as removed | Deletion of an organisation (D-0373) |
 | `job_deletion_step` | service role (jobs) | granted to the service role only; removes rows only of an organisation a Product Admin deleted | Deletion of an organisation (D-0373) |
+| `job_notice_mails` | service role (jobs) | granted to the service role only; hands the app the notices to email, with the address, once each (D-0445) | staff notices |
+| `job_notice_mails_done` | service role (jobs) | granted to the service role only; marks which of them went | staff notices |
 | `job_kick_ok` | anon + signed in | server RPC secret | messaging |
 | `job_provisioning_done` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check | auth support |
 | `job_provisioning_pending` | service role (jobs) | granted to the service role only; called by the provisioning route after its job secret check; returns an admin-set bcrypt hash, cleared by `job_provisioning_done` | auth support, admin set password |
@@ -172,6 +179,9 @@ These controls apply to every row below. Each one is proved by a database test t
 | `mark_returning` | signed in | permission `returning.create`; location in scope; idempotent (client event id); at the counter it comes from, or running the queue it joins (D-0285) | calling |
 | `merge_persons` | signed in | permission `contacts.manage`; idempotent (client event id); audited; event; only a visitor known at one's own locations (D-0285) | bookings screen and register |
 | `message_operators` | signed in | `require_caller`, and the `provider.can_message_operators` setting; idempotent (client event id); event; an operator only in their own waiting areas (D-0285) | calling |
+| `my_code_mobile` | signed in | own number only: is it confirmed, and does the organisation use such codes (D-0444) | auth support |
+| `messaging_inbound` | anon + signed in | server RPC secret; returns the sealed keys of one connection to check where a reply came from | messaging |
+| `messaging_reply` | anon + signed in | server RPC secret; called after the app proved the sender; writes a withdrawn consent for a known number of that organisation, audited by id; the words of the reply are not stored (D-0443) | messaging |
 | `messaging_keys` | anon + signed in | server RPC secret | messaging |
 | `messaging_test_result` | anon + signed in | server RPC secret; audited | messaging |
 | `move_back_and_call_next` | signed in | `require_caller` (as above); idempotent (client event id); an operator only in their own waiting areas (D-0285) | calling |
@@ -197,6 +207,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `auth_invite_accept` | anon | server RPC secret; single use, 72 hours; bcrypt hash only; audited | invites and handover (D-0149) |
 | `sign_out_my_sessions` | signed in | only the caller's own sessions, never the current one; idempotent (client event id); audited | sessions (D-0201) |
 | `sign_out_sessions` | signed in | Super Admin only; own organisation; ends the Supabase session; idempotent (client event id); audited; refusals about a named person recorded (D-0284) | sessions (D-0201) |
+| `staff_email_sent` | anon | server RPC secret; adds one moment to a count, no address (P21) | staff notices |
 | `start_super_admin_handover` | signed in | server RPC secret (sent only after the caller's fresh code is checked); Super Admin only; same organisation; audited; notifies | invites and handover (D-0149) |
 | `my_super_admin_offer` | signed in | only the caller's own open offer | invites and handover (D-0149) |
 | `accept_super_admin_handover` | signed in | server RPC secret (after the receiver's fresh code); offer open, unexpired, giver still Super Admin; audited; notifies every Super Admin | invites and handover (D-0149) |

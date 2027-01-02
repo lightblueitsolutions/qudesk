@@ -66,7 +66,7 @@ This list was final for the first build; since D-0252 it is open, and each new s
 | 54 | Template for sending the token number | Setting | Provided text, each visitor language | Organisation, branch override |
 | 55 | Automatic "you are X away" message | Setting, needs a connection | Off | Branch |
 | 56 | How many places away it fires | Setting | 3 | Branch |
-| 57 | Message channels | SMS and WhatsApp API: setting, needs a connection. Email to visitors: fixed off. wa.me: always on | wa.me only | Organisation |
+| 57 | Message channels, one per automatic message and for staff sign-in codes (D-0444) | SMS and WhatsApp API: setting, needs a connection. Email to visitors: fixed off. wa.me: always on | wa.me only | Organisation |
 | 58 | Provider can call out of order | Setting | Off | User |
 | 59 | Queue token print template | Setting | All fields on | Branch |
 | 60 | Approximate wait printed on the token | Setting | On | Branch |
@@ -102,7 +102,7 @@ This list was final for the first build; since D-0252 it is open, and each new s
 | Location display word | "Location" | Organisation |
 | Theme colour and logo | Product default | Organisation |
 | Retention period for identity (1, 2 or 3 years) | 3 years | Organisation |
-| Notification channel master switches (email, push, SMS, WhatsApp; in-app always on) | In-app only; not shown until the channels work (D-0386) | Organisation |
+| Notification channel master switches (email, SMS, WhatsApp; in-app always on, security notices always by email too) | In-app only; a way is shown once it works (D-0446) | Organisation |
 
 ## 3. Fixed values that are not settings
 
