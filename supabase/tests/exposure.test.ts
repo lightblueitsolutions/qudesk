@@ -67,8 +67,14 @@ describe("policy audit", () => {
   });
 
   it("no insert, update or delete policy exists for signed-in users", async () => {
-    const r = await (await db()).query(`select tablename, policyname, cmd from pg_policies where cmd <> 'SELECT'`);
-    expect(r.rows).toEqual([]);
+    // The scheduler's own two policies are not ours. Uploads go straight to Supabase's storage, which
+    // only a real stack has (D-0268): there, and only there, four policies let a person add and
+    // remove files in the folder of their own organisation (tests/stack/files-wall.test.ts).
+    const files = process.env.QD_TEST_ON_SUPABASE === "1"
+      ? ["brand_tenant_delete DELETE", "brand_tenant_insert INSERT", "voice_tenant_delete DELETE", "voice_tenant_insert INSERT"] : [];
+    const r = await (await db()).query(`select schemaname, policyname, cmd from pg_policies where cmd <> 'SELECT' and schemaname <> 'cron' order by policyname`);
+    expect(r.rows.filter((p) => p.schemaname !== "storage")).toEqual([]);
+    expect(r.rows.map((p) => `${p.policyname} ${p.cmd}`)).toEqual(files);
   });
 
   it("signed-in users hold no write grants on public tables", async () => {

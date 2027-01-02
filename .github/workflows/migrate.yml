@@ -2,7 +2,7 @@ name: Migrate database
 
 # Applies supabase/migrations and the generated catalogue seed to the Supabase project
 # after a merge to main. Only migrations that already passed the Database tests job on
-# their pull request reach main (branch protection).
+# their pull request reach main (branch protection). The website does not wait for it (D-0272).
 on:
   push:
     branches: [main]
@@ -19,15 +19,16 @@ permissions:
 jobs:
   migrate:
     name: Apply migrations
+    # From another branch this would run that branch's change on the live project.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.5.0
       # GitHub runners have no IPv6, so connect through the Supavisor session pooler
@@ -46,12 +47,12 @@ jobs:
             fi
           done
           echo "Could not reach the session pooler"; exit 1
-      - name: Show pending migrations
-        run: supabase migration list --db-url "$DB_URL"
+      # This log is public and a database error can quote a whole row, so of the program's own
+      # words only the file and the error's number are shown.
       - name: Push migrations and seed
-        run: supabase db push --db-url "$DB_URL" --include-all --include-seed --yes
+        run: bash scripts/ci/quiet.sh supabase db push --db-url "$DB_URL" --include-all --include-seed --yes
       # The CLI seeds a file only once: when catalogues.sql changes it just records the new
       # hash ("Updating seed hash") without running it. The catalogue seed is idempotent, so
       # apply it on every run to keep permissions, templates, settings and words in step (D-0112).
       - name: Apply the catalogue seed
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/seed/catalogues.sql
+        run: bash scripts/ci/quiet.sh psql "$DB_URL" -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -q -f supabase/seed/catalogues.sql

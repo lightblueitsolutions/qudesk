@@ -1,13 +1,14 @@
 /**
  * Sentry poll (D-0242). Run by .github/workflows/sentry-poll.yml three times a day.
  * The free Sentry plan has no automatic GitHub issue creation, so this does it:
- * - a new unresolved production issue in Sentry opens a GitHub issue labelled `sentry`;
+ * - a new unresolved production issue in Sentry opens a GitHub issue labelled `sentry`, with the
+ *   lines of code the error came through, so that the robot can find the cause (D-0265);
  * - a GitHub issue whose Sentry issue is resolved or ignored is closed;
  * - a GitHub issue closed by a person resolves its Sentry issue;
  * - an error after the GitHub close reopens the GitHub issue (regression).
  * Needs SENTRY_AUTH_TOKEN (scopes event:read, event:write, project:read) and GITHUB_TOKEN.
  */
-import { planActions, issueBody, issueTitle, type GithubIssue, type SentryIssue } from "./plan";
+import { planActions, issueBody, issueTitle, traceOf, type GithubIssue, type SentryEvent, type SentryIssue } from "./plan";
 
 const SENTRY_API = "https://de.sentry.io/api/0";
 const ORG = "light-blue-it-solutions";
@@ -54,6 +55,16 @@ async function sentryStatus(shortId: string): Promise<{ id: string; status: stri
   return rows.find((r) => r.shortId === shortId) ?? null;
 }
 
+/** An issue without its trace is still worth raising. */
+async function trace(s: SentryIssue): Promise<string[]> {
+  try {
+    return traceOf(await sentry<SentryEvent>(`/organizations/${ORG}/issues/${encodeURIComponent(s.id)}/events/latest/`));
+  } catch (e) {
+    console.log(`no trace for ${s.shortId}: ${e instanceof Error ? e.message : e}`);
+    return [];
+  }
+}
+
 async function main() {
   if (!sentryToken) {
     console.log("::warning::SENTRY_AUTH_TOKEN is not set; nothing to do. Add it as a repository secret (D-0242).");
@@ -74,7 +85,7 @@ async function main() {
       case "create": {
         const r = await github<{ number: number }>(`/issues`, {
           method: "POST",
-          body: JSON.stringify({ title: issueTitle(a.sentry), body: issueBody(a.sentry), labels: [LABEL] }),
+          body: JSON.stringify({ title: issueTitle(a.sentry), body: issueBody(a.sentry, await trace(a.sentry)), labels: [LABEL] }),
         });
         console.log(`opened #${r.number} for ${a.sentry.shortId}`);
         break;

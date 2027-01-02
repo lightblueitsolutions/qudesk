@@ -1,0 +1,56 @@
+name: Outside watch
+
+# Looks at the live sign-in page from outside (D-0264). It asks GitHub for a run every 15
+# minutes; on some days GitHub starts them hours apart. The product watches
+# itself each minute (D-0259), but it cannot tell anyone when the whole of it is down. A failed
+# run makes GitHub send the owner an email. One outage is one email: after a failed run the
+# next ones stay quiet for 6 hours.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: watch-site
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  look:
+    name: Sign-in page answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PAGE: https://www.qudesk.in/sign-in
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Look at the sign-in page for up to 5 minutes
+        id: look
+        continue-on-error: true # the steps below decide whether this is a new outage
+        run: |
+          for try in $(seq 1 10); do
+            # The page itself, not only an answer: an error page has no field for the username.
+            if curl -sSfL --max-time 15 "$PAGE" | grep -qi 'autocomplete="username"'; then
+              echo "The sign-in page answers."; exit 0
+            fi
+            echo "No sign-in page at try $try."
+            sleep 20
+          done
+          exit 1
+      - name: Was the email sent already
+        id: told
+        if: steps.look.outcome == 'failure'
+        run: bash scripts/ci/one-email.sh watch-site.yml 6 "Sign-in page answers"
+      - name: Already told
+        if: steps.look.outcome == 'failure' && steps.told.outputs.told == 'yes'
+        run: |
+          echo "::warning::The sign-in page of QuDesk has not answered for about 5 minutes. The email about it went out already."
+      - name: Tell the owner
+        if: steps.look.outcome == 'failure' && steps.told.outputs.told != 'yes'
+        run: |
+          echo "::error::The sign-in page of QuDesk has not answered for about 5 minutes."
+          exit 1

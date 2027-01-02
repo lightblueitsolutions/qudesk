@@ -12,8 +12,8 @@
   ],
   "crons": [
     {
-      "path": "/api/jobs/provision",
-      "schedule": "*/15 * * * *"
+      "path": "/api/jobs/minute",
+      "schedule": "* * * * *"
     }
   ]
 }

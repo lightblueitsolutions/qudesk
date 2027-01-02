@@ -5,10 +5,10 @@ name: TV app
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["apps/tv-android/**", ".github/workflows/tv-android.yml"]
+    paths: ["apps/tv-android/**"]
   push:
     branches: [main]
-    paths: ["apps/tv-android/**", ".github/workflows/tv-android.yml"]
+    paths: ["apps/tv-android/**"]
 
 permissions:
   contents: read
@@ -21,12 +21,12 @@ jobs:
     env:
       HAS_KEY: ${{ secrets.TV_KEYSTORE_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: "8.9"
       - name: Debug APK
@@ -40,7 +40,7 @@ jobs:
         run: |
           echo "${{ secrets.TV_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/tv.jks"
           TV_KEYSTORE_PATH="$RUNNER_TEMP/tv.jks" gradle -p apps/tv-android assembleRelease --no-daemon -PtvUrl="${{ vars.TV_URL || 'https://www.qudesk.in/tv' }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qudesk-tv-apk
           path: apps/tv-android/app/build/outputs/apk/**/*.apk
@@ -55,13 +55,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.head_ref }}
           # Full history: the skip check below compares against the commit that last published
           # the APK. In a one-commit clone that commit is always HEAD, so it always skipped.
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qudesk-tv-apk
           path: art

@@ -192,9 +192,10 @@ describe("booking links", () => {
 
   it("20 page loads a minute per IP, then rate limited", async () => {
     const addr = "192.0.2.77";
-    let last = "";
-    for (let i = 0; i < 21; i++) last = (await server<{ ok: boolean; reason?: string }>("link_meta", [slug, linkCode, addr])).reason ?? "ok";
-    expect(last).toBe("rate_limited");
+    // All in one statement, so they fall in the same minute even when the clock turns.
+    const { rows } = await as(null, (c) => c.query<{ said: string }>(
+      `select coalesce(public.link_meta($1, $2, $3, $4) ->> 'reason', 'ok') as said from generate_series(1, 21)`, [SERVER_SECRET, slug, linkCode, addr]), { role: "anon", commit: true });
+    expect(rows.map((r) => r.said)).toEqual([...Array(20).fill("ok"), "rate_limited"]);
   });
 
   it("a third link booking for the same mobile the same day is refused", async () => {
