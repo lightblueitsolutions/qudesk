@@ -54,21 +54,65 @@ test("the shifts of a day that was left again never stand under the day that is 
   await page.context().addCookies([{ name: "qd_device", value: await trustThisBrowser(owner), url: E2E.appUrl }]);
   await signIn(page, "demo", owner);
   await page.goto("/bookings");
-  // A slow line: today's answer is still on its way when another day is chosen.
+  // A slow line: the days are there, today's answer (the second one) is still on its way when another day is chosen.
+  let asked = 0;
+  let chosen = () => {};
+  const other = new Promise<void>((r) => { chosen = r; });
   await page.route("**/*", async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await new Promise((r) => setTimeout(r, 1_000));
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) {
+      asked += 1;
+      if (asked === 2) await other;
+      if (asked > 2) await new Promise((r) => setTimeout(r, 1_000));
+    }
     await route.continue();
   });
   await page.getByRole("button", { name: "Book token" }).first().click();
   await page.getByTestId("book-mobile").fill(`98${tag}31`);
   await page.getByTestId("book-name").fill(`Slow ${tag}`);
   await page.locator("dialog[open]").getByRole("button", { name: /^\w{3}, \d/ }).last().click();
+  expect(asked, "today's answer was held back").toBe(2);
+  chosen();
   await page.getByTestId("book-provider").first().click();
   await expect(page.getByTestId("read-back")).toContainText(`Slow ${tag}`);
   const read = await page.getByTestId("read-back").innerText();
   await page.waitForTimeout(3_500);
   await expect(page.getByTestId("read-back")).toBeVisible();
   expect(await page.getByTestId("read-back").innerText()).toBe(read);
+});
+
+test("a line lost while booking: nothing can be changed, and the same press again books once", async ({ page }) => {
+  const tag = String(Date.now()).slice(-6);
+  await page.context().addCookies([{ name: "qd_device", value: await trustThisBrowser(owner), url: E2E.appUrl }]);
+  await signIn(page, "demo", owner);
+  await page.goto("/bookings");
+  await page.getByRole("button", { name: "Book token" }).first().click();
+  await page.getByTestId("book-mobile").fill(`98${tag}41`);
+  await page.getByTestId("book-name").fill(`Lost ${tag}`);
+  const form = page.locator("dialog[open]");
+  // A list that does not load says so and can be asked for again.
+  await expect(page.getByTestId("book-provider").first()).toBeVisible();
+  await page.route("**/*", (route) => (route.request().headers()["next-action"] ? route.abort() : route.continue()));
+  await form.getByRole("button", { name: /^\w{3}, \d/ }).last().click();
+  await expect(form.getByText("The connection was lost.")).toBeVisible();
+  await page.unrouteAll();
+  await form.getByRole("button", { name: "Try again" }).click();
+  await page.getByTestId("book-provider").first().click();
+  await expect(page.getByTestId("block-fill")).toBeVisible();
+  // The booking arrives, its answer does not.
+  await page.route("**/*", async (route) => {
+    if (!route.request().headers()["next-action"]) return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByTestId("confirm-booking").click();
+  await expect(form.getByText("The connection was lost. Press again: nothing is done twice.")).toBeVisible();
+  for (const id of ["book-mobile", "book-name", "consent-tick"]) await expect(page.getByTestId(id)).toBeDisabled();
+  await expect(page.getByTestId("book-provider").first()).toBeDisabled();
+  await page.unrouteAll();
+  await page.getByTestId("confirm-booking").click();
+  const reference = await page.getByTestId("booking-reference").innerText();
+  const made = await db<{ reference: string }>(`select b.reference from public.bookings b join public.persons p on p.id = b.person_id join public.contacts c on c.id = p.contact_id where c.phone_e164 = $1`, [`+9198${tag}41`]);
+  expect(made).toEqual([{ reference }]);
 });
 
 test("the provider would finish late: one tap books the walk-in into the next shift, and moves somebody who had a booking", async ({ page }) => {

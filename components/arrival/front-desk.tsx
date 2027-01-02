@@ -14,6 +14,7 @@ import { BookedLater } from "@/components/booking/booked-later";
 import { ConsentTick, useConsentTick } from "@/components/booking/consent-tick";
 import { CountdownConfirm } from "@/components/booking/countdown-confirm";
 import { ReadBack } from "@/components/booking/read-back";
+import { Held } from "@/components/booking/held";
 import { HeadcountField, MobileInput, PersonPicker, useMobilePerson } from "@/components/booking/mobile-person";
 import { LiveStrip, VisitSheet, type DeskLists } from "@/components/onward/desk-extras";
 import { Modal } from "@/components/ui/modal";
@@ -413,6 +414,7 @@ function WalkInDialog(p: Props & {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const held = pending || error === LINE_LOST;
   const [headcount, setHeadcount] = useState(1);
 
   const shift = p.providers.find((x) => x.shift_id === shiftId);
@@ -449,7 +451,7 @@ function WalkInDialog(p: Props & {
                 [t("{Provider}"), shift.provider_name, false],
                 ["People", String(headcount), true],
               ]} />
-              <ConsentTick t={t} organisationName={p.organisationName} consent={consent} />
+              <Held on={held}><ConsentTick t={t} organisationName={p.organisationName} consent={consent} /></Held>
             </>
           ) : null}
           {error ? <p className="text-body text-bad" role="alert">{error}</p> : null}
@@ -461,6 +463,7 @@ function WalkInDialog(p: Props & {
           <button type="button" className="qd-btn qd-btn--primary" disabled={!ready || pending} onClick={issue} data-testid="issue-token">{t("Issue {token}")}</button>
         </>
       }>
+      <Held on={held}>
       <div className="flex flex-col gap-5">
         <section className="flex flex-col gap-2">
           <h3 className="text-body font-semibold">Mobile number</h3>
@@ -509,6 +512,7 @@ function WalkInDialog(p: Props & {
           ) : null}
         </section>
       </div>
+      </Held>
       {countdown ? (
         <CountdownConfirm open title="Without mobile number" action="Continue"
           start={async () => { const r = await startNoMobileAction(); return r.ok ? r.data.seconds : null; }}
