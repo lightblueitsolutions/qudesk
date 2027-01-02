@@ -15,13 +15,13 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
   return (
     <html lang="en">
       <body className="qd">
-        <main style={{ maxWidth: 480, margin: "15vh auto", padding: 24, textAlign: "center" }}>
-          <h1 style={{ fontSize: 22, marginBottom: 8 }}>Something went wrong</h1>
-          <p style={{ marginBottom: 20 }}>The page could not load. Your work is saved; try again.</p>
-          {error.digest ? <p style={{ fontSize: 12, opacity: 0.7, marginBottom: 20 }}>Reference {error.digest}</p> : null}
-          <button type="button" className="qd-btn qd-btn--primary" onClick={() => window.location.reload()}>
-            Reload
-          </button>
+        <main className="qd-bare">
+          <div className="qd-bare__card">
+            <h1 className="text-h2 font-semibold text-ink">Something went wrong</h1>
+            <p className="text-ink-2">The page could not load. Your work is saved; try again.</p>
+            {error.digest ? <p className="text-small text-ink-3">Reference {error.digest}</p> : null}
+            <button type="button" className="qd-btn qd-btn--primary w-full" onClick={() => window.location.reload()}>Reload</button>
+          </div>
         </main>
       </body>
     </html>

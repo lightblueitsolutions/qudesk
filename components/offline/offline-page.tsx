@@ -43,9 +43,9 @@ export function OfflinePage() {
     return () => { gone = true; clearInterval(timer); window.removeEventListener("online", now); };
   }, []);
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-180 flex-col gap-4 bg-page p-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-180 flex-col gap-4 p-3.5 tablet:p-6">
       <div className="flex items-center gap-3">
-        <h1 className="flex-1 font-display text-h1 text-ink">No internet</h1>
+        <h1 className="flex-1 text-h2 font-semibold text-ink">No internet</h1>
         {desk && !out ? <SignOutForm load={here}><button type="submit" className="qd-btn qd-btn--ghost qd-btn--sm">Sign out</button></SignOutForm> : null}
       </div>
       {desk ? (
