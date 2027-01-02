@@ -17,8 +17,8 @@ export type MinuteDeps = {
   /** Goes on with the deletion of an organisation (D-0373). */
   deletions: () => Promise<number>;
   signInPageAnswers: () => Promise<boolean>;
-  /** The alarms to email now, or null when the database did not answer. */
-  watch: (signInOk: boolean) => Promise<Alarm[] | null>;
+  /** The alarms to email now; null when the database did not answer; "behind" when it answered but this version's database change is not on it yet. */
+  watch: (signInOk: boolean) => Promise<Alarm[] | "behind" | null>;
   markEmailed: (ids: number[]) => Promise<void>;
   /** Sends one email to the alarm address. The key makes the same email go out once only. */
   send: (mail: AlarmMail, key: string) => Promise<boolean>;
@@ -61,6 +61,8 @@ async function watchAndMail(d: MinuteDeps, signIn: boolean, started: number) {
     await d.send(databaseSilentEmail(), `database-silent-${at.toISOString().slice(0, 10)}-${Math.floor(at.getUTCHours() / 6)}`);
     return { database: false, alarms: 0, emailed: 0 };
   }
+  // The website and the database change go live side by side (D-0272). "Migrate database" says so when the change failed.
+  if (alarms === "behind") return { database: true, behind: true, alarms: 0, emailed: 0 };
   const ids = alarms.flatMap((a) => a.ids);
   if (ids.length === 0 || !(await d.send(alarmEmail(alarms), keyOf(ids)))) return { database: true, alarms: ids.length, emailed: 0 };
   await d.markEmailed(ids);

@@ -1,7 +1,8 @@
 /** The sign-in page says the same for a name somebody has and a name nobody has (D-0283). Supabase and the cookies are stood in for. */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const world = vi.hoisted(() => ({
+  denied: [] as string[],
   jar: new Map<string, string>(),
   calls: [] as { name: string; args: Record<string, unknown> }[],
   auth: [] as { name: string; args: Record<string, unknown> }[],
@@ -29,14 +30,16 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); } }));
 vi.mock("@/lib/supabase/server", () => {
-  const client = () => ({
+  // A client that signed somebody in speaks as that person, and the sign-in functions answer only the website.
+  const client = () => { let person = false; return ({
     auth: {
       signInWithPassword: async (args: Record<string, unknown>) => { world.auth.push({ name: "password", args }); return { data: { session: null }, error: world.authError ?? { code: "invalid_credentials" } }; },
       signInWithOtp: async (args: Record<string, unknown>) => { world.auth.push({ name: "send", args }); return { error: null }; },
-      verifyOtp: async (args: Record<string, unknown>) => { world.auth.push({ name: "verify", args }); return { data: { session: world.session }, error: world.session ? null : { code: "otp_expired" } }; },
+      verifyOtp: async (args: Record<string, unknown>) => { world.auth.push({ name: "verify", args }); person = !!world.session; return { data: { session: world.session }, error: world.session ? null : { code: "otp_expired" } }; },
       signOut: async () => { world.ended++; return {}; },
     },
     rpc: async (name: string, args: Record<string, unknown> = {}) => {
+      if (person && name.startsWith("auth_")) { world.denied.push(name); return { data: null, error: { code: "42501" } }; }
       world.calls.push({ name, args });
       const known = args.p_identifier === "asha";
       const data = name === "auth_login_lookup" ? (world.locked ? { ok: false, reason: "locked" } : known ? { ok: true, ...KNOWN, two_factor: null, try: 7 } : { ok: false, reason: "unknown", try: 8 })
@@ -46,7 +49,7 @@ vi.mock("@/lib/supabase/server", () => {
         : null;
       return { data, error: null };
     },
-  });
+  }); };
   return { serverRpcSecret: () => "s".repeat(64), supabaseAnon: client, supabaseServer: async () => client() };
 });
 
@@ -55,6 +58,7 @@ import { requestCode, signInWithPassword, verifyCode } from "@/lib/auth/actions"
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const called = (name: string) => world.calls.filter((c) => c.name === name).map((c) => c.args);
 const reset = () => { world.jar.clear(); Object.assign(world, { calls: [], auth: [], later: [], authError: null, locked: false, codes: 0, tries: 0, session: null, usedUp: false, ended: 0 }); };
+afterEach(() => expect(world.denied.splice(0), "sign-in functions called as the person").toEqual([]));
 beforeEach(() => { vi.useRealTimers(); reset(); });
 
 /** Runs the same steps for both names and gives what the browser gets for each. */
