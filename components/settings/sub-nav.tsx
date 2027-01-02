@@ -17,6 +17,9 @@ export function SettingsSubNav({ sections, active }: { sections: SettingsSection
   const [over, setOver] = useState(false);
   const menu = useRef<HTMLElement>(null);
   useEffect(() => { menu.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); }, [over]);
+  const opener = useRef<HTMLButtonElement>(null);
+  const shut = () => { setOver(false); opener.current?.focus(); };
+  useEffect(() => { if (over) (menu.current?.querySelector<HTMLElement>("[aria-current]") ?? menu.current?.querySelector<HTMLElement>("a, button"))?.focus(); }, [over]);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const term = q.trim().toLowerCase();
 
@@ -36,14 +39,17 @@ export function SettingsSubNav({ sections, active }: { sections: SettingsSection
 
   return (
     <>
-      <button type="button" className="qd-setbar" aria-expanded={over} onClick={() => setOver(true)}><ArrowLeft size={16} aria-hidden />All settings</button>
-      <nav ref={menu} aria-label="Settings" data-testid="settings-menu" data-open={over} className="qd-setnav" onClick={(e) => { if ((e.target as Element).closest("a")) setOver(false); }}>
+      <button ref={opener} type="button" className="qd-setbar" aria-expanded={over} onClick={() => setOver(true)}><ArrowLeft size={16} aria-hidden />All settings</button>
+      <nav ref={menu} aria-label="Settings" data-testid="settings-menu" data-open={over} className="qd-setnav"
+        onKeyDown={(e) => { if (over && e.key === "Escape") { e.stopPropagation(); shut(); } }}
+        onBlur={(e) => { if (over && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOver(false); }}
+        onClick={(e) => { if ((e.target as Element).closest("a")) setOver(false); }}>
         <div className="flex items-center gap-2">
           <span className="qd-find flex-1">
             <Search size={16} aria-hidden />
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search settings" aria-label="Search settings" className="qd-input" />
           </span>
-          <button type="button" className="qd-btn qd-btn--ghost qd-btn--icon tablet:hidden" aria-label="Close" onClick={() => setOver(false)}><X size={18} aria-hidden /></button>
+          <button type="button" className="qd-btn qd-btn--ghost qd-btn--icon tablet:hidden" aria-label="Close" onClick={shut}><X size={18} aria-hidden /></button>
         </div>
         {tree.length === 0 ? <p className="px-2.5 pt-4 text-small text-ink-3">No screen matches.</p> : null}
         {tree.map((h) => (

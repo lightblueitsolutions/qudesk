@@ -353,4 +353,4 @@ Built on `release/m13`, which starts from `release/m11`; it goes live after mile
 - The reports page "Booking mix" shows its chart again, and its rows are no longer all bold (D-0492). Save stays live after a lost line (D-0493).
 - No change in the database.
 
-Checks: `phone-and-a11y` measures every page at 360 px, `every-nav-link` and `nav-per-role` open every link as every role, `speed-gate` holds the weight of each page; unit tests for the menu, the report families and the total line. Not done here: what only the prototype has, such as a pause at the counter and messages in both directions; it follows as its own release.
+Checks: `phone-and-a11y` measures every page at 360 px, `every-nav-link` and `nav-per-role` open every link as every role, `speed-gate` holds the weight of each page; unit tests for the menu, the report families, the total line and the size of numbers on the TV; `new-look` holds the faults that two fresh checks found. Not done here: what only the prototype has, such as a pause at the counter and messages in both directions; it follows as its own release.

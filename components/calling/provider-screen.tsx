@@ -150,9 +150,9 @@ export function ProviderScreen({ labels, view, timeZone, timeFormat, canDirect, 
             <Badge tone={cur ? "brand" : "neutral"}>{cur ? (state === "called" ? "Now calling" : IN_SERVICE) : "Nothing called"}</Badge>
             {cur ? (
               <span className="text-ink-3">
-                {state === "called" ? null : <span className="max-tablet:sr-only">{t("{Service_time}")} </span>}
+                {state === "called" ? null : <>{t("{Service_time}")} </>}
                 <span className="figures" aria-live="off" data-testid="stopwatch">{formatDuration(elapsed)}</span>
-                {state === "called" ? <span className="max-tablet:sr-only"> · grace ends at {graceEnds}</span> : null}
+                {state === "called" ? <> · grace ends at {graceEnds}</> : null}
               </span>
             ) : <span />}
             <b className="figures font-semibold">{view.waiting.length} waiting</b>

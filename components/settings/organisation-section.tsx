@@ -46,7 +46,7 @@ export async function OrganisationSection({ ctx }: { ctx: ShellContext }) {
         <div className="flex items-center gap-1 rounded-control border border-line bg-sunken py-1 pl-3 pr-1" title="Assigned by the platform. It never changes.">
           <Lock size={14} aria-hidden className="text-ink-4" />
           <span className="text-caption text-ink-3">{t("{Organisation} ID")}</span>
-          <span className="figures ml-1 text-table font-semibold text-ink-2" data-testid="org-number">{spaced(org.org_number)}</span>
+          <span className="figures ml-1 whitespace-nowrap text-table font-semibold text-ink-2" data-testid="org-number">{spaced(org.org_number)}</span>
           <CopyButton value={org.org_number} label={t("Copy the {organisation} ID")} />
         </div>
       </section>

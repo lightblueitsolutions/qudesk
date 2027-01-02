@@ -10,8 +10,8 @@
   @media (min-width: 1280px) { .qd-work--desk { grid-template-columns: minmax(0, 1fr) 300px; } }
   @media (min-width: 1440px) { .qd-work--desk { grid-template-columns: minmax(0, 1fr) 320px; } }
   .qd-work--one { width: 100%; max-width: 1180px; margin: 0 auto; }
-  .qd-work > :not(dialog) { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
-  .qd-work--one > :not(dialog) { gap: 14px; }
+  .qd-work > :where(div, section, aside):not(.qd-board, [data-testid="undo-bar"]) { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
+  .qd-work--one > :where(div, section, aside):not([data-testid="undo-bar"]) { gap: 14px; }
 
   /* The one big action of a counter. */
   .qd-big {

@@ -1,6 +1,7 @@
 "use client";
 
 import { Download, SlidersHorizontal } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import type { Split } from "@/lib/reports/catalogue";
 import { PERIODS, type ReportFilters } from "@/lib/reports/params";
@@ -28,7 +29,8 @@ export function ReportFilterBar({ action, f, text, locations, currentId, provide
   /** The days that the figures cover, and where the file is, when this user may export. */
   range: React.ReactNode; exportHref: string | null;
 }) {
-  const [open, setOpen] = useState(false);
+  // On a phone the filters fold away. A choice loads the page again, so the address says that they were open.
+  const [open, setOpen] = useState(useSearchParams().get("filters") === "open");
   const form = useRef<HTMLFormElement>(null);
   const submit = () => form.current?.requestSubmit();
   const multi = f.scope === "all";
@@ -36,6 +38,7 @@ export function ReportFilterBar({ action, f, text, locations, currentId, provide
   return (
     <form ref={form} action={action} method="get" className="flex flex-wrap items-center gap-x-4 gap-y-3" onChange={submit}>
       <button type="button" className="qd-btn qd-btn--secondary tablet:hidden" aria-expanded={open} onClick={() => setOpen((o) => !o)}><SlidersHorizontal size={16} aria-hidden />Filters{set ? ` (${set} set)` : ""}</button>
+      {open ? <input type="hidden" name="filters" value="open" /> : null}
       <div className={`qd-filters basis-full max-tablet:order-1 ${open ? "" : "max-tablet:hidden"}`}>
       <Pick label="Period" name="period" value={f.period}>
         {PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}

@@ -132,6 +132,10 @@
   --text-token-xl--line-height: 1.02;
 
   --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-pill: 999px;
   --radius-control: 6px;
   --radius-row: 8px;
   --radius-panel: 10px;
@@ -213,8 +217,6 @@
   }
   .qd-opt:disabled { cursor: not-allowed; opacity: .55; }
   .qd-opt__sub { font-size: 12px; line-height: 16px; color: var(--text-muted); }
-  .qd-opt__band { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; }
-  .qd-opt--bracket { padding-bottom: 12px; }
   .qd-step { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; }
   .qd-step[data-locked="true"] { opacity: .5; pointer-events: none; }
   .qd-step__n {

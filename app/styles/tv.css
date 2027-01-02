@@ -16,8 +16,9 @@
   .qd-tvs__now { width: 56%; padding: 2vw 2.4vw; display: flex; flex-direction: column; justify-content: center; gap: 1vw; }
   .qd-tvs__now--full { width: 100%; flex-direction: row; justify-content: space-around; align-items: center; }
   .qd-tvs__token { font-weight: 800; font-size: 20vw; line-height: 1; letter-spacing: -0.05em; align-self: flex-start; padding: 0 0.6vw; margin-left: -0.6vw; outline: 0.25vw solid transparent; outline-offset: 0.4vw; border-radius: 0.8vw; }
-  .qd-tvs__now--full .qd-tvs__token { font-size: 15vw; align-self: center; margin-left: 0; }
-  .qd-tvs__token[data-long] { font-size: 12vw; }
+  .qd-tvs__now--full .qd-tvs__token { font-size: calc(var(--tok, 15) * 1vw); white-space: nowrap; align-self: center; margin-left: 0; }
+  .qd-tvs__token { white-space: nowrap; }
+  .qd-tvs__now:not(.qd-tvs__now--full) .qd-tvs__token[data-long] { font-size: 12vw; }
   .qd-tvs__token--new { outline-color: var(--qd-indigo-400); }
   .qd-tvs__dest { font-weight: 600; font-size: 3vw; }
   .qd-tvs__next { width: 44%; border-left: 1px solid #27272A; padding: 2vw 2.4vw; display: flex; flex-direction: column; }
@@ -48,8 +49,7 @@
   .qd-tvs__stages-name { padding: 1vw 2.4vw 0; font-size: 1.6vw; color: #A1A1AA; }
   .qd-tvs__half-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1vw; }
   .qd-tvs__stage-tokens { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 1vw 2.4vw; margin-top: 2vw; }
-  .qd-tvs__stage-tok { font-weight: 600; font-size: 5vw; line-height: 1.1; color: #D4D4D8; padding: 0 0.4vw; margin-left: -0.4vw; outline: 0.25vw solid transparent; outline-offset: 0.2vw; border-radius: 0.6vw; }
-  .qd-tvs__half--ready .qd-tvs__stage-tok { font-size: 7vw; }
+  .qd-tvs__stage-tok { font-weight: 600; font-size: calc(var(--tok, 5) * 1vw); line-height: 1.1; white-space: nowrap; color: #D4D4D8; padding: 0 0.4vw; margin-left: -0.4vw; outline: 0.25vw solid transparent; outline-offset: 0.2vw; border-radius: 0.6vw; }
   .qd-tvs__stage-tok.qd-tvs__ptok--ready, .qd-tvs__ptok--ready { color: #4ADE80; }
   .qd-tvs__stage-tok.qd-tvs__token--new { outline-color: #4ADE80; }
   .qd-tvs__strip { flex: none; border-top: 1px solid #27272A; padding: 1vw 2.4vw; display: flex; flex-direction: column; gap: 0.4vw; }

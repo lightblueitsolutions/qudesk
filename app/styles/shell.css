@@ -39,10 +39,16 @@
 .qd-side__me { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--radius-md); text-decoration: none; }
 .qd-side__me:hover { background: var(--surface-hover); }
 
+/* A shut group hides its links only where its heading is there to open it again: the folded menu shows every link. */
+@container qd-side (min-width: 100.02px) {
+  [data-shut="true"] { display: none; }
+  .qd-side__group[data-here="true"], .qd-side__type[data-here="true"] { color: var(--tenant-brand-text); }
+}
 /* Folded: icons only, and a counter shows its short code. Each link keeps its name in its title. */
 @container qd-side (max-width: 100px) {
   .qd-side__words, .qd-side__group, .qd-side__type, .qd-side__count { display: none; }
   .qd-side__brand { justify-content: center; padding: 0; }
+  .qd-side__brand > a { flex: none; }
   .qd-side__item, .qd-side__item--sub { justify-content: center; padding: 5px 0; }
   .qd-side__code { display: block; }
   .qd-side__item:has(.qd-side__code) > svg { display: none; }
@@ -53,19 +59,21 @@
 /* ---------- top bar ---------- */
 .qd-top { z-index: var(--z-top); display: flex; align-items: center; gap: 8px; flex: none; height: var(--topbar); padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--surface-page); }
 .qd-top__title { flex: 1 1 0; min-width: 0; }
+@media (min-width: 768px) { .qd-top__title { min-width: 96px; } }
 
 /* Phone (v6.1 §9.1, D-0203): the menu is a drawer over the page, opened from the top bar. */
 @media (max-width: 767.98px) {
   .qd-shell { grid-template-columns: minmax(0, 1fr); }
   .qd-side[data-fold] { position: fixed; inset: 0 auto 0 0; z-index: var(--z-drawer); width: min(280px, 85vw); transform: translateX(-100%); transition: transform var(--m-base) ease-out; }
   .qd-side[data-open="true"] { transform: none; box-shadow: var(--shadow-3); }
-  .qd-side__item { min-height: 44px; }
+  .qd-side__item, .qd-side__group, .qd-side__type { min-height: 44px; }
   .qd-drawer-scrim { position: fixed; inset: 0; z-index: var(--z-drawer-scrim); background: rgb(9 9 11 / .5); }
   .qd-top { gap: 0; padding: 0 4px; }
 }
-/* The desk buttons of the top bar: with their words where there is room, as icons below that. */
-.qd-btn--bar { flex: none; padding: 0 11px; gap: 7px; }
-@media (max-width: 1023.98px) { .qd-btn--bar { width: 36px; padding: 0; gap: 0; } }
+/* The desk buttons of the top bar: with their words where there is room, as icons below that. A very long word is cut, never the buttons after it. */
+.qd-btn--bar { flex: 0 1 auto; min-width: 36px; padding: 0 11px; gap: 7px; }
+.qd-btn--bar > span { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1279.98px) { .qd-btn--bar { width: 36px; padding: 0; gap: 0; } }
 @media (max-width: 767.98px) { .qd-btn--bar { margin-right: 4px; } }
 /* A line of a small menu. */
 .qd-menu__item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 5px 10px; border: 0; border-radius: var(--radius-sm); background: none; font: 400 14px/20px var(--font-sans); color: var(--text); text-align: start; text-decoration: none; cursor: pointer; }

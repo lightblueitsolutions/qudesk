@@ -88,12 +88,12 @@ export function Sidebar({ menu, homeHref, subtitle, settings, pinned, profile, s
     keep("qd_nav_shut", next.join("."));
     setShut(next);
   };
-  const group = (id: string, label: string, items: ReactNode, type = false) => (
-    <div key={id}>
-      <button type="button" className={type ? "qd-side__type" : "qd-side__group"} aria-expanded={!shut.includes(id)} onClick={() => flip(id)}>
+  const group = (id: string, label: string, items: ReactNode, here: boolean, type = false, out = false) => (
+    <div key={id} data-shut={out}>
+      <button type="button" className={type ? "qd-side__type" : "qd-side__group"} aria-expanded={!shut.includes(id)} data-here={here && shut.includes(id)} onClick={() => flip(id)}>
         <span className="min-w-0 truncate">{label}</span><ChevronDown size={14} aria-hidden />
       </button>
-      {shut.includes(id) ? null : items}
+      <div data-shut={shut.includes(id)}>{items}</div>
     </div>
   );
   const item = (i: NavLink, testId?: string) => (
@@ -101,7 +101,7 @@ export function Sidebar({ menu, homeHref, subtitle, settings, pinned, profile, s
       <NavIcon name={i.icon} /><span className="qd-side__words min-w-0 truncate">{i.label}</span>
     </MenuLink>
   );
-  const links = (g: { id: string; label: string; items: NavLink[] }) => (g.items.length ? group(g.id, g.label, g.items.map((i) => item(i))) : null);
+  const links = (g: { id: string; label: string; items: NavLink[] }) => (g.items.length ? group(g.id, g.label, g.items.map((i) => item(i)), g.items.some((i) => isHere(i.paths, path))) : null);
 
   return (
     <>
@@ -131,7 +131,7 @@ export function Sidebar({ menu, homeHref, subtitle, settings, pinned, profile, s
 
       <div className="qd-side__nav" data-testid="sidebar-nav">
         {links(menu.overview)}
-        {menu.counters.groups.length ? group(menu.counters.id, menu.counters.label, <Counters groups={menu.counters.groups} path={path} group={group} />) : null}
+        {menu.counters.groups.length ? group(menu.counters.id, menu.counters.label, <Counters groups={menu.counters.groups} path={path} group={group} />, menu.counters.groups.some((g) => g.items.some((i) => isHere([i.href], path)))) : null}
         {links(menu.planning)}
         {links(menu.reports)}
       </div>
@@ -157,12 +157,13 @@ export function Sidebar({ menu, homeHref, subtitle, settings, pinned, profile, s
   );
 }
 
-/** The counters under their types. More than twelve get a box to find one by name. */
-function Counters({ groups, path, group }: { groups: Menu["counters"]["groups"]; path: string; group: (id: string, label: string, items: ReactNode, type?: boolean) => ReactNode }) {
+/** The counters under their types. More than twelve get a box to find one by name; the folded menu has no box and shows them all. */
+function Counters({ groups, path, group }: { groups: Menu["counters"]["groups"]; path: string; group: (id: string, label: string, items: ReactNode, here: boolean, type?: boolean, out?: boolean) => ReactNode }) {
   const [filter, setFilter] = useState("");
   const many = groups.reduce((n, g) => n + g.items.length, 0) > 12;
+  const out = (i: WorkspaceItem) => filter !== "" && !i.label.toLowerCase().includes(filter.toLowerCase());
   const row = (i: WorkspaceItem, sub: boolean) => (
-    <MenuLink key={i.id} href={i.href} title={`${i.label} · ${i.sub}`} aria-current={isHere([i.href], path) ? "page" : undefined} className={`qd-side__item${sub ? " qd-side__item--sub" : ""}`}>
+    <MenuLink key={i.id} data-shut={out(i)} href={i.href} title={`${i.label} · ${i.sub}`} aria-current={isHere([i.href], path) ? "page" : undefined} className={`qd-side__item${sub ? " qd-side__item--sub" : ""}`}>
       <NavIcon name={i.icon} />
       <span className="qd-side__code" aria-hidden>{i.code}</span>
       <span className="qd-side__words min-w-0 truncate">{i.label}</span>
@@ -173,9 +174,8 @@ function Counters({ groups, path, group }: { groups: Menu["counters"]["groups"];
     <>
       {many ? <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter workspaces" aria-label="Filter workspaces" className="qd-input qd-side__words my-1" /> : null}
       {groups.map((g) => {
-        const items = filter ? g.items.filter((i) => i.label.toLowerCase().includes(filter.toLowerCase())) : g.items;
-        if (!items.length) return null;
-        return g.label === null ? items.map((i) => row(i, false)) : group(g.id, g.label, items.map((i) => row(i, true)), true);
+        if (g.label === null) return g.items.map((i) => row(i, false));
+        return group(g.id, g.label, g.items.map((i) => row(i, true)), g.items.some((i) => isHere([i.href], path)), true, g.items.every(out));
       })}
     </>
   );

@@ -84,7 +84,7 @@ function TimeRow({ labels, locationId, draft, onChange, onGone }: { labels: Labe
       <span className="qd-label">{label}</span>
       <input aria-label={label} inputMode="numeric" className="qd-input figures" value={draft[cap]} placeholder="None"
         onChange={(e) => set(cap, e.target.value.replace(/\D/g, "").slice(0, 3))} />
-      <div className="qd-seg self-start" role="group" aria-label={`${label}: hard or soft`}>
+      <div className="qd-seg qd-seg--fit" role="group" aria-label={`${label}: hard or soft`}>
         {(["soft", "hard"] as const).map((b) => (
           <button key={b} type="button" aria-pressed={draft[block] === b} onClick={() => set(block, b)}>{b === "hard" ? "Hard" : "Soft"}</button>
         ))}

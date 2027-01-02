@@ -38,8 +38,8 @@
   --surface-tv: #0a0a0d; /* Waiting-room screens and ready boards — always dark, both themes, for reading across a room. */
   --border: #e4e4e7; /* Hairline dividers between rows, around cards and panels. Decorative only. */
   --border-strong: #d4d4d8; /* Section dividers, table outer frame, kanban column edges. */
-  --border-control: #d4d4d8; /* Borders of inputs, selects, checkboxes, secondary buttons (≥3:1 on surface). */
-  --focus-ring: color-mix(in srgb, var(--tenant-brand) 45%, transparent); /* The 3px keyboard focus ring on every control; ≥3:1 on surface and surface-page. */
+  --border-control: #d4d4d8; /* Borders of inputs, selects, checkboxes, secondary buttons: the light line of the prototype (D-0490), darker for who asks for more contrast. */
+  --focus-ring: var(--tenant-brand); /* The 3px keyboard focus ring on every control; ≥3:1 on surface and surface-page. */
   --text: #09090b; /* Primary text on surface, surface-page, surface-sunken, surface-raised. */
   --text-secondary: #27272a; /* Secondary text, table cells of lower importance, field help on surface. */
   --text-muted: #63636c; /* Captions, timestamps, placeholder text on surface and surface-page. */
@@ -104,7 +104,7 @@
   --border: #27272a;
   --border-strong: #3f3f46;
   --border-control: #3f3f46;
-  --focus-ring: color-mix(in srgb, var(--tenant-brand) 45%, transparent);
+  --focus-ring: color-mix(in srgb, var(--tenant-brand) 50%, #fff);
   --text: #fafafa;
   --text-secondary: #e4e4e7;
   --text-muted: #a1a1aa;
@@ -185,4 +185,10 @@
   --border-hairline: 1px; /* Every divider and card outline. */
   --border-thick: 2px; /* Selected kanban card, active tab underline. */
   --focus-ring-width: 3px; /* Keyboard focus ring thickness (offset 2px). */
+}
+
+/* A person whose computer asks for more contrast gets plain lines around every field and button. */
+@media (prefers-contrast: more) {
+  :root { --border-control: #71717a; }
+  [data-theme="dark"] { --border-control: #a1a1aa; }
 }

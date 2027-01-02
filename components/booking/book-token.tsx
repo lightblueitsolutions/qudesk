@@ -46,7 +46,7 @@ export interface BookTokenProps {
   canOverride: boolean;
   /** May issue walk-in tokens (visits.walk_in): shows the Walk-in button and choice (D-0117). */
   canWalkIn?: boolean;
-  /** "top": the top-bar buttons with the B shortcut; "inline": a plain primary button. */
+  /** "top": the top-bar buttons with the B shortcut; "inline": a plain secondary button. */
   variant?: "top" | "inline";
 }
 
@@ -80,9 +80,9 @@ export function BookToken(props: BookTokenProps) {
   return (
     <>
       {canWalkIn ? (
-        <button type="button" className={`qd-btn qd-btn--secondary${small}`} onClick={() => openDialog("walk_in")} data-testid="walk-in-token">
+        <button type="button" className={`qd-btn qd-btn--secondary${small}`} onClick={() => openDialog("walk_in")} data-testid="walk-in-token" title={variant === "top" ? t("{Walk_in} {token}") : undefined}>
           <Footprints size={16} aria-hidden />
-          <span className={variant === "top" ? "sr-only narrow:not-sr-only" : undefined}>{t("{Walk_in} {token}")}</span>
+          <span className={variant === "top" ? "sr-only desktop:not-sr-only" : undefined}>{t("{Walk_in} {token}")}</span>
         </button>
       ) : null}
       <button
@@ -94,7 +94,7 @@ export function BookToken(props: BookTokenProps) {
         title={variant === "top" ? keys ? `${label} (B)` : label : undefined}
       >
         <CalendarPlus size={16} aria-hidden />
-        <span className={variant === "top" ? "sr-only narrow:not-sr-only" : undefined}>{label}</span>
+        <span className={variant === "top" ? "sr-only desktop:not-sr-only" : undefined}>{label}</span>
       </button>
       {open ? <BookTokenDialog key={session} {...props} canWalkIn={canWalkIn} initialMode={open} t={t} onClose={() => setOpen(null)} /> : null}
     </>

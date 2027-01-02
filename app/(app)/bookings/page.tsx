@@ -63,7 +63,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
         </nav>
         <div className="ml-auto flex flex-wrap items-center gap-2">
         <form className="flex items-center gap-2" action="/bookings">
-          <label><span className="sr-only">Date</span><DateBox aria-label="Date" name="date" defaultValue={date} className="w-40" /></label>
+          <label><span className="sr-only">Date</span><DateBox aria-label="Date" name="date" defaultValue={date} className="w-40 max-tablet:w-50" /></label>
           <button type="submit" className="qd-btn qd-btn--secondary">Go</button>
         </form>
         {can("bookings.create") ? (

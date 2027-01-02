@@ -58,14 +58,18 @@
 
   /* ---------- segmented control ---------- */
   .qd-seg { display: inline-flex; max-width: 100%; padding: 3px; gap: 2px; border-radius: 8px; background: var(--surface-sunken); overflow-x: auto; scrollbar-width: none; }
-  .qd-seg > button, .qd-seg > a {
+  .qd-seg > button, .qd-seg > a, .qd-seg > label {
     display: inline-flex; align-items: center; gap: 6px; flex: none; height: 30px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: transparent;
     color: var(--text-muted); font: 500 13.5px/18px var(--font-sans); white-space: nowrap; text-decoration: none; cursor: pointer;
   }
+  .qd-seg > :has(:focus-visible) { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: -2px; }
+  /* As wide as its place, the choices sharing it. */
+  .qd-seg--fit { display: flex; }
+  .qd-seg--fit > button { flex: 1; justify-content: center; min-width: 0; padding: 0 4px; }
   .qd-seg > :hover { color: var(--text); }
-  .qd-seg > .is-active, .qd-seg > [aria-selected="true"], .qd-seg > [aria-pressed="true"], .qd-seg > [aria-current] { background: var(--surface-page); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+  .qd-seg > .is-active, .qd-seg > [aria-selected="true"], .qd-seg > [aria-pressed="true"], .qd-seg > [aria-current], .qd-seg > :has(:checked) { background: var(--surface-page); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
   .qd-seg__n { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-  [data-theme="dark"] .qd-seg > .is-active, [data-theme="dark"] .qd-seg > [aria-selected="true"], [data-theme="dark"] .qd-seg > [aria-pressed="true"], [data-theme="dark"] .qd-seg > [aria-current] { background: #2f2f35; }
+  [data-theme="dark"] .qd-seg > .is-active, [data-theme="dark"] .qd-seg > [aria-selected="true"], [data-theme="dark"] .qd-seg > [aria-pressed="true"], [data-theme="dark"] .qd-seg > [aria-current], [data-theme="dark"] .qd-seg > :has(:checked) { background: #2f2f35; }
 
   /* ---------- tabs with a line under the chosen one ---------- */
   .qd-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
@@ -79,6 +83,7 @@
   /* ---------- round choices in a row, such as days ---------- */
   .qd-pills { display: flex; flex-wrap: wrap; gap: 6px; }
   .qd-pill { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border: 1px solid var(--border-control); border-radius: 17px; background: var(--surface-page); font: 500 13.5px/18px var(--font-sans); color: var(--text); white-space: nowrap; text-decoration: none; cursor: pointer; }
+  @media (max-width: 767.98px) { .qd-pill { height: 44px; border-radius: 22px; } }
   .qd-pill:hover { background: var(--surface-hover); }
   .qd-pill[aria-current], .qd-pill[aria-pressed="true"] { background: var(--tenant-brand); border-color: var(--tenant-brand); color: var(--text-on-brand); }
   .qd-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 130px; padding: 20px; border: 1.5px dashed var(--border-control); border-radius: 8px; color: var(--text-muted); cursor: pointer; }
@@ -96,6 +101,7 @@
   .qd-msg b, .qd-banner b { font-weight: 600; }
   .qd-msg__body, .qd-banner__body { flex: 1; min-width: 0; }
   .qd-msg--warning, .qd-banner--warn { background: var(--warning-subtle); color: var(--warning); }
+  .qd-msg--success { background: var(--success-subtle); color: var(--success); }
   .qd-msg--danger, .qd-banner--danger { background: var(--danger-subtle); color: var(--danger); }
   .qd-msg .qd-btn--secondary, .qd-banner .qd-btn--secondary { color: var(--text); }
   .qd-msg .qd-btn--ghost, .qd-banner .qd-btn--ghost { color: inherit; }
@@ -124,11 +130,11 @@
     .qd-banner:has(.qd-btn), .qd-msg:has(.qd-btn) { flex-wrap: wrap; }
     .qd-banner:has(.qd-btn) > .qd-banner__body, .qd-msg:has(.qd-btn) > .qd-msg__body { flex-basis: calc(100% - 30px); }
     .qd-btn { height: 44px; }
-    .qd-btn--sm { height: 38px; }
+    .qd-btn--sm { height: 40px; }
     .qd-btn--icon { width: 44px; }
-    .qd-btn--icon.qd-btn--sm { width: 38px; }
+    .qd-btn--icon.qd-btn--sm { width: 40px; }
     .qd-input, .qd-select { height: 44px; font-size: 16px; }
-    .qd-seg > button, .qd-seg > a { height: 38px; }
+    .qd-seg > button, .qd-seg > a, .qd-seg > label { height: 38px; }
   }
 }
 
@@ -141,7 +147,7 @@
 .qd-tbl--cmp th:first-child, .qd-tbl--cmp td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
 /* Where a table is wider than its card, its buttons stay in sight at the right edge. */
 @media (min-width: 768px) {
-  .qd-tbl--cards > tbody > tr > td:last-child:has(> .qd-btn, > div > .qd-btn, > span > .qd-btn, > form > .qd-btn) { position: sticky; right: 0; z-index: 1; background: var(--surface); }
+  .qd-tbl--cards > tbody > tr > td:last-child:has(> .qd-btn, > div > .qd-btn, > span > .qd-btn, > form > .qd-btn) { position: sticky; right: 0; z-index: 1; background: var(--surface); box-shadow: -1px 0 0 var(--border); }
   .qd-tbl--cards > tbody > tr:hover > td:last-child:has(.qd-btn) { background: color-mix(in srgb, var(--surface-sunken) 60%, var(--surface)); }
   .qd-tbl--cards > tbody > tr:is(.is-selected, [aria-selected="true"]) > td:last-child:has(.qd-btn) { background: var(--surface-selected); }
   .qd-tbl--cards > tbody > tr > td:last-child:has([aria-expanded="true"]) { z-index: 3; }

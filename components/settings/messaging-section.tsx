@@ -115,7 +115,7 @@ export async function MessagingSection({ ctx, view }: { ctx: ShellContext; view?
         const form = <ConnectionForm channel={ch} providers={providersFor(ch)} sender={ch === "sms"} connected={!!c} countryCode={phoneCodeOf(ctx)} />;
         if (!c) {
           return (
-            <OptionalCard key={ch} title={name} badge="Not connected" description="Optional. Connect only if you want automatic messages on this channel.">
+            <OptionalCard key={ch} title={name} badge="Optional" description="Not connected. Connect only if you want automatic messages on this channel.">
               <div className="flex flex-col gap-4">
                 <div data-testid={`needed-${ch}`}>
                   <p className="mb-1 text-table font-semibold">What you need first</p>

@@ -242,7 +242,8 @@ export function HallDesk({ labels, view, timeZone, timeFormat, canTransfer, canR
                         <span className="qd-qrow__name">{r.person_name ?? ""}<span className="qd-marks"><RowBadges row={r} t={t} /></span></span>
                         {offer && toCol && canTransfer ? (
                           <button type="button" className="qd-btn qd-btn--primary qd-btn--sm" onClick={(e) => { e.stopPropagation(); void move(r, toCol); }} disabled={busy}>Move to {toCol.provider_name}</button>
-                        ) : <WaitBadge minutes={minutesSince(r.origin_checkin_at, now)} />}
+                        ) : null}
+                        <WaitBadge minutes={minutesSince(r.origin_checkin_at, now)} />
                       </div>
                       {menu === r.id ? (
                         <div className="flex flex-wrap gap-2 border-t border-line bg-sunken px-4 py-2.5" role="menu">

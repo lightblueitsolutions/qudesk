@@ -25,7 +25,7 @@ export function PageFrame({ ctx, crumb, title, actions, aside, children }: PageF
   const updated = readClock(new Date(), { ...ctx.clock, seconds: true });
   return (
     <div className="flex h-dvh min-w-0 flex-col">
-      <TopBar ctx={ctx} crumb={crumb} title={title} actions={actions} />
+      <TopBar ctx={ctx} crumb={crumb} title={title} actions={actions} place={!!aside} />
       <UpdatePill builtSha={process.env.NEXT_PUBLIC_COMMIT_SHA ?? "local"} />
       {ctx.user.twoFactorBy ? <TwoFactorBanner by={ctx.user.twoFactorBy} dateFormat={ctx.clock.dateFormat} /> : null}
       <PrintFailed />

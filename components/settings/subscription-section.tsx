@@ -49,7 +49,7 @@ export function SubscriptionView({ data, labels, dateFormat }: { data: Subscript
           {plan ? (
             <div data-testid="subscription-plan">
               <p className="flex items-center gap-2 text-fig-s font-semibold tracking-tight"><span className="min-w-0 flex-1">{plan.name}</span><Badge tone={plan.status === "active" ? "ok" : "warn"}>{plan.status[0]!.toUpperCase() + plan.status.slice(1)}</Badge></p>
-              <p className="figures mt-1 text-ink-3">{day(plan.term_start)}{plan.term_end ? ` to ${day(plan.term_end)}` : ", no end date"}{plan.renewed_to ? `. Next term to ${day(plan.renewed_to)}` : ""}</p>
+              <p className="figures mt-1 text-ink-3">Term: {day(plan.term_start)}{plan.term_end ? ` to ${day(plan.term_end)}` : ", no end date"}{plan.renewed_to ? `. Next term to ${day(plan.renewed_to)}` : ""}</p>
               <dl className="mt-3 flex flex-col">
                 <div className="flex justify-between gap-3 border-t border-line py-2"><dt className="text-ink-3">{t("Price per {location} a month, without GST")}</dt><dd className="figures font-medium">{money(Number(plan.price_per_location_month), plan.currency)}</dd></div>
                 {since ? <div className="flex justify-between gap-3 border-t border-line py-2"><dt className="text-ink-3">Subscriber since</dt><dd className="figures font-medium">{day(since)}</dd></div> : null}

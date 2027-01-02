@@ -1,8 +1,9 @@
 "use client";
 
 import type { RealtimeChannel } from "@supabase/realtime-js";
+import { callSize, stageSize } from "@/lib/derivations/tv-fit";
 import { realtimeSocket } from "@/lib/realtime/client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
 import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { logoUrl, pageAt, pairPages } from "@/lib/tv/brand";
@@ -280,6 +281,8 @@ export function TvScreen() {
   );
 }
 
+/** The size that the numbers of one part get, so that each is seen whole. */
+const tok = (size: number) => ({ "--tok": size }) as CSSProperties;
 /** A number with a letter and a dash needs a smaller size to stay on one line. */
 const long = (token: string | undefined) => (token && token.length > 4 ? "" : undefined);
 // eslint-disable-next-line @next/next/no-img-element -- static SVG asset from the design system
@@ -311,7 +314,7 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
         {logo ? (
           // eslint-disable-next-line @next/next/no-img-element -- the location's public logo, shown as uploaded
           <img src={logo} alt="" className="qd-tvs__logo" data-testid="tv-logo" />
-        ) : <Mark />}
+        ) : null}
         {/* Only the location's name: the organisation's name stays off the TV (D-0117). */}
         <span className="qd-tvs__brand">
           <span className="qd-tvs__brand-name" data-testid="tv-place">{f.location_name}</span>
@@ -332,7 +335,7 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
                       <span className={s.is_done ? "qd-tvs__half-name" : "qd-tvs__stage-name"}>{s.name}</span>
                       <span className="qd-tvs__label figures">{s.tokens.length}</span>
                     </div>
-                    <div className="qd-tvs__stage-tokens">
+                    <div className="qd-tvs__stage-tokens" style={tok(stageSize({ tokens: s.tokens.slice(0, 12), stages: p.stages.length, boards: pipelines.length, line: !!f.announcement, most: s.is_done ? 7 : 5 }))}>
                       {s.tokens.slice(0, 12).map((x) => (
                         <span key={x} className={`qd-tvs__stage-tok${s.is_done ? " qd-tvs__ptok--ready" : ""}${s.is_done && fresh?.token === x ? " qd-tvs__token--new" : ""}`}>{x}</span>
                       ))}
@@ -348,7 +351,7 @@ export function TvBoard({ feed: f, offline, flash, now, soundOn, onUnlock, annou
         <SideBySide columns={f.columns} nowLine={nowLine} nextLine={nextLine} recallLine={recallLine} returning={returning} fresh={fresh} elapsed={local} />
       ) : f.layout === "calls_only" ? (
         <div className="qd-tvs__body">
-          <section className="qd-tvs__now qd-tvs__now--full">
+          <section className="qd-tvs__now qd-tvs__now--full" style={tok(callSize(f.calling.slice(0, 3).map((c) => c.token)))}>
             {f.calling.slice(0, 3).map((c, i) => (
               <div key={`${c.token}-${c.counter_id}`} className="flex flex-col items-center gap-2">
                 {i === 0 ? <span className="qd-tvs__label">{nowLine}</span> : <span className="qd-tvs__label">&nbsp;</span>}

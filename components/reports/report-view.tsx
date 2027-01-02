@@ -94,6 +94,7 @@ export function ReportChart({ t, chart, rows, cols, grouped, dateFormat }: { t: 
       <Panel title={t(chart.title)}>
         <p className="qd-legend mb-2">{chart.parts.map((p, i) => <span key={p.key}><i className={COLOURS[i]} />{t(p.label)}</span>)}</p>
         {rows.length === 0 ? <p className="text-ink-3">{NOTHING}</p> : null}
+        <div className="qd-hbars">
         {rows.map((r, ri) => {
           const total = chart.parts.reduce((a, p) => a + Number(r[p.key] ?? 0), 0);
           return (
@@ -106,9 +107,11 @@ export function ReportChart({ t, chart, rows, cols, grouped, dateFormat }: { t: 
                 })}
               </span>
               <span className="qd-hbar__n">{total}</span>
+              {total > 0 ? <span className="qd-hbar__parts">{chart.parts.filter((p) => Number(r[p.key] ?? 0) > 0).map((p) => <span key={p.key}>{t(p.label)} {((100 * Number(r[p.key])) / total).toFixed(0)}%</span>)}</span> : null}
             </div>
           );
         })}
+        </div>
       </Panel>
     );
   }

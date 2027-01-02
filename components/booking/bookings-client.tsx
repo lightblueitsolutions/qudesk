@@ -58,7 +58,7 @@ export function BookingsTable({ labels, bookings, locationId, today, timeZone, t
   const t = useMemo(() => createT(labels), [labels]);
   const time = (iso: string) => formatTimeOf(iso, timeZone, timeFormat);
   const [open, setOpen] = useState<DayBooking | null>(null);
-  const head = [t("{Person}"), "Reference", "Mobile", t("{Provider}"), t("{Shift}"), "Source", "Booked by", "Status"];
+  const head = [t("{Person}"), "Reference", "Mobile", t("{Provider}"), t("{Shift}"), "Source", "Booked by", "Booked at", "Status"];
   return (
     <>
       <Table head={head} testId="bookings-table" empty={bookings.length ? undefined : t("No {booking_plural} on this date.")}>
@@ -70,7 +70,8 @@ export function BookingsTable({ labels, bookings, locationId, today, timeZone, t
             <Td>{b.provider_name}</Td>
             <Td mono>{time(b.starts_at)}–{time(b.ends_at)}</Td>
             <Td nowrap>{b.source_kind === "link" ? <Badge tone="info">Online</Badge> : <Badge>Desk</Badge>}</Td>
-            <Td>{b.booked_by ?? "—"}<span className="figures block text-caption text-ink-3">{time(b.created_at)}</span></Td>
+            <Td>{b.booked_by ?? "—"}</Td>
+            <Td mono>{time(b.created_at)}</Td>
             <Td nowrap>{b.status === "booked" ? <Badge>Booked</Badge> : <Badge tone="ok">Arrived</Badge>}</Td>
           </tr>
         ))}

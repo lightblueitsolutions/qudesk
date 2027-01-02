@@ -44,7 +44,7 @@ export function ProfileForm({ me, countryCode, roleName, locationNames, location
         </div>
         <div className="flex min-w-0 flex-col gap-4">{right}</div>
       </div>
-      <SaveBar form="profile-form" saveLabel="Save" dirty={dirty} pending={pending} state={state} onDiscard={discard} />
+      <SaveBar form="profile-form" saveLabel="Save" saved="Saved." dirty={dirty} pending={pending} state={state} onDiscard={discard} />
     </div>
   );
 }

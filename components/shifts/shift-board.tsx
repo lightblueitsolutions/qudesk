@@ -257,8 +257,8 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
         ))}
       </dl>
 
-      {held || notice || saved ? (
-        <div aria-live="polite">
+      {/* Always there, so that a screen reader hears the first message too. */}
+        <div aria-live="polite" className={held || notice || saved ? undefined : "-mt-4"}>
           {held ? (
             <div className="qd-msg qd-msg--info items-center" role="status">
               <MousePointerClick size={16} aria-hidden />
@@ -270,11 +270,10 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
               <div className="qd-msg__body">{notice}</div>
               <button type="button" className="qd-btn qd-btn--ghost qd-btn--icon qd-btn--sm" onClick={() => setNotice(null)} aria-label="Dismiss"><X size={16} aria-hidden /></button>
             </div>
-          ) : (
+          ) : saved ? (
             <div className="qd-msg qd-msg--success" role="status"><div className="qd-msg__body">{saved === 1 ? "1 change saved." : `${saved} changes saved.`}</div></div>
-          )}
+          ) : null}
         </div>
-      ) : null}
 
       {days.length > 1 ? (
         <div className="qd-pills tablet:hidden" role="group" aria-label="Day">
@@ -310,7 +309,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
               <tr key={slotKey(slot)}>
                 <th scope="row">
                   {slot.name ? <span className="block truncate">{slot.name}</span> : null}
-                  <span className={`figures block ${slot.name ? "text-caption font-normal text-ink-3" : ""}`} title={hours(slot)}>{clock(slot.start)} to {clock(slot.end)}{nextDayNote(slot, data.dayStartHour)}</span>
+                  <span className={`figures block ${slot.name ? "text-caption font-normal text-ink-3" : ""}`} >{clock(slot.start)} to {clock(slot.end)}{nextDayNote(slot, data.dayStartHour)} · {hours(slot)}</span>
                   {slot.caps ? (
                     <ul className="mt-1.5 flex flex-col" aria-label={t("Default limits: pre-book / {walk_in} / online")} title={t("Default limits: pre-book / {walk_in} / online")}>
                       {capRows(slot.caps).map((c) => (
@@ -371,7 +370,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                                 cancel ? (
                                   <button type="button" className="self-center text-small font-medium text-brand-text hover:underline" onClick={() => undo(cancel.cid)} aria-label={`Keep ${name}`}>Keep</button>
                                 ) : (
-                                  <button type="button" className="-mr-1 grid w-5 shrink-0 place-items-center rounded-control text-ink-4 hover:text-bad" onClick={() => remove(s.id)} aria-label={`Remove ${name}`} title="Remove"><X className="size-3.5" aria-hidden /></button>
+                                  <button type="button" className="-mr-1 grid w-6 shrink-0 max-tablet:w-11 place-items-center rounded-control text-ink-4 hover:text-bad" onClick={() => remove(s.id)} aria-label={`Remove ${name}`} title="Remove"><X className="size-3.5" aria-hidden /></button>
                                 )
                               ) : null}
                             </div>
@@ -444,9 +443,17 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
         </table>
       </div>
 
+      <p className="text-caption text-ink-3">
+        {data.savedTimes
+          ? t("Rows are this {location}'s {shift} times. Limits under each time read pre-book / {walk_in} / online; a lock marks a hard limit.")
+          : t("No {shift} times saved for this {location} yet, so these rows are suggested from its recent {shift_plural}.")}
+      </p>
+
+      {/* The names and the save bar stay in sight together, the bar under the names. On a phone only the bar does. */}
+      <div className={`z-1 flex flex-col max-tablet:contents tablet:sticky ${pending.length ? "tablet:bottom-0" : "tablet:-bottom-5"}`}>
       {/* The names to drag from: stays in sight under a long board. Tap one and then tap a time, or press + Add in a time. */}
-      <section aria-label={t("{Provider_plural}")} className="z-1 flex flex-wrap items-center gap-2 bg-page py-2 text-small tablet:sticky tablet:-bottom-5">
-        <span className="text-ink-3">{canEdit ? t("Drag a {provider} onto a time, or tap one and then tap the time. Or press + Add in a time. Nothing is saved until you press Confirm.") : t("You can see {shift_plural} here; changing them needs a role that manages them.")}</span>
+      <section aria-label={t("{Provider_plural}")} className="flex flex-wrap items-center gap-2 bg-page py-2 text-small">
+        <span className="basis-full text-ink-3">{canEdit ? t("Drag a {provider} onto a time, or tap one and then tap the time. Or press + Add in a time. Nothing is saved until you press Confirm.") : t("You can see {shift_plural} here; changing them needs a role that manages them.")}</span>
         {data.providers.length > 5 ? (
           <span className="qd-find w-44">
             <Search size={14} aria-hidden />
@@ -464,15 +471,16 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
                   data-testid="board-provider"
                   aria-pressed={isHeld(w)}
                   disabled={!canEdit}
-                  title={`${n === 1 ? t("1 {shift}") : t("{n} {shift_plural}", { n })}${p.usual && counterName.get(p.usual) ? ` · ${counterName.get(p.usual)}` : ""}`}
                   onMouseEnter={() => setHoverProvider(p.id)}
                   onMouseLeave={() => setHoverProvider(null)}
                   className={`qd-shift max-w-60 touch-none items-center select-none ${isHeld(w) ? "qd-shift--held" : ""} ${canEdit ? "cursor-grab active:cursor-grabbing" : ""}`}
                   {...dragProps(w, p.name)}
                 >
                   {canEdit ? <GripVertical size={13} className="shrink-0" aria-hidden /> : null}
-                  <span className="truncate">{p.name}</span>
-                  <span className="figures text-caption text-ink-3">{n}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate">{p.name}</span>
+                    <span className="figures block truncate text-caption text-ink-3">{n === 1 ? t("1 {shift}") : t("{n} {shift_plural}", { n })}{p.usual && counterName.get(p.usual) ? ` · ${counterName.get(p.usual)}` : ""}</span>
+                  </span>
                 </button>
               </li>
             );
@@ -480,12 +488,6 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
           {!shown.length ? <li className="text-ink-3">No match.</li> : null}
         </ul>
       </section>
-
-      <p className="text-caption text-ink-3">
-        {data.savedTimes
-          ? t("Rows are this {location}'s {shift} times. Limits under each time read pre-book / {walk_in} / online; a lock marks a hard limit.")
-          : t("No {shift} times saved for this {location} yet, so these rows are suggested from its recent {shift_plural}.")}
-      </p>
 
       {pending.length ? (
         <div className="qd-savebar is-dirty" data-testid="board-confirm-bar">
@@ -502,6 +504,7 @@ export function ShiftBoard({ labels, locationId, days, today, timeFormat, canEdi
           </button>
         </div>
       ) : null}
+      </div>
 
       {ghost ? (
         <div className="qd-shift pointer-events-none fixed z-50 items-center shadow-menu" style={{ left: ghost.x + 12, top: ghost.y + 12 }} aria-hidden>

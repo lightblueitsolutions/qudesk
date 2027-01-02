@@ -174,9 +174,10 @@ export function FrontDesk(p: Props) {
       const inField = !!el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
       if (!inField && e.key.toLowerCase() === "w" && keys && p.canWalkIn && !e.metaKey && !e.ctrlKey) { e.preventDefault(); setWalkIn(true); return; }
       if (tab !== "booked") return;
+      if (el?.closest("[role=menu]")) return;
       if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(s + 1, lists.booked.length - 1)); }
       if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
-      if (e.key === "Enter" && lists.booked[sel] && (!inField || el?.getAttribute("data-desk-search") !== null)) { e.preventDefault(); void checkIn(lists.booked[sel]!); }
+      if (e.key === "Enter" && !el?.closest("button, a, [role=menu]") && lists.booked[sel] && (!inField || el?.getAttribute("data-desk-search") !== null)) { e.preventDefault(); void checkIn(lists.booked[sel]!); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

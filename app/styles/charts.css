@@ -1,9 +1,9 @@
 /* Charts and figures (D-0490): the bars, columns, heat map and legend of the frozen prototype. */
 @layer components {
-  /* Two thirds and one third, side by side from 1100 px. */
+  /* Two thirds and one third, side by side where a table of eight columns still fits beside its neighbour. */
   .qd-split { display: grid; gap: 16px; align-items: start; grid-template-columns: minmax(0, 1fr); }
   .qd-split > * { min-width: 0; }
-  @media (min-width: 1100px) { .qd-split { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+  @media (min-width: 1340px) { .qd-split { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
 
   .qd-hbar { display: grid; grid-template-columns: 130px minmax(0, 1fr) 72px; gap: 12px; align-items: center; padding: 6px 0; font-size: 13.5px; line-height: 20px; }
   .qd-hbar__bar { position: relative; display: flex; gap: 2px; height: 16px; }
@@ -13,6 +13,11 @@
   .qd-hbar__bar > u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
   .qd-hbar__n { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
   @media (max-width: 767.98px) { .qd-hbar { grid-template-columns: 92px minmax(0, 1fr) 66px; gap: 8px; } }
+
+  /* In a narrow card the name stands over its bar, so the bar keeps a length that says something. */
+  .qd-hbars { container: qd-hbars / inline-size; }
+  @container qd-hbars (max-width: 310px) { .qd-hbar { grid-template-columns: minmax(0, 1fr) 72px; gap: 2px 12px; } .qd-hbar > :first-child { grid-column: 1 / -1; } }
+  .qd-hbar__parts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 12px; line-height: 16px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
   .qd-vbars { display: flex; align-items: flex-end; gap: 6px; height: 170px; border-bottom: 1px solid var(--border-control); }
   .qd-vbars > div { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px; }

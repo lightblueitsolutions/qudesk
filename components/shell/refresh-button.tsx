@@ -15,7 +15,7 @@ function subscribe(cb: () => void) {
 
 /**
  * Refresh (07 §3.4, LBIT Part C §4): re-reads the page's data without a full reload. In the top bar the button carries the
- * live state (ux-spec §4.6 item 3), a dot and a word, so the two take one place (D-0490). `row`: as a line of the profile menu, on a phone.
+ * live state (ux-spec §4.6 item 3), a dot and a word (the word alone from 1440 px while all is well), so the two take one place (D-0490). `row`: as a line of the profile menu, on a phone.
  */
 export function RefreshButton({ row = false }: { row?: boolean }) {
   const router = useRouter();
@@ -31,7 +31,7 @@ export function RefreshButton({ row = false }: { row?: boolean }) {
   return (
     <button type="button" className="qd-btn qd-btn--ghost max-tablet:hidden" title={`Refresh. ${online ? "Connected" : "No network"}`} aria-busy={pending} onClick={refresh}>
       <span className={`size-2 rounded-full ${online ? "bg-link-ok" : "bg-link-down"}`} aria-hidden />
-      <span data-testid="live-status" className="max-wide:sr-only">{online ? "Live" : "Offline"}</span>
+      <span data-testid="live-status" className={online ? "max-wide:sr-only" : "font-semibold text-bad"}>{online ? "Live" : "Offline"}</span>
       <span className="sr-only">Refresh</span>
       {icon}
     </button>
