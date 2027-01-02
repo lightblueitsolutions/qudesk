@@ -69,6 +69,11 @@ describe("defaults (§22.9, D-0420)", () => {
       await c.query(`insert into public.permission_catalogue (key, module, description) select k, 'ai_assistant', 'old' from unnest($1::text[]) k`, [old]);
       await c.query(`insert into public.role_permissions (entity_id, role_id, permission_key) select $1, $2, k from unnest($3::text[]) k`, [a.entityId, manager, old]);
       expect((await c.query(`select private.ai_refusal($1) r`, [user])).rows[0].r).toBe("role_off");
+      await c.query("savepoint as_manager");
+      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ role: "authenticated", sub: user })]);
+      await c.query("set local role authenticated");
+      expect(await errorOf(c.query(`select public.ai_connections_list()`))).toBe("forbidden");
+      await c.query("rollback to savepoint as_manager");
       for (const line of removals) await c.query(line);
       expect((await c.query(`select count(*)::int n from public.permission_catalogue where key = any($1)`, [old])).rows[0].n).toBe(2);
       expect((await c.query(`select count(*)::int n from public.role_permissions where permission_key = any($1)`, [old])).rows[0].n).toBe(0);
