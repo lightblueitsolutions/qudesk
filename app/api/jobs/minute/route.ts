@@ -12,7 +12,7 @@ export const maxDuration = 300;
 /**
  * Vercel Cron calls this every minute with `Bearer CRON_SECRET` (D-0259). It is the only
  * scheduled call of the app: new sign-ins, the look at the sign-in page, and the alarm emails.
- * Without ALARM_EMAIL the alarms stay in the database, and the nightly backup job complains.
+ * Without ALARM_EMAIL the alarms stay in the database, and the job "The app is awake" on GitHub complains.
  */
 export async function GET(request: Request) {
   if (!isJobRequest(request)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
@@ -30,6 +30,7 @@ export async function GET(request: Request) {
     watch: async (signInOk) => {
       const { data, error } = await db.rpc("job_watch", { p_signin_ok: signInOk }).abortSignal(AbortSignal.timeout(10_000));
       if (error) console.error(`[minute] watch failed code=${error.code}`);
+      if (error?.code === "PGRST202") return "behind"; // The database has no such function (yet).
       return error ? null : (data as Alarm[]);
     },
     markEmailed: async (ids) => {
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
     now: () => Date.now(),
     wait: (ms) => sleep(ms),
   });
-  return NextResponse.json(result, { status: result.database ? 200 : 503 });
+  return NextResponse.json(result, { status: result.database && !("behind" in result) ? 200 : 503 });
 }
 
 export const dynamic = "force-dynamic";
