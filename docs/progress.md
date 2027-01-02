@@ -209,8 +209,8 @@ Built on `release/m2`; when it goes live is decided by "The only approval rule" 
 - One faulty record no longer stops a nightly job for everyone else (D-0258).
 - One list of alarms, one email per fault, a nightly check of the audit trail (D-0259).
 - The scheduler's log is cleaned every night (D-0260).
-- A locked copy of everything outside Supabase, restored and compared every night (D-0262).
-- A release goes in a safe order, and a failed database change stops the website (D-0263).
+- A locked copy of everything outside Supabase, restored and compared every night (D-0262). Built and tested; switched off for now (D-0272).
+- A release goes in a safe order, and a failed database change stops the website (D-0263). Built and tested; switched off for now (D-0272).
 - The live site is watched from outside too; the error robot sees where the code broke; one approval, one version (D-0264 to D-0267).
 - Company walls proven on real Supabase, files included; build tools pinned (D-0268, D-0269).
 - An emergency script to suspend an organisation or to rescue one without a Super Admin (D-0261).
@@ -226,6 +226,7 @@ Built on `release/m3`; it goes live after milestones 1 and 2 and after the owner
 - Two-step sign-in starts with days of grace and is not weakened quietly (D-0287).
 - One clear page when the database has trouble; codes from a secure source (D-0288, D-0289).
 - An 8-digit User ID, a Location ID of 1 to 15 characters, and names that stay on old records (D-0290 to D-0292).
+- 27 December: a right emailed code from someone already signed in is accepted. The result of a code is reported by the website, never with the client that checked it, because that one speaks as the person (D-0283).
 
 Checks: `managing-people`, `session-gate`, `sign-in-answers`, `walls`, `two-step-safeguards`, `secure-codes` and `user-and-location-ids` in `supabase/tests`, `lib/auth/trouble*.test.ts`, and the browser tests `two-factor` and `sessions`.
 

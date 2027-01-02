@@ -1,7 +1,7 @@
 /**
- * Backup, restore and release (D-0262, D-0263). Run by .github/workflows/backup.yml and
- * release.yml; the restore by hand is in docs/runbook.md. The logs of this repository are
- * public: nothing here prints a row count, a name or an address.
+ * Backup, restore and release (D-0262, D-0263). Only `awake` runs for now
+ * (.github/workflows/watch-app.yml): the rest waits until the owner wants a store for the copies
+ * (D-0272). The restore by hand is in docs/runbook.md. The logs of this repository are public: nothing here prints a row count, a name or an address.
  *
  *   tsx scripts/backup/cli.ts nightly          take a copy, restore it, compare, report to the watch
  *                                              (QD_ONLY_IF_OLD=1: only when the last one is over 18 hours old)
