@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
 import { Field, TextInput } from "@/components/ui/field";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/validation/password-limits";
 
@@ -16,12 +15,12 @@ export function NewPasswordPair({ label, error, autoFocus = true }: { label: str
   return (
     <>
       <Field label={label} help={`${PASSWORD_MIN} to ${PASSWORD_MAX} characters, with at least one letter and one digit.`} error={error}>
-        <div className="flex gap-2">
+        <div className="qd-join">
           <TextInput name="password" type={type} autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={PASSWORD_MAX}
-            autoFocus={autoFocus} spellCheck={false} autoCapitalize="none" className="min-w-0 flex-1" />
-          <button type="button" className="qd-btn qd-btn--secondary" onClick={() => setShown((s) => !s)}
-            aria-label={shown ? "Hide password" : "Show password"} aria-pressed={shown} title={shown ? "Hide password" : "Show password"}>
-            {shown ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
+            autoFocus={autoFocus} spellCheck={false} autoCapitalize="none" />
+          <button type="button" className="qd-btn" onClick={() => setShown((s) => !s)}
+            aria-label={shown ? "Hide password" : "Show password"} aria-pressed={shown}>
+            {shown ? "Hide" : "Show"}
           </button>
         </div>
       </Field>

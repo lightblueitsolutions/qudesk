@@ -1,6 +1,6 @@
 import { FinishLeaving } from "@/components/offline/finish-leaving";
 import type { Metadata } from "next";
-import { SignInLayout } from "@/components/auth/sign-in-layout";
+import { BareCard } from "@/components/auth/bare-card";
 import { ConnectPanel } from "@/components/ai/connect-panel";
 import { connectView, validAuthorizationId } from "@/lib/ai/connect-data";
 import { refusalText } from "@/lib/ai/view";
@@ -22,8 +22,10 @@ export default async function ConnectAllowPage({ searchParams }: PageProps<"/con
   const title = view.kind === "expired" || view.kind === "redirect" ? "Connect an AI assistant" : `Connect ${appName} to QuDesk`;
   const lead = view.kind === "expired" || view.kind === "redirect" ? "Link your AI assistant to your QuDesk account." : `${appName} wants to connect to your account.`;
   return (
-    <SignInLayout eyebrow="AI assistant" title={title} lead={lead}>
+    <BareCard>
       <FinishLeaving />
+      <h1>{title}</h1>
+      <p className="text-ink-3">{lead}</p>
       <ConnectPanel
         authorizationId={validAuthorizationId(aid) ? aid : ""}
         view={view.kind}
@@ -34,6 +36,6 @@ export default async function ConnectAllowPage({ searchParams }: PageProps<"/con
         canApp={view.kind === "second_step" ? view.canApp : false}
         canEmail={view.kind === "second_step" ? view.canEmail : false}
       />
-    </SignInLayout>
+    </BareCard>
   );
 }

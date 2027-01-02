@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight, Eye, EyeOff, KeyRound, Lock, Mail, Smartphone, User } from "lucide-react";
+import { ArrowLeft, KeyRound, Mail, Smartphone } from "lucide-react";
 import { emailInstead, hasMobileWay, requestCode, resendSecondCode, signInWithPassword, verifyApp, verifyCode, type SignInState } from "@/lib/auth/actions";
 import { CodeInput } from "./code-input";
 
@@ -18,7 +18,7 @@ const FORGOT_HINT = "Forgot your password? Sign in with a one-time password (OTP
 const OTP_CHANNELS = [
   {
     key: "email",
-    icon: <Mail />,
+    icon: <Mail aria-hidden />,
     title: "Send an OTP via email",
     help: "To the email address on your account",
     detail: "If we find your account, we email a 6-digit OTP to its address. It works for 10 minutes.",
@@ -26,7 +26,7 @@ const OTP_CHANNELS = [
   {
     // Shown while a company uses it (D-0444). The text is the same for everybody, so it tells nothing about an account.
     key: "mobile",
-    icon: <Smartphone />,
+    icon: <Smartphone aria-hidden />,
     title: "Send an OTP to your mobile",
     help: "By SMS or WhatsApp, to the number you confirmed in My profile",
     detail: "If we find your account and its mobile is confirmed, the 6-digit OTP goes there. If not, it goes to its email address. It works for 10 minutes.",
@@ -36,22 +36,19 @@ const OTP_CHANNELS = [
 type Channel = (typeof OTP_CHANNELS)[number]["key"];
 type View = "password" | "methods" | "request" | "code" | "app" | "enrol";
 
-/** A large sign-in field with a leading icon (D-0154). */
-function SignInField({ id, label, icon, error, children }: { id: string; label: string; icon: ReactNode; error?: string; children: ReactNode }) {
+/** A field of this page, with what went wrong under it. */
+function SignInField({ id, label, error, children }: { id: string; label: string; error?: string; children: ReactNode }) {
   return (
-    <div>
-      <label htmlFor={id} className="qd-signin__label">{label}</label>
-      <div className="qd-signin__control">
-        {icon}
-        {children}
-      </div>
+    <div className="qd-field">
+      <label htmlFor={id} className="qd-label">{label}</label>
+      {children}
       {error ? <p className="qd-signin__error" role="alert">{error}</p> : null}
     </div>
   );
 }
 
 function Input(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={`qd-input qd-signin__input ${props.className ?? ""}`} />;
+  return <input {...props} className={`qd-input ${props.className ?? ""}`} />;
 }
 
 /**
@@ -135,7 +132,7 @@ export function SignInForm() {
   const openMethods = (text: string) => { setHint(text); setNotice(undefined); setReqError(undefined); setCodeError(undefined); setView("methods"); void hasMobileWay().then(setMobileWay, () => {}); };
 
   const identifierField = (error?: string) => (
-    <SignInField id="identifier" label="Enter your username, email or mobile number" icon={<User aria-hidden />} error={error}>
+    <SignInField id="identifier" label="Enter your username, email or mobile number" error={error}>
       <Input
         id="identifier"
         name="identifier"
@@ -160,17 +157,17 @@ export function SignInForm() {
     return (
       <form action={codeAction}>
         <div>
-          <h2 className="font-display text-h2 font-bold text-ink">Enter the OTP</h2>
+          <h2 className="text-h3 font-semibold text-ink">Enter the OTP</h2>
           <p className="qd-signin__note mt-1">{sent.info}{sent.email ? ` Sent to ${sent.email}.` : ""}</p>
         </div>
         <div>
-          <span className="qd-signin__label">6-digit OTP</span>
+          <span className="qd-label mb-1.5 block">6-digit OTP</span>
           <CodeInput name="code" autoFocus />
           <input type="hidden" name="way" value={channel} />
           {wrong ? <p className="qd-signin__error" role="alert">{wrong}</p> : null}
           {!afterPassword && reqError ? <p className="qd-signin__error" role="alert">{reqError}</p> : null}
         </div>
-        <button type="submit" className="qd-signin__submit" disabled={codePending}>Sign in</button>
+        <button type="submit" className="qd-btn qd-btn--primary qd-btn--lg w-full" disabled={codePending}>Sign in</button>
         {sends < MAX_SENDS ? (
           <button
             type="submit"
@@ -178,23 +175,23 @@ export function SignInForm() {
             formNoValidate
             name="identifier"
             value={identifier}
-            className="qd-signin__link"
+            className="qd-btn qd-btn--ghost self-start"
             disabled={wait > 0 || reqPending || againPending || !identifier}
           >
             {wait > 0 ? `Resend OTP in ${wait} s` : "Resend OTP"}
           </button>
         ) : (
-          <p className="qd-signin__note text-center">
+          <p className="qd-signin__note">
             That was the last resend.{" "}
-            <button type="button" className="text-brand underline" onClick={() => { if (afterPassword) toPassword(); else { setSends(0); openMethods(METHODS_HINT); } }}>Start again</button>
+            <button type="button" className="text-brand-text underline" onClick={() => { if (afterPassword) toPassword(); else { setSends(0); openMethods(METHODS_HINT); } }}>Start again</button>
           </p>
         )}
         {afterPassword && second.canBackup ? (
-          <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => { showError(undefined); setBackup(true); setView("app"); }}>
+          <button type="button" className="qd-btn qd-btn--ghost self-start" onClick={() => { showError(undefined); setBackup(true); setView("app"); }}>
             <KeyRound size={16} aria-hidden /> Use a backup code
           </button>
         ) : null}
-        <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => { if (afterPassword) toPassword(); else setView("request"); }}>
+        <button type="button" className="qd-btn qd-btn--ghost self-start" onClick={() => { if (afterPassword) toPassword(); else setView("request"); }}>
           <ArrowLeft size={16} aria-hidden /> Back
         </button>
       </form>
@@ -208,7 +205,7 @@ export function SignInForm() {
       <form action={appAction}>
         <input type="hidden" name="kind" value={backup ? "backup" : "app"} />
         <div>
-          <h2 className="font-display text-h2 font-bold text-ink">
+          <h2 className="text-h3 font-semibold text-ink">
             {enrol ? "Set up your authenticator app" : backup ? "Enter a backup code" : "Enter the code from your authenticator app"}
           </h2>
           <p className="qd-signin__note mt-1">
@@ -225,29 +222,29 @@ export function SignInForm() {
         ) : null}
         <div>
           {backup ? (
-            <SignInField id="backup" label="Backup code" icon={<KeyRound aria-hidden />} error={error}>
+            <SignInField id="backup" label="Backup code" error={error}>
               <Input id="backup" name="code" autoComplete="off" autoCapitalize="none" spellCheck={false} required minLength={10} maxLength={12} autoFocus />
             </SignInField>
           ) : (
             <>
-              <span className="qd-signin__label">6-digit code</span>
+              <span className="qd-label mb-1.5 block">6-digit code</span>
               <CodeInput name="code" autoFocus />
               {error ? <p className="qd-signin__error" role="alert">{error}</p> : null}
             </>
           )}
         </div>
-        <button type="submit" className="qd-signin__submit" disabled={appPending}>{enrol ? "Turn on and sign in" : "Sign in"}</button>
+        <button type="submit" className="qd-btn qd-btn--primary qd-btn--lg w-full" disabled={appPending}>{enrol ? "Turn on and sign in" : "Sign in"}</button>
         {!enrol && second.canEmail && !backup ? (
-          <button type="submit" formAction={mailAction} formNoValidate className="qd-signin__link inline-flex items-center gap-1" disabled={mailPending}>
+          <button type="submit" formAction={mailAction} formNoValidate className="qd-btn qd-btn--ghost self-start" disabled={mailPending}>
             <Mail size={16} aria-hidden /> Email me a code instead
           </button>
         ) : null}
         {!enrol && second.canBackup ? (
-          <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => { showError(undefined); if (backup && second.step === "code") setView("code"); setBackup((b) => !b); }}>
+          <button type="button" className="qd-btn qd-btn--ghost self-start" onClick={() => { showError(undefined); if (backup && second.step === "code") setView("code"); setBackup((b) => !b); }}>
             {backup ? second.step === "code" ? <><Mail size={16} aria-hidden /> Use the emailed code</> : <><Smartphone size={16} aria-hidden /> Use the authenticator app</> : <><KeyRound size={16} aria-hidden /> Use a backup code</>}
           </button>
         ) : null}
-        <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => toPassword()}>
+        <button type="button" className="qd-btn qd-btn--ghost self-start" onClick={() => toPassword()}>
           <ArrowLeft size={16} aria-hidden /> Start again
         </button>
       </form>
@@ -258,24 +255,20 @@ export function SignInForm() {
     return (
       <div className="flex flex-col gap-5">
         <div>
-          <h2 className="font-display text-h2 font-bold text-ink">Sign in another way</h2>
+          <h2 className="text-h3 font-semibold text-ink">Sign in another way</h2>
           <p className="qd-signin__note mt-1">{hint}</p>
         </div>
         <ul className="flex flex-col gap-3" aria-label="Ways to sign in">
           {OTP_CHANNELS.filter((c) => c.key === "email" || mobileWay).map((c) => (
             <li key={c.key}>
-              <button type="button" className="qd-signin__method" onClick={() => { setChannel(c.key); setSends(0); setView("request"); }}>
-                <span className="qd-signin__method-icon" aria-hidden>{c.icon}</span>
-                <span className="qd-signin__method-text">
-                  <span className="qd-signin__method-title">{c.title}</span>
-                  <span className="qd-signin__method-help">{c.help}</span>
-                </span>
-                <ChevronRight className="qd-signin__method-go" aria-hidden />
+              <button type="button" className="qd-choice" onClick={() => { setChannel(c.key); setSends(0); setView("request"); }}>
+                {c.icon}
+                <span><b>{c.title}</b><small>{c.help}</small></span>
               </button>
             </li>
           ))}
         </ul>
-        <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => setView("password")}>
+        <button type="button" className="qd-btn qd-btn--ghost self-start" onClick={() => setView("password")}>
           <ArrowLeft size={16} aria-hidden /> Back to password
         </button>
       </div>
@@ -287,13 +280,13 @@ export function SignInForm() {
     return (
       <form action={reqAction}>
         <div>
-          <h2 className="font-display text-h2 font-bold text-ink">{c.title}</h2>
+          <h2 className="text-h3 font-semibold text-ink">{c.title}</h2>
           <p className="qd-signin__note mt-1">{c.detail}</p>
         </div>
         <input type="hidden" name="way" value={channel} />
         {identifierField(reqError)}
-        <button type="submit" className="qd-signin__submit" disabled={reqPending}>Send OTP</button>
-        <button type="button" className="qd-signin__link inline-flex items-center gap-1" onClick={() => openMethods(METHODS_HINT)}>
+        <button type="submit" className="qd-btn qd-btn--primary qd-btn--lg w-full" disabled={reqPending}>Send OTP</button>
+        <button type="button" className="qd-btn qd-btn--ghost self-start" onClick={() => openMethods(METHODS_HINT)}>
           <ArrowLeft size={16} aria-hidden /> Other ways to sign in
         </button>
       </form>
@@ -303,36 +296,17 @@ export function SignInForm() {
   return (
     <form action={pwAction}>
       {identifierField()}
-      <SignInField id="password" label="Password" icon={<Lock aria-hidden />} error={notice}>
-        <Input
-          id="password"
-          name="password"
-          type={reveal ? "text" : "password"}
-          placeholder="Your password"
-          autoComplete="current-password"
-          className="qd-signin__input--eye"
-          required
-          maxLength={128}
-        />
-        <button
-          type="button"
-          className="qd-signin__eye"
-          aria-label={reveal ? "Hide" : "Show"}
-          aria-pressed={reveal}
-          aria-controls="password"
-          onClick={() => setReveal((r) => !r)}
-        >
-          {reveal ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-        </button>
+      <SignInField id="password" label="Password" error={notice}>
+        <div className="qd-join">
+          <Input id="password" name="password" type={reveal ? "text" : "password"} placeholder="Your password" autoComplete="current-password" required maxLength={128} />
+          <button type="button" className="qd-btn" aria-pressed={reveal} aria-controls="password" onClick={() => setReveal((r) => !r)}>{reveal ? "Hide" : "Show"}</button>
+        </div>
       </SignInField>
-      <button type="submit" className="qd-signin__submit" disabled={pwPending}>Sign in</button>
-      <button type="button" className="qd-signin__link" onClick={() => openMethods(FORGOT_HINT)}>
-        Forgot password?
-      </button>
-      <div className="qd-signin__or" aria-hidden>or</div>
-      <button type="button" className="qd-signin__alt" onClick={() => openMethods(METHODS_HINT)}>
-        <Mail aria-hidden /> Sign in another way
-      </button>
+      <button type="submit" className="qd-btn qd-btn--primary qd-btn--lg w-full" disabled={pwPending}>Sign in</button>
+      <div className="flex flex-wrap justify-between gap-2">
+        <button type="button" className="qd-btn qd-btn--ghost" onClick={() => openMethods(FORGOT_HINT)}>Forgot password?</button>
+        <button type="button" className="qd-btn qd-btn--ghost" onClick={() => openMethods(METHODS_HINT)}>Sign in another way</button>
+      </div>
     </form>
   );
 }

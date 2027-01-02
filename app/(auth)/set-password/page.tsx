@@ -14,8 +14,8 @@ export default async function SetPasswordPage() {
     return (
       <BareCard>
         <form action={signOutAction} className="flex flex-col gap-4">
-          <h1 className="font-display text-h1 text-ink">Sign in again first</h1>
-          <p className="text-table text-ink-2">You need to choose a new password. Sign in once more to show it is you, then choose it.</p>
+          <h1>Sign in again first</h1>
+          <p className="text-ink-3">You need to choose a new password. Sign in once more to show it is you, then choose it.</p>
           <button type="submit" className="qd-btn qd-btn--primary qd-btn--lg w-full">Sign in again</button>
         </form>
       </BareCard>

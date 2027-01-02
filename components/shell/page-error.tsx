@@ -24,11 +24,11 @@ export function PageError({ error }: { error: unknown }) {
   return (
     <BareCard>
       <div role="alert">
-        <h1 className="font-display text-h1 text-ink">{unreachable ? TROUBLE_TITLE : "Something went wrong"}</h1>
-        <p className="mt-2 text-body text-ink-2">{unreachable ? TROUBLE_TEXT : "This page could not load. Nothing you saved is lost."}</p>
+        <h1>{unreachable ? TROUBLE_TITLE : "Something went wrong"}</h1>
+        <p className="mt-2 text-ink-3">{unreachable ? TROUBLE_TEXT : "This page could not load. Nothing you saved is lost."}</p>
         {!unreachable && digest ? <p className="mt-2 text-small text-ink-2">Reference {digest}</p> : null}
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" className="qd-btn qd-btn--secondary" onClick={() => window.location.reload()}>
+          <button type="button" className="qd-btn qd-btn--primary qd-btn--lg" onClick={() => window.location.reload()}>
             {unreachable ? "Try now" : "Reload"}
           </button>
           {!unreachable ? <Link href="/" className="qd-btn qd-btn--ghost">Go to your start page</Link> : null}

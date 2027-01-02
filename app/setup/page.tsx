@@ -1,3 +1,4 @@
+import { BareCard } from "@/components/auth/bare-card";
 import { FinishLeaving } from "@/components/offline/finish-leaving";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -57,15 +58,12 @@ export default async function SetupPage() {
   const orgDone = !missing.has("support") && !missing.has("address");
 
   return (
-    <main className="min-h-dvh bg-page">
+    <BareCard forms>
       <FinishLeaving />
       <Toaster />
-      <div className="mx-auto flex max-w-240 flex-col gap-8 p-4 tablet:p-8">
         <div>
-          {/* eslint-disable-next-line @next/next/no-img-element -- static SVG asset from the design system */}
-          <img src="/brand/qudesk-lockup-horizontal.svg" alt="QuDesk" height={28} className="mb-6 h-7 w-auto" />
-          <h1 className="text-h1 font-semibold text-ink">Set up {org.name}</h1>
-          <p className="mt-1 max-w-160 text-table text-ink-2">
+          <h1>Set up {org.name}</h1>
+          <p className="mt-2 max-w-160 text-ink-3">
             {t("A few details before your team starts. Everything here can be changed later in Settings. Save each step, then finish.")}
           </p>
         </div>
@@ -102,7 +100,6 @@ export default async function SetupPage() {
             <p className="text-small text-ink-3">{t("You can fill in the rest in Settings, and switch these steps on again in {Organisation} details.")}</p>
           </div>
         </div>
-      </div>
-    </main>
+    </BareCard>
   );
 }
