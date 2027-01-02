@@ -14,7 +14,7 @@ import { computeBracketFill, type BracketInputs } from "@/lib/derivations/bracke
 import { blockBracketCandidates, blockFill } from "@/lib/derivations/shift-block";
 import { createT, type Labels } from "@/lib/labels/format";
 import type { DayBooking } from "@/lib/booking/data";
-import { formatBusinessDate, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { formatDayOf, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 import { BAND_CLASS } from "./bracket-why";
 
 type Clock = { timeZone: string; timeFormat: TimeFormat };
@@ -230,7 +230,7 @@ export function CallListButton({ labels, locationId, timeZone, timeFormat }: Clo
     if (!r.ok) { setError(r.error); void load(); }
   }
   const text = (i: CallItem) => t("Your {booking} {ref} with {name} on {d} is cancelled. Please call us or book again.", {
-    ref: i.reference, name: i.provider_name, d: formatBusinessDate(i.business_date),
+    ref: i.reference, name: i.provider_name, d: formatDayOf(i.bracket_start, timeZone),
   });
   return (
     <>

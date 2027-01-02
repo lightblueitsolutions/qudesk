@@ -56,7 +56,6 @@
 
 /* Token search on touchpoint and pipeline entry screens (ux-spec 10.5). */
 @layer components {
-  .qd-token-search { height: 64px; padding-left: 52px; font: 600 32px/40px var(--font-mono); }
   .qd-card-ctx { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; background: var(--surface); }
   .qd-order { margin: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; background: var(--surface); }
   .qd-order__token { grid-row: span 2; font: 600 22px/28px var(--font-mono); }

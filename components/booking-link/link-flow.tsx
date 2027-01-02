@@ -8,7 +8,7 @@ import type { PublicShift } from "@/lib/booking-link/view";
 import type { Band } from "@/lib/derivations/bracket-fill";
 import { createT, resolveLabels, type LabelOverrides } from "@/lib/labels/format";
 import { fillTemplate, PROVIDED_TEMPLATES, waMeLink } from "@/lib/messaging/templates";
-import { formatBusinessDate, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { formatBusinessDate, formatDayOf, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 
 /**
  * The visitor's own booking flow (03 §4): mobile, the one-time code when on, name, date,
@@ -32,6 +32,7 @@ export function LinkFlow(p: {
   const labels = useMemo(() => resolveLabels(p.labels.organisation, p.labels.location), [p.labels]);
   const t = useMemo(() => createT(labels), [labels]);
   const time = (iso: string) => formatTimeOf(iso, p.timeZone, p.timeFormat);
+  const dayOf = (iso: string) => formatDayOf(iso, p.timeZone);
 
   const [cc, setCc] = useState(p.countryCode);
   const [number, setNumber] = useState("");
@@ -132,7 +133,7 @@ export function LinkFlow(p: {
     const template = typeof done.template === "string" && done.template !== "provided" ? done.template : PROVIDED_TEMPLATES["messages.booking_reference_template"];
     const text = fillTemplate(template, doneLabels, {
       reference: done.reference, organisation: done.organisation_name, location: done.location_name,
-      date: formatBusinessDate(done.business_date), bracket: time(done.bracket_start), provider: done.provider_name, name: done.name,
+      date: dayOf(done.bracket_start), bracket: time(done.bracket_start), provider: done.provider_name, name: done.name,
     });
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-6" data-testid="link-done">
@@ -140,7 +141,7 @@ export function LinkFlow(p: {
         <h1 className="text-h2 font-semibold">{t("{Booking} confirmed")}</h1>
         <p className="text-caption text-ink-3">{t("{Booking_ref}")}</p>
         <p className="figures text-[2.75rem] leading-none font-bold" data-testid="link-reference">{done.reference}</p>
-        <p className="text-body text-ink-2">{formatBusinessDate(done.business_date)} · {time(done.bracket_start)} · {done.provider_name}</p>
+        <p className="text-body text-ink-2">{dayOf(done.bracket_start)} · {time(done.bracket_start)} · {done.provider_name}</p>
         <a className="qd-btn qd-btn--primary qd-btn--lg" href={waMeLink(mobile, text)} target="_blank" rel="noopener noreferrer">Send to my WhatsApp</a>
         <p className="text-caption text-ink-3">Show this when you arrive.</p>
       </main>
@@ -234,7 +235,7 @@ export function LinkFlow(p: {
               <button key={b.start} type="button" className="qd-opt qd-opt--bracket" aria-pressed={b.start === bracket} disabled={!b.open}
                 onClick={() => setBracket(b.start)} data-testid="link-bracket">
                 <span className="figures">{time(b.start)}</span>
-                <span className="qd-opt__sub">{BAND_WORD[b.band]}</span>
+                <span className="qd-opt__sub">{dayOf(b.start) === formatBusinessDate(date!) ? "" : `${dayOf(b.start)} · `}{BAND_WORD[b.band]}</span>
                 <span className={`qd-opt__band ${BAND_CLASS[b.band]}`} aria-hidden />
               </button>
             ))}

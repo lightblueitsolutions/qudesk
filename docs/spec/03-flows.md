@@ -18,7 +18,7 @@ A tenant sets up in this order. Everything the front desk touches daily hangs of
 4. **Pipelines**: name ("Kit issue"), 2 to 5 stage names in order, which counters may send a visit in (the pipeline's entry counters), optional capacity.
 5. **Users**: one role each, assigned branches, and counter assignments. A user assigned to several counters picks today's counter after sign-in.
 6. **Providers**: name, target service minutes, branches. Link a user account if they will use the provider screen.
-7. **Shifts**: provider x date x start to end x service counter, with pre-book cap, walk-in cap and online cap (each hard or soft) and an overrun limit (Default 15 min). Shifts are created four ways:
+7. **Shifts**: provider x date x start to end x service counter, with pre-book cap, walk-in cap and online cap (each hard or soft) and an overrun limit (Default 15 min). A shift may end on the next day, up to the start of the next business day: 8:00 PM to 1:00 AM is one shift (D-0311). Shifts are created four ways:
    - on the Shifts board (left menu): drag a provider onto one of the location's shift times, or tap the provider then the time, and Confirm (owner change, D-0122);
    - by hand;
    - by "Copy last week";
@@ -151,7 +151,7 @@ When the projected finish for the chosen provider is later than their shift end 
 
 > Leena would finish at 1:28 PM, 13 min past the limit. Arjun can serve this visitor by about 1:00 PM.
 
-- Projected finish = now + (waiting tokens + 1) × the provider's median, using today's median once 5 have been served.
+- Projected finish = now + (waiting tokens + 1) × the provider's typical time (`04` §5.1).
 - Only providers in the same hall who can finish within their own limit are offered.
 - If none can, the desk gets a one-tap booking for the provider's next shift.
 - The offer and the visitor's answer are logged.
@@ -162,7 +162,7 @@ It appears full screen right after check-in or walk-in and shows:
 
 - the token number, large, with the provider, counter and hall;
 - a headcount stepper (default 1). A visitor with two companions is headcount 3. Headcount feeds hall occupancy, not the queue;
-- the estimated wait, shown as a range. The calculation is people ahead × the provider's 30-day median (target time with no history). For Leena at 13 min with two ahead that is 26 min, shown as "about 20 to 30 min". The range is the estimate rounded down and up to the nearest 10 minutes (0 ahead shows "about 0 to 10 min");
+- the estimated wait, shown as a range. The calculation is people ahead × the provider's typical time (`04` §5.1; the target with no history). For Leena at 13 min with two ahead that is 26 min, shown as "about 20 to 30 min". The range is the estimate rounded down and up to the nearest 10 minutes (0 ahead shows "about 0 to 10 min");
 - the token prints automatically if the organisation turned that on;
 - the Send on WhatsApp (wa.me) button with the token template, as secondary.
 
@@ -184,12 +184,13 @@ The provider sees one large centred button, and which button it is depends on wh
 3. **Call Again** re-announces the token, adds one recall (the TV shows "Recall 1, 2, 3") and restarts the timer.
 4. After **N recalls** (Default 3, #28) the big button becomes **Move back and call next**. The token rejoins K places back (Default 3, #29) and the next token is called in one tap.
 5. After **M move-back cycles** (Default 2, #30) the token goes to the **Missed** list. A queue operator can still call it by typing its number.
-6. If the grace window ends with no recall, the visitor is assumed to have arrived at the counter, and Call Next becomes the big button again.
+6. If the grace window ends with no recall, the visitor is assumed to have arrived at the counter. The big button is now **Finish and call next**, or **Finish** when nobody waits (D-0300). Finish alone is always beside it, so a provider can end a service without calling anybody.
+7. **Every press says whom the screen was showing** (D-0303): the visitor at the counter, and for a call also the next one. If the queue has moved on, because somebody else pressed first, the press is refused, the screen reads the queue again and says so. Two people at one counter can never call two visitors by accident.
 
 A token only reaches Missed after N recalls repeated over M move-back cycles. Every arrow is one event, and Undo reverses any of them within 60 seconds.
 
 ```
-Waiting ──Call Next──> Called ──(3 min, no recall)──> In service ──next Call Next──> Served
+Waiting ──Call Next──> Called ──(3 min, no recall)──> In service ──Finish, or the next call──> Served
                          │  ▲
                 Call Again (recall +1, max N)
                          │
@@ -198,13 +199,15 @@ Waiting ──Call Next──> Called ──(3 min, no recall)──> In service
         Waiting (K places back, cycle +1) ── after M cycles ──> Missed ──manual call──> Called
 ```
 
-**Service time** runs from the last call of a token to the provider's next Call Next on that counter. Undo reverts the state and the TV and writes a reversal event, so an accidental click never enters the averages.
+**Service time** runs from the last call of a token to Finish, or to the next call on that counter. When a checkout or the nightly close ends the service, nobody pressed at its end: the visit counts as served, and its length is low-confidence. Undo reverts the state and the TV and writes a reversal event, so an accidental click never enters the averages.
 
 **Low-confidence services.** Some services are phantoms: the visitor never came, nobody recalled, and the grace window quietly started a service. A service that began by grace straight after a recall is flagged low-confidence and kept out of the median.
 
+**Two shifts at one counter** (D-0301). The running shift keeps the counter until it ends. The next provider may start up to 30 minutes early, but only while the running shift has nobody at the counter and nobody waiting. A shift past its end keeps the counter inside its overrun time while its own visitors wait, but only until the next shift begins. Each shift calls its own visitors; those left over from a shift that has ended or was cancelled stand in the line of whoever has the counter. The provider who called a visitor can always finish that visitor, also after their shift has ended.
+
 **Side panel.** This counter's waiting list with labels (returning, transferred, direct), internal tags and wait so far. Tapping a token to call it out of order is a per-user permission (#58, Default off), and the out-of-order call is logged.
 
-**Stats strip.** Today's median, the 30-day median, and the organisation-set target for this provider (#52). Each is coloured against the target: green at or under target, amber up to 25% over, red beyond.
+**Stats strip.** Today's median, the 30-day median (once 30 services count), and the organisation-set target for this provider (#52). Each is coloured against the target: green at or under target, amber up to 25% over, red beyond.
 
 **Message the operators** (#21). Preset messages plus free text. The presets are:
 
@@ -214,7 +217,7 @@ Waiting ──Call Next──> Called ──(3 min, no recall)──> In service
 
 A message reaches every operator of this provider's hall as a banner showing who sent it and when. This replaces any provider-side hard block (#20: providers cannot block walk-ins themselves).
 
-**Overrun banner.** When the projection says the provider will finish past their limit: "At your current pace you finish about 40 min after shift end."
+**Overrun banner.** When the projection says the provider will finish past their limit: "At your current pace you finish about 40 min after shift end." When the typical time is still the target, it says "At the target of 13 min each". With nobody waiting there is no overrun, also after the shift has ended.
 
 ---
 
@@ -236,16 +239,15 @@ A visitor goes back to a provider after a touchpoint or pipeline (for example ba
 
 The operator sees a prompt when one provider's projected wait is X minutes longer than another on-shift provider's in the same hall (Default X = 30).
 
-- Projected wait = visitors waiting × that provider's median service time, or target time for the first 30 days.
+- Projected wait = visitors waiting × that provider's typical time (`04` §5.1).
 - The prompt says how many to offer and starts from the back of the queue, because those visitors save the most time. Example: "Leena 130 min, Arjun 10 min. Offer up to 5 from the back of Leena's queue." (10 waiting × 13 = 130 min; 1 waiting × 10 = 10 min; moving 5 gives 65 vs 60, moving 6 would give 52 vs 70.)
 - "Up to" is the largest number that keeps the receiving provider's wait at or below the sending provider's.
 - It shows once, then again only if the gap is still there 15 minutes later.
 
 ### 7.3 Overrun prompt during the shift (#37, #38)
 
-- It fires when projected finish = now + (waiting × median) is later than shift end + the shift's overrun limit (Default 15 min), and another provider in the same hall can take visitors within their own limit.
+- It fires when somebody waits and projected finish = now + (waiting × typical time) is later than shift end + the shift's overrun limit (Default 15 min), and another provider in the same hall can take visitors within their own limit.
 - The operator sees "Arjun will overrun by about 40 min" with the same back-of-queue offer.
-- It uses today's median once 5 have been served.
 
 ### 7.4 Doing the transfer
 
@@ -273,7 +275,7 @@ The pop-up names both providers and dates. Overriding it is allowed and logged, 
 
 Occupancy = total headcount of tokens waiting in a hall ÷ its seats. It is the one number that tells a remote owner the waiting area is overflowing. Example: 60 tokens with 95 people in a 100-seat hall is 95%.
 
-- **What counts.** A token's headcount counts while its entry is Waiting or Called. It leaves the hall when the token goes In service, and comes back if the visitor returns to a queue. (Builder's call: companions usually go to the counter with the visitor.) Touchpoint and pipeline visitors do not count.
+- **What counts.** A token's headcount counts while its entry is Waiting or Called. It leaves the hall when the token goes In service, and comes back if the visitor returns to a queue. (Builder's call: companions usually go to the counter with the visitor.) Touchpoint and pipeline visitors do not count. Every screen uses this one count (`private.hall_occupied`, D-0308).
 - **Colours** are fixed: green under 10%, blue 10 to 40%, amber 40 to 70%, red 70 to 99%, black at 100% and above (#18, #19).
 - **Shown as** a top-view seat map with filled seats plus the percentage.
 - **Who sees it.** Queue operators and admins always. Providers only if the organisation turns it on (#16). A provider sees other providers' waiting counts in a shared hall only if turned on for that provider (#17).
@@ -335,15 +337,17 @@ A visit closes one of three ways, and its recorded checkout time is always the l
 
 | Trigger | When it fires | Applies to | Recorded checkout time | Outcome |
 | --- | --- | --- | --- | --- |
-| Manual | Front desk taps Check out | Any open visit, including urgent exits before service | Now | Complete if served, otherwise incomplete ("left before service") |
-| Idle timer | X hours after the last activity (Default 2 h, #49) | Only when the last activity was a touchpoint tap or a pipeline stage. Never while Waiting, Called or In service, and never when the last activity was check-in | The last activity's time | Complete |
-| Day-end sweep | Daily at 11:59 PM branch time (fixed time, #51; on by default, each branch has its own switch to turn it off, D-0141, D-0240) | Every visit still open that was checked in before that 11:59 PM, whatever the day-start hour | The last activity's time | Complete if served at least once, otherwise incomplete |
+| Manual | Front desk taps Check out | Any open visit, including urgent exits before service | Now | Complete if served, otherwise incomplete ("left before service"). A visitor called more than 3 minutes earlier counts as served (D-0300) |
+| Idle timer | X hours after the last activity (Default 2 h, #49) | Only when the last activity was a touchpoint tap or a pipeline stage. Never while Waiting, Called or In service, and never when the last activity was check-in | The last activity's time | Complete if served, otherwise incomplete (D-0058) |
+| Day-end sweep | Daily at 11:59 PM branch time (fixed time, #51; on by default, each branch has its own switch to turn it off, D-0141, D-0240) | Every visit still open of a business day whose 11:59 PM has passed. A visit whose shift still runs then, its overrun time included, is left alone and closes 2 hours after that shift ends (D-0309) | The last activity's time | Complete if served at least once, otherwise incomplete |
 
 A visitor who checked in and left silently stays open until the day-end sweep. Incomplete visits are kept out of timing averages and get their own Walked out report: count, wait before leaving, and provider. (Builder's call: a visitor who waited 90 minutes and left is the most expensive event of the day, and dropping them would make the reports look healthiest on the worst days.)
 
+Which shift counts for the close (D-0309): every shift of the line the visitor stands in, at its newest hours. When the visitor's own shift was changed or cancelled, that provider's other shifts of the day count too, because it may have moved to another counter. A visitor in no line, with a job in work, or whose cancelled shift has none over the same hours in its place, waits for the last shift of the branch. Two hours become longer when the shift's overrun limit is longer. Somebody who came after 11:59 PM has at least 2 hours. Nobody is carried into the next business day: the last moment is one minute before it begins. A close that a manager reversed stays reversed until the next 11:59 PM.
+
 The day-end sweep also:
 
-- marks still-booked bookings as no-shows;
+- marks still-booked bookings as no-shows, by the same time rule, also where the branch switched the close off;
 - moves Missed tokens to closed;
 - re-spaces the queue keys.
 

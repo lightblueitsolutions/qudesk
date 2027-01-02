@@ -8,9 +8,10 @@ import { PageFrame } from "@/components/shell/page-frame";
 import { Badge, Panel } from "@/components/ui/panel";
 import { getShellContext } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
+import { typicalNote } from "@/lib/derivations/calling";
 import { formatCell } from "@/lib/reports/catalogue";
 import { messageFor } from "@/lib/server/errors";
-import { todaySummary } from "@/lib/reports/data";
+import { todaySummary, type TodayProvider } from "@/lib/reports/data";
 import { formatTimeOf } from "@/lib/time/clock";
 import { placeSuffix } from "@/lib/context/types";
 
@@ -28,6 +29,12 @@ const PROMPT_TEXT: Record<string, string> = {
   wait_gap: "Wait gap between {provider_plural}", overrun: "{Provider} running past the end of the {shift}", pressure: "{Queue} pressure",
   provider_switch: "Offer another {provider}", quieter_bracket: "Offer a quieter {bracket}", display_offline: "A screen went offline",
 };
+
+/** What a finish time rests on: "at 13 min each (target)". */
+const pace = (p: TodayProvider) => `at ${formatCell("min", p.typical_min)} each (${typicalNote(p.typical_source)})`;
+/** Within the time of the shift, or already done: a shift that has ended with nobody waiting is finished, not late. */
+const paceBadge = (p: TodayProvider, now: string) =>
+  p.waiting === 0 && !p.serving && p.ends_at <= now ? <Badge>Finished</Badge> : <Badge tone="ok">On pace</Badge>;
 
 /** Today (ux-spec 10.10, template C): the owner's remote summary, built for a phone. */
 export default async function TodayPage() {
@@ -92,8 +99,8 @@ export default async function TodayPage() {
                     <td className="figures px-3.5 text-right">{formatCell("min", p.median_min)}</td>
                     <td className="figures px-3.5 text-right">{formatCell("min", p.median_30d_min)}</td>
                     <td className="figures px-3.5 text-right">{formatCell("min", p.target_min)}</td>
-                    <td className={`figures px-3.5 text-right ${p.over_minutes > 0 ? "text-bad" : ""}`}>{time(p.projected_finish)}</td>
-                    <td className="px-3.5">{p.over_minutes > 0 ? <Badge tone="warn">Overrun {p.over_minutes} min</Badge> : <Badge tone="ok">On pace</Badge>}</td>
+                    <td className={`figures px-3.5 text-right ${p.over_minutes > 0 ? "text-bad" : ""}`}>{p.projected_finish ? time(p.projected_finish) : "—"}{p.projected_finish ? <span className="block text-caption text-ink-3">{pace(p)}</span> : null}</td>
+                    <td className="px-3.5">{p.over_minutes > 0 ? <Badge tone="warn">Overrun {p.over_minutes} min</Badge> : paceBadge(p, d.now)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -104,10 +111,10 @@ export default async function TodayPage() {
               <li key={`${p.provider_id}${p.ends_at}`} className="flex flex-col gap-1 border-b border-line p-3">
                 <div className="flex items-center gap-2">
                   <span className="flex-1 font-semibold">{p.provider}</span>
-                  {p.over_minutes > 0 ? <Badge tone="warn">Overrun {p.over_minutes} min</Badge> : <Badge tone="ok">On pace</Badge>}
+                  {p.over_minutes > 0 ? <Badge tone="warn">Overrun {p.over_minutes} min</Badge> : paceBadge(p, d.now)}
                 </div>
                 <span className="figures text-caption text-ink-3">
-                  {p.served} served · {p.waiting} waiting · median {formatCell("min", p.median_min)} · finish {time(p.projected_finish)}
+                  {p.served} served · {p.waiting} waiting · median {formatCell("min", p.median_min)}{p.projected_finish ? ` · finish ${time(p.projected_finish)} (${pace(p)})` : ""}
                 </span>
               </li>
             ))}

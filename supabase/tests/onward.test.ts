@@ -21,7 +21,8 @@ let pipe2: string;
 let pipe5: string;
 let today: string;
 /** The day-end test moves this visit to yesterday by hand, so rebuild comparisons skip it. */
-let movedVisit = "";
+/** Visits a test put back to the day before; the rebuild of today leaves them out. */
+const movedVisits: string[] = [];
 
 const call = async <T = Record<string, unknown>>(user: string, fn: string, args: unknown[]): Promise<T> => {
   const ph = args.map((_, i) => `$${i + 1}`).join(", ");
@@ -216,7 +217,7 @@ describe("checkout", () => {
   it("the day-end sweep records the last activity time, not 23:59", async () => {
     const c = await db();
     const t = await walkIn();
-    movedVisit = t.visit_id;
+    movedVisits.push(t.visit_id);
     await c.query(`update public.visits set business_date = business_date - 1, checked_in_at = now() - interval '30 hours', last_activity_at = now() - interval '26 hours' where id = $1`, [t.visit_id]);
     const last = (await c.query(`select last_activity_at from public.visits where id = $1`, [t.visit_id])).rows[0].last_activity_at;
     await c.query(`select private.job_day_end()`);
@@ -229,16 +230,17 @@ describe("checkout", () => {
     expect((await c.query(`select count(*)::int n from public.events where data ->> 'group' = $1 and kind = 'queue.left'`, [ev.g])).rows[0].n).toBe(1);
   });
 
-  it("the nightly checkout closes only visits checked in before 11:59 PM, can be switched off, and a correction reopens (D-0141)", async () => {
+  it("the nightly checkout closes only visits of a day that is over, can be switched off, and a correction reopens (D-0141)", async () => {
     const c = await db();
     const fresh = await walkIn();
     const old = await walkIn();
-    await c.query(`update public.visits set checked_in_at = now() - interval '30 hours' where id = $1`, [old.visit_id]);
+    movedVisits.push(old.visit_id);
+    await c.query(`update public.visits set checked_in_at = now() - interval '30 hours', business_date = business_date - 1 where id = $1`, [old.visit_id]);
     // Switched off for this location: nothing closes.
     await call(org.adminId, "set_setting", [cid(), "location", org.locationId, "checkout.day_end_enabled", false]);
     await c.query(`select private.job_day_end()`);
     expect((await visit(old.visit_id)).status).toBe("open");
-    // Back on: the old visit closes, the one checked in after the last 11:59 PM stays open.
+    // Back on: the old visit closes, the one of today stays open.
     await call(org.adminId, "reset_setting", [cid(), "location", org.locationId, "checkout.day_end_enabled"]);
     await c.query(`select private.job_day_end()`);
     expect((await visit(old.visit_id))).toMatchObject({ status: "closed", checkout_kind: "day_end" });
@@ -262,7 +264,8 @@ describe("checkout", () => {
     await c.query(`update public.locations set time_zone = null where id = $1`, [org.locationId]);
     try {
       const old = await walkIn();
-      await c.query(`update public.visits set checked_in_at = now() - interval '30 hours' where id = $1`, [old.visit_id]);
+      movedVisits.push(old.visit_id);
+      await c.query(`update public.visits set checked_in_at = now() - interval '30 hours', business_date = business_date - 1 where id = $1`, [old.visit_id]);
       await c.query(`select private.job_minute()`);
       expect((await visit(old.visit_id))).toMatchObject({ status: "closed", checkout_kind: "day_end" });
       expect((await c.query(`select closed_at from public.queue_entries where id = $1`, [old.queue_entry_id])).rows[0].closed_at).not.toBeNull();
@@ -296,16 +299,23 @@ describe("front desk views and tags", () => {
     await call(tpUser, "tap", [cid(), tp, t.visit_id]);
     const trail = await call<{ steps: { kind: string; counter_name: string | null }[] }>(desk, "visit_trail", [t.visit_id]);
     expect(trail.steps.map((s) => s.kind)).toEqual(expect.arrayContaining(["visit.walk_in", "queue.called", "queue.served", "touch.tapped"]));
-    const lists = await call<{ last_seen: { counter_name: string; visits: { visit_id: string }[] }[]; live: { median_minutes: number | null; mean_minutes: number | null } }>(desk, "front_desk_lists", [org.locationId]);
-    expect(lists.live.median_minutes).not.toBeNull();
-    expect(lists.live.mean_minutes).not.toBeNull();
+    type Lists = { last_seen: { counter_name: string; visits: { visit_id: string }[] }[]; live: { median_minutes: number | null; mean_minutes: number | null } };
+    // Every service of this test lasts a moment, and one under 30 seconds never counts (04 §5.1, D-0306).
+    expect((await call<Lists>(desk, "front_desk_lists", [org.locationId])).live).toMatchObject({ median_minutes: null, mean_minutes: null });
+    const five = await walkIn();
+    await (await db()).query(`create or replace function qd_test.age_calls() returns trigger language plpgsql as $$ begin new.last_called_at := new.last_called_at - interval '5 minutes'; return new; end $$`);
+    await (await db()).query(`create trigger age_calls before update on public.queue_entries for each row when (new.state = 'called' and old.state <> 'called') execute function qd_test.age_calls()`);
+    try { await serve(five); } finally { await (await db()).query(`drop trigger age_calls on public.queue_entries`); }
+    const lists = await call<Lists>(desk, "front_desk_lists", [org.locationId]);
+    expect(Math.round(Number(lists.live.median_minutes))).toBe(5);
+    expect(Math.round(Number(lists.live.mean_minutes))).toBe(5);
     expect(lists.last_seen.find((x) => x.counter_name === "Document check")?.visits.map((v) => v.visit_id)).toContain(t.visit_id);
   });
 
   it("rebuilding visits and orders from events equals the cache", async () => {
     const c = await db();
-    const rv = await c.query(`select visit_id, status from private.project_visits($1, $2) where visit_id <> $3 order by 1`, [org.locationId, today, movedVisit]);
-    const cv = await c.query(`select id visit_id, status from public.visits where location_id = $1 and business_date = $2 and id <> $3 order by 1`, [org.locationId, today, movedVisit]);
+    const rv = await c.query(`select visit_id, status from private.project_visits($1, $2) where visit_id <> all ($3) order by 1`, [org.locationId, today, movedVisits]);
+    const cv = await c.query(`select id visit_id, status from public.visits where location_id = $1 and business_date = $2 and id <> all ($3) order by 1`, [org.locationId, today, movedVisits]);
     expect(rv.rows).toEqual(cv.rows);
     const ro = await c.query(`select order_id, stage_position, status, started_at, ready_at, collected_at from private.project_pipeline_orders($1, $2) order by 1`, [org.locationId, today]);
     const co = await c.query(`select id order_id, stage_position, status, started_at, ready_at, collected_at from public.pipeline_orders where location_id = $1 order by 1`, [org.locationId]);

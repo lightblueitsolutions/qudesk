@@ -59,6 +59,17 @@ export function zonedParts(date: Date, timeZone: string): Parts {
   };
 }
 
+/**
+ * The business day (YYYY-MM-DD) of a location now: it begins at the location's own day-start
+ * hour (D-0310). The database works it out the same way in `private.business_date`.
+ */
+export function businessDate(date: Date, timeZone: string, dayStartHour: number): string {
+  const p = zonedParts(date, timeZone);
+  const d = new Date(`${p.year}-${p.month}-${p.day}T00:00:00Z`);
+  if (Number(p.hour24) < dayStartHour) d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
 export function formatDate(p: Parts, format: DateFormat): string {
   switch (format) {
     case "ddd, DD MMM YYYY": return `${p.weekday}, ${p.day} ${p.monthShort} ${p.year}`;
@@ -100,6 +111,15 @@ export function isValidTimeZone(tz: string): boolean {
 export function formatTimeOf(iso: string | Date, timeZone: string, timeFormat: TimeFormat): string {
   const p = zonedParts(typeof iso === "string" ? new Date(iso) : iso, timeZone);
   return timeFormat === "24h" ? `${p.hour24}:${p.minute}` : `${Number(p.hour12)}:${p.minute} ${p.period}`;
+}
+
+/**
+ * "Sat, 13 Mar": the calendar day of an instant in a location's zone. Whoever reads a time needs
+ * this one: 12:30 AM of Friday's business day is on Saturday (D-0310).
+ */
+export function formatDayOf(iso: string, timeZone: string, withYear = false): string {
+  const p = zonedParts(new Date(iso), timeZone);
+  return `${p.weekday}, ${p.day} ${p.monthShort}${withYear ? ` ${p.year}` : ""}`;
 }
 
 /** "Mon, 07 Dec" for a business date (YYYY-MM-DD), independent of any zone. */

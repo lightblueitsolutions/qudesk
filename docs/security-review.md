@@ -81,6 +81,7 @@ These controls apply to every row below. Each one is proved by a database test t
 | `call_list` | signed in | permission `bookings.view`; location in scope; whole number with `contacts.phone_full` only (D-0285) | register and booking |
 | `call_next` | signed in | `require_caller` (as above); idempotent (client event id); an operator only in their own waiting areas (D-0285) | calling |
 | `call_token` | signed in | permission `calls.manage`, `has calls.out_of_order`; idempotent (client event id); event; an operator only in their own waiting areas (D-0285) | calling |
+| `finish_visitor` | signed in | `require_caller` (as above); idempotent (client event id); an operator only in their own waiting areas (D-0285) | calling |
 | `cancel_booking` | signed in | permission `bookings.cancel`; location in scope; idempotent (client event id); audited; event | register and booking |
 | `cancel_shift` | signed in | permission `shifts.manage`; location in scope; idempotent (client event id); audited; event | register and booking |
 | `check_in` | signed in | permission `visits.create`; location in scope; idempotent (client event id); audited | visits and tokens |

@@ -21,7 +21,7 @@ async function leftOpen(org: Org): Promise<string> {
      from public.queue_counters qc where qc.counter_id = $4 returning id`,
     [org.entityId, org.locationId, prov, desk]);
   const w = await admin<{ visit_id: string }>("walk_in", [cid(), { shift_id: shift.id, name: "Meera Iyer", no_mobile: true }]);
-  await sql(`update public.visits set checked_in_at = now() - interval '30 hours', last_activity_at = now() - interval '26 hours' where id = $1`, [w.visit_id]);
+  await sql(`update public.visits set business_date = business_date - 1, checked_in_at = now() - interval '30 hours', last_activity_at = now() - interval '26 hours' where id = $1`, [w.visit_id]);
   return w.visit_id;
 }
 const status = async (id: string) => (await sql(`select status from public.visits where id = $1`, [id]))[0].status as string;

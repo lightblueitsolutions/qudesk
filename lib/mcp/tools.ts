@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { REPORTS } from "@/lib/reports/catalogue";
 import { createT, type T } from "@/lib/labels/format";
 import { messageFor } from "@/lib/server/errors";
+import { businessDate } from "@/lib/time/clock";
 import { textResult, type ToolDescriptor, type ToolResult } from "./protocol";
 import { scrubForAi } from "./scrub";
 
@@ -18,7 +19,7 @@ import { scrubForAi } from "./scrub";
 
 export interface ToolContext {
   db: SupabaseClient; t: T;
-  locations: { id: string; code: string; name: string }[];
+  locations: { id: string; code: string; name: string; time_zone: string; day_start_hour: number }[];
   currentLocationId: string | null;
 }
 
@@ -119,7 +120,7 @@ const TOOLS: ToolDef[] = [
     annotations: READ,
     run: async (ctx, a) => {
       const loc = pickLocation(ctx, a.location);
-      const date = isDate(str(a.date)) ? str(a.date) : new Date().toISOString().slice(0, 10);
+      const date = isDate(str(a.date)) ? str(a.date) : businessDate(new Date(), loc.time_zone, loc.day_start_hour);
       const data = scrubForAi(await call(ctx, "bookings_for_day", { p_location_id: loc.id, p_date: date })) as Record<string, unknown>;
       return { result: textResult(JSON.stringify(data), data), action: ctx.t("Viewed {booking_plural} for {date} at {name}", { date, name: loc.name }), changed: false,
         recordType: "location", recordId: loc.id, link: `/bookings?date=${date}` };

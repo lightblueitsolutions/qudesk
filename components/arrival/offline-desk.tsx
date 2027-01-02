@@ -10,7 +10,7 @@ import { createT, type Labels } from "@/lib/labels/format";
 import { deviceKey, idbGet, idbSet } from "@/lib/offline/idb";
 import { makeCheckIn, outcomeOf, replayPayload, tokenHtml, type PendingCheckIn, type Reservation } from "@/lib/offline/queue";
 import { printHtml } from "@/lib/print/print-frame";
-import { formatTimeOf, type TimeFormat } from "@/lib/time/clock";
+import { formatDayOf, formatTimeOf, type TimeFormat } from "@/lib/time/clock";
 
 const QUEUE = "pending";
 const REFUSED_TEXT: Record<string, string> = {
@@ -120,7 +120,7 @@ export function OfflineDesk({ labels, locationId, counterId, countryCode, timeZo
             const next = [...((await idbGet<PendingCheckIn[]>(QUEUE)) ?? []), item];
             await idbSet(QUEUE, next);
             setPending(next);
-            printHtml(tokenHtml(item, res, formatTimeOf(item.occurred_at, timeZone, timeFormat), { token: t("{Token}"), provider: t("{Provider}") },
+            printHtml(tokenHtml(item, res, `${formatTimeOf(item.occurred_at, timeZone, timeFormat)} · ${formatDayOf(item.occurred_at, timeZone)}`, { token: t("{Token}"), provider: t("{Provider}") },
               document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce ?? ""));
             setForm(false);
           }} />

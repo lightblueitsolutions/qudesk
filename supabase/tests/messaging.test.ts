@@ -1,4 +1,5 @@
 /** Messaging and public booking links (08 phase 8 checks). */
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, SERVER_SECRET, type Org } from "./helpers";
 
@@ -196,6 +197,22 @@ describe("booking links", () => {
     const { rows } = await as(null, (c) => c.query<{ said: string }>(
       `select coalesce(public.link_meta($1, $2, $3, $4) ->> 'reason', 'ok') as said from generate_series(1, 21)`, [SERVER_SECRET, slug, linkCode, addr]), { role: "anon", commit: true });
     expect(rows.map((r) => r.said)).toEqual([...Array(20).fill("ok"), "rate_limited"]);
+  });
+
+  it("a booking from the page waits its turn before it holds the mobile, so it never stands in the way of an arrival (D-0304)", async () => {
+    const m = phone();
+    const { rows } = await (await db()).query(`insert into public.contacts (entity_id, phone_e164) values ($1, $2) returning id`, [org.entityId, m]);
+    const arrival = new Client({ connectionString: process.env.QD_TEST_DATABASE_URL });
+    await arrival.connect();
+    try {
+      await arrival.query("begin");
+      await arrival.query(`select private.lock_branch($1)`, [org.locationId]);
+      const booking = confirm({ phone: m, name: "Arjun" });
+      expect(await Promise.race([booking, new Promise((done) => setTimeout(() => done("still waits"), 300))])).toBe("still waits");
+      await arrival.query(`select 1 from public.contacts where id = $1 for update nowait`, [rows[0].id]);
+      await arrival.query("commit");
+      expect((await booking).ok).toBe(true);
+    } finally { await arrival.end(); }
   });
 
   it("a third link booking for the same mobile the same day is refused", async () => {

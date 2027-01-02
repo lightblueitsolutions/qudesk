@@ -37,9 +37,12 @@ describe("offline queue", () => {
 
   it("prints number, provider and time, escaped, without name or phone", () => {
     const c = makeCheckIn(res, [], { cid: "x", shiftId: "S", name: "Secret Name", phone: "+919800000001", headcount: 1, consent: false, now }) as PendingCheckIn;
-    const html = tokenHtml(c, res, "9:30 AM", { token: "Token", provider: "Provider" });
+    const html = tokenHtml(c, res, "9:30 AM · Mon, 07 Dec", { token: "Token", provider: "Provider" });
     expect(html).toContain(">41<");
     expect(html).toContain("Demo &lt;Org&gt;");
+    // The caller gives the time with its own calendar day; the business day is not printed (D-0310).
+    expect(html).toContain("9:30 AM · Mon, 07 Dec");
+    expect(html).not.toContain("2026-12-07");
     expect(html).not.toContain("Secret Name");
     expect(html).not.toContain("9800000001");
   });

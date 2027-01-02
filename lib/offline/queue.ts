@@ -74,12 +74,12 @@ export function replayPayload(p: PendingCheckIn, deviceKey: string, sourceCounte
 }
 
 /** The local token print: number, provider, time and place only (no name, no phone). */
-export function tokenHtml(p: PendingCheckIn, res: Reservation, timeText: string, words: { token: string; provider: string }, nonce = ""): string {
+export function tokenHtml(p: PendingCheckIn, res: Reservation, whenText: string, words: { token: string; provider: string }, nonce = ""): string {
   const esc = escapeHtml;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(words.token)} ${p.token_number}</title>
 <style${nonce ? ` nonce="${esc(nonce)}"` : ""}>@page{size:80mm 120mm;margin:0}html{margin:0}body{width:72mm;margin:0 auto;padding:3mm 0;font-family:system-ui,sans-serif;text-align:center}
 .n{font-size:56px;font-weight:800;margin:8px 0}.s{font-size:13px}.r{border-top:1px dashed #000;margin:8px 0}</style></head>
 <body><div class="s">${esc(res.organisation)}</div><div class="s">${esc(res.location)}</div><div class="r"></div>
 <div class="s">${esc(words.token)}</div><div class="n">${p.token_number}</div><div class="s">${esc(words.provider)}: ${esc(p.provider)}</div>
-<div class="s">${esc(timeText)} · ${esc(res.business_date)}</div><div class="r"></div><div class="s">Checked in offline</div></body></html>`; // style-ok: print template colours
+<div class="s">${esc(whenText)}</div><div class="r"></div><div class="s">Checked in offline</div></body></html>`; // style-ok: print template colours
 }

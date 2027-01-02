@@ -35,7 +35,7 @@ export async function serverFor(token: string, version: string): Promise<Server>
   const db = supabaseAs(token);
   const { data: shell, error: shellError } = await db.rpc("app_shell_context", { p_location_id: null });
   const s = shell as { kind?: string; labels?: Record<string, [string, string]>; entity?: { location_word: string; location_word_plural: string };
-    locations?: { id: string; code: string; name: string }[]; location_id?: string | null } | null;
+    locations?: { id: string; code: string; name: string; time_zone: string; day_start_hour: number }[]; location_id?: string | null } | null;
   if (shellError || !s || s.kind !== "tenant") throw new NeedsSignIn();
   const labels = labelsFrom(s.labels, s.labels?.location || !s.entity ? undefined : [s.entity.location_word, s.entity.location_word_plural]);
   const t = createT(labels);

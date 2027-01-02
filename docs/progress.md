@@ -229,3 +229,14 @@ Built on `release/m3`; it goes live after milestones 1 and 2 and after the owner
 - 27 December: a right emailed code from someone already signed in is accepted. The result of a code is reported by the website, never with the client that checked it, because that one speaks as the person (D-0283).
 
 Checks: `managing-people`, `session-gate`, `sign-in-answers`, `walls`, `two-step-safeguards`, `secure-codes` and `user-and-location-ids` in `supabase/tests`, `lib/auth/trouble*.test.ts`, and the browser tests `two-factor` and `sessions`.
+
+## Milestone 4 of the finish plan: calling, queue and day end (2026-12-26)
+
+Built on `release/m4`; it goes live after the owner's yes, and after milestone 3.
+
+- The button says Finish; a visitor at the counter at checkout or at the nightly close was served (D-0300).
+- The running shift keeps its counter until it ends or nobody waits; the button calls the visitor it showed (D-0301).
+- An extra stop is credited from the call (D-0302). One fixed locking order, one automatic retry (D-0304).
+- One typical service time from 30 days, "target" where it is the target; no overrun with nobody waiting; one count for a waiting area (D-0306 to D-0308).
+- The 11:59 pm close leaves a running shift alone; one business day everywhere; shifts may cross midnight (D-0309 to D-0311).
+- Readable pages for wrong addresses, faults and old printed codes; the logo opens each person's own start page (D-0312, D-0313).

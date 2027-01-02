@@ -33,31 +33,43 @@ async function call<T>(fn: string, args: Record<string, unknown>, revalidate = t
 const uuid = z.uuid();
 const ids = (...v: unknown[]) => v.every((x) => uuid.safeParse(x).success);
 
-export async function callNextAction(cid: string, counterId: string): Promise<Result<{ called: string | null; event_id: string | null }>> {
+/** What the button was showing: who is at the counter and, where it matters, who is next (null: nobody). The database refuses the press if that changed. */
+export interface Seen { current: string | null; next?: string | null }
+const seenOf = (s: Seen | undefined) => {
+  const v = z.object({ current: uuid.nullable(), next: uuid.nullable().optional() }).safeParse(s);
+  return v.success ? v.data : null;
+};
+
+export async function callNextAction(cid: string, counterId: string, seen?: Seen): Promise<Result<{ called: string | null; event_id: string | null }>> {
   if (!ids(cid, counterId)) return fail("invalid_counter");
-  return call("call_next", { p_client_event_id: cid, p_counter_id: counterId });
+  return call("call_next", { p_client_event_id: cid, p_counter_id: counterId, p_seen: seenOf(seen) });
 }
 
-export async function callAgainAction(cid: string, counterId: string): Promise<Result<{ recall: number; event_id: string | null }>> {
+export async function finishAction(cid: string, counterId: string, seen?: Seen): Promise<Result<{ served: string; event_id: string | null }>> {
   if (!ids(cid, counterId)) return fail("invalid_counter");
-  return call("call_again", { p_client_event_id: cid, p_counter_id: counterId });
+  return call("finish_visitor", { p_client_event_id: cid, p_counter_id: counterId, p_seen: seenOf(seen) });
 }
 
-export async function moveBackAction(cid: string, counterId: string): Promise<Result<{ missed: boolean; called: string | null; event_id: string | null }>> {
+export async function callAgainAction(cid: string, counterId: string, seen?: Seen): Promise<Result<{ recall: number; event_id: string | null }>> {
   if (!ids(cid, counterId)) return fail("invalid_counter");
-  return call("move_back_and_call_next", { p_client_event_id: cid, p_counter_id: counterId });
+  return call("call_again", { p_client_event_id: cid, p_counter_id: counterId, p_seen: seenOf(seen) });
 }
 
-export async function callTokenAction(cid: string, counterId: string, entryId: string): Promise<Result<{ called: string; event_id: string | null }>> {
+export async function moveBackAction(cid: string, counterId: string, seen?: Seen): Promise<Result<{ missed: boolean; called: string | null; event_id: string | null }>> {
+  if (!ids(cid, counterId)) return fail("invalid_counter");
+  return call("move_back_and_call_next", { p_client_event_id: cid, p_counter_id: counterId, p_seen: seenOf(seen) });
+}
+
+export async function callTokenAction(cid: string, counterId: string, entryId: string, seen?: Seen): Promise<Result<{ called: string; event_id: string | null }>> {
   if (!ids(cid, counterId, entryId)) return fail("not_found");
-  return call("call_token", { p_client_event_id: cid, p_counter_id: counterId, p_entry_id: entryId });
+  return call("call_token", { p_client_event_id: cid, p_counter_id: counterId, p_entry_id: entryId, p_seen: seenOf(seen) });
 }
 
-export async function directTokenAction(cid: string, counterId: string, name?: string): Promise<Result<{ visit_id: string; token: string; event_id: string | null }>> {
+export async function directTokenAction(cid: string, counterId: string, name?: string, seen?: Seen): Promise<Result<{ visit_id: string; token: string; event_id: string | null }>> {
   if (!ids(cid, counterId)) return fail("invalid_counter");
   const n = (name ?? "").trim();
   if (n.length > 80) return fail("invalid_name");
-  return call("direct_token", { p_client_event_id: cid, p_counter_id: counterId, p_name: n || null });
+  return call("direct_token", { p_client_event_id: cid, p_counter_id: counterId, p_name: n || null, p_seen: seenOf(seen) });
 }
 
 export async function markReturningAction(cid: string, visitId: string, fromCounterId: string, toShiftId?: string): Promise<Result<{ queue_entry_id: string; event_id: string | null }>> {

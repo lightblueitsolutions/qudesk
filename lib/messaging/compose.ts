@@ -4,7 +4,7 @@
  * the raw values; this fills the text and lists the provider variables in order.
  */
 import { resolveLabels, type LabelOverrides } from "@/lib/labels/format";
-import { formatBusinessDate, formatTimeOf } from "@/lib/time/clock";
+import { formatBusinessDate, formatDayOf, formatTimeOf } from "@/lib/time/clock";
 import type { OutgoingMessage } from "./adapter";
 import { fillTemplate, PROVIDED_MESSAGES, templateFields, type MessageKind, type MessageLanguage } from "./templates";
 
@@ -28,6 +28,8 @@ export function composeMessage(row: OutboxRow): OutgoingMessage {
   const values: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw)) if (v !== null && v !== undefined) values[k] = String(v);
   if (raw.date) values.date = formatBusinessDate(String(raw.date));
+  // A time after midnight is on the day after its business day.
+  if (raw.date && raw.bracket) values.date = formatDayOf(String(raw.bracket), tz);
   if (raw.bracket) values.bracket = formatTimeOf(String(raw.bracket), tz, "12h");
   const language: MessageLanguage = row.language === "ml" ? "ml" : "en";
   const template = row.body && row.body.trim() ? row.body : PROVIDED_MESSAGES[row.kind][language];

@@ -124,7 +124,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   invalid_cap: "Enter a whole number up to 999, or leave it blank.",
   invalid_block: "Use hard or soft.",
   invalid_date: "Enter a date as YYYY-MM-DD.",
-  end_before_start: "The end must be after the start.",
+  end_before_start: "The end must be after the start. Over midnight, 16 hours at most.",
+  shift_past_day_start: "This {shift} runs past the start of the next business day. Nights can run until the day-start hour of the {location} (Settings, {Location_plural}). Set a later hour there, or make two {shift_plural}.",
   not_a_service_counter: "{Shift_plural} are for {counter_type.service_plural} only.",
   invalid_overrun: "Enter 0 to 240 minutes.",
   date_closed: "The {location} is closed that day.",
@@ -165,7 +166,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   cap_reason_required: "This {shift} is over its limit. Give a reason to book anyway.",
   invalid_person: "Choose a {person} again.",
   booking_closed: "That {booking} is already closed.",
-  shift_has_bookings: "Move or cancel this {shift}'s {booking_plural} before changing its {provider}.",
+  shift_has_bookings: "Move or cancel this {shift}'s {booking_plural} before changing its {provider} or its date.",
   merge_other_mobile: "Only {person_plural} under the same mobile can be merged.",
   no_mobile_too_soon: "Wait for the countdown to finish.",
   // phase 4: arrival
@@ -181,6 +182,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   client_event_id_reused: "Something went wrong. Refresh and try again.",
   // phase 5: calling and the hall
   no_shift_now: "No {shift} is open on this {counter} now.",
+  queue_moved_on: "The {queue} has moved on. Look at who is at the {counter} now, then press again.",
   nothing_called: "Nothing is called at this {counter} now.",
   recall_limit_reached: "All recalls are used. Move the {token} back and call the next.",
   recalls_not_done: "Call again first. Moving back comes after the recalls.",

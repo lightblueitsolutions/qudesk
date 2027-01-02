@@ -63,16 +63,19 @@ export function isSignedOut(error: Failure | null | undefined): boolean {
 }
 
 /**
- * The page the proxy answers with. It stands on its own (no script, no stylesheet, no
- * database), because the rest of the product may not be able to load.
+ * A page that stands on its own: no script, no stylesheet, no database, because the rest of
+ * the product may not be able to load. `retry` opens it again by itself.
  */
-export function troublePage(): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="${RETRY_SECONDS}"><title>${TROUBLE_TITLE}</title></head>
+export function barePage({ title, text, retry = false }: { title: string; text: string; retry?: boolean }): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">${retry ? `<meta http-equiv="refresh" content="${RETRY_SECONDS}">` : ""}<title>${title}</title></head>
 <body style="margin:0;background:#f5f6fa;color:#1b1f2e;font:16px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif">
 <main style="box-sizing:border-box;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px">
 <div role="alert" style="box-sizing:border-box;width:100%;max-width:400px;padding:24px;background:#fff;border:1px solid #d9dce6;border-radius:12px">
-<h1 style="margin:0 0 8px;font-size:22px;line-height:1.3">${TROUBLE_TITLE}</h1>
-<p style="margin:0 0 16px">${TROUBLE_TEXT}</p>
-<a href="" style="display:inline-block;padding:12px 16px;border:1px solid #6b7186;border-radius:8px;color:inherit;font-weight:600;text-decoration:none">Try now</a>
+<h1 style="margin:0 0 8px;font-size:22px;line-height:1.3">${title}</h1>
+<p style="margin:0${retry ? " 0 16px" : ""}">${text}</p>${retry ? `
+<a href="" style="display:inline-block;padding:12px 16px;border:1px solid #6b7186;border-radius:8px;color:inherit;font-weight:600;text-decoration:none">Try now</a>` : ""}
 </div></main></body></html>`;
 }
+
+/** The page the proxy answers with. */
+export const troublePage = () => barePage({ title: TROUBLE_TITLE, text: TROUBLE_TEXT, retry: true });
