@@ -143,7 +143,7 @@ describe("the every-minute watch", () => {
     expect(await sql(`select 1 from private.alarms where cleared_at is null`)).toEqual([]);
   });
 
-  it("says when the sign-in page did not answer for 5 minutes, once, and when a backup is missing", async () => {
+  it("says when the sign-in page did not answer for 5 minutes, once, and when a backup is missing that came before", async () => {
     expect(await watch(true)).toEqual([]);
     expect(await watch(false)).toEqual([]);
     await later("sign_in_page", "6 minutes");
@@ -154,6 +154,11 @@ describe("the every-minute watch", () => {
     await watch(true);
     expect(await sql(`select 1 from private.alarms where cleared_at is null`)).toEqual([]);
 
+    // Nothing waits for a backup that was never reported: our own one is switched off (D-0272).
+    await sql(`delete from private.heartbeats where name = 'backup'`);
+    expect(await watch()).toEqual([]);
+    await sql(`select private.beat('backup', interval '36 hours')`);
+    expect(await watch()).toEqual([]);
     await later("backup", "37 hours");
     expect((await watch()).map((x) => [x.kind, x.key])).toEqual([["late", "backup"]]);
   });
