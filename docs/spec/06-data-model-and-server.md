@@ -8,9 +8,15 @@ One shared Postgres database (Supabase). Every tenant table carries `entity_id`,
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `entities` | id, org_number (10-digit text, unique), slug (unique), name, country, default_time_zone, word_pack (always `generic` now), location_word, status (active/suspended), suspended_at | The organisation |
+| `entities` | id, org_number (10-digit text, unique), slug (unique), name, country, default_time_zone, word_pack (always `generic` now), location_word, status (active/suspended/deleted), suspended_at | The organisation. `org_number` never changes and is never given twice (D-0360) |
 | `plans` | id, name, price_per_location_month, currency, included_users, included_counters, included_displays | Platform data; amounts are data, none hard-coded |
-| `subscriptions` | entity_id, plan_id, status, started_at, ends_at |  |
+| `subscriptions` | entity_id, plan_id, plan_name, term_start, term_end, status, ended_by | One row for each term (D-0368). `started_at` and `ends_at` stay for one release |
+| `payments` | entity_id, subscription_id, paid_on, amount, currency, reference, status | Written down only, never taken (D-0369) |
+| `private.product_identity` | product_id | One row that nothing changes or removes (D-0361) |
+| `platform_admins`, `private.console_*` | email, password hash, sealed authenticator secret, codes, sessions, tries | The console's own sign-in (D-0363) |
+| `private.platform_audit` | admin, action, entity_id, detail, address, device, seal | Console activity, append-only (D-0367) |
+| `private.plan_overruns` | entity_id, kind, since | The 14 days over a plan (D-0372) |
+| `private.organisation_deletions` | entity_id, asked_by, asked_at, done_at | A deletion under way or done (D-0373) |
 | `locations` | entity_id, location_code, name, time_zone, day_start_hour, token_start, address fields, country | Branch |
 | `users` | id (= auth user id), entity_id, user_number (8-digit User ID, made by the database, never changed), username (unique, lower), full_name, email, phone, employee_id, role_id, status, force_password_reset, avatar_url, deactivated_at | One role per organisation |
 | `user_locations` | entity_id, user_id, location_id | Branch scope |

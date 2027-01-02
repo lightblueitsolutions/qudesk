@@ -103,6 +103,10 @@ jobs:
             echo "QD_MESSAGING_TEST_PROVIDER=1"
             echo "NEXT_PUBLIC_APP_URL=http://localhost:3100"
             echo "E2E_DB_URL=$DB_URL"
+            echo "CONSOLE_HOST=product.admin.console.localhost"
+            echo "RESEND_BASE_URL=http://127.0.0.1:3199"
+            echo "RESEND_API_KEY=e2e-not-a-key"
+            echo "EMAIL_FROM=QuDesk <console@example.test>"
             echo "E2E_MAILPIT_URL=$MAILPIT_URL"
           } >> "$GITHUB_ENV"
       - name: Build

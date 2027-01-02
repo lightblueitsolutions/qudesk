@@ -8,6 +8,7 @@ import { PERMISSION_GROUPS, ROLE_ONLY_GROUP, SENSITIVE } from "@/lib/permissions
 import { landingRecords, peopleAbove, listLocations, listRoles, listUsers, rolePermissions, roleTwoFactorSetup, seesAllLocations, userStatusCounts } from "@/lib/admin/data";
 import { Badge, Table, Td } from "@/components/ui/panel";
 import { Primary, RowActions, SettingsCard, SettingsPage } from "./layout";
+import { PlanRoom } from "./plan-room";
 import { UserSheet } from "./heavy-forms";
 import type { SheetGroup, SheetRole } from "./user-sheet";
 import { userExclusions, userHalls } from "@/lib/setup/data";
@@ -97,6 +98,7 @@ export async function UsersSection({ ctx, page, q, role, status, at, twoFactor }
         </>
       }
     >
+      <PlanRoom ctx={ctx} kind="users" />
       {can("roles.view") || can("roles.manage") || ctx.user.isSuperAdmin
         ? <PeopleTabs active="users" usersLabel={t("{User_plural}")} showRoles={can("roles.view") || can("roles.manage")} showSessions={ctx.user.isSuperAdmin} /> : null}
       <SettingsCard flush>

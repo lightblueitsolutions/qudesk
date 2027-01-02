@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { E2E } from "./env";
@@ -76,4 +76,21 @@ export async function withSecondLocation<T>(run: () => Promise<T>): Promise<T> {
   } finally {
     await c.end();
   }
+}
+
+/** Asks the local database, for what no page shows. */
+export async function query<T = Record<string, unknown>>(text: string, args: unknown[] = []): Promise<T[]> {
+  const c = new Client({ connectionString: E2E.dbUrl });
+  await c.connect();
+  try { return (await c.query(text, args)).rows as T[]; } finally { await c.end(); }
+}
+
+/** The local stack mails a link, not the code (D-0099); the code is found from the hash Auth keeps. */
+export async function codeFromAuth(email: string): Promise<string> {
+  const [kept] = await query<{ hash: string }>("select replace(recovery_token, 'pkce_', '') hash from auth.users where email = $1", [email]);
+  for (let i = 0; i < 1_000_000; i++) {
+    const code = String(i).padStart(6, "0");
+    if (createHash("sha224").update(email + code).digest("hex") === kept?.hash) return code;
+  }
+  throw new Error(`Auth made no code for ${email}`);
 }

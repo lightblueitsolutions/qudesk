@@ -85,7 +85,7 @@ export async function LocationsSection({ ctx, id, tab, q }: { ctx: ShellContext;
                       </Primary>
                     </Link>
                   </Td>
-                  <Td className="text-ink-2">{place(l) || <span className="text-ink-3">Not set</span>}</Td>
+                  <Td className="text-ink-2">{place(l) || <Link href={`${href}&tab=address`} className="text-ink underline" aria-label={`Complete this: the address of ${l.name}`}>Complete this</Link>}</Td>
                   <Td nowrap className="figures text-ink-2">{l.phone ? phoneText(l.phone) : <span className="text-ink-3">Not set</span>}</Td>
                   <Td nowrap className="text-ink-2">
                     <Primary sub={<>Day starts <span className="figures">{String(l.day_start_hour).padStart(2, "0")}:00</span></>}>

@@ -20,7 +20,7 @@ import ts from "typescript";
 import { GENERIC_PACK } from "../../lib/labels/generic-pack";
 
 const ROOT = path.resolve(__dirname, "../..");
-const DIRS = process.argv.slice(2).length ? process.argv.slice(2) : ["app", "components", "lib/nav"];
+const DIRS = process.argv.slice(2).length ? process.argv.slice(2) : ["app", "components", "lib/nav", "lib/console"];
 
 const SKIP_ATTRS = new Set([
   "className", "key", "href", "id", "type", "name", "role", "src", "rel", "method", "target",

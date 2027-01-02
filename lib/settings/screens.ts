@@ -76,7 +76,7 @@ export const SETTINGS_SCREENS: readonly SettingsScreen[] = [
   { id: "organisation", name: "Organisation Profile", group: "organisation", icon: "landmark", prefix: "organisation", actions: VE, extras: [], organisationLevel: true,
     description: "Who you are: your name, logo, colour, support contact and regional defaults." },
   { id: "subscription", name: "Subscription", group: "organisation", icon: "credit-card", prefix: "subscription", actions: ["view"], extras: [], organisationLevel: true,
-    description: "Your plan and this month's usage. Plans change only in the platform console." },
+    description: "Your plan and this month's usage. To change the plan, ask platform support." },
   { id: "locations", name: "Location Master", group: "organisation", icon: "map-pin", prefix: "locations", actions: VED, extras: ["settings.location_regional.manage"], organisationLevel: true,
     description: "Every {location}. Address, printing and regional options stay inside each {location}." },
   { id: "users", name: "User Master", group: "people", icon: "user", prefix: "users", actions: VED, extras: ["users.landing_page", "users.reset_2fa", "users.no_admin_set_password", "users.no_skip_forced_change"], organisationLevel: false,

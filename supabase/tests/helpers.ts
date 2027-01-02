@@ -90,6 +90,7 @@ export interface Org { entityId: string; adminId: string; locationId: string; or
 
 let productAdmin: string | null = null;
 
+/** A row for a Product Admin. They have no session in the product, so tests use it to show that it opens nothing (D-0363). */
 export async function ensureProductAdmin(): Promise<string> {
   if (productAdmin) return productAdmin;
   const c = await db();
@@ -113,19 +114,18 @@ export async function planId(): Promise<string> {
   return ins.rows[0].id;
 }
 
-/** Onboards a synthetic organisation through the real platform function. */
+/** Onboards a synthetic organisation with the function the console calls. */
 export async function makeOrg(tag: string, extra: Record<string, unknown> = {}): Promise<Org> {
-  const pa = await ensureProductAdmin();
   const plan = await planId();
   const short = randomUUID().slice(0, 6);
-  const res = await asCommit(pa, (c) =>
-    c.query(`select public.platform_create_organisation($1, $2) as r`, [cid(), {
-      name: `Test Org ${tag}`, slug: `test-${tag}-${short}`.toLowerCase(), plan_id: plan,
-      location: { name: "Main", location_code: "01" },
-      admin: { username: `adm_${tag}_${short}`.toLowerCase(), full_name: "Test Admin", email: `adm-${tag}-${short}@example.test` },
-      ...extra,
-    }]),
-  );
+  // The console calls it with no person of an organisation signed in.
+  await (await db()).query(`select set_config('request.jwt.claims', '', false)`);
+  const res = await (await db()).query(`select private.create_organisation($1, null) as r`, [{
+    name: `Test Org ${tag}`, slug: `test-${tag}-${short}`.toLowerCase(), plan_id: plan,
+    location: { name: "Main", location_code: "01" },
+    admin: { username: `adm_${tag}_${short}`.toLowerCase(), full_name: "Test Admin", email: `adm-${tag}-${short}@example.test` },
+    ...extra,
+  }]);
   const r = res.rows[0].r;
   // The admin would choose a password from the emailed link; tests mark the user active directly.
   await (await db()).query(`update public.users set status = 'active', force_password_reset = false where id = $1`, [r.user_id]);

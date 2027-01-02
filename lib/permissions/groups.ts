@@ -164,7 +164,7 @@ export const PERMISSION_HELP: Readonly<Record<string, string>> = {
   "roles.manage": "Create and change roles. Nobody can give a role more than they hold themselves.",
   "roles.delete": "Mark roles inactive.",
   "organisation.manage": "Change the {organisation}'s name, logo, colour, support contact and regional defaults.",
-  "subscription.view": "See the plan and this month's usage. Plans change only in the platform console.",
+  "subscription.view": "See the plan and this month's usage. To change the plan, ask platform support.",
   "terminology.manage": "Rename the words everyone sees, such as {token} or {counter}.",
   "live.view": "Watch every {queue} and {hall} as it happens.",
   "reports.view": "Open Today, the day so far at their {location}.",

@@ -1,6 +1,7 @@
 /** Users, roles and onboarding (07 §3.1, §3.3, §3.7; D-0010, D-0012). */
+import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, type Org } from "./helpers";
+import { as, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, type Org } from "./helpers";
 
 let org: Org;
 beforeAll(async () => { org = await makeOrg("users"); });
@@ -22,8 +23,12 @@ describe("onboarding", () => {
     expect(p.rows[0].n).toBe(1);
   });
 
-  it("is refused for anyone but a product admin", async () => {
-    expect(await errorOf(as(org.adminId, (c) => c.query(`select public.platform_create_organisation($1, '{}'::jsonb)`, [cid()])))).toBe("forbidden");
+  it("is refused for anyone but a product admin at the console", async () => {
+    const add = (secret: string) => (c: Client) => c.query(`select public.console_create_organisation($1, 'x', $2, '{}'::jsonb)`, [secret, cid()]);
+    expect(await errorOf(as(org.adminId, add(SERVER_SECRET)))).toMatch(/permission denied/);
+    expect(await errorOf(as(org.adminId, (c) => c.query(`select private.create_organisation('{}'::jsonb, null)`)))).toMatch(/permission denied/);
+    expect(await errorOf(as(null, add("wrong"), { role: "anon" }))).toBe("forbidden");
+    expect(await errorOf(as(null, add(SERVER_SECRET), { role: "anon" }))).toBe("console_signed_out");
   });
 });
 

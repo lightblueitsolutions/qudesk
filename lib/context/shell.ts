@@ -15,7 +15,7 @@ interface DbLocation {
 }
 
 interface DbShell {
-  kind: "tenant" | "product_admin" | "set_password" | "second_step" | "none";
+  kind: "tenant" | "set_password" | "second_step" | "none";
   user: { id: string; full_name: string; username: string; employee_id: string | null; avatar_path: string | null;
     theme: Theme | null; landing_page: string | null; status: string; two_factor_by?: string | null; role_name?: string; ai_assistant?: boolean };
   entity: { id: string; org_number: string; slug: string; name: string; setup_completed?: boolean; location_word: string; location_word_plural: string;
@@ -38,7 +38,6 @@ export type ShellResult =
   | { kind: "set_password" }
   /** Two-factor applies and this session has not passed the second step: nothing opens until it has (D-0287). */
   | { kind: "second_step" }
-  | { kind: "product_admin"; fullName: string; username: string; labels: ShellContext["labels"] }
   | { kind: "tenant"; ctx: ShellContext; landingPage: string | null };
 
 const toLocation = (l: DbLocation): ShellLocation => ({ id: l.id, code: l.code, name: l.name, shortName: l.short_name?.trim() || l.name, timeZone: l.time_zone, dayStartHour: l.day_start_hour, countryCode: l.country_code, country: l.country });
@@ -71,7 +70,6 @@ export const loadShell = cache(async (): Promise<ShellResult> => {
   if (s.kind === "none") return { kind: "no_access" };
   if (s.kind === "set_password") return { kind: "set_password" };
   if (s.kind === "second_step") return { kind: "second_step" };
-  if (s.kind === "product_admin") return { kind: "product_admin", fullName: s.user.full_name, username: s.user.username, labels: labelsFrom(s.labels) };
 
   // An org-level location-word override in labels wins over the organisation column.
   const labels = labelsFrom(s.labels, s.labels?.location ? undefined : [s.entity.location_word, s.entity.location_word_plural]);

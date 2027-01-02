@@ -18,8 +18,8 @@ create function pg_temp.current_entity_id() returns uuid language sql stable as 
 create function pg_temp.is_super_admin() returns boolean language sql stable as $f$
   select coalesce((select r.tier = 1 from public.users u join public.roles r on r.id = u.role_id
     where u.id = (select auth.uid()) and u.entity_id = (select pg_temp.current_entity_id())), false) $f$;
-create function pg_temp.is_product_admin() returns boolean language sql stable as $f$
-  select exists (select 1 from public.platform_admins pa where pa.user_id = (select auth.uid()) and pa.active) $f$;
+-- Since D-0363 a Product Admin signs in only at the console, so here nobody is one.
+create function pg_temp.is_product_admin() returns boolean language sql stable as $f$ select false $f$;
 create function pg_temp.has_all_locations() returns boolean language sql stable as $f$
   select coalesce((select r.tier = 1 or r.location_scope = 'all'
     from public.users u join public.roles r on r.id = u.role_id and r.deleted_at is null

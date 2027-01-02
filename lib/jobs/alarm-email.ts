@@ -18,6 +18,7 @@ const JOBS: Record<string, string> = {
   again: "the second turn of the nightly jobs",
   link_codes: "the clean-up of old booking codes",
   app_sessions_sweep: "the clean-up of old sign-ins",
+  delete_organisation: "the deletion of a company",
   clean_logs: "the clean-up of old logs",
 };
 const DEADLINES: Record<string, string> = { supabase_access_token: "the Supabase access token" };
@@ -50,6 +51,8 @@ function explain(a: Alarm): [string, string] {
     return ["an uploaded file is lost", `${a.detail.count} uploaded file(s), such as a logo or a voice recording, are on record but their content is gone. Everything else is in the backup.`];
   if (a.kind === "staff_waiting")
     return [a.count === 1 ? "a new staff sign-in is not ready" : `${a.count} new staff sign-ins are not ready`, `${a.count === 1 ? "A new staff member has" : `${a.count} new staff have`} waited more than 10 minutes for their sign-in.`];
+  if (a.kind === "console_mail")
+    return ["a Product Admin gets no email", `The last message of the admin console was refused for ${a.detail.count} address(es). The others got it. Without email that person can't sign in to the console.`];
   if (a.kind === "deadline") {
     const what = DEADLINES[String(a.detail.name)] ?? String(a.detail.name);
     return [`renew ${what} before ${day(String(a.detail.due))}`, `It ends on that day. This reminder comes ${a.key.split(":")[1]} days before.`];
