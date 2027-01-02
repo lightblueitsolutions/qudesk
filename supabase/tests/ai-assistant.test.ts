@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, asClaims, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, type Org, withAiProof } from "./helpers";
+import { as, asClaims, asCommit, cid, closeDb, db, errorOf, makeOrg, makeUser, roleId, SERVER_SECRET, signedIn, type Org, withAiProof } from "./helpers";
 
 let a: Org;
 let b: Org;
@@ -55,6 +55,32 @@ describe("defaults (§22.9, D-0420)", () => {
   it("the two AI Assistant permissions are gone, so Role Master has one AI item", async () => {
     expect((await q(`select count(*)::int n from public.permission_catalogue where key like 'ai_assistant.%'`))[0].n).toBe(0);
     expect((await q(`select count(*)::int n from public.role_permissions where permission_key like 'ai_assistant.%'`))[0].n).toBe(0);
+  });
+  it("a database that still has the two old lines keeps them through a release, and they give nobody anything", async () => {
+    const old = ["ai_assistant.view", "ai_assistant.manage"];
+    const removals = readFileSync("supabase/seed/catalogues.sql", "utf8").split("\n")
+      .filter((line) => /^delete from public\.(role_permissions|permission_catalogue) /.test(line));
+    expect(removals).toHaveLength(2);
+    const manager = await roleId(a.entityId, "branch_manager");
+    const user = await makeUser(a, "branch_manager");
+    const session = await signedIn(user);
+    const c = await db();
+    await c.query("begin");
+    try {
+      await c.query(`insert into public.permission_catalogue (key, module, description) select k, 'ai_assistant', 'old' from unnest($1::text[]) k`, [old]);
+      await c.query(`insert into public.role_permissions (entity_id, role_id, permission_key) select $1, $2, k from unnest($3::text[]) k`, [a.entityId, manager, old]);
+      expect((await c.query(`select private.ai_refusal($1) r`, [user])).rows[0].r).toBe("role_off");
+      await c.query("savepoint as_manager");
+      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(session)]);
+      await c.query("set local role authenticated");
+      expect(await errorOf(c.query(`select public.ai_connections_list()`))).toBe("forbidden");
+      await c.query("rollback to savepoint as_manager");
+      for (const line of removals) await c.query(line);
+      expect((await c.query(`select count(*)::int n from public.permission_catalogue where key = any($1)`, [old])).rows[0].n).toBe(2);
+      expect((await c.query(`select count(*)::int n from public.role_permissions where permission_key = any($1)`, [old])).rows[0].n).toBe(0);
+    } finally {
+      await c.query("rollback");
+    }
   });
   it("only the Super Admin role has the tick by default, also for a new or copied role", async () => {
     const roles = await q(`select tier, ai_assistant from public.roles where entity_id = $1`, [a.entityId]);
