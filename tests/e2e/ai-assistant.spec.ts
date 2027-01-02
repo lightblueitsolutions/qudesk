@@ -229,16 +229,23 @@ test("a role's AI switch pressed while the page still loads shows what is saved"
   await owner.route("**/_next/static/**/*.js", async (route) => { await pressed; await route.continue(); });
   await owner.goto(`/settings/roles?role=${role}`, { waitUntil: "commit" });
   const tick = owner.getByRole("checkbox", { name: /Allow AI assistant \(MCP\)/ });
-  await tick.waitFor();
-  await tick.click({ force: true });
-  letScriptsRun();
-  await expect(tick).toBeEnabled();
-  await owner.waitForLoadState("networkidle");
-  expect({ shown: await tick.isChecked(), saved: await saved() }).toEqual({ shown: before, saved: before });
+  try {
+    await tick.waitFor();
+    await expect(tick).toBeDisabled();
+    await tick.click({ force: true });
+    letScriptsRun();
+    await expect(tick).toBeEnabled();
+    await owner.waitForLoadState("networkidle");
+    expect({ shown: await tick.isChecked(), saved: await saved() }).toEqual({ shown: before, saved: before });
 
-  await tick.setChecked(!before);
-  await expect.poll(saved).toBe(!before);
-  await owner.reload();
-  await tick.setChecked(before);
-  await expect.poll(saved).toBe(before);
+    await tick.setChecked(!before);
+    await expect.poll(saved).toBe(!before);
+    await owner.reload();
+    await tick.setChecked(before);
+    await expect.poll(saved).toBe(before);
+  } finally {
+    letScriptsRun();
+    await query(`update public.roles set ai_assistant = $2 where id = $1 and ai_assistant <> $2`, [role, before]);
+    await owner.context().close();
+  }
 });
