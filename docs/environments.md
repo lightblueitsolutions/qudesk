@@ -35,12 +35,12 @@ Every variable is listed in `.env.example` with an empty value. Values live only
 | `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_DSN` | Vercel, Production | Where errors are reported (D-0153, D-0241). An address, not a key |
 | `SENTRY_AUTH_TOKEN` | Vercel, Production, and GitHub secrets | Uploads source maps at build time; the Sentry poll in GitHub uses its own |
 | `CLAUDE_CODE_OAUTH_TOKEN` | GitHub secrets | The robot that drafts error fixes (D-0253) |
-| `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` | GitHub secrets | The nightly backup and the release (D-0262, D-0263) |
+| `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` | GitHub secrets | Applying database changes and the look at the app from outside (D-0272) |
 | `SUPABASE_ACCESS_TOKEN` | GitHub secrets | The sign-in settings job. It has an end date: see `private.deadlines` |
-| `BACKUP_ENCRYPTION_PASSWORD` | GitHub secrets, and the owner's password manager first | Locks and opens the backups. At least 24 characters. Lost means every copy is lost (D-0262) |
-| `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | GitHub secrets only | The address and the key of the private backup store in Cloudflare R2. The key reaches the one bucket `qudesk-backups` and cannot change its rules (D-0271) |
+| `BACKUP_ENCRYPTION_PASSWORD` | GitHub secrets, and the owner's password manager first | Not used now (D-0272). Locks and opens the backups. At least 24 characters. Lost means every copy is lost (D-0262) |
+| `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | GitHub secrets only | Not set, not used now (D-0272). The address and the key of the private backup store in Cloudflare R2. The key reaches the one bucket `qudesk-backups` and cannot change its rules (D-0271) |
 | `TV_KEYSTORE_BASE64`, `TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS`, `TV_KEY_PASSWORD` | GitHub environment `tv-app-key`, for `main` only | Sign the TV app (D-0403). Without them no TV app is offered for download |
 
 ## Migrations
 
-Plain SQL in `supabase/migrations`, applied in file order, each in its own transaction. The `Release` workflow applies them on a merge to `main`: after a backup, first on a restored private copy, then on the live database, and it stops at the first failure. The website waits for it (D-0263). Release branches (`release/m1` and so on) apply nothing and build nothing (D-0249).
+Plain SQL in `supabase/migrations`, applied in file order, each in its own transaction. The workflow "Migrate database" applies them on a merge to `main` and stops at the first failure. The website does not wait for it, so each change must also work with the website version before it (D-0272). Release branches (`release/m1` and so on) apply nothing and build nothing (D-0249).
