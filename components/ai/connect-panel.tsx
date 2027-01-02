@@ -108,7 +108,7 @@ export function ConnectPanel({ authorizationId, view, appName, redirectUrl, refu
       {whoBlock}
       <p className="text-body text-ink">
         It can see and do what you can in QuDesk, under your role, {who?.role}. Every action is recorded under your name.
-        You can disconnect it at any time in Settings.
+        You can disconnect it at any time from your AI Assistant page.
       </p>
       {allowed.error ? <p className="text-small text-bad" role="alert">{allowed.error}</p> : null}
       <div className="flex flex-col gap-2 tablet:flex-row-reverse">

@@ -307,3 +307,12 @@ Built on `release/m12`; it goes live after milestones 7 and 8.
 Checks: `tv-screen` and `prints` in `tests/e2e`, `lib/tv`, `lib/print`, `lib/app-files`, `scripts/app-files`, `files-wall` in `tests/stack`, and the workflow "TV app", which updates, refuses and restarts an Android device.
 
 Not proven: a real TV, a real 80 mm printer, a new employee with the guides, and the Malayalam voice and wording by a native speaker. These need hardware or people and move to M16 if they are not there.
+
+## Milestone 10: the AI connection (built, not live)
+
+- One setting per role decides who may connect an AI app, and each person switches it on for themselves; everything starts off, and there is no switch for a whole company (D-0420).
+- The demo company comes first; the others follow when a Claude and a ChatGPT have worked there. A plan without AI locks the setting (D-0421).
+- An AI app reads bookings, the live view, Today and the 16 reports without a visitor's name, number or anything typed about them; dates stay as they are. Lookups take a booking reference too, and a cancellation asks for its reason first (D-0422).
+- The address speaks the newest protocol and the three before it, every request counts against the limits, and refused calls are in AI Activity (D-0423).
+
+Checks: `ai-assistant` and `ai-answers` in `supabase/tests`, `lib/mcp/protocol.test.ts`, `app/connect-ai/route.test.ts`, and `tests/e2e/ai-assistant.spec.ts`, in which two test apps find their way in with nothing but the link and stop at once when the role loses its tick.

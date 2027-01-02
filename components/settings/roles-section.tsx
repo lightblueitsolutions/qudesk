@@ -36,7 +36,7 @@ export async function RolesSection({ ctx, view }: {
   const rawKeysOf = (r: RoleRow) => (r.tier === 1 ? ALL_KEYS : perms.get(r.id) ?? []);
   /** What the role can actually do, with reports.all expanded (lists and comparison). */
   const keysOf = (r: RoleRow) => [...expandReports(rawKeysOf(r))];
-  const newKeysOf = (r: RoleRow) => r.tier === 1 ? [] : [...addedAt].filter(([, at]) => at > r.permissions_saved_at).map(([k]) => k);
+  const newKeysOf = (r: RoleRow) => r.tier === 1 ? [] : ALL_KEYS.filter((k) => (addedAt.get(k) ?? "") > r.permissions_saved_at);
   const name = (n: string) => formatText(n, ctx.labels);
 
   if (view.role) {
@@ -76,8 +76,8 @@ export async function RolesSection({ ctx, view }: {
           />
         ) : null}
         {existing ? (
-          <RoleAiAssistant roleId={existing.id} on={existing.ai_assistant} usersWord={t("{user_plural}")} offText={t("Switched off for your {organisation}.")}
-            canEdit={existing.tier === 1 ? ctx.user.isSuperAdmin : can("roles.manage")} />
+          <RoleAiAssistant roleId={existing.id} on={existing.ai_assistant} superAdminRole={existing.tier === 1} usersWord={t("{user_plural}")}
+            canEdit={existing.tier !== 1 && can("roles.manage")} />
         ) : null}
       </SettingsPage>
     );
