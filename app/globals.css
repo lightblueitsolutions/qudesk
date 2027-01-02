@@ -4,6 +4,7 @@
 @import "./styles/qudesk.css";
 @import "./styles/shell.css";
 @import "./styles/calling.css";
+@import "./styles/charts.css";
 @import "./styles/tv.css";
 @import "./styles/update-pill.css";
 @import "./styles/sign-in.css";
@@ -67,6 +68,7 @@
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   --color-on-chart-1: var(--on-chart-1);
   --color-on-chart-2: var(--on-chart-2);
   --color-on-chart-3: var(--on-chart-3);

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { loadShell } from "@/lib/context/shell";
 import { createT } from "@/lib/labels/format";
-import { columnsFor, reportById, rowsFor, toCsv } from "@/lib/reports/catalogue";
+import { columnsFor, reportById, rowsFor, toCsv, isTotalRow } from "@/lib/reports/catalogue";
 import { yearStartOf } from "@/lib/regions/financial-year";
 import { parseFilters, toRunParams } from "@/lib/reports/params";
 import { rpc } from "@/lib/server/rpc";
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
   const logged = await rpc("report_export_logged", { p_client_event_id: randomUUID(), p_report: def.id, p, p_rows: rows.length });
   if (!logged.ok) return new NextResponse(logged.code, { status: logged.code === "forbidden" ? 403 : 400 });
   const t = createT(ctx.labels);
-  const csv = toCsv(cols.map((c) => t(c.label)), cols, rows.map((r) => (r.total ? { ...r, provider: t(String(r.provider)) } : r)));
+  const csv = toCsv(cols.map((c) => t(c.label)), cols, rows.map((r) => (isTotalRow(r) ? { ...r, provider: t(String(r.provider)) } : r)));
   // A file can't say "Updating" as the page does, but its name can: some of its days are being counted again (D-0324).
   const name = `${def.id}-${res.data.from}-${res.data.to}${res.data.updating ? "-updating" : ""}.csv`;
   return new NextResponse(`﻿${csv}`, {

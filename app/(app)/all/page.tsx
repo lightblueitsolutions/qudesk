@@ -5,7 +5,8 @@ import { chooseLocationAction } from "@/lib/admin/actions";
 import { Kpi, KpiStrip } from "@/components/reports/kpi";
 import { PageFrame } from "@/components/shell/page-frame";
 import { toAllowedPage } from "@/lib/nav/allowed";
-import { Badge, Panel } from "@/components/ui/panel";
+import { Badge, num, Panel, Table, Td } from "@/components/ui/panel";
+import { HBars } from "@/components/reports/bars";
 import { getShellContext } from "@/lib/context/shell";
 import type { ShellLocation } from "@/lib/context/types";
 import { placeSuffix } from "@/lib/context/types";
@@ -102,7 +103,7 @@ export default async function CentralDashboardPage({ searchParams }: PageProps<"
   return (
     <PageFrame ctx={ctx} crumb={crumb} title={title}>
       <div className="flex flex-wrap items-center justify-end gap-3">
-        <p className="hidden min-w-0 flex-1 text-small text-ink-2 tablet:block">
+        <p className="hidden min-w-0 flex-1 text-ink-3 tablet:block">
           {t("{n} {location_plural} side by side", { n: rows.length })} · {CENTRAL_PERIODS.find((p) => p.id === period)!.label.toLowerCase()}, {t("compared with the {organisation} median and the", {})} {prevWord}
         </p>
         <PeriodSwitch period={period} />
@@ -123,58 +124,41 @@ export default async function CentralDashboardPage({ searchParams }: PageProps<"
           context={mostFlags && mostFlags.flags > 0 ? `most at ${shortOf(mostFlags.location_id)} (${mostFlags.flags})` : undefined} />
       </KpiStrip>
 
-      <div className="grid gap-4 mid:grid-cols-12">
-        <Panel className="mid:col-span-7" title="Needs attention" meta={`Each ${t.word("location").toLowerCase()} against the ${t.word("organisation").toLowerCase()} median and its own ${prevWord}`} bodyClassName="">
+      <div className="qd-split">
+        <Panel title="Needs attention" meta={`Each ${t.word("location").toLowerCase()} against the ${t.word("organisation").toLowerCase()} median and its own ${prevWord}`}>
           <InsightList insights={insights} t={t} names={names} />
         </Panel>
-        <Panel className="mid:col-span-5" title={`Median wait, ${periodText}`} meta={b.wait !== null ? t("{Organisation} median {n} min · mean beside it", { n: b.wait }) : undefined} bodyClassName="">
-          <ul className="flex flex-col py-1">
-            {[...rows].sort((x, y) => (y.wait_median_min ?? -1) - (x.wait_median_min ?? -1)).map((l) => {
-              const v = l.waits >= MIN_WAITS ? l.wait_median_min : null;
-              const tone = toneVs(v, b.wait);
-              return (
-                <li key={l.location_id} className="grid grid-cols-[7rem_minmax(0,1fr)_6.5rem] items-center gap-3 px-4 py-2">
-                  <span className="truncate text-table font-semibold" title={names[l.location_id]}>{shortOf(l.location_id)}</span>
-                  <span className="relative h-3 rounded-full bg-sunken">
-                    <span className={`absolute inset-y-0 left-0 rounded-full ${tone === "bad" ? "bg-bad" : "bg-brand"}`} style={{ width: `${(100 * (l.wait_median_min ?? 0)) / maxWait}%` }} />
-                    {b.wait !== null ? <span aria-hidden className="absolute -inset-y-1 w-px bg-ink-3" style={{ left: `${(100 * b.wait) / maxWait}%` }} /> : null}
-                  </span>
-                  <span className="figures text-right text-table">
-                    {l.wait_median_min !== null ? <><span className="font-semibold">{l.wait_median_min}</span><span className="text-ink-3"> / {l.wait_mean_min} min</span></> : "—"}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+        <Panel title={`Median wait, ${periodText}`} meta={b.wait !== null ? t("{Organisation} median {n} min · mean beside it", { n: b.wait }) : undefined}>
+          <HBars max={maxWait} line={b.wait} rows={[...rows].sort((x, y) => (y.wait_median_min ?? -1) - (x.wait_median_min ?? -1)).map((l) => ({
+            key: l.location_id, label: shortOf(l.location_id), value: l.wait_median_min ?? 0,
+            text: l.wait_median_min !== null ? `${l.wait_median_min} / ${l.wait_mean_min}` : "—",
+            high: toneVs(l.waits >= MIN_WAITS ? l.wait_median_min : null, b.wait) === "bad",
+          }))} />
           {period !== "today" ? <Trend rows={rows} shortOf={shortOf} dateFormat={ctx.clock.dateFormat} /> : null}
-          <p className="border-t border-line px-4 py-2 text-caption text-ink-3">
+          <p className="mt-2 text-small text-ink-3">
             {t("Bar: median wait. Line: the {organisation} median. Red: more than 25% over it. Figures: median / mean.")}
           </p>
         </Panel>
-
-        <Panel className="mid:col-span-12" title={t("{Location_plural} compared")}
-          meta={`${CENTRAL_PERIODS.find((p) => p.id === period)!.label} · change against the ${prevWord} · colour against the ${t.word("organisation").toLowerCase()} median`} bodyClassName="">
-          <CompareTable rows={rows} byId={byId} t={t} b={b} period={period} />
-        </Panel>
-
-        <Panel className="mid:col-span-12" title={t("Median wait by {counter}, {period}", { period: periodText })}
-          meta={t("{Counter_plural} with the same name at different {location_plural} form one row")}
-          bodyClassName="">
-          <Matrix matrix={matrix} rows={rows} shortOf={shortOf} t={t} />
-        </Panel>
       </div>
+
+      <Panel title={t("{Location_plural} compared")}
+        meta={`${CENTRAL_PERIODS.find((p) => p.id === period)!.label} · change against the ${prevWord} · colour against the ${t.word("organisation").toLowerCase()} median`} bodyClassName="">
+        <CompareTable rows={rows} byId={byId} t={t} b={b} period={period} />
+      </Panel>
+
+      <Panel title={t("Median wait by {counter}, {period}", { period: periodText })}
+        meta={t("{Counter_plural} with the same name at different {location_plural} form one row")} bodyClassName="">
+        <Matrix matrix={matrix} rows={rows} shortOf={shortOf} t={t} />
+      </Panel>
     </PageFrame>
   );
 }
 
 function PeriodSwitch({ period }: { period: string }) {
   return (
-    <nav aria-label="Period" className="flex rounded-control border border-line p-0.5" data-testid="central-period">
+    <nav aria-label="Period" className="qd-seg" data-testid="central-period">
       {CENTRAL_PERIODS.map((p) => (
-        <Link key={p.id} href={p.id === "today" ? "/all" : `/all?period=${p.id}`} prefetch={false} aria-current={p.id === period ? "page" : undefined}
-          className={`inline-flex h-7 items-center rounded-[calc(var(--r-control)-2px)] px-2.5 text-small font-medium ${p.id === period ? "bg-brand-subtle text-brand-text" : "text-ink-2 hover:bg-hover"}`}>
-          {p.label}
-        </Link>
+        <Link key={p.id} href={p.id === "today" ? "/all" : `/all?period=${p.id}`} prefetch={false} aria-current={p.id === period ? "page" : undefined}>{p.label}</Link>
       ))}
     </nav>
   );
@@ -182,23 +166,23 @@ function PeriodSwitch({ period }: { period: string }) {
 
 function InsightList({ insights, t, names }: { insights: Insight[]; t: T; names: Record<string, string> }) {
   if (!insights.length) {
-    return <p className="p-6 text-center text-table text-ink-3">{t("Nothing stands out: every {location} is close to the {organisation} median.")}</p>;
+    return <p className="text-ink-3">{t("Nothing stands out: every {location} is close to the {organisation} median.")}</p>;
   }
   const tone = { bad: "bad", warn: "warn", info: "info", ok: "ok" } as const;
   const word = { bad: "Act", warn: "Watch", info: "Note", ok: "Best" } as const;
   return (
     <ul data-testid="central-insights">
       {insights.slice(0, 12).map((i) => (
-        <li key={i.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
+        <li key={i.id} className="flex items-start gap-3 border-t border-line py-2.5">
           <span className="w-14 shrink-0"><Badge tone={tone[i.tone]}>{word[i.tone]}</Badge></span>
-          <p className="min-w-0 flex-1 text-table">
+          <p className="min-w-0 flex-1">
             {i.locationId ? <span className="font-semibold">{names[i.locationId]} · </span> : null}
-            <span className="text-ink-2">{t(i.text, Object.fromEntries(Object.entries(i.values).map(([k, v]) => [k, typeof v === "string" && v.includes("{") ? t(v) : v])))}</span>
+            <span>{t(i.text, Object.fromEntries(Object.entries(i.values).map(([k, v]) => [k, typeof v === "string" && v.includes("{") ? t(v) : v])))}</span>
           </p>
           {i.locationId ? <OpenAt id={i.locationId} next={i.href} label="Look" /> : null}
         </li>
       ))}
-      {insights.length > 12 ? <li className="px-4 py-2 text-caption text-ink-3">{insights.length - 12} more, less urgent: see the table below and the reports.</li> : null}
+      {insights.length > 12 ? <li className="border-t border-line pt-2.5 text-small text-ink-3">{insights.length - 12} more, less urgent: see the table below and the reports.</li> : null}
     </ul>
   );
 }
@@ -206,12 +190,12 @@ function InsightList({ insights, t, names }: { insights: Insight[]; t: T; names:
 function Trend({ rows, shortOf, dateFormat }: { rows: CentralLocation[]; shortOf: (id: string) => string; dateFormat: DateFormat }) {
   const max = Math.max(1, ...rows.flatMap((l) => l.daily.map((d) => d.wait_median_min ?? 0)));
   return (
-    <div className="border-t border-line px-4 py-3">
-      <h3 className="mb-2 text-caption font-medium text-ink-3">Median wait by day</h3>
+    <div className="mt-3">
+      <h3 className="mb-2 text-small font-normal text-ink-3">Median wait by day</h3>
       <ul className="flex flex-col gap-1.5">
         {rows.map((l) => (
-          <li key={l.location_id} className="grid grid-cols-[7rem_minmax(0,1fr)] items-end gap-3">
-            <span className="truncate text-caption text-ink-2">{shortOf(l.location_id)}</span>
+          <li key={l.location_id} className="grid grid-cols-[6rem_minmax(0,1fr)] items-end gap-3">
+            <span className="truncate text-small">{shortOf(l.location_id)}</span>
             <span className="flex h-6 items-end gap-px" aria-label={`Median wait by day at ${shortOf(l.location_id)}`}>
               {l.daily.map((d) => (
                 <span key={d.date} title={`${formatPlainDate(d.date, dateFormat)}: ${d.wait_median_min ?? "—"} min, ${d.visits} visits`} // words-ok: tooltip on a figure
@@ -228,27 +212,21 @@ function Trend({ rows, shortOf, dateFormat }: { rows: CentralLocation[]; shortOf
 
 function Cell({ tone, children, sub }: { tone?: Tone | null; children: React.ReactNode; sub?: React.ReactNode }) {
   return (
-    <td className="h-12 border-b border-line px-3 text-right whitespace-nowrap">
-      <span className={`figures ${tone && tone !== "ok" ? `${TONE_TEXT[tone]} font-semibold` : "text-ink"}`}>{children}</span>
-      {sub ? <span className="figures block text-caption text-ink-3">{sub}</span> : null}
-    </td>
+    <Td r>
+      <span className={tone && tone !== "ok" ? `${TONE_TEXT[tone]} font-semibold` : undefined}>{children}</span>
+      {sub ? <span className="block text-caption text-ink-3">{sub}</span> : null}
+    </Td>
   );
 }
 
 function CompareTable({ rows, byId, t, b, period }: {
   rows: CentralLocation[]; byId: Map<string, ShellLocation>; t: T; b: ReturnType<typeof benchmarks>; period: string;
 }) {
-  const head = [t("{Location}"), t("{Visit_plural}"), "Waiting now", "Median wait", "90th pct", t("{Service_time}"), "Walked out", t("{Capture}"), "Flags", t("{Counter_type.display_plural}"), ""];
+  const head = [t("{Location}"), ...[t("{Visit_plural}"), "Waiting now", "Median wait", "90th pct", t("{Service_time}"), "Walked out", t("{Capture}"), "Flags", t("{Counter_type.display_plural}")].map(num), "Open"];
   const sorted = [...rows].sort((x, y) => (byId.get(x.location_id)?.name ?? "").localeCompare(byId.get(y.location_id)?.name ?? ""));
   return (
-    <div className="overflow-x-auto" tabIndex={0}>
-      <table className="w-full border-collapse text-table" data-testid="central-compare">
-        <thead>
-          <tr className="h-10 border-b border-line bg-sunken text-caption font-semibold text-ink-3">
-            {head.map((h, i) => <th key={i} className={`whitespace-nowrap px-3 ${i === 0 ? "sticky left-0 bg-sunken pl-4 text-left" : "text-right last:pr-4"}`}>{h}</th>)}
-          </tr>
-        </thead>
-        <tbody>
+    <>
+      <Table compare hideAction head={head} testId="central-compare">
           {sorted.map((l) => {
             const loc = byId.get(l.location_id)!;
             const w = l.waits >= MIN_WAITS ? l.wait_median_min : null;
@@ -258,10 +236,7 @@ function CompareTable({ rows, byId, t, b, period }: {
             const waitChange = l.wait_median_min !== null && l.wait_median_prev_min !== null ? l.wait_median_min - l.wait_median_prev_min : null;
             return (
               <tr key={l.location_id}>
-                <td className="sticky left-0 h-12 border-b border-line bg-surface pl-4 pr-3">
-                  <span className="block whitespace-nowrap font-semibold">{loc.name}</span>
-                  <span className="figures block text-caption text-ink-3">{loc.code}</span>
-                </td>
+                <Td><b className="font-semibold">{loc.name}</b><span className="figures block text-caption text-ink-3">{loc.code}</span></Td>
                 <Cell sub={period !== "today" && l.visits_prev ? `${signed(l.visits - l.visits_prev)}` : undefined}>{l.visits}</Cell>
                 <Cell>{l.waiting_now}</Cell>
                 <Cell tone={toneVs(w, b.wait)} sub={l.wait_mean_min !== null ? `mean ${l.wait_mean_min}${waitChange !== null ? ` · ${signed(waitChange)}` : ""}` : undefined}>
@@ -277,46 +252,34 @@ function CompareTable({ rows, byId, t, b, period }: {
                 </Cell>
                 <Cell tone={toneVs(fl, b.flagsPer100)} sub={fl !== null ? `${fl} per 100` : undefined}>{l.flags}</Cell>
                 <Cell tone={l.tvs > l.tvs_online ? "bad" : null}>{l.tvs ? `${l.tvs_online} / ${l.tvs}` : "—"}</Cell>
-                <td className="border-b border-line pr-4 pl-3 text-right"><OpenAt id={l.location_id} /></td>
+                <td className="r"><OpenAt id={l.location_id} className="qd-btn qd-btn--secondary qd-btn--sm" /></td>
               </tr>
             );
           })}
-        </tbody>
-      </table>
-      <p className="border-t border-line px-4 py-2 text-caption text-ink-3">
+      </Table>
+      <p className="border-t border-line px-4 py-2.5 text-small text-ink-3">
         {t("Green: at or under the {organisation} median. Amber: up to 25% over. Red: more. A figure is compared only with at least 10 waits or 20 {visit_plural}. Small grey figures: mean, share or change.")}
       </p>
-    </div>
+    </>
   );
 }
 
 function Matrix({ matrix, rows, shortOf, t }: {
   matrix: ReturnType<typeof workspaceMatrix>; rows: CentralLocation[]; shortOf: (id: string) => string; t: T;
 }) {
-  if (!matrix.length) return <p className="p-6 text-center text-table text-ink-3">No calls in this period yet.</p>;
+  if (!matrix.length) return <p className="px-4 pb-4 text-ink-3">No calls in this period yet.</p>;
   return (
-    <div className="overflow-x-auto" tabIndex={0}>
-      <table className="w-full border-collapse text-table" data-testid="central-matrix">
-        <thead>
-          <tr className="h-10 border-b border-line bg-sunken text-caption font-semibold text-ink-3">
-            <th className="sticky left-0 bg-sunken pr-3 pl-4 text-left">{t("{Counter}")}</th>
-            {rows.map((l) => <th key={l.location_id} className="px-3 text-right whitespace-nowrap">{shortOf(l.location_id)}</th>)}
-            <th className="pr-4 pl-3 text-right">Gap</th>
-          </tr>
-        </thead>
-        <tbody>
+    <>
+      <Table compare head={[t("{Counter}"), ...rows.map((l) => num(shortOf(l.location_id))), num("Gap")]} testId="central-matrix">
           {matrix.map((r) => (
             <tr key={r.key}>
-              <td className="sticky left-0 h-12 border-b border-line bg-surface pr-3 pl-4">
-                <span className="block font-semibold">{r.name}</span>
-                <span className="block text-caption text-ink-3">{t(TYPE_TEXT[r.type] ?? r.type)}</span>
-              </td>
+              <Td><b className="font-semibold">{r.name}</b><span className="block text-caption text-ink-3">{t(TYPE_TEXT[r.type] ?? r.type)}</span></Td>
               {rows.map((l) => {
                 const c = r.cells[l.location_id];
-                if (!c) return <td key={l.location_id} className="border-b border-line px-3 text-right text-caption text-ink-3">{t("not at this {location}")}</td>;
+                if (!c) return <td key={l.location_id} className="r text-ink-3">{t("not at this {location}")}</td>;
                 const tone = toneVs(c.n >= 5 ? c.median_min : null, r.org);
                 return (
-                  <td key={l.location_id} className="border-b border-line px-3 text-right whitespace-nowrap">
+                  <td key={l.location_id} className="r">
                     <span className="inline-flex items-center gap-2">
                       <Dot tone={tone} />
                       <span className="figures">{formatCell("min", c.median_min)}</span>
@@ -325,28 +288,27 @@ function Matrix({ matrix, rows, shortOf, t }: {
                   </td>
                 );
               })}
-              <td className={`figures border-b border-line pr-4 pl-3 text-right ${r.gap !== null && r.gap >= 10 ? "font-semibold text-bad" : "text-ink-2"}`}>
+              <td className={`r ${r.gap !== null && r.gap >= 10 ? "font-semibold text-bad" : ""}`}>
                 {r.gap !== null ? `${r.gap} min` : "—"}
               </td>
             </tr>
           ))}
-        </tbody>
-      </table>
-      <p className="border-t border-line px-4 py-2 text-caption text-ink-3">
+      </Table>
+      <p className="border-t border-line px-4 py-2.5 text-small text-ink-3">
         {t("Wait is check-in to first call at that {counter} (the Wait time report's measure). Dot: against the row's median. Small figures: mean and number of waits. Gap: longest minus shortest median; red at 10 min or more.")}
       </p>
-    </div>
+    </>
   );
 }
 
 /** Without the report permissions: only the list of locations to open. */
 function PlainList({ ctx, t }: { ctx: Awaited<ReturnType<typeof getShellContext>>; t: T }) {
   return (
-    <Panel title={t("{Location_plural}")} meta={t("Side-by-side figures need the Compare {location_plural} permission.")} bodyClassName="">
+    <Panel title={t("{Location_plural}")} meta={t("Side-by-side figures need the Compare {location_plural} permission.")}>
       <ul>
         {ctx.locations.map((l) => (
-          <li key={l.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5">
-            <span className="figures w-24 text-ink-3">{l.code}</span>
+          <li key={l.id} className="flex items-center gap-3 border-t border-line py-2.5">
+            <span className="figures w-16 text-ink-3">{l.code}</span>
             <span className="flex-1 font-semibold">{l.name}</span>
             <span className="text-caption text-ink-3">{l.timeZone}</span>
             <OpenAt id={l.id} />

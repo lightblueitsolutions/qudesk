@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef } from "react";
+import { Download, SlidersHorizontal } from "lucide-react";
+import { useRef, useState } from "react";
 import type { Split } from "@/lib/reports/catalogue";
 import { PERIODS, type ReportFilters } from "@/lib/reports/params";
 import { DateBox } from "@/components/ui/date-box";
@@ -21,24 +22,30 @@ const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
  * The report filter bar (ux-spec 10.14). A plain GET form: every change reloads the page
  * with the filters in the address, so a link or a refresh shows the same figures.
  */
-export function ReportFilterBar({ action, f, text, locations, currentId, providers, canCompare, splits, without = [] }: {
+export function ReportFilterBar({ action, f, text, locations, currentId, providers, canCompare, splits, without = [], range, exportHref }: {
   action: string; f: ReportFilters; text: FilterText; locations: { id: string; name: string }[]; currentId: string | null;
   providers: { id: string; name: string }[]; canCompare: boolean; splits: Split[]; without?: ("provider" | "hours")[];
+  /** The days that the figures cover, and where the file is, when this user may export. */
+  range: React.ReactNode; exportHref: string | null;
 }) {
+  const [open, setOpen] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const submit = () => form.current?.requestSubmit();
   const multi = f.scope === "all";
+  const set = [f.scope === "all", f.providerId, f.weekday, f.hourFrom !== null, f.hourTo !== null, f.split !== "none"].filter(Boolean).length;
   return (
-    <form ref={form} action={action} method="get" className="flex flex-wrap items-end gap-2 border-b border-line p-3" onChange={submit}>
+    <form ref={form} action={action} method="get" className="flex flex-wrap items-center gap-x-4 gap-y-3" onChange={submit}>
+      <button type="button" className="qd-btn qd-btn--secondary tablet:hidden" aria-expanded={open} onClick={() => setOpen((o) => !o)}><SlidersHorizontal size={16} aria-hidden />Filters{set ? ` (${set} set)` : ""}</button>
+      <div className={`qd-filters basis-full max-tablet:order-1 ${open ? "" : "max-tablet:hidden"}`}>
       <Pick label="Period" name="period" value={f.period}>
         {PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
       </Pick>
       {f.period === "custom" ? (
         <>
-          <label className="flex flex-col gap-1 text-caption text-ink-3">From
+          <label className="qd-field"><span className="qd-label">From</span>
             <DateBox aria-label="From" name="from" defaultValue={f.from} />
           </label>
-          <label className="flex flex-col gap-1 text-caption text-ink-3">To
+          <label className="qd-field"><span className="qd-label">To</span>
             <DateBox aria-label="To" name="to" defaultValue={f.to} />
           </label>
         </>
@@ -74,24 +81,25 @@ export function ReportFilterBar({ action, f, text, locations, currentId, provide
           {splits.map((s) => <option key={s} value={s}>{SPLIT_TEXT[s]}</option>)}
         </Pick>
       ) : null}
-      {multi ? (
-        <label className="qd-check h-10">
-          <input type="checkbox" name="group" value="1" defaultChecked={f.group} />
-          {text.group}
-        </label>
-      ) : null}
+      </div>
       <noscript><button type="submit" className="qd-btn qd-btn--secondary qd-btn--sm">Apply</button></noscript>
-      <span className="flex-1" />
-      <span className="pb-2 text-caption text-ink-3">Medians first · figures recomputed from the event log</span>
+        <p className="min-w-0 flex-[1_1_240px] text-small max-tablet:order-2 max-tablet:basis-full text-ink-3">{range} · Medians first · figures recomputed from the event log</p>
+        {multi ? (
+          <label className="qd-check max-tablet:order-3">
+            <input type="checkbox" name="group" value="1" defaultChecked={f.group} />
+            {text.group}
+          </label>
+        ) : null}
+        {exportHref ? <a href={exportHref} download className="qd-btn qd-btn--secondary"><Download size={16} aria-hidden />Export CSV</a> : null}
     </form>
   );
 }
 
 function Pick({ label, name, value, children }: { label: string; name: string; value: string; children: React.ReactNode }) {
   return (
-    <label className="flex flex-col gap-1 text-caption text-ink-3">
-      {label}
-      <select name={name} defaultValue={value} key={value} className="qd-select w-auto min-w-32">{children}</select>
+    <label className="qd-field">
+      <span className="qd-label">{label}</span>
+      <select name={name} defaultValue={value} key={value} className="qd-select">{children}</select>
     </label>
   );
 }

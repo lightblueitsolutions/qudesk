@@ -20,6 +20,9 @@ export interface Column {
 
 export type Row = Record<string, unknown>;
 
+/** The line under the others that sums up what belongs to nobody. Some reports also have a column "total", a number: that is no such line. */
+export const isTotalRow = (r: Row): boolean => r.total === true;
+
 export interface ReportData {
   report: string;
   from: string;
