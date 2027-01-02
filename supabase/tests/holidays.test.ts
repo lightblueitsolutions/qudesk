@@ -137,6 +137,7 @@ describe("holidays", () => {
     expect(behind < ahead, "25 hours apart: always two different days").toBe(true);
     expect(await errorOf(save(org.adminId, { name: "Ahead", starts_on: behind, ends_on: behind, location_ids: [locs[2]] }))).toBe("holiday_past");
     expect(await errorOf(save(org.adminId, { name: "Behind", starts_on: behind, ends_on: behind, location_ids: [locs[3]] }))).toBe("no error");
+    await one(`delete from public.holidays where entity_id = $1 and name = 'Behind'`, [org.entityId]);
     await one(`update public.locations set time_zone = $2, day_start_hour = $3 where id = any ($1)`, [[locs[2], locs[3]], was.time_zone, was.day_start_hour]);
   });
 
