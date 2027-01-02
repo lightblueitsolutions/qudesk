@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 import { Client } from "pg";
 import { E2E } from "./env";
 import { signIn, trustThisBrowser } from "./helpers";
@@ -80,7 +80,11 @@ test("the shifts of a day that was left again never stand under the day that is 
   await page.waitForTimeout(3_500);
   await expect(page.getByTestId("read-back")).toBeVisible();
   expect(await page.getByTestId("read-back").innerText()).toBe(read);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
+
+/** The one request that carries this field. Others may be under way at the same moment and are left alone. */
+const sends = (r: Request, field: string) => !!r.headers()["next-action"] && !!r.postData()?.includes(`"${field}"`);
 
 test("a line lost while booking: nothing can be changed, and the same press again books once", async ({ page }) => {
   const tag = String(Date.now()).slice(-6);
@@ -102,7 +106,7 @@ test("a line lost while booking: nothing can be changed, and the same press agai
   await expect(page.getByTestId("block-fill")).toBeVisible();
   // The booking arrives, its answer does not.
   await page.route("**/*", async (route) => {
-    if (!route.request().headers()["next-action"]) return route.continue();
+    if (!sends(route.request(), "consentAgreed")) return route.continue();
     await route.fetch();
     await route.abort();
   });
@@ -141,9 +145,9 @@ test("a walk-in on a lost line: the last place is taken, and the same press agai
     await provider.click();
     // The walk-in arrives, its answer does not.
     await page.route("**/*", async (route) => {
-      if (!route.request().headers()["next-action"]) return route.continue();
-      const response = await route.fetch();
-      if ((await made()).length) await route.abort(); else await route.fulfill({ response });
+      if (!sends(route.request(), "headcount")) return route.continue();
+      await route.fetch();
+      await route.abort();
     });
     await page.getByTestId("issue-token").click();
     await expect(page.getByText("The connection was lost. Press again: nothing is done twice.")).toBeVisible();
