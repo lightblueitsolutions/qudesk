@@ -44,10 +44,12 @@ export async function verifyStepUp(code: string): Promise<{ ok: true } | { ok: f
   const anon = supabaseAnon();
   const { data: canTry } = await anon.rpc("auth_otp_can_try", { p_secret: secret, p_user_id: pending.uid, p_request: pending.request });
   if (!canTry) return { ok: false, error: "That code has expired or was tried too many times. Ask for a new one." };
-  const { error } = await anon.auth.verifyOtp({ email: pending.email, token: code, type: "email" });
+  // Checked with a client of its own: from then on that one speaks as the person, and the result comes from the website only.
+  const probe = supabaseAnon();
+  const { error } = await probe.auth.verifyOtp({ email: pending.email, token: code, type: "email" });
   const { data: judged } = await anon.rpc("auth_otp_result", { p_secret: secret, p_user_id: pending.uid, p_success: !error, p_ip: await clientIp(), p_request: pending.request });
   if (error) return { ok: false, error: "That code is not right. Check the email and try again." };
-  await anon.auth.signOut({ scope: "local" }).catch(() => null);
+  await probe.auth.signOut({ scope: "local" }).catch(() => null);
   // Right, but after the last try or while the second step is closed (D-0283).
   if ((judged as { ok?: boolean } | null)?.ok !== true) return { ok: false, error: "That code has expired or was tried too many times. Ask for a new one." };
   jar.delete(STEP_UP_COOKIE);
