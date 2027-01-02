@@ -78,6 +78,25 @@ export async function withSecondLocation<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Runs one database function as a person of the demo centre, with a session of its own, recorded like a sign-in through QuDesk (D-0280). */
+export async function asDemo<T = unknown>(username: string, sql: string, args: unknown[]): Promise<T> {
+  const c = new Client({ connectionString: E2E.dbUrl });
+  await c.connect();
+  try {
+    await c.query("begin");
+    const u = (await c.query(`select id from public.users where username = $1 limit 1`, [username])).rows[0].id;
+    const session = (await c.query(`insert into auth.sessions (id, user_id) values (gen_random_uuid(), $1) returning id`, [u])).rows[0].id;
+    await c.query(`insert into private.app_sessions (id, entity_id, user_id, sign_in_complete, second_step_at, second_step_by) select $1, entity_id, id, true, now(), 'app' from public.users where id = $2`, [session, u]);
+    await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: u, role: "authenticated", session_id: session })]);
+    await c.query("set local role authenticated");
+    const r = await c.query(sql, args);
+    await c.query("commit");
+    return r.rows[0]?.r as T;
+  } finally {
+    await c.end();
+  }
+}
+
 /** Asks the local database, for what no page shows. */
 export async function query<T = Record<string, unknown>>(text: string, args: unknown[] = []): Promise<T[]> {
   const c = new Client({ connectionString: E2E.dbUrl });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callKeys, numberKeys, playlist, takeCalls, VoiceQueue, type VoiceCall } from "./voice";
+import { callKeys, numberKeys, playlist, takeCalls, VoiceQueue, type ClipRef, type VoiceCall } from "./voice";
 
 const call = (seq: number, over: Partial<VoiceCall> = {}): VoiceCall =>
   ({ seq, number: 23, letter: null, counter_id: "c2", counter_number: 2, recall: 0, ...over });
@@ -14,13 +14,16 @@ describe("clip keys", () => {
     expect(numberKeys(1023)).toEqual(["n/1", "n/0", "n/2", "n/3"]);
   });
   it("plays English then Malayalam, repeated per the display", () => {
-    const urls = playlist(call(1), { base: "https://x", languages: ["en", "ml"], repeat: 2, tenant: [{ language: "en", key: "counter/c2", path: "e/a.mp3" }] });
-    expect(urls).toHaveLength(2 * (4 + 5));
-    expect(urls[0]).toBe("/voice/system/en/phrase/token_number.mp3");
-    expect(urls[3]).toBe("https://x/storage/v1/object/public/voice/e/a.mp3");
-    expect(urls[4]).toBe("/voice/system/ml/phrase/token_number.mp3");
-    expect(urls[7]).toBe("/voice/system/ml/n/2.mp3");
-    expect(urls[8]).toBe("/voice/system/ml/phrase/please_go_to.mp3");
+    const clips = playlist(call(1), { base: "https://x", languages: ["en", "ml"], repeat: 2, tenant: [{ language: "en", key: "counter/c2", path: "e/a.mp3" }] });
+    expect(clips).toHaveLength(2 * (4 + 5));
+    expect(clips[0]).toEqual({ language: "en", key: "phrase/token_number" });
+    expect(clips[3]).toEqual({ language: "en", key: "counter/c2", own: "https://x/storage/v1/object/public/voice/e/a.mp3" });
+    expect(clips[4]).toEqual({ language: "ml", key: "phrase/token_number" });
+    expect(clips[7]).toEqual({ language: "ml", key: "n/2" });
+    expect(clips[8]).toEqual({ language: "ml", key: "phrase/please_go_to" });
+  });
+  it("reads the number, not the printed text: a token printed as 007 is spoken as seven", () => {
+    expect(callKeys({ ...call(1, { number: 7 }), ...{ token: "007" } }, true)).toContain("n/7");
   });
 });
 
@@ -39,13 +42,13 @@ describe("no replay", () => {
 
 describe("queued playback", () => {
   it("two calls arriving together never overlap", async () => {
-    const log: string[] = [];
+    const log: ClipRef[] = [];
     let playing = 0;
     let overlap = false;
-    const q = new VoiceQueue(async (u) => {
+    const q = new VoiceQueue<ClipRef>(async (clips) => clips, async (c) => {
       playing++;
       if (playing > 1) overlap = true;
-      log.push(u);
+      log.push(c);
       await new Promise((r) => setTimeout(r, 2));
       playing--;
     });
@@ -55,12 +58,12 @@ describe("queued playback", () => {
     await q.enqueue(b);
     expect(overlap).toBe(false);
     expect(log).toEqual([...a, ...b]);
-    expect(log.findIndex((u) => u.includes("/ml/"))).toBeLessThan(log.findIndex((u) => u.includes("n/24")));
+    expect(log.findIndex((c) => c.language === "ml")).toBeLessThan(log.findIndex((c) => c.key === "n/24"));
   });
   it("a missing clip is skipped and the queue goes on", async () => {
     const log: string[] = [];
-    const q = new VoiceQueue(async (u) => { if (u === "x") throw new Error("404"); log.push(u); });
-    await q.enqueue(["a", "x", "b"]);
+    const q = new VoiceQueue<string>(async (clips) => clips.map((c) => (c.key === "gone" ? null : c.key)), async (key) => { if (key === "x") throw new Error("404"); log.push(key); });
+    await q.enqueue(["a", "x", "gone", "b"].map((key) => ({ language: "en", key })));
     expect(log).toEqual(["a", "b"]);
     expect(q.busy).toBe(false);
   });
