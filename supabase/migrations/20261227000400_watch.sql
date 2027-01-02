@@ -70,7 +70,7 @@ declare j record; h record; d record; v_stopped boolean; v_ids bigint[];
 begin
   -- Two runs at once would hand out the same alarm twice.
   perform pg_advisory_xact_lock(hashtextextended('qd_job_watch', 0));
-  -- Read from outside by the nightly backup job, which fails when this stopped (scripts/backup).
+  -- Read from outside by a job on GitHub, which fails when this stopped (watch-app.yml).
   perform private.beat('app_watch', interval '10 minutes');
   -- The sign-in page answered just now. Its first look starts the clock.
   if p_signin_ok or not exists (select 1 from private.heartbeats where name = 'sign_in_page') then
@@ -149,9 +149,8 @@ revoke all on function private.job_audit_check(), private.cron_gap(text) from pu
 revoke execute on function public.job_watch(boolean), public.job_alarms_emailed(bigint[]) from public, anon, authenticated;
 grant execute on function public.job_watch(boolean), public.job_alarms_emailed(bigint[]) to service_role;
 
--- The clock for the nightly backup starts now: the first one has 36 hours to arrive.
--- GitHub starts scheduled work hours late on some days, so a shorter limit would raise false alarms.
-select private.beat('backup', interval '36 hours');
+-- Our own nightly backup is switched off for now (D-0272), so nothing waits for it. Its first report
+-- starts the clock by itself (scripts/backup/nightly.ts), and from then on a missing one is an alarm.
 insert into private.deadlines (name, due_on) values ('supabase_access_token', date '2027-03-04');
 
 do $$
