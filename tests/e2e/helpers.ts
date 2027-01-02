@@ -104,9 +104,14 @@ export async function query<T = Record<string, unknown>>(text: string, args: unk
   try { return (await c.query(text, args)).rows as T[]; } finally { await c.end(); }
 }
 
-/** The local stack mails a link, not the code (D-0099); the code is found from the hash Auth keeps. */
+/**
+ * The local stack mails a link, not the code (D-0099); the code is found from the hash Auth keeps.
+ * The sign-in page answers first and has the code sent after that, so the hash can come a moment later than the page.
+ */
 export async function codeFromAuth(email: string): Promise<string> {
-  const [kept] = await query<{ hash: string }>("select replace(recovery_token, 'pkce_', '') hash from auth.users where email = $1", [email]);
+  const read = async () => (await query<{ hash: string }>("select replace(recovery_token, 'pkce_', '') hash from auth.users where email = $1", [email]))[0];
+  let kept = await read();
+  for (const end = Date.now() + 15_000; !kept?.hash && Date.now() < end; kept = await read()) await new Promise((r) => setTimeout(r, 200));
   for (let i = 0; i < 1_000_000; i++) {
     const code = String(i).padStart(6, "0");
     if (createHash("sha224").update(email + code).digest("hex") === kept?.hash) return code;
